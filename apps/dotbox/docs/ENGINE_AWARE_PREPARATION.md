@@ -113,6 +113,27 @@ These masks describe individual conditions. To evaluate an approach, check the
 actor footprint, hazards and reachability against a spatial map. DotBox's route
 planner excludes portal footprints, even when a source position guard matches.
 
+### Pickup constraints in AGI LOGIC
+
+To find a pickup guarded by a position flag, request instruction IR from the
+census and pass a decoded LOGIC to the pickup linker.
+
+```python
+from dotbox.agi_links import link_pickup_constraints
+from dotbox.agi_scenes import inspect_scenes
+
+report = inspect_scenes(game_directory, profile="2.917", include_ir=True)
+logic = next(row for row in report["logics"] if row["status"] == "decoded")
+links = link_pickup_constraints(logic, actor_widths={0: 3})["links"]
+```
+
+A link identifies the source condition that sets the flag, the parser command,
+the refusal branch and the guarded inventory pickup. It requires a reachable
+chain from a declared LOGIC entry and rejects paths that could replace the flag,
+including a game restore or a sound completion targeting that flag. An empty
+list means the helper could establish no such link in the supplied LOGIC.
+Current action availability remains unknown.
+
 Read `dotbox agi inspect --help` for the command arguments. The current census
 inspects a bounded resource set; it does not yet offer a per-LOGIC CLI filter.
 Retain the manifest and report so subsequent near-term work can consult them
