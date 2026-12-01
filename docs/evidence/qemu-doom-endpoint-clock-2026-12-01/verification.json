@@ -1,0 +1,97 @@
+{
+  "format": "fdisbull-doom-endpoint-clock-evidence-1",
+  "date": "2026-12-01",
+  "status": "bounded local validation",
+  "test_source_hashes": {
+    "tests/test_doom_endpoint_aligned_clock_native.py": "70906c70462cc60c603ff37a51912ad6d82a0d3c60560091799f4316730952b5",
+    "tests/test_doom_timing_bda_paired_native.py": "d850a8595c6701b45a08e6cf598605192e7c0a9bb40c305f5a0b8d72001608d8",
+    "tests/support/doom_endpoint_clock.py": "27375998aebbdf81b33ab7ccc71271896be1defd3d32fe3609046628f3560192"
+  },
+  "test_runs": [
+    {
+      "selection": "tests/test_doom_endpoint_clock_host.py",
+      "passed": 11,
+      "failed": 0
+    },
+    {
+      "selection": "tests/test_doom_endpoint_aligned_clock_native.py",
+      "passed": 1,
+      "failed": 0,
+      "duration_seconds": 95.73,
+      "note": "Final harness; span tics 120..184 after the acquisition cleanup."
+    },
+    {
+      "selection": "tests/test_doom_timing_bda_paired_native.py",
+      "passed": 1,
+      "failed": 0,
+      "duration_seconds": 54.67,
+      "note": "Window-mode caller of the modified DOSBox measurement path."
+    }
+  ],
+  "runtime_inputs": {
+    "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "dosbox_x_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "freedos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"
+  },
+  "measurement": {
+    "span_ticks": 64,
+    "start_tic": 120,
+    "end_tic": 184,
+    "endpoint_kind": "pre-increment source stop",
+    "qemu": {
+      "duration_ms": 1759.113472,
+      "per_tic_ms": 27.486148,
+      "nominal_delta_ms_per_tic": -1.085281
+    },
+    "dosbox_x": {
+      "duration_ms": 1897.0,
+      "per_tic_ms": 29.640625,
+      "nominal_delta_ms_per_tic": 1.069196,
+      "warm_up": {
+        "requested_ms": 800,
+        "advanced_ms": 838,
+        "start_tic": 65,
+        "end_tic": 80,
+        "tics": 15
+      }
+    },
+    "engine_differential_ms_per_tic": 2.154477,
+    "engine_differential_fraction_of_qemu_period": 0.0784,
+    "stopped_clock_drift": {
+      "probe_ms": 250,
+      "advanced_ms": 0,
+      "clock_advances_while_stopped": false
+    },
+    "classification": "inconclusive",
+    "tolerance_ms_per_tic": 1.0
+  },
+  "harness_history": {
+    "with_per_stop_placement": {
+      "dosbox_x_per_tic_ms": 122.9,
+      "note": "Every stop dumped CPU state and re-matched the source image."
+    },
+    "probe_without_per_stop_placement": {
+      "dosbox_x_per_tic_ms": 28.1,
+      "note": "Same stop/continue regime, placement removed."
+    },
+    "probe_with_per_stop_placement": {
+      "dosbox_x_per_tic_ms": 124.9
+    },
+    "acquisition_placement_only": {
+      "dosbox_x_per_tic_ms": 34.484375,
+      "nominal_delta_ms_per_tic": 5.912946
+    }
+  },
+  "stability": {
+    "qemu_per_tic_ms": [27.4822, 27.489038, 27.486148],
+    "qemu_nominal_delta_ms_per_tic": [-1.089229, -1.082391, -1.085281],
+    "note": "Three independent final-harness runs; the QEMU offset reproduces."
+  },
+  "decision": "Retain the inconclusive classification. The residual offsets are systematic, so a repeated-run median cannot qualify the 1 ms nominal band; the measured 2.15 ms/tic engine-time differential (7.8% of the QEMU period) is recorded without an execution-rate claim.",
+  "qualification_limits": [
+    "Engine-local clocks only; no shared-wall-clock claim.",
+    "Stop/continue regimes are not a general Doom execution-rate profile.",
+    "The historical 4-7 tic per 1800 ms deficit is not attributed to either engine by this trial.",
+    "No default-backend switch, CI run, merge, or release."
+  ]
+}

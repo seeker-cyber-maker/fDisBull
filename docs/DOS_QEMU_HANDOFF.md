@@ -1,5 +1,41 @@
 # DOSBox-X to QEMU: migration plan and handoff log
 
+## Endpoint clock decision and strict cold-exit limit (2026-12-01)
+
+The endpoint-aligned Doom trial now attributes the former ~4x DOSBox excursion
+to harness work. Per-stop `placement()` (CPU state dump plus source-image
+match) inside the measured and acquisition stop loops inflated the DOSBox read
+from ~29 to ~123 ms/tic. Every stop still asserts the once-breakpoint id;
+placement verifies only the acquisition end and the span end, and a
+harness-integrity bound fails a span above twice the nominal per-tic cost.
+The span now starts at tic 120 after an 800 ms ordinary-speed warm-up, because
+the fast-forward transition depresses Doom's leveltime rate for about half a
+second.
+
+Final 64-tic span on the pinned runtime: DOSBox-X 29.64 ms/tic (+1.07 vs
+nominal 28.571), QEMU 27.49 ms/tic (-1.08), an engine-time differential of
+2.15 ms/tic (7.8% of the QEMU period). QEMU reproduced -1.089, -1.082 and
+-1.085 across three independent runs. The classification stays `inconclusive`
+under the pre-registered 1 ms nominal band; because the offsets are systematic,
+repeating the same span is not a qualifying criterion, and no execution-rate
+claim is made.
+
+The strict DOSBox-X cold guest-exit gate remains unqualified and is now
+localized. The selected layers bridge issues no `dos_process_identity` from
+`state.save`, so a fresh owner restores the authored COM but cannot arm
+selected-process exit tracking. The restored guest returns to DOS, and `run()`
+times out at BIOS `F000:CA64` (guest 319 ms, 428 PIC ticks) instead of
+reporting exit 37. The opt-in gate now fails with that cause in about one
+second rather than after the child timeout; the default non-strict paired gate
+still passes in 12.35 s. Host-side identity validation already exists and is
+covered separately, so closing the gap needs a bridge build that issues the
+saved selected-PSP identity; adopting a restored current PSP host-side would
+risk reporting a foreign process exit.
+
+Evidence: `docs/evidence/qemu-doom-endpoint-clock-2026-12-01` and
+`docs/evidence/qemu-cold-exit-strict-2026-12-01`. DOSBox-X remains the default;
+no default-switch, parity-complete, CI, merge or release claim.
+
 ## Public nested DOS/TSR route and current SB16 count (2026-11-24)
 
 The paired authored parent now runs a nonresident child, an AH=31h resident

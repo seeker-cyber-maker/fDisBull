@@ -9,7 +9,11 @@ verification is host-heavy and confined to span endpoints; running it inside the
 span once inflated the DOSBox read from ~29 to ~123 ms/tic. The comparison
 classifies whether the historical ~4-7 tic deficit per
 1800 ms is an execution-rate/timer-source difference or a non-atomic
-window-endpoint artifact.
+window-endpoint artifact. Repeating a span does not qualify a claim: the
+residual offsets are systematic (QEMU -1.08 ms/tic in three independent runs;
+DOSBox +1.07 after the harness fix), so the trial retains its inconclusive
+verdict with the measured engine-time differential recorded and makes no
+execution-rate claim.
 """
 from __future__ import annotations
 

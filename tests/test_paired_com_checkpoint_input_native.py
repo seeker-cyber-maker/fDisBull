@@ -7,7 +7,9 @@ and once from a fresh Python/backend owner. This is a bounded authored COM
 checkpoint/input witness, not DOSBox/QEMU state-format or Doom parity. Fresh
 DOSBox-X restores stop at the pre-exit boundary by default for compatibility
 with installed binaries. An explicit candidate gate also requires cold DOSBox-X
-to observe the authored guest exit.
+to observe the authored guest exit; that path additionally requires the bridge
+to issue the saved selected-PSP identity from ``state.save``. Without it a
+restored guest returns to DOS and the owner cannot report ``guest_exit``.
 """
 from __future__ import annotations
 
@@ -241,6 +243,15 @@ def _capture_and_hot_restore(project, runtime, game, disk, backend):
         saved = _save_pre_input_checkpoint(debug, backend, "paired-com-pre-input.sav")
         info = project.debug_state_info(saved["artifact"])
         assert info["sha256"] == saved["sha256"]
+        if backend == "dosbox" and os.environ.get(_REQUIRE_DOSBOX_COLD_EXIT) == "1":
+            # The strict cold gate depends on this bridge capability. Fail here
+            # with the actual cause instead of timing out in a restored guest.
+            identity = (info.get("metadata") or {}).get("dos_process_identity")
+            assert identity is not None, (
+                "The strict DOSBox-X cold-exit gate requires the bridge to "
+                "issue dos_process_identity from state.save; the selected "
+                "bridge build issued none, so a fresh owner cannot arm "
+                "selected-process exit tracking")
         if backend == "qemu":
             assert saved["metadata"]["format"] == "fdisbull-qemu-dos-process-qcow2-v2"
         else:
