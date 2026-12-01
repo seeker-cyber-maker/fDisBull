@@ -1051,6 +1051,10 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         metadata = checkpoint['metadata']; data = checkpoint['data']
         if hashlib.sha256(data).hexdigest()!=checkpoint['sha256']:
             raise ValueError('Stored state hash mismatch')
+        state_format = metadata.get('format')
+        if isinstance(state_format, str) and state_format.startswith('fdisbull-qemu-'):
+            raise ValueError('QEMU native state cannot be loaded into DOSBox; '
+                             'select the qemu-dos backend or start a fresh fallback run')
         runtime_preflight=getattr(self,'_checkpoint_runtime_preflight',None)
         if runtime_preflight is not None:runtime_preflight(metadata)
         for field in ('source_sha256','version_sha256','emulator_sha256','runtime_load_segment','runtime_profile','game_dir'):

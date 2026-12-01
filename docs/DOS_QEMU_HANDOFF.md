@@ -1,5 +1,44 @@
 # DOSBox-X to QEMU: migration plan and handoff log
 
+## Strict cold DOS exit on the authored COM (2026-12-01)
+
+The strict DOSBox-X cold guest-exit gate remains unqualified on the installed
+binary and is now localized. The selected layers bridge issues no `dos_process_identity` from
+`state.save`, so a fresh owner restores the authored COM but cannot arm
+selected-process exit tracking. The restored guest returns to DOS, and `run()`
+times out at BIOS `F000:CA64` (guest 319 ms, 428 PIC ticks) instead of
+reporting exit 37. The opt-in gate now fails with that cause in about one
+second rather than after the child timeout; the default non-strict paired gate
+still passes in 12.35 s. Host-side identity validation already exists and is
+covered separately, so closing the gap needs a bridge build that issues the
+saved selected-PSP identity; adopting a restored current PSP host-side would
+risk reporting a foreign process exit.
+
+A later candidate does close these gates at current host source. Binary
+`bab81ba19db7014236ca8ee729f44d3d5624d8f18c30281e2a9fcebb345a2fda` (built
+2026-11-25 08:58) passes `tests/test_dos_guest_exit.py` 18/18 under the
+cold-identity guard in 8.82 s, including parent-selected-PSP ancestor tracking
+and forged-PSP rejection, and passes the strict paired authored-COM gate in
+13.09 s with cold exit 37 on both engines; its default gate passes in 11.16 s.
+The earlier pre-parent candidate `b9c1e051...` passes 16/18: the ancestor and
+forged-identity cases fail closed with different errors. The installed
+0.33.0 binary still fails the strict gate at the identity preflight; the
+0.34.1 release backend resolves to that same binary. Release v0.34.1's
+37-file bridge patch contains no identity code; the candidate patch keeps the
+same file set and adds five identity sites, with the 530-line patch-text delta
+stored beside the evidence. The candidate is not installed. Its source is now
+reproducible: the candidate patch applies cleanly to upstream baseline
+`029bd65c` and reproduces 35 of 37 files; the two remaining files carry the
+parent/ancestor edits in a 306-line built-tree delta, and baseline plus both
+patches reproduces all 37 patched files byte-for-byte (`built-tree-delta.patch`,
+SHA-256 `3036fbff...`). The delta is derived by diffing the built tree, the
+fork worktree is gone. A rebuild from the composed source (Homebrew clang
+23.1.6, SDL2 2.32.74, NASM 3.02, `make -j6`) produced a new binary
+`f412b816...` that passes the identity suite 18/18 in 9.03 s and the strict
+paired gate in 11.29 s; the rebuild and the candidate have different hashes. The cause of the difference is unverified.
+
+[Candidate and rebuild evidence](evidence/dosbox-cold-parent-psp-candidate-2026-12-01) · [Installed bridge evidence](evidence/qemu-cold-exit-strict-2026-12-01)
+
 ## Public nested DOS/TSR route and current SB16 count (2026-11-24)
 
 The paired authored parent now runs a nonresident child, an AH=31h resident
@@ -781,6 +820,25 @@ A clean private installation of the tool wheel built from
 rehearsal on macOS. Explicit `dosbox`, `dosbox-qemu` and `qemu-dos` each
 launched the same authored COM, restored its own checkpoint, observed exit 42
 and reaped the owner. Missing-input preflight cases spawned zero owners.
+A 2026-12-01 native state-separation rehearsal captured one checkpoint per
+backend on an authored COM and cross-loaded them. A live QEMU owner refused
+the `dosbox-x-native` state by name, stayed on the selected qemu-dos backend
+with the same owner pid; a DOSBox session refused
+the QEMU process checkpoint by name and remained in real mode. The retained
+DOSBox fallback, selected explicitly afterwards, completed the same source
+with guest exit 37.
+[Fallback rehearsal](../tests/test_dos_fallback_rehearsal_native.py)
+[Evidence](evidence/dosbox-fallback-rehearsal-2026-12-01)
+The same session also cancelled an armed virtual-clock key dispatch: the stop
+reported `requires_resolution` with no dispatch, further `run` refused with
+reschedule-or-cancel, the selected QEMU owner stayed alive, and `input_cancel_pending` resolved one edge explicitly. A rehearsal
+with a lost acknowledgement remains open. The installed 0.34.1
+kit has no native qemu-dos modules and its doctor admits only dosbox,
+dosbox-qemu and wine-qemu, even though its 0.33.0 backend symlink ships
+`qemu-system-x86_64`; see
+[final-kit evidence](evidence/final-kit-qemu-dos-absence-2026-12-01). The
+campaign stays unqualified.
+
 Native QEMU refused the DOSBox state while preserving the active session and
 its CPU state. Reopening the project showed three exited runs. The wheel
 reports `default_backend=dosbox`. The rehearsal did not inject an uncertain
@@ -8962,6 +9020,73 @@ The [native authored VGA evidence](evidence/qemu-scene1-frame-wait-2026-11-25/RE
 
 The shared scene evaluator and frame-probe schema have 391 focused host passes, including a simulated outer DOS runtime scope and fixed-input first-slice admission. The first native pass qualified only the authored QEMU VGA predicate and first-stop behavior on the earlier adapter source. A later guarded rerun after fixed-input and failure-cleanup edits was refused for memory pressure before VM launch. A subsequent guarded recheck on `10f09206` passed (`1 passed in 1.62s`), establishing the same bounded predicate/first-stop behavior on the current adapter. This does not compare DOSBox-X frame phase, prove application-frame completion, or qualify scene actions/navigation or broader game parity. DOSBox-X remains default; no CI.
 
+
+## Core diagnostics disposition candidate (2026-12-01)
+
+A review packet proposes treating `debug.output.read` and `debugger.execute_command`
+(HELP/CPU/PIC) as declared backend-specific semantic differences rather than drop-in RPC
+replacements: the supported QEMU diagnostics are the owner-bound process-log cursor and
+structured registers/memory, with no arbitrary human-monitor-command passthrough. Consumers
+that require the ordered DOSBox diagnostic stream keep selecting DOSBox-X. The candidate
+changes no code, inventory row or qualification; see
+[disposition candidate](evidence/core-diagnostics-disposition-candidate-2026-12-01).
+
+## Installed 0.34.1 fallback doctor failure (2026-12-01)
+
+A clean-environment doctor run against the installed `0.34.1-3aaac41` prefix fails its own
+`dosbox-qemu` self-test at launch: the package expects DOS guest `remote/dosbox_rpc.py`
+`b6112a55...` but the runtime shipped through the 0.33.0 backend symlink carries
+`c6f4ebcc...` (the other three resources match). The only QEMU-based fallback the release
+exposes is therefore unusable for the rehearsal, consistent with its mixed provenance. An
+earlier attempt was discarded because `PYTHONPATH` shadowed the installed package with the
+branch source; the retained run reports `0.34.1`. The release's DOSBox backend passes the
+full authored self-test (`1 passed`, 1.31 s). See [fallback doctor failure](evidence/release-dosbox-qemu-doctor-2026-12-01).
+
+## Branch wheel packaging (2026-12-01)
+
+A local no-isolation wheel build at `42b9352b` includes `qemu_dos_process.py`,
+`qemu_dos_checkpoint.py`, `dos_migration.py` and `data/dos-migration.json`. This records wheel contents. The wheel version is `0.33.0`, which collides with
+the existing 0.33.0 identity; the release cut must choose a version. No install, upload or
+publication. See [wheel packaging](evidence/branch-wheel-packaging-2026-12-01).
+
+## Final-kit release provenance root cause (2026-12-01)
+
+The installed `0.34.1-3aaac41` prefix was built from a tree that predates the QEMU-DOS
+modules: its `direct_url.json` points at `/private/tmp/fdisbull-033-final/dist/...`, its
+release commit `3aaac41` lacks `qemu_dos_process`, `qemu_dos_checkpoint`, `dos_migration`
+and the migration inventory, and that commit is not an ancestor of this branch (merge base
+`089c1841`). The installed candidate cannot run the rehearsal. It requires a package that includes these modules. Read-only audit:
+[release provenance](evidence/final-kit-release-provenance-2026-12-01).
+
+## QEMU-DOS doctor on the pinned runtime (2026-12-01)
+
+The current branch's `doctor --backend qemu-dos` passed all 11 checks against the pinned
+native executable (SHA-256 d311...) and reaped its one spawned process. The receipt reports
+version 0.33.0 for this branch. This is operator-visible admission evidence only: the
+installed 0.34.1 candidate still lacks the Python modules, so the fallback rehearsal is
+unchanged, and no campaign is qualified. See
+[doctor receipt summary](evidence/qemu-doctor-pinned-runtime-2026-12-01).
+
+## QEMU DOS history file recheck (2026-12-01)
+
+The complete `tests/test_qemu_dos_history_native.py` file passed 5/5 in 105.49 s on
+current source (166b6881) with the pinned native executable (SHA-256 d311...):
+branch expansion, cold restore into a child process, the python/json/script rewind
+routes, and input refusals that preserve the owned guest and prior history. The cold
+restore case dominates the duration; the three default routes alone were 6.87 s at
+702f5dd5. See [history file recheck](evidence/qemu-history-complete-recheck-2026-12-01).
+The environment's former layers path was missing; the runtime was selected by matching
+the recorded SHA-256, not by trusting the stale path.
+
+## QEMU DOS history route recheck (2026-12-01)
+
+`tests/test_qemu_dos_history_native.py::test_native_history_default_single_step_and_rewind_routes`
+passed all three surfaces at `702f5dd5` (`3 passed in 6.87s`) on the pinned native layers
+runtime: rewind-start, one recorded checkpoint, and a rewind that restored the ready PC and
+reaped the previous VM. Python, JSON `debug-rewind` with an owned run, and a saved
+`fdisbull-script-1` route behaved identically on the authored memory-rules guest.
+See [history route recheck](evidence/qemu-history-route-recheck-2026-12-01). Branches, cold
+restore, input refusals, full/delta retention and trials remain open; no campaign promotion.
 
 ## Paired authored COM core control (2026-11-25 UTC)
 

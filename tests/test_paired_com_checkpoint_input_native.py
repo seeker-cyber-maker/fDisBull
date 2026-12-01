@@ -7,7 +7,9 @@ and once from a fresh Python/backend owner. This is a bounded authored COM
 checkpoint/input witness, not DOSBox/QEMU state-format or Doom parity. Fresh
 DOSBox-X restores stop at the pre-exit boundary by default for compatibility
 with installed binaries. An explicit candidate gate also requires cold DOSBox-X
-to observe the authored guest exit.
+to observe the authored guest exit; that path additionally requires the bridge
+to issue the saved selected-PSP identity from ``state.save``. Without it a
+restored guest returns to DOS and the owner cannot report ``guest_exit``.
 """
 from __future__ import annotations
 
@@ -211,15 +213,44 @@ def _fresh_child(control_path):
                           **result), sort_keys=True))
 
 
+def _save_pre_input_checkpoint(debug, backend, name):
+    for attempt in range(5):
+        try:
+            return debug.save_state(name)
+        except Exception as exc:
+            if (backend != "dosbox" or "VGA mode change is pending" not in str(exc)
+                    or attempt == 4):
+                raise
+            # The layers backend refuses while vga.draw.resizing is set. Let the
+            # pending mode change execute, then return to the same pre-input
+            # poll landmark before retrying the checkpoint.
+            debug.run(guest_ms=20, timeout_ms=5000, fast_forward=True)
+            poll = _break_at(debug, backend, _POLL_RETURN_IP)
+            stopped = debug.run(timeout_ms=5000, fast_forward=True)
+            assert stopped["outcome"] == "breakpoint", stopped
+            assert _ip(debug.registers()) == _POLL_RETURN_IP
+            debug.delete_breakpoint(poll["breakpoint_id"])
+    raise AssertionError("unreachable")
+
+
 def _capture_and_hot_restore(project, runtime, game, disk, backend):
     with _open(project, runtime, game, disk, backend) as debug:
         origin_owner = _owner(debug, backend)
         poll = _reach_landmark(debug, backend)
         # Keep a stop-breakpoint identity out of the checkpoint controls.
         debug.delete_breakpoint(poll["breakpoint_id"])
-        saved = debug.save_state("paired-com-pre-input.sav")
+        saved = _save_pre_input_checkpoint(debug, backend, "paired-com-pre-input.sav")
         info = project.debug_state_info(saved["artifact"])
         assert info["sha256"] == saved["sha256"]
+        if backend == "dosbox" and os.environ.get(_REQUIRE_DOSBOX_COLD_EXIT) == "1":
+            # The strict cold gate depends on this bridge capability. Fail here
+            # with the actual cause instead of timing out in a restored guest.
+            identity = (info.get("metadata") or {}).get("dos_process_identity")
+            assert identity is not None, (
+                "The strict DOSBox-X cold-exit gate requires the bridge to "
+                "issue dos_process_identity from state.save; the selected "
+                "bridge build issued none, so a fresh owner cannot arm "
+                "selected-process exit tracking")
         if backend == "qemu":
             assert saved["metadata"]["format"] == "fdisbull-qemu-dos-process-qcow2-v2"
         else:
