@@ -67,10 +67,17 @@ the `run` extension accepts `timeout_ms` only. The guarded native gate passed
 1/1 in 13.56 s (start, 0x23700/66-byte module identity, read, breakpoint at
 base+2, step, register/memory edits, bounded run); 14 host contract tests and
 the 6 existing IDA DOSBox cases pass. Evidence:
-`docs/evidence/qemu-ida-endpoint-2026-12-01`; the packaged/offline consumer
-exercise and row qualification remain open. The candidate evidence is
+`docs/evidence/qemu-ida-endpoint-2026-12-01`. The packaged consumer path was
+exercised from a wheel built at `691c0ab6` and installed in a clean venv
+(capstone 5.0.9, iced-x86 1.21.0, lief 1.0.0, Pillow 12.3.0): doctor passed for
+qemu-dos (11 checks) and dosbox (13 checks), capabilities and dos-migration
+reported the installed path, a packaged IDA qemu-dos session completed
+start/read/breakpoint/step/edit/bounded run, and doctor refused qemu-dos with
+kernel/initramfs. The offline kit, a different interpreter and row
+qualification remain open (`docs/evidence/fdisbull-consumer-wheel-2026-12-01`).
+The candidate evidence is
 `docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01`; the
-installed-binary limitation and the endpoint decision remains
+installed-binary limitation and the endpoint decision remain
 `docs/evidence/qemu-doom-endpoint-clock-2026-12-01` and
 `docs/evidence/qemu-cold-exit-strict-2026-12-01`. DOSBox-X remains the default;
 no default-switch, parity-complete, CI, merge or release claim.

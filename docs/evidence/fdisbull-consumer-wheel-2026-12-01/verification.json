@@ -1,0 +1,65 @@
+{
+  "format": "fdisbull-packaged-consumer-evidence-1",
+  "date": "2026-12-01",
+  "status": "bounded local validation",
+  "source": {
+    "worktree_commit": "691c0ab613c312922fcd57d88c32e05e9e9da369",
+    "wheel": "fdisbull-0.33.0-py3-none-any.whl",
+    "wheel_sha256": "61a2ceb45e4a66f6d0d7df8ade9ea7527fd5b476783b4cb85b73560869fa2023",
+    "wheel_bytes": 3135270,
+    "build": "python -m pip wheel . --no-deps --no-build-isolation"
+  },
+  "consumer_environment": {
+    "venv": "clean venv without system site packages",
+    "python": "3.13.13",
+    "dependencies": {
+      "capstone": "5.0.9",
+      "iced-x86": "1.21.0",
+      "lief": "1.0.0",
+      "pillow": "12.3.0"
+    },
+    "imported_from": "site-packages (not the source tree)"
+  },
+  "runtime_inputs": {
+    "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "freedos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "dosbox_x_layers_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e"
+  },
+  "test_runs": [
+    {
+      "selection": "fdisbull doctor --backend qemu-dos",
+      "passed": true,
+      "checks_passed": 11,
+      "checks_failed": 0
+    },
+    {
+      "selection": "fdisbull doctor --backend dosbox",
+      "passed": true,
+      "checks_passed": 13,
+      "checks_failed": 0
+    },
+    {
+      "selection": "fdisbull capabilities / dos-migration from the installed wheel",
+      "observed": "capabilities reports imported_from site-packages and runtime 0.33.0; dos-migration reports in_progress, default_backend dosbox, native_backend qemu-dos"
+    },
+    {
+      "selection": "packaged IDA endpoint session against qemu-dos",
+      "passed": true,
+      "duration_seconds": 12.98,
+      "observed": "start, 0x23700/66-byte module, read, breakpoint at base+2, run stop, step, guarded register and memory edits, bounded run; endpoint.error None"
+    },
+    {
+      "selection": "fdisbull doctor --backend qemu-dos --kernel fake",
+      "refused": true,
+      "error": "Native QEMU doctor boots its authored image without a kernel/initramfs"
+    }
+  ],
+  "decision": "The packaged wheel serves the native DOS consumer path on the pinned runtimes while DOSBox-X remains the selectable default. This is a bounded consumer exercise, not consumer-row or campaign qualification.",
+  "qualification_limits": [
+    "The wheel carries pyproject version 0.33.0 from this branch, not the published 0.34.1 release artifact.",
+    "The clean venv used the host Python 3.13.13; a different interpreter and the offline kit remain unexercised.",
+    "One authored COM and the doctor authored images only; no real-game or vendor compatibility claim.",
+    "The IDA session used the installed package but still launched the pinned private QEMU binary and boot image.",
+    "No packaging publication, system install, default switch, CI, merge or inventory qualification."
+  ]
+}

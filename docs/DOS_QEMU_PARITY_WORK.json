@@ -2229,7 +2229,7 @@
       ],
       "remaining_work": [
         "Native DOS backend is implemented in the IDA endpoint with explicit boot-image, mcopy, firmware and backend admission; the packaged/offline consumer workflow in a clean process remains to be exercised.",
-        "Exercise the packaged wheel/offline runtime in a clean process through serve/debug, IDA and capability/doctor discovery; retain explicit refusals and backend selection."
+        "The packaged wheel was installed in a clean venv and exercised on 2026-12-01: doctor passed for qemu-dos (11 checks) and dosbox (13 checks), capabilities/dos-migration reported the installed path, and a packaged IDA qemu-dos session completed start/read/breakpoint/step/edit/bounded run; the offline kit, a different interpreter and row qualification remain open."
       ],
       "minimum_acceptance": [
         "The installed artifact exposes the same admitted contracts as source; missing native extensions never launch another backend silently.",
