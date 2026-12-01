@@ -9075,6 +9075,14 @@ that require the ordered DOSBox diagnostic stream keep selecting DOSBox-X. The c
 changes no code, inventory row or qualification; see
 [disposition candidate](evidence/core-diagnostics-disposition-candidate-2026-12-01).
 
+## Branch wheel packaging (2026-12-01)
+
+A local no-isolation wheel build at `42b9352b` includes `qemu_dos_process.py`,
+`qemu_dos_checkpoint.py`, `dos_migration.py` and `data/dos-migration.json`, so the branch
+is packaging-ready for the migration. The wheel version is `0.33.0`, which collides with
+the existing 0.33.0 identity; the release cut must choose a version. No install, upload or
+publication. See [wheel packaging](evidence/branch-wheel-packaging-2026-12-01).
+
 ## Final-kit release provenance root cause (2026-12-01)
 
 The installed `0.34.1-3aaac41` prefix was built from a tree that predates the QEMU-DOS

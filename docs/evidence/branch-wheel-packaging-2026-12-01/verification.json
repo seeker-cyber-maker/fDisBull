@@ -1,0 +1,28 @@
+{
+ "format": "fdisbull-sanitized-verification-1",
+ "date": "2026-12-01",
+ "source_commit": "42b9352b",
+ "kind": "local wheel build and content inspection; no install, upload or publication",
+ "wheel": {
+  "name": "fdisbull-0.33.0-py3-none-any.whl",
+  "sha256": "d76cecbcb75187cc9c8b8959a9269f93edab7ff8263417522f1df00247b4df19",
+  "version": "0.33.0",
+  "build": "python3 -m build --wheel --no-isolation"
+ },
+ "required_members": {
+  "fdisbull/qemu_dos_process.py": 92700,
+  "fdisbull/qemu_dos_checkpoint.py": 48776,
+  "fdisbull/dos_migration.py": 4580,
+  "fdisbull/data/dos-migration.json": 127880,
+  "fdisbull/qemu_machine.py": 151754
+ },
+ "notes": [
+  "The wheel carries the QEMU-DOS modules and the migration inventory, so the branch is packaging-ready for the migration.",
+  "The wheel version is 0.33.0 on this branch; a release cut must decide the version identity so it does not collide with the existing 0.33.0 release.",
+  "No install, upload or publication was performed."
+ ],
+ "limits": [
+  "Content inspection only; the wheel was not installed or exercised.",
+  "This does not qualify the wheel, decide its version or authorize a release."
+ ]
+}
