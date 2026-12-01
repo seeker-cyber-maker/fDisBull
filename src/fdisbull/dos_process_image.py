@@ -276,8 +276,12 @@ def prepare_process_disk(boot_image, source_path, source_sha256, helper_bytes,
                 except subprocess.TimeoutExpired as error:
                     raise TimeoutError('mcopy deadline expired while staging ' + guest_path) from error
                 except (OSError, subprocess.SubprocessError) as error:
+                    detail=getattr(error,'stderr',None)
+                    detail=(detail.decode('utf-8','replace').strip()
+                            if isinstance(detail,bytes) else str(detail or '')).strip()
                     raise ValueError('mcopy failed while staging ' + guest_path
-                                     + '; the private disk may be full or unwritable') from error
+                                     + '; the private disk may be full or unwritable'
+                                     + ('; ' + detail[:400] if detail else '')) from error
                 _remaining(deadline)
 
         _unchanged(disk, 'DOS boot image', deadline=deadline)

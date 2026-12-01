@@ -1,0 +1,59 @@
+{
+  "format": "fdisbull-ida-qemu-dos-endpoint-evidence-1",
+  "date": "2026-12-01",
+  "status": "bounded local validation",
+  "test_source_hashes": {
+    "src/fdisbull/ida_dosbox.py": "df813c80c89a7b006a3de1bd496f787211e0e40ad90ae57afaa973d46dc2e7cc",
+    "src/fdisbull/dos_process_image.py": "1c6dac4e60b2f8f542354236e3dd55b72b7cd860e63be3c64d15d8881455632a",
+    "tests/test_ida_qemu_dos_endpoint.py": "feada7727701ae17e47ba577a2714383ae7a9da771ecb1fd0d14ecdd1cf48b07",
+    "tests/test_ida_qemu_dos_native.py": "703f4ec661f11fa85e08d9cac5858e722634287ddb078755419803b23706e896"
+  },
+  "runtime_inputs": {
+    "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "freedos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "dosbox_x_layers_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e"
+  },
+  "test_runs": [
+    {
+      "selection": "tests/test_ida_qemu_dos_endpoint.py",
+      "passed": 14,
+      "failed": 0
+    },
+    {
+      "selection": "tests/test_ida_qemu_dos_native.py",
+      "guards": {"FDISBULL_REQUIRE_IDA_QEMU_DOS": "1"},
+      "passed": 1,
+      "failed": 0,
+      "duration_seconds": 13.56
+    },
+    {
+      "selection": "tests/test_ida_dosbox.py with the layers backend",
+      "passed": 6,
+      "failed": 0,
+      "duration_seconds": 7.85
+    },
+    {
+      "selection": "tests/test_dos_migration.py",
+      "passed": 9,
+      "failed": 0
+    }
+  ],
+  "observations": {
+    "module": {"base": 145152, "size": 66},
+    "source_prefix_hex": "b401cd1674fab400cd16a240",
+    "breakpoint": {"address": "base+2", "stop_kind": "breakpoint", "eip": 258},
+    "step": {"stop_kind": "step"},
+    "register_edit": {"before": 256, "after": 2882400001},
+    "memory_edit": {"readback_hex": "2900"},
+    "bounded_run": {"route": "client extension run(timeout_ms=50)", "context": "machine"},
+    "refusal": {"request": "run(guest_ms=20)", "message": "Native QEMU DOS run supports timeout_ms only; refused: guest_ms"}
+  },
+  "decision": "The IDA interface-31 endpoint admits the explicit native qemu-dos backend and serves start, module identity, read, breakpoint, run, step, guarded register/memory edits and bounded run against the pinned QEMU runtime. DOSBox-X remains the default; the row and campaign stay unqualified.",
+  "qualification_limits": [
+    "One authored COM route; not arbitrary DOS applications or real-game parity.",
+    "The run extension supports timeout_ms only on qemu-dos; guest_ms/fast_forward refuse explicitly.",
+    "Screenshot, trace, save/load-state, layers and click extensions were not exercised on this backend in this gate.",
+    "The packaged/offline wheel consumer exercise remains open.",
+    "No default switch, CI, merge, release or inventory qualification."
+  ]
+}

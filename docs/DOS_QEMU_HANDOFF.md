@@ -54,8 +54,22 @@ fork worktree is gone. A rebuild from the composed source (Homebrew clang
 23.1.6, SDL2 2.32.74, NASM 3.02, `make -j6`) produced a new binary
 `f412b816...` that passes the identity suite 18/18 in 9.03 s and the strict
 paired gate in 11.29 s; byte identity with the candidate is not established
-because the toolchain differs. Evidence:
-`docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01`. Evidence for the
+because the toolchain differs.
+
+The IDA interface-31 endpoint now admits an explicit native `qemu-dos` backend.
+It requires the DOS boot image and accepts optional mcopy, firmware, transport,
+checkpoint and profile options; kernel/initramfs/files, a requested window and
+DOS boot options on the DOSBox backends stay refused. Control uses the public
+machine API: breakpoints are QEMU TCG stops, continue is a bounded run slice per
+poll because asynchronous resume refuses active user breakpoints, step/pause use
+the native controls, register and memory edits are guarded readback edits, and
+the `run` extension accepts `timeout_ms` only. The guarded native gate passed
+1/1 in 13.56 s (start, 0x23700/66-byte module identity, read, breakpoint at
+base+2, step, register/memory edits, bounded run); 14 host contract tests and
+the 6 existing IDA DOSBox cases pass. Evidence:
+`docs/evidence/qemu-ida-endpoint-2026-12-01`; the packaged/offline consumer
+exercise and row qualification remain open. The candidate evidence is
+`docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01`; the
 installed-binary limitation and the endpoint decision remains
 `docs/evidence/qemu-doom-endpoint-clock-2026-12-01` and
 `docs/evidence/qemu-cold-exit-strict-2026-12-01`. DOSBox-X remains the default;

@@ -2212,7 +2212,7 @@
         "remote-tool-consumers"
       ],
       "qualification": "unqualified",
-      "implementation": "cli_json_doctor_present_ida_native_backend_missing",
+      "implementation": "cli_json_doctor_and_ida_native_dos_endpoint_present; packaged_consumer_exercise_pending",
       "source_paths": [
         "src/fdisbull/cli.py",
         "src/fdisbull/ida_dosbox.py",
@@ -2228,7 +2228,7 @@
         "fallback-dosbox-qemu"
       ],
       "remaining_work": [
-        "Add the native DOS backend to the IDA endpoint: current constructor/parser accept only dosbox and dosbox-qemu.",
+        "Native DOS backend is implemented in the IDA endpoint with explicit boot-image, mcopy, firmware and backend admission; the packaged/offline consumer workflow in a clean process remains to be exercised.",
         "Exercise the packaged wheel/offline runtime in a clean process through serve/debug, IDA and capability/doctor discovery; retain explicit refusals and backend selection."
       ],
       "minimum_acceptance": [
