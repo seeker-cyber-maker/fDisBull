@@ -877,7 +877,12 @@ The same session also cancelled an armed virtual-clock key dispatch: the stop
 reported `requires_resolution` with no dispatch, further `run` refused with
 reschedule-or-cancel, the owner stayed on qemu-dos with no replay or fallback
 launch, and `input_cancel_pending` resolved one edge explicitly. A rehearsal
-on the final delivery kit remains open; the campaign stays unqualified.
+on the final delivery kit is blocked on a release cut: the published 0.34.1
+kit has no native qemu-dos modules and its doctor admits only dosbox,
+dosbox-qemu and wine-qemu, even though its 0.33.0 backend symlink ships
+`qemu-system-x86_64`; see
+[final-kit evidence](evidence/final-kit-qemu-dos-absence-2026-12-01). The
+campaign stays unqualified.
 Native QEMU refused the DOSBox state while preserving the active session and
 its CPU state. Reopening the project showed three exited runs. The wheel
 reports `default_backend=dosbox`. The rehearsal did not inject an uncertain
