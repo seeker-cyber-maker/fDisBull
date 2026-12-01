@@ -9065,6 +9065,16 @@ The [native authored VGA evidence](evidence/qemu-scene1-frame-wait-2026-11-25/RE
 The shared scene evaluator and frame-probe schema have 391 focused host passes, including a simulated outer DOS runtime scope and fixed-input first-slice admission. The first native pass qualified only the authored QEMU VGA predicate and first-stop behavior on the earlier adapter source. A later guarded rerun after fixed-input and failure-cleanup edits was refused for memory pressure before VM launch. A subsequent guarded recheck on `10f09206` passed (`1 passed in 1.62s`), establishing the same bounded predicate/first-stop behavior on the current adapter. A further recheck at `2369d667` passed (`1 passed in 2.47s`) on the current source; see [recheck evidence](evidence/qemu-scene1-frame-wait-recheck-2026-12-01). This does not compare DOSBox-X frame phase, prove application-frame completion, or qualify scene actions/navigation or broader game parity. DOSBox-X remains default; no CI.
 
 
+## QEMU DOS history route recheck (2026-12-01)
+
+`tests/test_qemu_dos_history_native.py::test_native_history_default_single_step_and_rewind_routes`
+passed all three surfaces at `702f5dd5` (`3 passed in 6.87s`) on the pinned native layers
+runtime: rewind-start, one recorded checkpoint, and a rewind that restored the ready PC and
+reaped the previous VM. Python, JSON `debug-rewind` with an owned run, and a saved
+`fdisbull-script-1` route behaved identically on the authored memory-rules guest.
+See [history route recheck](evidence/qemu-history-route-recheck-2026-12-01). Branches, cold
+restore, input refusals, full/delta retention and trials remain open; no campaign promotion.
+
 ## Paired authored COM core control (2026-11-25 UTC)
 
 One guarded paired native test passed (`1 passed in 6.32s`) for identical authored COM input. Both backends reached a source-relative breakpoint, resumed and paused with the selected guest still active, and returned guest exit code 37 from a separate identical exit COM. Their emulator owners were reaped with code 0. The [sanitized core-control record](evidence/qemu-core-control-paired-2026-11-25/README.md) keeps the fixture and runtime identities outside the claim.
