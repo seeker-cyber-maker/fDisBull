@@ -9075,6 +9075,17 @@ that require the ordered DOSBox diagnostic stream keep selecting DOSBox-X. The c
 changes no code, inventory row or qualification; see
 [disposition candidate](evidence/core-diagnostics-disposition-candidate-2026-12-01).
 
+## Installed 0.34.1 fallback doctor failure (2026-12-01)
+
+A clean-environment doctor run against the installed `0.34.1-3aaac41` prefix fails its own
+`dosbox-qemu` self-test at launch: the package expects DOS guest `remote/dosbox_rpc.py`
+`b6112a55...` but the runtime shipped through the 0.33.0 backend symlink carries
+`c6f4ebcc...` (the other three resources match). The only QEMU-based fallback the release
+exposes is therefore unusable for the rehearsal, consistent with its mixed provenance. An
+earlier attempt was discarded because `PYTHONPATH` shadowed the installed package with the
+branch source; the retained run reports `0.34.1`. See
+[fallback doctor failure](evidence/release-dosbox-qemu-doctor-2026-12-01).
+
 ## Branch wheel packaging (2026-12-01)
 
 A local no-isolation wheel build at `42b9352b` includes `qemu_dos_process.py`,
