@@ -1,0 +1,39 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "source_commit": "2369d667",
+  "test": {
+    "path": "tests/test_qemu_scene1_frame_wait_native.py",
+    "name": "test_native_scene1_frame_wait_matches_immediately_and_honors_first_stop",
+    "result": "passed",
+    "passed": 1,
+    "failed": 0,
+    "duration_seconds": 2.47,
+    "opt_in_flags": [
+      "FDISBULL_REQUIRE_QEMU_CLOCK=1",
+      "FDISBULL_REQUIRE_QEMU_SCENE1_FRAME_WAIT=1"
+    ]
+  },
+  "pinned_inputs": {
+    "qemu_runtime_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "dos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "mcopy_sha256": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+    "nasm_sha256": "5d22db7ed80aee4eb0e1cb5ff8a87e40294012f6ddf943601556922d5128b725",
+    "qemu_firmware_manifest": {
+      "files": 8,
+      "sha256": "e4de00a7e22c9865f5b4e1b8665ee2e5c2b1d777904b063201389b78fbacd5f9",
+      "method": "sorted relative path + NUL + per-file SHA-256 + newline, hashed"
+    }
+  },
+  "observations": {
+    "scene_profile": "fdisbull-scene-1",
+    "frame_source": "qemu_completed_source_raster",
+    "immediate_match": "the saved pixel predicate matched the retained raster with guest_elapsed_ns == 0 and one matched poll",
+    "first_stop": "a deliberately mismatching scene waited one measured slice and preserved the first native dispatch breakpoint without another frame probe"
+  },
+  "limits": [
+    "One authored VGA witness and one test case; no DOSBox-X frame-phase comparison.",
+    "No application-frame completion, scene actions, navigation, text or workflow qualification.",
+    "Recheck only: no adapter change, campaign promotion, merge or default switch."
+  ]
+}

@@ -1016,11 +1016,15 @@ class QemuDOSProcessSession(QemuFetchTraceMixin, QemuScreenshotHookMixin, QemuSc
     def load_state(self, artifact, *, timeout_ms=60000):
         from .qemu_dos_checkpoint import PROCESS_FORMATS, load_process_state
         row = self.project.db.execute('SELECT metadata FROM debug_artifacts WHERE id=?', (artifact,)).fetchone()
-        if row is not None and json.loads(row['metadata']).get('format') == 'fdisbull-qemu-dos-le-checkpoint-1':
+        metadata = json.loads(row['metadata']) if row is not None else None
+        if metadata is not None and metadata.get('format') == 'dosbox-x-native':
+            raise ValueError('DOSBox native state cannot be loaded as a QEMU DOS process checkpoint; '
+                             'start an explicit dosbox fallback session')
+        if metadata is not None and metadata.get('format') == 'fdisbull-qemu-dos-le-checkpoint-1':
             raise ValueError('LE source checkpoints require load_le_source_state; no MZ source authority is restored')
-        if row is not None and json.loads(row['metadata']).get('format') == 'fdisbull-qemu-owned-machine-qcow2-v1':
+        if metadata is not None and metadata.get('format') == 'fdisbull-qemu-owned-machine-qcow2-v1':
             raise ValueError('Owned-machine artifacts require load_machine_state; no DOS source binding is restored')
-        if row is not None and json.loads(row['metadata']).get('format') in PROCESS_FORMATS:
+        if metadata is not None and metadata.get('format') in PROCESS_FORMATS:
             return load_process_state(self, artifact, timeout_ms)
         return self._load_entry_state_v1(artifact, timeout_ms=timeout_ms)
 

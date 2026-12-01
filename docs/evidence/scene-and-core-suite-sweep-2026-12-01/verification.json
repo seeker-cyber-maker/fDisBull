@@ -1,0 +1,28 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "source_commit": "ddea47b0",
+  "environment": {
+    "python": "3.13.13",
+    "admission": "FDISBULL_REQUIRE_QEMU_LAYERS=1 with the pinned native executable (SHA-256 d311...)",
+    "inputs": "dos boot image 552f..., mcopy 8573..., nasm 5d22..., firmware manifest e4de..."
+  },
+  "runs": [
+    {
+      "command": "python3 -m pytest tests/test_qemu_scene_act_native.py tests/test_runtime_scene_actions.py tests/test_qemu_scene_act.py -q",
+      "passed": 92,
+      "failed": 0,
+      "duration_seconds": 8.64
+    },
+    {
+      "command": "python3 -m pytest tests/test_qemu_pipe.py tests/test_runtime_source_matching.py tests/test_qemu_dos.py -q",
+      "passed": 61,
+      "failed": 0,
+      "duration_seconds": 5.28
+    }
+  ],
+  "limits": [
+    "Affected-contract witness selection; no campaign qualification and no vendor comparison.",
+    "No code change; runs confirm the suites still pass on the current branch."
+  ]
+}
