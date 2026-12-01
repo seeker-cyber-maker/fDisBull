@@ -17,26 +17,29 @@ from .service import PlayService
 MAX_DEFINITION = 48 * 1024
 
 
-def read_definition(path):
+def read_definition(path, *, limit=MAX_DEFINITION, label="Harness definition"):
     """Read a small declarative JSON object without following special files."""
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(path, flags)
     with os.fdopen(descriptor, "rb") as source:
         info = os.fstat(source.fileno())
         if not stat.S_ISREG(info.st_mode):
-            raise ValueError("Harness definition must be a regular JSON file.")
-        if info.st_size > MAX_DEFINITION:
-            raise ValueError("Harness definition exceeds 48 KiB.")
-        data = source.read(MAX_DEFINITION + 1)
-    if len(data) > MAX_DEFINITION:
-        raise ValueError("Harness definition exceeds 48 KiB.")
+            raise ValueError(f"{label} must be a regular JSON file.")
+        if info.st_size > limit:
+            raise ValueError(f"{label} exceeds {limit // 1024} KiB.")
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{label} exceeds {limit // 1024} KiB.")
 
     def reject_constant(value):
-        raise ValueError("Harness definition contains a non-JSON number.")
+        raise ValueError(f"{label} contains a non-JSON number.")
 
-    definition = json.loads(data, parse_constant=reject_constant)
+    try:
+        definition = json.loads(data, parse_constant=reject_constant)
+    except RecursionError as error:
+        raise ValueError(f"{label} exceeds JSON nesting bounds.") from error
     if not isinstance(definition, dict):
-        raise ValueError("Harness definition must be a JSON object.")
+        raise ValueError(f"{label} must be a JSON object.")
     return definition
 
 
@@ -73,11 +76,11 @@ def parser():
     coordinate.add_argument("--directory", required=True, help="Private coordinator directory (0700).")
     coordinate.add_argument("--ownership-viewer", required=True, help="SHA-256 binding for the selected viewer.")
     for name in ("status", "frame", "control", "play", "pause", "key", "type", "click", "close",
-                 "harness-list", "harness-info", "harness-save", "act",
+                 "harness-list", "harness-info", "harness-save", "act", "z-save", "z-info",
                  "turn-claim", "turn-check", "turn-release", "coordinator-close"):
         command = commands.add_parser(name)
         command.add_argument("--session", required=True, help="Path to private session.json descriptor.")
-        if name not in ("status", "frame", "harness-list", "harness-info",
+        if name not in ("status", "frame", "harness-list", "harness-info", "z-info",
                         "turn-claim", "turn-check", "turn-release", "coordinator-close"):
             command.add_argument("--lease", required=True, help="Previously saved status/response JSON; prevents stale-owner actions.")
         if name == "frame":
@@ -100,11 +103,13 @@ def parser():
             command.add_argument("--button", choices=("left", "right", "middle"), default="left")
             command.add_argument("--mode-id", type=int, required=True)
             command.add_argument("--frame-id", type=int, required=True)
-        elif name == "harness-info":
+        elif name in ("harness-info", "z-info"):
             command.add_argument("revision")
         elif name == "harness-save":
             command.add_argument("--definition", required=True, help="Declarative JSON file, at most 48 KiB.")
             command.add_argument("--parent", help="Parent revision for a new immutable branch.")
+        elif name == "z-save":
+            command.add_argument("--definition", required=True, help="AGI slice JSON file, at most 64 KiB. The complete RPC request must also fit in 64 KiB.")
         elif name == "act":
             command.add_argument("revision")
             command.add_argument("name")
@@ -173,7 +178,12 @@ def main(argv=None):
             params = {"definition": read_definition(args.definition)}
             if args.parent is not None:
                 params["parent"] = args.parent
-        elif args.command == "harness-info":
+        elif args.command == "z-save":
+            from .agi_slice import LIMIT, encode_slice
+            definition = read_definition(args.definition, limit=LIMIT, label="AGI slice definition")
+            encode_slice(definition)
+            params = {"definition": definition}
+        elif args.command in ("harness-info", "z-info"):
             params = {"revision": args.revision}
         elif args.command == "act":
             params = {"revision": args.revision, "name": args.name}
