@@ -134,6 +134,51 @@ including a game restore or a sound completion targeting that flag. An empty
 list means the helper could establish no such link in the supplied LOGIC.
 Current action availability remains unknown.
 
+### Save and reopen a pickup slice
+
+A slice stores the pickup's inventory effects, position predicates, remaining
+guards and provenance for one executable, LOGIC resource and room. A private
+DotBox control store can keep multiple immutable revisions. Use the returned
+name to select a revision when another process reopens the store.
+
+```python
+from dotbox.agi_slice import build_slice, load_slice, save_slice
+from dotbox.store import ControlStore
+
+with ControlStore(store_path, program=executable_path) as store:
+    doc = build_slice(logic, program_sha256=store.source_binding_sha256(), room=room_number)
+    revision = save_slice(store, doc)
+
+with ControlStore(store_path) as reopened:
+    saved = load_slice(reopened, revision)
+    assert saved == doc
+```
+
+The revision name is `zslice-<sha256>.json`. Its digest covers the canonical
+slice JSON. Re-saving the same document reuses its revision. Changing a room
+or action creates another revision. A previously exported
+`dotbox-agi-z-slice-1` JSON document can be saved under its original name in a
+store bound to the same program bytes. Both reading and writing check the
+store's source version. Keep the database and exported game-specific documents
+in the private project workspace.
+
+For a running DotBox service, use its session descriptor and a current lease.
+
+```sh
+dotbox status --session "$session" > lease.json
+dotbox z-save --session "$session" --lease lease.json --definition slice.json
+dotbox z-info --session "$session" "$revision"
+```
+
+Use the `result.revision` from the save response for `$revision`. A slice
+definition can occupy up to 64 KiB. The complete authenticated service request
+must also fit in 64 KiB. The offline Python API accepts the full document limit.
+For a frozen observation, call
+`observe_slice(saved, snapshot, expected_context=context)` with the expected
+run, generation and frame. A missing pose or a mismatched binding, room or
+context leaves the position result unknown. A matching position alone cannot
+establish that an action is currently available.
+
 Read `dotbox agi inspect --help` for the command arguments. The current census
 inspects a bounded resource set; it does not yet offer a per-LOGIC CLI filter.
 Retain the manifest and report so subsequent near-term work can consult them

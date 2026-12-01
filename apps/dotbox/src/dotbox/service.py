@@ -14,8 +14,8 @@ import uuid
 PROTOCOL = "dotbox-1"
 MAX_REQUEST = 65536
 MAX_RESPONSE = 12 * 1024 * 1024
-MUTATIONS = {"control", "play", "pause", "key", "type", "click", "close", "harness-save", "act"}
-READS = {"status", "frame", "harness-list", "harness-info"}
+MUTATIONS = {"control", "play", "pause", "key", "type", "click", "close", "harness-save", "act", "z-save"}
+READS = {"status", "frame", "harness-list", "harness-info", "z-info"}
 BRIDGE_OPS = {"bridge-open", "bridge-challenge", "bridge-observe", "bridge-invalidate"}
 TURN_OPS = {"turn-claim", "turn-check", "turn-release"}
 
@@ -220,6 +220,10 @@ class PlayService:
             return self.backend.harness_info(params)
         if op == "harness-save":
             return self.backend.harness_save(params)
+        if op == "z-save":
+            return self.backend.z_save(params)
+        if op == "z-info":
+            return self.backend.z_info(params)
         if op == "close":
             self.stop_requested.set()
             return {"status": "closing"}

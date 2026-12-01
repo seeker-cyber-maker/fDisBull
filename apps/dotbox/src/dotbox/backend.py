@@ -279,12 +279,25 @@ class DOSBoxBackend:
         payload, metadata = self._decode_screenshot(reply)
         return {**metadata, 'format': 'png', 'png_base64': base64.b64encode(payload).decode('ascii')}
 
-    def _harness(self):
+    def _control_store(self):
         self._check_thread()
         if self._closed:
             raise RuntimeError('Backend is closed')
+        return self._project
+
+    def z_save(self, params):
+        from .agi_slice import save_slice
+        data = _parameters(params, ('definition',), ('definition',))
+        return {'revision': save_slice(self._control_store(), data['definition'])}
+
+    def z_info(self, params):
+        from .agi_slice import load_slice
+        data = _parameters(params, ('revision',), ('revision',))
+        return load_slice(self._control_store(), data['revision'])
+
+    def _harness(self):
         from .harness import HarnessLibrary
-        return HarnessLibrary(self._project, version=1, validate_keyboard=self._validate_keyboard)
+        return HarnessLibrary(self._control_store(), version=1, validate_keyboard=self._validate_keyboard)
 
     def harness_list(self):
         return self._harness().list()
