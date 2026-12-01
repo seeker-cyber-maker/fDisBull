@@ -1,0 +1,71 @@
+{
+  "format": "fdisbull-fallback-rehearsal-evidence-1",
+  "date": "2026-12-01",
+  "status": "bounded rehearsal; campaign unqualified",
+  "base_commit": "37c2422b",
+  "runtimes": {
+    "dosbox_x_layers_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "freedos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"
+  },
+  "authored_source": {
+    "name": "CHECK.COM",
+    "sha256": "c804e4c42917a142c116ac7ec0d0ca2447a9a286e28e3d7bb0dbba1223332be4",
+    "behavior": "polls BIOS INT 16h AH=01h, stores the pressed key and marker at +0x40, waits two BIOS ticks, exits 37"
+  },
+  "captured_states": {
+    "dosbox-x-native": "6124d6e9610e6601d375a617b876f141a99f6c481e5f0a9a7a37e74b3300e763",
+    "fdisbull-qemu-dos-process-qcow2-v2": "d1fc8f169f267c33e4ecaf27c4ec40053710b9e7facffaef1508699e22164b86"
+  },
+  "cross_loads": {
+    "qemu_loads_dosbox_state": {
+      "refused": true,
+      "error": "DOSBox native state cannot be loaded as a QEMU DOS process checkpoint; start an explicit dosbox fallback session",
+      "owner_stayed_alive": true,
+      "owner_pid_reused": true,
+      "fallback_launched": false
+    },
+    "dosbox_loads_qemu_state": {
+      "refused": true,
+      "error": "QEMU native state cannot be loaded into DOSBox; select the qemu-dos backend or start a fresh fallback run",
+      "session_stayed_real_mode": true
+    }
+  },
+  "explicit_fallback": {
+    "backend": "dosbox",
+    "selection": "explicit after the QEMU refusal",
+    "authored_exit_code": 37
+  },
+  "test_runs": [
+    {
+      "selection": "tests/test_dos_fallback_rehearsal_native.py",
+      "passed": true,
+      "duration_seconds": 10.61,
+      "environment": "FDISBULL_REQUIRE_DOSBOX_FALLBACK_REHEARSAL=1 and the pinned QEMU DOS runtimes"
+    },
+    {
+      "selection": "tests/test_dos_guest_exit.py tests/test_dos_qemu.py tests/test_ida_qemu_dos_endpoint.py",
+      "passed": 33,
+      "skipped": 8,
+      "duration_seconds": 10.22
+    },
+    {
+      "selection": "tests/test_paired_com_checkpoint_input_native.py",
+      "passed": true,
+      "duration_seconds": 10.5,
+      "environment": "standard paired gate; strict cold-exit requirement unset"
+    }
+  ],
+  "code_changes": [
+    "src/fdisbull/qemu_dos_process.py: load_state refuses dosbox-x-native by name before any restore",
+    "src/fdisbull/debugger.py: _restore_native_checkpoint refuses fdisbull-qemu-* formats before compatibility checks",
+    "tests/test_dos_fallback_rehearsal_native.py: two-backend capture, cross-load refusal, explicit fallback completion"
+  ],
+  "decision": "Native checkpoints do not cross engines: each backend accepts only its own serializer, a refused cross-load does not restart or switch a live owner, and DOSBox remains an explicitly selected working fallback that completes the authored source.",
+  "campaign_limits": [
+    "The uncertain-dispatch rehearsal is not covered; no timeout or ambiguous-guest-state retry behavior was exercised.",
+    "No rehearsal on the final delivery kit or offline clean machine.",
+    "One authored COM; no real-game, vendor or hardware compatibility.",
+    "No removal review, default switch, merge or inventory qualification."
+  ]
+}

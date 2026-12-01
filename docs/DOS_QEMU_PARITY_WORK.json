@@ -2511,10 +2511,11 @@
         "fallback-dosbox-qemu"
       ],
       "historical_records": [
-        "docs/DOS_QEMU_HANDOFF.md#paired-dos-lifecycle-and-fallback-rehearsal-2026-11-23"
+        "docs/DOS_QEMU_HANDOFF.md#paired-dos-lifecycle-and-fallback-rehearsal-2026-11-23",
+   "docs/evidence/dosbox-fallback-rehearsal-2026-12-01"
       ],
       "missing_checks": [
-        "The pinned local macOS wheel passed explicit three-backend selection, checkpoint compatibility, doctor/setup refusal and clean exit on an authored COM. A separate uncertain-dispatch check and rehearsal on the final delivery kit remain open."
+        "The pinned local macOS wheel passed explicit three-backend selection, checkpoint compatibility, doctor/setup refusal and clean exit on an authored COM. A separate uncertain-dispatch check and rehearsal on the final delivery kit remain open. A bounded fallback rehearsal on 2026-12-01 captured one native state per backend on an authored COM, refused each state in the other backend by name without restarting or switching the live owner, and completed the authored source in the explicitly selected DOSBox fallback (exit 37; docs/evidence/dosbox-fallback-rehearsal-2026-12-01). The uncertain-dispatch rehearsal and a rehearsal on the final delivery kit remain open."
       ],
       "accept": [
         "Both retained selectors remain usable; no automatic retry/fallback after an uncertain action.",

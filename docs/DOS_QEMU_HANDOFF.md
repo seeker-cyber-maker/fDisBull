@@ -863,6 +863,18 @@ A clean private installation of the tool wheel built from
 rehearsal on macOS. Explicit `dosbox`, `dosbox-qemu` and `qemu-dos` each
 launched the same authored COM, restored its own checkpoint, observed exit 42
 and reaped the owner. Missing-input preflight cases spawned zero owners.
+
+A 2026-12-01 native state-separation rehearsal captured one checkpoint per
+backend on an authored COM and cross-loaded them. A live QEMU owner refused
+the `dosbox-x-native` state by name, stayed on the selected qemu-dos backend
+with the same owner pid, and launched no fallback; a DOSBox session refused
+the QEMU process checkpoint by name and remained in real mode. The retained
+DOSBox fallback, selected explicitly afterwards, completed the same source
+with guest exit 37.
+[Fallback rehearsal](../tests/test_dos_fallback_rehearsal_native.py)
+[Evidence](evidence/dosbox-fallback-rehearsal-2026-12-01)
+The uncertain-dispatch rehearsal and a rehearsal on the final delivery kit
+remain open; the campaign stays unqualified.
 Native QEMU refused the DOSBox state while preserving the active session and
 its CPU state. Reopening the project showed three exited runs. The wheel
 reports `default_backend=dosbox`. The rehearsal did not inject an uncertain
