@@ -9075,6 +9075,17 @@ that require the ordered DOSBox diagnostic stream keep selecting DOSBox-X. The c
 changes no code, inventory row or qualification; see
 [disposition candidate](evidence/core-diagnostics-disposition-candidate-2026-12-01).
 
+## QEMU DOS history file recheck (2026-12-01)
+
+The complete `tests/test_qemu_dos_history_native.py` file passed 5/5 in 105.49 s on
+current source (166b6881) with the pinned native executable (SHA-256 d311...):
+branch expansion, cold restore into a child process, the python/json/script rewind
+routes, and input refusals that preserve the owned guest and prior history. The cold
+restore case dominates the duration; the three default routes alone were 6.87 s at
+702f5dd5. See [history file recheck](evidence/qemu-history-complete-recheck-2026-12-01).
+The environment's former layers path was missing; the runtime was selected by matching
+the recorded SHA-256, not by trusting the stale path.
+
 ## QEMU DOS history route recheck (2026-12-01)
 
 `tests/test_qemu_dos_history_native.py::test_native_history_default_single_step_and_rewind_routes`
