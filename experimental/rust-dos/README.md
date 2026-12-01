@@ -35,15 +35,15 @@ RUST_DOS_BIN=/path/to/rust-dos/target/release/rust-dos \
   python3 -m pytest tests/test_rust_dos_probe.py -q
 ```
 
-The real-binary test skips when `RUST_DOS_BIN` is unset or not executable;
-the pure checks always run.
+The real-binary test skips when `RUST_DOS_BIN` is unset; a set value must
+point to an executable. The pure checks always run.
 
 ## Observed receipt
 
 `docs/evidence/rust-dos-probe-2026-12-01.json` records a macOS arm64 run
 against Rust-DOS 1.9.4 at commit `645869c`:
 
-- 3 tests passed in 2.66 s;
+- 3 tests passed in 1.86 s;
 - debug server ready in 0.093 s;
 - typed command delivered in 0.633 s;
 - full probe completed in 1.515 s;

@@ -51,7 +51,8 @@ class RustDOSProbe:
             raise RustDOSProbeError('Expected an executable Rust-DOS binary')
         if not game_dir.is_dir():
             raise RustDOSProbeError('Expected an existing game directory')
-        if any(c in str(executable) + str(game_dir) for c in '\r\n\0'):
+        if any(c in str(executable) + str(game_dir) + str(log_path or '')
+               for c in '\r\n\0'):
             raise RustDOSProbeError('Paths cannot contain line breaks or NUL')
         if not 0 < boot_timeout <= 300:
             raise RustDOSProbeError('boot_timeout must be between 0 and 300 seconds')
@@ -95,14 +96,18 @@ class RustDOSProbe:
         self._reader = threading.Thread(target=self._read_output, daemon=True)
         self._reader.start()
         deadline = time.monotonic() + self.boot_timeout
-        while self.base_url is None:
-            if self.process.poll() is not None:
-                raise RustDOSProbeError(
-                    'Rust-DOS exited before its debug server started: '+self.tail())
-            if time.monotonic() >= deadline:
-                raise RustDOSProbeError(
-                    'Rust-DOS did not announce a debug server: '+self.tail())
-            time.sleep(0.05)
+        try:
+            while self.base_url is None:
+                if self.process.poll() is not None:
+                    raise RustDOSProbeError(
+                        'Rust-DOS exited before its debug server started: '+self.tail())
+                if time.monotonic() >= deadline:
+                    raise RustDOSProbeError(
+                        'Rust-DOS did not announce a debug server: '+self.tail())
+                time.sleep(0.05)
+        except BaseException:
+            self.close()
+            raise
         return self
 
     def _read_output(self):
