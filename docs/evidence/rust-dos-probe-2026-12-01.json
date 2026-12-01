@@ -39,6 +39,10 @@
   },
   "artifacts": {
     "screenshot_bytes": 16156,
+    "screenshot_width": 640,
+    "screenshot_height": 400,
+    "screenshot_bit_depth": 8,
+    "screenshot_color_type": "RGBA",
     "screenshot_sha256": "3515ee6fd3ebebaae616f550855795f2959f216af15dc8f3bee505eed3b7ad38",
     "emulator_log_sha256": "c07b73e28d73309c3d43611206071e4a71c46ec3461cf1d5e40adab0a09e331c"
   },

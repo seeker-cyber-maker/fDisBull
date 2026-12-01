@@ -47,8 +47,8 @@ against Rust-DOS 1.9.4 at commit `645869c`:
 - debug server ready in 0.093 s;
 - typed command delivered in 0.633 s;
 - full probe completed in 1.515 s;
-- 16,156-byte PNG screenshot; screen showed `C:\>PROBE.BAT`,
-  `RUSTDOS_PROBE_OK`.
+- 16,156-byte 640x400 text-mode RGBA PNG screenshot; screen showed
+  `C:\>PROBE.BAT`, `RUSTDOS_PROBE_OK`.
 
 ## Not tested
 

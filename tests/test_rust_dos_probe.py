@@ -1,5 +1,6 @@
 """Experimental Rust-DOS probe: pure checks, plus a real binary when supplied."""
 import os
+import struct
 from pathlib import Path
 
 import pytest
@@ -46,4 +47,6 @@ def test_real_rust_dos_hidden_boot_text_input_screenshot_and_quit(tmp_path):
         png = probe.screenshot(timeout=30.0)
         assert png.startswith(b'\x89PNG\r\n\x1a\n')
         assert len(png) > 100
+        width, height = struct.unpack('>II', png[16:24])
+        assert (width, height) == (640, 400)
     assert probe.returncode is not None
