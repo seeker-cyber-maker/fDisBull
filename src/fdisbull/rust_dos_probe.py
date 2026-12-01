@@ -12,17 +12,18 @@ directory; the probe never downloads or builds Rust-DOS.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
+import socket
 import subprocess
 import threading
 import time
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 DEBUG_SERVER_LINE = re.compile(
-    r'Debug server listening on http://(127\.0\.0\.1|localhost):(\d+)/?')
+    r'Debug server listening on http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/?\s*$')
 MAX_JSON_BYTES = 4 * 1024 * 1024
 MAX_SCREENSHOT_BYTES = 16 * 1024 * 1024
 MAX_LOG_LINES = 200
@@ -35,7 +36,11 @@ class RustDOSProbeError(RuntimeError):
 def parse_debug_server_line(line):
     """Return the loopback port from a Rust-DOS debug-server line, or None."""
     match = DEBUG_SERVER_LINE.search(line or '')
-    return int(match.group(2)) if match else None
+    if match:
+        port = int(match.group(1))
+        if 0 < port <= 65535:
+            return port
+    return None
 
 
 class RustDOSProbe:
@@ -61,7 +66,8 @@ class RustDOSProbe:
         self.boot_timeout = float(boot_timeout)
         self.log_path = Path(log_path).expanduser().resolve() if log_path else None
         self.process = None
-        self.base_url = None
+        self._port = None
+        self._closed = False
         self._lines = []
         self._reader = None
         self._lock = threading.Lock()
@@ -71,8 +77,19 @@ class RustDOSProbe:
         return self
 
     def __exit__(self, exc_type, exc, traceback):
-        self.close()
+        try:
+            self.close()
+        except RustDOSProbeError as shutdown_error:
+            if exc is None:
+                raise
+            exc.add_note(f'Rust-DOS shutdown also failed: {shutdown_error}')
         return False
+
+    @property
+    def base_url(self):
+        if self._closed or self._port is None:
+            return None
+        return f'http://127.0.0.1:{self._port}'
 
     def start(self):
         if self.process is not None:
@@ -93,20 +110,20 @@ class RustDOSProbe:
                 stderr=subprocess.STDOUT)
         except OSError as error:
             raise RustDOSProbeError('Could not start Rust-DOS: '+str(error)) from None
-        self._reader = threading.Thread(target=self._read_output, daemon=True)
-        self._reader.start()
         deadline = time.monotonic() + self.boot_timeout
         try:
-            while self.base_url is None:
+            self._reader = threading.Thread(target=self._read_output, daemon=True)
+            self._reader.start()
+            while self._port is None:
                 if self.process.poll() is not None:
                     raise RustDOSProbeError(
                         'Rust-DOS exited before its debug server started: '+self.tail())
                 if time.monotonic() >= deadline:
                     raise RustDOSProbeError(
                         'Rust-DOS did not announce a debug server: '+self.tail())
-                time.sleep(0.05)
+                time.sleep(min(0.05, max(0, deadline - time.monotonic())))
         except BaseException:
-            self.close()
+            self._reap()
             raise
         return self
 
@@ -120,8 +137,8 @@ class RustDOSProbe:
                     self._lines.append(line)
                     if len(self._lines) > MAX_LOG_LINES:
                         del self._lines[:-MAX_LOG_LINES]
-                    if port is not None and self.base_url is None:
-                        self.base_url = 'http://127.0.0.1:'+str(port)
+                    if port is not None and self._port is None:
+                        self._port = port
         finally:
             try:
                 stream.close()
@@ -134,35 +151,66 @@ class RustDOSProbe:
 
     def _request(self, method, path, payload=None, *, timeout=10.0,
                  limit=MAX_JSON_BYTES):
-        if self.base_url is None:
+        if self.base_url is None or self.process.poll() is not None:
             raise RustDOSProbeError('Debug server is not available')
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise RustDOSProbeError('Request timeout must be positive and finite')
         data = None
         headers = {}
         if payload is not None:
             data = json.dumps(payload, separators=(',', ':')).encode()
             headers['content-type'] = 'application/json'
-        request = Request(self.base_url+path, data=data, method=method,
-                          headers=headers)
+
+        # HTTPConnection connects directly and returns redirects to the caller.
+        # An inactivity timeout alone lets a trickle of header bytes delay a poll
+        # forever. Interrupt this connection when its entire request budget ends.
+        deadline = time.monotonic() + timeout
+        connection = HTTPConnection('127.0.0.1', self._port, timeout=timeout)
+        timer = None
         try:
-            with urlopen(request, timeout=timeout) as response:
-                status = response.status
-                body = response.read(limit+1)
-        except HTTPError as error:
-            body = error.read(limit)
-            raise RustDOSProbeError(
-                f'{method} {path} failed: HTTP {error.code} '
-                + body.decode('utf-8', 'replace')[:300]) from None
-        except (URLError, TimeoutError, OSError) as error:
-            raise RustDOSProbeError(
-                f'{method} {path} failed: {error}') from None
-        if status != 200:
-            raise RustDOSProbeError(f'{method} {path} failed: HTTP {status}')
-        if len(body) > limit:
-            raise RustDOSProbeError(f'{method} {path} exceeded its byte budget')
-        return body
+            connection.connect()
+            sock = connection.sock
+
+            def interrupt_read():
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+            timer = threading.Timer(max(0, deadline - time.monotonic()), interrupt_read)
+            timer.daemon = True
+            timer.start()
+            connection.request(method, path, body=data, headers=headers)
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise RustDOSProbeError(f'{method} {path} failed: HTTP {response.status}')
+                body = response.read(limit + 1)
+                if time.monotonic() >= deadline:
+                    raise RustDOSProbeError(f'{method} {path} timed out')
+                if len(body) > limit:
+                    raise RustDOSProbeError(f'{method} {path} exceeded its byte budget')
+                if response.length:
+                    raise RustDOSProbeError(f'{method} {path} returned an incomplete body')
+                return body
+        except (HTTPException, OSError) as error:
+            raise RustDOSProbeError(f'{method} {path} failed: {error}') from None
+        finally:
+            if timer is not None:
+                timer.cancel()
+            connection.close()
+
+    def _json_request(self, method, path, payload=None, *, timeout):
+        raw = self._request(method, path, payload, timeout=timeout)
+        try:
+            data = json.loads(raw)
+        except (UnicodeError, ValueError) as error:
+            raise RustDOSProbeError(f'{method} {path} returned invalid JSON: {error}') from None
+        if not isinstance(data, dict):
+            raise RustDOSProbeError(f'{method} {path} returned an invalid JSON object')
+        return data
 
     def status(self, *, timeout=10.0):
-        return json.loads(self._request('GET', '/api/status', timeout=timeout))
+        return self._json_request('GET', '/api/status', timeout=timeout)
 
     def screen_text(self, *, timeout=10.0):
         return self._request('GET', '/api/screen/text?format=text',
@@ -179,61 +227,76 @@ class RustDOSProbe:
                              limit=MAX_SCREENSHOT_BYTES)
 
     def wait_ready(self, timeout=None):
-        deadline = time.monotonic() + (timeout or self.boot_timeout)
+        timeout = self.boot_timeout if timeout is None else timeout
+        if not math.isfinite(timeout) or timeout < 0:
+            raise RustDOSProbeError('Readiness timeout must be finite and non-negative')
+        deadline = time.monotonic() + timeout
         last = None
-        while True:
-            if self.process.poll() is not None:
-                raise RustDOSProbeError(
-                    'Rust-DOS exited before it was ready: '+self.tail())
+        while (remaining := deadline - time.monotonic()) > 0:
+            if self.base_url is None or self.process.poll() is not None:
+                raise RustDOSProbeError('Rust-DOS is not running: ' + self.tail())
             try:
-                last = self.status(timeout=2.0)
+                last = self.status(timeout=min(2.0, remaining))
                 if last.get('paused') is False:
                     return last
-            except RustDOSProbeError:
-                pass
-            if time.monotonic() >= deadline:
-                raise RustDOSProbeError(
-                    'Rust-DOS did not become ready: '+json.dumps(last))
-            time.sleep(0.1)
+            except RustDOSProbeError as error:
+                last = str(error)
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+        raise RustDOSProbeError('Rust-DOS did not become ready: ' + json.dumps(last))
 
     def wait_for_screen_text(self, needle, *, timeout=30.0, interval=0.1):
         if not isinstance(needle, str) or not needle:
             raise RustDOSProbeError('wait_for_screen_text needs non-empty text')
+        if not math.isfinite(timeout) or timeout < 0 or not math.isfinite(interval) or interval <= 0:
+            raise RustDOSProbeError('Expected a finite timeout and positive polling interval')
         deadline = time.monotonic() + timeout
         text = ''
-        while True:
-            text = self.screen_text(timeout=2.0)
+        while (remaining := deadline - time.monotonic()) > 0:
+            text = self.screen_text(timeout=min(2.0, remaining))
             if needle.casefold() in text.casefold():
                 return text
-            if self.process.poll() is not None:
-                raise RustDOSProbeError(
-                    'Rust-DOS exited while waiting for '+repr(needle)+': '
-                    + self.tail())
-            if time.monotonic() >= deadline:
-                raise RustDOSProbeError(
-                    'Screen never showed '+repr(needle)+': '+text[-500:])
-            time.sleep(interval)
+            time.sleep(min(interval, max(0, deadline - time.monotonic())))
+        raise RustDOSProbeError('Screen never showed ' + repr(needle) + ': ' + text[-500:])
 
-    def close(self, *, timeout=10.0):
+    def _reap(self):
+        self._closed = True
         process = self.process
-        if process is None:
-            return
-        if process.poll() is None:
-            try:
-                self._request('POST', '/api/control/quit', {}, timeout=2.0)
-            except RustDOSProbeError:
-                pass
-            try:
-                process.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
+        try:
+            if process.poll() is None:
                 process.terminate()
                 try:
                     process.wait(timeout=5.0)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=5.0)
-        if self._reader is not None:
-            self._reader.join(timeout=2.0)
+        finally:
+            if self._reader is not None and self._reader.is_alive():
+                self._reader.join(timeout=2.0)
+            if self._reader is None or self._reader.ident is None:
+                process.stdout.close()
+
+    def close(self, *, timeout=10.0):
+        """Require an acknowledged debug-server quit and a normal child exit."""
+        if self.process is None or self._closed:
+            return
+        try:
+            if not math.isfinite(timeout) or timeout <= 0:
+                raise RustDOSProbeError('Shutdown timeout must be positive and finite')
+            if self.process.poll() is not None:
+                raise RustDOSProbeError(f'Rust-DOS exited before quit (code {self.returncode})')
+            deadline = time.monotonic() + timeout
+            reply = self._json_request('POST', '/api/control/quit', {},
+                                       timeout=min(2.0, timeout))
+            if reply.get('shutting_down') is not True:
+                raise RustDOSProbeError('Rust-DOS did not acknowledge shutdown')
+            try:
+                code = self.process.wait(timeout=max(0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                raise RustDOSProbeError('Rust-DOS did not exit after acknowledging shutdown') from None
+            if code != 0:
+                raise RustDOSProbeError(f'Rust-DOS quit with exit code {code}')
+        finally:
+            self._reap()
 
     @property
     def returncode(self):

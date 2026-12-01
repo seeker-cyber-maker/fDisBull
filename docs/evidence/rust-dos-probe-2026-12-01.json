@@ -1,7 +1,6 @@
 {
   "format": "fdisbull-rust-dos-probe-1",
-  "complete": true,
-  "scope": "test-only probe: hidden launch, loopback debug server, status, text screen, typed DOS command, screenshot, clean quit",
+  "scope": "test-only probe: hidden launch, loopback debug server, status, text screen, typed DOS command and screenshot",
   "host": {
     "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
     "machine": "arm64",
@@ -20,10 +19,13 @@
   },
   "observed": {
     "ready_seconds": 0.093,
+    "ready_timing_origin": "after the debug server announced its port",
     "typed_command_seconds": 0.633,
     "total_seconds": 1.515,
     "status_paused": false,
     "status_after_paused": false,
+    "quit_acknowledged": null,
+    "exit_code": null,
     "prompt_seen": true,
     "marker_seen": true,
     "screen_excerpt": [
@@ -46,5 +48,5 @@
     "screenshot_sha256": "3515ee6fd3ebebaae616f550855795f2959f216af15dc8f3bee505eed3b7ad38",
     "emulator_log_sha256": "c07b73e28d73309c3d43611206071e4a71c46ec3461cf1d5e40adab0a09e331c"
   },
-  "limits": "not tested: graphics/full-screen capture, mouse, save states, real games, fDisBull adapter wiring or default backend change"
+  "limits": "The historical run did not record the quit acknowledgement or process exit code. It covered text mode only. Graphics-mode capture, mouse, save states, real games and backend integration remain untested."
 }
