@@ -2197,7 +2197,7 @@
         "runtime-scene-act-native"
       ],
       "remaining_work": [
-        "The bounded scene-1 retained-raster wait has one authored native pass on earlier adapter source and a pending current-source native recheck. Implement frame-backed scene actions, pointer actions, navigation, text and workflow adapters after their actual frame/input/source/control prerequisites; scene-2 RAM observations/waits and scene-3 named keyboard actions retain separate explicit profiles.",
+        "The bounded scene-1 retained-raster wait has one authored native pass on earlier adapter source and current-source rechecks at 10f09206 and 2369d667 (the latter 1 passed in 2.47 s; docs/evidence/qemu-scene1-frame-wait-recheck-2026-12-01). Implement frame-backed scene actions, pointer actions, navigation, text and workflow adapters after their actual frame/input/source/control prerequisites; scene-2 RAM observations/waits and scene-3 named keyboard actions retain separate explicit profiles.",
         "Create native source-bound scene scenarios with actual readiness, named input, text/spatial observation, progression and failure recovery; compare the same goals/observables under DOSBox."
       ],
       "minimum_acceptance": [
