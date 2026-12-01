@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -211,13 +212,33 @@ def _fresh_child(control_path):
                           **result), sort_keys=True))
 
 
+def _save_pre_input_checkpoint(debug, backend, name):
+    for attempt in range(5):
+        try:
+            return debug.save_state(name)
+        except Exception as exc:
+            if (backend != "dosbox" or "VGA mode change is pending" not in str(exc)
+                    or attempt == 4):
+                raise
+            # The layers backend refuses while vga.draw.resizing is set. Let the
+            # pending mode change execute, then return to the same pre-input
+            # poll landmark before retrying the checkpoint.
+            debug.run(guest_ms=20, timeout_ms=5000, fast_forward=True)
+            poll = _break_at(debug, backend, _POLL_RETURN_IP)
+            stopped = debug.run(timeout_ms=5000, fast_forward=True)
+            assert stopped["outcome"] == "breakpoint", stopped
+            assert _ip(debug.registers()) == _POLL_RETURN_IP
+            debug.delete_breakpoint(poll["breakpoint_id"])
+    raise AssertionError("unreachable")
+
+
 def _capture_and_hot_restore(project, runtime, game, disk, backend):
     with _open(project, runtime, game, disk, backend) as debug:
         origin_owner = _owner(debug, backend)
         poll = _reach_landmark(debug, backend)
         # Keep a stop-breakpoint identity out of the checkpoint controls.
         debug.delete_breakpoint(poll["breakpoint_id"])
-        saved = debug.save_state("paired-com-pre-input.sav")
+        saved = _save_pre_input_checkpoint(debug, backend, "paired-com-pre-input.sav")
         info = project.debug_state_info(saved["artifact"])
         assert info["sha256"] == saved["sha256"]
         if backend == "qemu":
@@ -244,6 +265,13 @@ def test_paired_authored_com_hot_and_fresh_owner_checkpoint_input(tmp_path):
     runtime = _runtime()
     boot_hash = digest(runtime["boot_image"])
     disk = prepare_dos_baseline(runtime["boot_image"], tmp_path / "baseline.img", runtime["mcopy"])
+    # Each backend owns its own media copy; a DOSBox run must not mutate the
+    # disk a QEMU checkpoint is later restored against.
+    backend_disks = {
+        backend: tmp_path / f"{backend}.img" for backend in ("dosbox", "qemu")
+    }
+    for path in backend_disks.values():
+        shutil.copyfile(disk["image"], path)
     source_hash = hashlib.sha256(_COM).hexdigest()
     observations = {}
     for backend in ("dosbox", "qemu"):
@@ -255,7 +283,7 @@ def test_paired_authored_com_hot_and_fresh_owner_checkpoint_input(tmp_path):
         with Project.create(tmp_path / f"{backend}.fdb", backend_source, image="com") as project:
             project.analyze(max_instructions=64)
             observations[backend] = _capture_and_hot_restore(
-                project, runtime, game, disk["image"], backend)
+                project, runtime, game, backend_disks[backend], backend)
         assert backend_source.read_bytes() == _COM
         assert hashlib.sha256(backend_source.read_bytes()).hexdigest() == source_hash
     assert digest(runtime["boot_image"]) == boot_hash
@@ -265,7 +293,7 @@ def test_paired_authored_com_hot_and_fresh_owner_checkpoint_input(tmp_path):
     controls = []
     for backend in ("dosbox", "qemu"):
         control = dict(database=str(tmp_path / f"{backend}.fdb"), game=str(tmp_path / backend),
-                       disk=str(disk["image"]), backend=backend,
+                       disk=str(backend_disks[backend]), backend=backend,
                        runtime={name: str(value) for name, value in runtime.items()},
                        artifact=observations[backend]["artifact"],
                        origin_owner_pid=observations[backend]["origin_owner_pid"])
