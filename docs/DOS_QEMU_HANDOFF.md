@@ -20,8 +20,8 @@ under the pre-registered 1 ms nominal band; because the offsets are systematic,
 repeating the same span is not a qualifying criterion, and no execution-rate
 claim is made.
 
-The strict DOSBox-X cold guest-exit gate remains unqualified and is now
-localized. The selected layers bridge issues no `dos_process_identity` from
+The strict DOSBox-X cold guest-exit gate remains unqualified on the installed
+binary and is now localized. The selected layers bridge issues no `dos_process_identity` from
 `state.save`, so a fresh owner restores the authored COM but cannot arm
 selected-process exit tracking. The restored guest returns to DOS, and `run()`
 times out at BIOS `F000:CA64` (guest 319 ms, 428 PIC ticks) instead of
@@ -32,7 +32,21 @@ covered separately, so closing the gap needs a bridge build that issues the
 saved selected-PSP identity; adopting a restored current PSP host-side would
 risk reporting a foreign process exit.
 
-Evidence: `docs/evidence/qemu-doom-endpoint-clock-2026-12-01` and
+A later candidate does close these gates at current host source. Binary
+`bab81ba19db7014236ca8ee729f44d3d5624d8f18c30281e2a9fcebb345a2fda` (built
+2026-11-25 08:58) passes `tests/test_dos_guest_exit.py` 18/18 under the
+cold-identity guard in 8.82 s, including parent-selected-PSP ancestor tracking
+and forged-PSP rejection, and passes the strict paired authored-COM gate in
+13.09 s with cold exit 37 on both engines; its default gate passes in 11.16 s.
+The earlier pre-parent candidate `b9c1e051...` passes 16/18: the ancestor and
+forged-identity cases fail closed with different errors. The installed
+0.33.0 binary still fails the strict gate at the identity preflight. The
+candidate is not installed, and its worktree gitdir was removed, so its exact
+source delta is not reproduced; the recorded patch hashes differ from the
+2026-11-25 record. Evidence:
+`docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01`. Evidence for the
+installed-binary limitation and the endpoint decision remains
+`docs/evidence/qemu-doom-endpoint-clock-2026-12-01` and
 `docs/evidence/qemu-cold-exit-strict-2026-12-01`. DOSBox-X remains the default;
 no default-switch, parity-complete, CI, merge or release claim.
 
