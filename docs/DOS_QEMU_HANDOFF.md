@@ -50,7 +50,11 @@ reproducible: the candidate patch applies cleanly to upstream baseline
 parent/ancestor edits in a 306-line built-tree delta, and baseline plus both
 patches reproduces the built tree byte-for-byte (`built-tree-delta.patch`,
 SHA-256 `3036fbff...`). The delta is derived by diffing the built tree, the
-fork worktree is gone, and no rebuild was performed. Evidence:
+fork worktree is gone. A rebuild from the composed source (Homebrew clang
+23.1.6, SDL2 2.32.74, NASM 3.02, `make -j6`) produced a new binary
+`f412b816...` that passes the identity suite 18/18 in 9.03 s and the strict
+paired gate in 11.29 s; byte identity with the candidate is not established
+because the toolchain differs. Evidence:
 `docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01`. Evidence for the
 installed-binary limitation and the endpoint decision remains
 `docs/evidence/qemu-doom-endpoint-clock-2026-12-01` and
