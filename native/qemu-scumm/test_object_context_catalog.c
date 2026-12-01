@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "qemu/osdep.h"
+#include "qobject/qjson.h"
+#include "qobject/qlist.h"
+#include "overlay/target/scumm/object_context_catalog.h"
+#include "overlay/target/scumm/object_context_snapshot_v3.h"
+#include "overlay/target/scumm/object_context_json.h"
+#include <assert.h>
+static bool verify(const uint8_t *b,uint32_t n,const char *h,void *o){(void)b;(void)n;(void)h;(void)o;return true;}
+static bool reject_digest(const uint8_t *b,size_t n,char out[65],void *o){(void)b;(void)n;(void)out;(void)o;return false;}
+static bool digest(const uint8_t *b,size_t n,char out[65],void *o){(void)b;(void)n;(void)o;memset(out,'b',64);out[64]=0;return true;}
+int main(void){char hash[65];memset(hash,'a',64);hash[64]=0;FullResourceRuntime resources={.initialized=true,.version=2,.dialect=0,.reset_epoch=4};memcpy(resources.catalog_sha256,hash,65);
+ const char *cases[]={"{\"schema\":\"fdisbull-scumm-object-context-1\",\"version\":2,\"dialect\":\"classic\",\"initial_epoch\":4,\"old_bundle\":true,\"global_object_count\":3,\"local_complete\":true,\"inventory_complete\":true,\"room_sources\":[],\"inventory_ids\":[0,0],\"rows\":[{\"object_id\":1,\"object_kind\":0,\"copy_kind\":0,\"slot\":1,\"present\":true,\"floating\":false,\"bytes_available\":false}]}","{\"schema\":\"fdisbull-scumm-object-context-1\",\"version\":2,\"dialect\":\"classic\",\"initial_epoch\":4,\"old_bundle\":true,\"global_object_count\":true,\"local_complete\":true,\"inventory_complete\":true,\"room_sources\":[],\"inventory_ids\":[],\"rows\":[]}","{\"schema\":\"fdisbull-scumm-object-context-1\",\"version\":2,\"dialect\":\"classic\",\"initial_epoch\":4,\"old_bundle\":true,\"global_object_count\":3,\"local_complete\":1,\"inventory_complete\":true,\"room_sources\":[],\"inventory_ids\":[],\"rows\":[]}"};
+ for(unsigned i=0;i<3;i++){QObject *o=qobject_from_json(cases[i],&error_abort);ObjectContextRuntime *out=NULL;Error *err=NULL;bool ok=object_context_catalog_admit(qobject_to(QDict,o),&resources,3,verify,NULL,&out,&err);
+  if(!i){assert(ok&&!err&&out&&out->row_count==1);uint8_t owner[3]={0,15,7},state[3]={0,2,3};size_t n=object_context_snapshot_v3_size(out,3);uint8_t *buf=g_malloc0(n);assert(object_context_snapshot_v3_encode(out,owner,state,3,digest,NULL,buf,n));assert(n==107+6+8+245&&buf[4]==3&&buf[n-2]==0&&buf[n-1]==0);
+ out->rows[0].bytes_available=1;out->rows[0].source_size=13;out->rows[0].source_version=2;out->rows[0].source_old_bundle=1;memset(out->rows[0].source_sha256,'a',64);memset(out->rows[0].span_sha256,'c',64);out->rows[0].bytes=g_malloc0(13);out->rows[0].bytes[6]=7;out->rows[0].bytes[12]=0xa0;
+ assert(object_context_snapshot_v3_encode(out,owner,state,3,digest,NULL,buf,n)&&buf[n-2]==7&&buf[n-1]==0xa0);
+ memset(buf,0x5a,n);assert(!object_context_snapshot_v3_encode(out,owner,state,3,reject_digest,NULL,buf,n)&&buf[0]==0x5a&&buf[n-1]==0x5a);
+ ObjectContextCheckpoint cp={.epoch=1,.control_generation=2,.retired=3,.pc=4,.view_id=1};
+ g_autofree char *json=object_context_json(out,owner,state,3,cp,digest,NULL);assert(json);QObject *parsed=qobject_from_json(json,&error_abort);assert(parsed);QDict *top=qobject_to(QDict,parsed);assert(top&&qdict_get_int(top,"snapshot_version")==3&&strcmp(qdict_get_str(top,"occupancy_basis"),"authored_initial_model")==0);
+ QList *jr=qobject_to(QList,qdict_get(top,"rows"));assert(jr&&qlist_size(jr)==1);const QListEntry *entry;QLIST_FOREACH_ENTRY(jr,entry){QDict *row=qobject_to(QDict,qlist_entry_obj(entry));assert(row&&qdict_get_int(row,"class_bits")==7&&qdict_get_int(row,"preposition_byte")==160&&strlen(qdict_get_str(row,"copy_sha256"))==64);}qobject_unref(parsed);
+ g_free(buf);object_context_free(out);}else{assert(!ok&&err&&!out);error_free(err);}qobject_unref(o);}
+ for(unsigned k=0;k<4;k++){QObject *o=qobject_from_json(cases[0],&error_abort);QDict *d=qobject_to(QDict,o);ObjectContextRuntime *out=NULL;Error *err=NULL;
+  if(k==0)qdict_del(d,"schema");else if(k==1)qdict_put_int(d,"version",1);else if(k==2)qdict_put_str(d,"dialect","nes");else qdict_put_int(d,"initial_epoch",5);
+  assert(!object_context_catalog_admit(d,&resources,3,verify,NULL,&out,&err)&&err&&!out);error_free(err);qobject_unref(o);}
+ uint8_t raw[160]={0};raw[0]=160;raw[20]=1;raw[30]=64;raw[64]=16;raw[68]=1;FullResourceEntry resource={.kind=FULL_RESOURCE_ROOM,.id=2,.backing=FULL_RESOURCE_BACKING_AVAILABLE,.bytes=raw,.size=160,.identity={.view_id=1u<<29,.generation=1}};memset(resource.identity.sha256,0xbb,32);resources.catalog.entries=&resource;resources.catalog.entry_count=1;
+ const char *fmt="{\"schema\":\"fdisbull-scumm-object-context-1\",\"version\":2,\"dialect\":\"classic\",\"initial_epoch\":4,\"old_bundle\":true,\"global_object_count\":3,\"local_complete\":true,\"inventory_complete\":true,\"room_sources\":[{\"version\":2,\"dialect\":0,\"old_bundle\":true,\"resource_kind\":1,\"resource_id\":2,\"view_id\":536870912,\"generation\":1,\"resource_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"local_slot_count\":2,\"local_slots_complete\":true,\"local_slot_occupied\":[1,0]}],\"inventory_ids\":[],\"rows\":[{\"object_id\":1,\"object_kind\":0,\"copy_kind\":0,\"slot\":1,\"present\":true,\"floating\":false,\"bytes_available\":true,\"source\":{\"version\":2,\"dialect\":0,\"old_bundle\":true,\"resource_kind\":1,\"resource_id\":2,\"view_id\":536870912,\"generation\":1,\"source_local_slot\":%u,\"offset\":64,\"size\":16,\"resource_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"span_sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}}]}";
+ for(unsigned slot=1;slot<=2;slot++){g_autofree char *json=g_strdup_printf(fmt,slot);QObject *o=qobject_from_json(json,&error_abort);ObjectContextRuntime *out=NULL;Error *err=NULL;bool ok=object_context_catalog_admit(qobject_to(QDict,o),&resources,3,verify,NULL,&out,&err);
+  if(slot==1){assert(ok&&!err&&out&&out->rows[0].bytes_available);object_context_free(out);}else{assert(!ok&&err&&!out);error_free(err);}qobject_unref(o);}
+ puts("object context catalog/snapshot passed");}

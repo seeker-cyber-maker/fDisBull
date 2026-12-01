@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "text_prepare.h"
+#include "handler_registry.h"
+#include <string.h>
+/* script_v0.cpp:373–407,866–874; script_v2.cpp:368–447;
+ * script_v5.cpp:1945–1967; string.cpp:1388–1521. */
+TextPrepareStatus text_prepare_plan(const TextPrintState *s,const TextPrepareRequest *r,TextPrepareVerify verify,void *opaque,TextPreparePlan *out){
+ if(!s||!r||!verify||!out||r->variable_count>65536)return PREP_INVALID;
+ const TextPrintRequest *q=&r->print;const ScummInsn *i=&q->insn;
+ if(r->platform_profile!=1||r->game_known!=1||r->maniac>1||r->demo_known!=1||r->demo>1||(q->version==0&&!r->maniac)||q->version>2||q->dialect!=TEXT_CLASSIC||!q->enhancements_disabled||!q->translation_disabled||!q->plain_conversion_profile||!q->screen_width||q->screen_width>32768)return PREP_PROFILE;
+ if(q->source.kind!=3||!q->code||q->code_size!=q->source.body_size||q->code_size>65536||q->epoch!=s->epoch||i->fault||i->pc>=q->code_size||i->next>q->code_size||i->next<=i->pc||i->size!=i->next-i->pc||i->payload_pc<=i->pc||i->payload_pc>=i->next||q->code[i->pc]!=i->opcode||(i->handler_id!=SCUMM_HANDLER_O5_PRINT&&i->handler_id!=SCUMM_HANDLER_O5_PRINTEGO&&i->handler_id!=SCUMM_HANDLER_O_PRINT&&i->handler_id!=SCUMM_HANDLER_O_PRINTEGO)||(q->version>0&&(i->handler_id==SCUMM_HANDLER_O_PRINT||i->handler_id==SCUMM_HANDLER_O_PRINTEGO))||!verify(r,opaque))return PREP_STALE;
+ if(s->generation==UINT64_MAX)return PREP_CAPACITY;
+ TextConvertRequest cq={.text={.source=q->source,.version=q->version,.dialect=TEXT_CLASSIC,.format=TEXT_PARSE_STRING,.bytes=q->code,.size=q->code_size,.start=i->payload_pc,.instruction_pc=i->pc},.plain_conversion_profile=true,.charset_before=s->charset,.variables=r->variables,.variable_count=r->variable_count,.variable_generation=r->variable_generation,
+  .expand_name=q->expand_name,.expand_opaque=q->expand_opaque};TextConvertResult converted;
+ TextConvertStatus st=text_convert_plan(&cq,&converted);switch(st){case TC_READY:break;case TC_NEEDS_PROFILE:return PREP_PROFILE;case TC_NEEDS_VARIABLE:return PREP_VARIABLE;case TC_NEEDS_VERB:return PREP_VERB;case TC_NEEDS_NAME:return PREP_NAME;case TC_NEEDS_STRING:return PREP_STRING;case TC_NEEDS_CONTROL:return PREP_CONTROL;case TC_BAD_VARIABLE:return PREP_BAD_VARIABLE;case TC_BAD_ACTOR:return PREP_BAD_ACTOR;case TC_STALE:return PREP_STALE;case TC_CAPACITY:return PREP_CAPACITY;default:return PREP_INVALID;}
+ if(converted.source.next_pc!=i->next||i->payload_size!=(q->version?converted.source.encoded_size:converted.source.encoded_size-1))return PREP_STALE;
+ TextPreparePlan p={.before=*s,.after=*s,.variable_generation=r->variable_generation,.slot_color_generation=r->slot_color_generation,.slot_color_before=r->slot_color_before,.slot_color_after=r->slot_color_before};if((uint8_t)(uint32_t)q->resolved_actor==255){if(q->version==0){p.slot_color_assigned=true;p.slot_color_after=14;}else if(r->maniac&&r->demo){p.slot_color_assigned=true;p.slot_color_after=q->version==2?15:1;}}p.name_authority_used=converted.name_authority_used;memcpy(p.name_authority_sha256,converted.name_authority_sha256,65);memcpy(p.after.charset,converted.charset,512);p.after.actor_to_print=(uint8_t)(uint32_t)q->resolved_actor;p.after.xpos=0;p.after.ypos=0;p.after.right=(int16_t)(q->screen_width-1);p.after.center=false;p.after.overhead=false;p.after.has_source=true;p.after.source=q->source;p.after.instruction_pc=i->pc;p.after.text_start=i->payload_pc;p.after.text_size=converted.source.encoded_size;p.after.source_slot=q->slot;p.after.source_slot_generation=q->slot_generation;p.after.generation=s->generation+1;*out=p;return PREP_READY;
+}

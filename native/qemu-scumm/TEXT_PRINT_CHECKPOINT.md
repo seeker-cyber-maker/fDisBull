@@ -1,0 +1,7 @@
+# Off-room PRINT qualification
+
+Classic v0–v2 literal PRINT and printEgo can update the source-bound text slot and private charset state when the resolved actor is outside the current room and the declared plain-conversion profile is available. The native CPU supplies the decoded instruction and immutable view provenance. In-room talk, narration, unsupported conversion controls and rendering remain separate dependencies; this checkpoint does not claim that text was displayed or speech played.
+
+The local candidate `qemu-system-scumm-text-print-candidate2` has SHA-256 `b3b1178e38da192558a266fbc6c1516cb7fbf209fde17e46b8921ef32a0bfd6b`. Its PRINT receipt SHA-256 is `c89cf037bf4a9cebdf95e1f03d54d467e5cdf11edce3f71e52232b33c4db5334`, covering 136 contexts and three separate admission rejections. The CPU-driven class, owner, pickup and PRINT composition receipt is `cb419831e64d845f1c5a41fcf042d39d7a94c7bc18b2c52a89a2005f80ceac9b` (16 contexts). Earlier same-binary native regressions passed. The guarded combined log SHA-256 is `1afc0ce2a8652f3634c2ad3264ed1a96d6f7042ccdee628cd35818070580c6e9`; the guard completed with exit 0 and no events.
+
+The private qualification manifest is SHA-256 `f30301d8c35749e2fb3a5018755d01d9f54d8ed26a812b59aabd7c40712d8ee7`. Prior candidate failures and their logs are retained as diagnostics. Charset bytes and private target inputs are not included in this checkpoint.

@@ -1,0 +1,5 @@
+# Room continuation identity groundwork
+
+The full CPU owns a dormant continuation record independent of observation masks. It can reserve an operation only after canonical v2 Amiga LOADROOM decoding and a verified global parent slot and immutable resource view. The record retains the full signed resolved target and parent source, scope, slot generation, room/actor epochs and retirement ordinal. Resume validation checks the original slot and immutable source; it deliberately does not re-read the operand variable after a child could have changed it. Reset clears the record under the advancing full-service epoch and preserves the monotonic operation counter.
+
+No dispatcher currently reserves this record. It does not perform transition work, schedule a child, emit an event or retire LOADROOM. Room-backed scheduler selection, source-ordered owner phases and a public continuation checkpoint remain future work. Parent loss or an unsupported phase must remain a dependency; this groundwork does not determine nested-yield behavior.

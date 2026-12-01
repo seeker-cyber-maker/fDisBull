@@ -1,0 +1,7 @@
+# Room transition stopTalk preflight
+
+For unequal v1/v2 LOADROOM targets, the existing `room_transition_required` dependency remains in effect. If the actual actor, room, text, dialog and no-device audio authorities are available, the dispatcher also stages the bounded Classic stopTalk plan without applying it. It does not retire the opcode or emit scene changes. `room_stop_preflight` is an optional diagnostic: 1 means ready, and 2–7 correspond respectively to invalid, stale, speech, actor, background and capacity results. Absence means the preflight could not be attempted with the available owners. It is cleared at each dispatch and reset.
+
+The preflight binds the current canonical instruction, full resolved target, immutable registry view and active slot, actor and room epochs/generations, and actual text, dialog and audio authorities. A ready result only qualifies this first stage; subsequent transition stages must consume staged predecessor state and be replanned together before any owner is committed. This is an authored Classic DOS profile, not evidence of an Amiga original-game transition.
+
+An explicitly authored Amiga v2 Maniac room profile may pair with dialog `platform_profile = 2` for the same bounded stopTalk preflight. Admission rejects conflicting room/dialog platform profiles. The no-device speech and empty-mask requirements are unchanged. This pairing neither validates an original game's intake nor enables Amiga PRINT/narrator rendering; those paths retain their existing platform-1 gate.

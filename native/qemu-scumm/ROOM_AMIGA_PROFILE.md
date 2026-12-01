@@ -1,0 +1,5 @@
+# Authored Amiga room profile
+
+The explicit `classic_amiga_v2_small_header_non_he_maniac` room catalog profile owns an initial and current `do_effect` byte alongside the existing room state. Its RMO2 snapshot is 957 bytes: the RMO1 field order with `RMO2` magic, profile 2 and a final `do_effect` byte. The DOS profile retains its 956-byte RMO1 encoding and existing getter schema; fixed-size DOS snapshot callers reject profile 2. Profile 2 uses `fdisbull-scumm-full-room-owned-2` and includes `do_effect` in its state.
+
+The Amiga fade plan stages `do_effect = 0`, `screen_effect_flag = 0`, then `new_effect = switch_effect`, leaving dirty ranges, palette and other owners unchanged. It has no apply path and does not execute or retire a room transition. Existing DOS same-room, color and stopTalk execution paths remain unavailable for this profile; an unsupported operation remains a dependency. The profile is an authored semantic model, not proof that an original input is Amiga or that its room history has executed.
