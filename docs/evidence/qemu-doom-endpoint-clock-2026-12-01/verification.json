@@ -1,7 +1,7 @@
 {
   "format": "fdisbull-doom-endpoint-clock-evidence-1",
   "date": "2026-12-01",
-  "status": "bounded local validation",
+  "status": "historical local observation on the test sources identified below",
   "test_source_hashes": {
     "tests/test_doom_endpoint_aligned_clock_native.py": "70906c70462cc60c603ff37a51912ad6d82a0d3c60560091799f4316730952b5",
     "tests/test_doom_timing_bda_paired_native.py": "d850a8595c6701b45a08e6cf598605192e7c0a9bb40c305f5a0b8d72001608d8",
@@ -18,7 +18,7 @@
       "passed": 1,
       "failed": 0,
       "duration_seconds": 95.73,
-      "note": "Final harness; span tics 120..184 after the acquisition cleanup."
+      "note": "Historical 120..184 harness after acquisition cleanup and before independent review."
     },
     {
       "selection": "tests/test_doom_timing_bda_paired_native.py",
@@ -83,15 +83,31 @@
     }
   },
   "stability": {
-    "qemu_per_tic_ms": [27.4822, 27.489038, 27.486148],
-    "qemu_nominal_delta_ms_per_tic": [-1.089229, -1.082391, -1.085281],
-    "note": "Three independent final-harness runs; the QEMU offset reproduces."
+    "qemu_per_tic_ms": [
+      27.4822,
+      27.489038,
+      27.486148
+    ],
+    "qemu_nominal_delta_ms_per_tic": [
+      -1.089229,
+      -1.082391,
+      -1.085281
+    ],
+    "note": "Three historical QEMU measurements. The record contains one final DOSBox span."
   },
-  "decision": "Retain the inconclusive classification. The residual offsets are systematic, so a repeated-run median cannot qualify the 1 ms nominal band; the measured 2.15 ms/tic engine-time differential (7.8% of the QEMU period) is recorded without an execution-rate claim.",
+  "decision": "The raw per-engine observations leave the cause of the historical timing difference unresolved. The original DOSBox clock interval included the 250 ms stopped-clock probe and the final source-placement check. Their individual contribution to the reported interval was not measured.",
   "qualification_limits": [
     "Engine-local clocks only; no shared-wall-clock claim.",
     "Stop/continue regimes are not a general Doom execution-rate profile.",
     "The historical 4-7 tic per 1800 ms deficit is not attributed to either engine by this trial.",
     "No default-backend switch, CI run, merge, or release."
-  ]
+  ],
+  "review": {
+    "corrections": [
+      "The revised harness places the drift probe and final source verification outside the measured clock interval.",
+      "Every span waits for the actual next pre-increment breakpoint, including a one-tic interval.",
+      "Each receipt checks observation roles and input hashes. Nominal-band agreement and disagreement are descriptive."
+    ],
+    "validation": "A native replay of the revised collector is pending."
+  }
 }

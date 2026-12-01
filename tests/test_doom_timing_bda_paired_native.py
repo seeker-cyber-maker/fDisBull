@@ -194,6 +194,42 @@ class _DOSBoxSessionView:
         return result
 
 
+def _require_dosbox_endpoint(site, pc, counter):
+    assert site and site["cs_base"] + site["ip"] == pc, site
+    assert site["runtime_address"] == pc and site["runtime_target"] == counter, site
+
+
+def _dosbox_run_endpoint_span(session_call, tic_at_stop, wait_for_tic, address,
+                              start_tic, end_tic, deadline):
+    # Stepping the INC changes leveltime immediately; even a one-tic span must
+    # still run to the *next* pre-increment breakpoint.
+    stepped = session_call("execution.step", dict(mode="into"))
+    assert stepped["stop_reason"]["kind"] == "step", stepped
+    expected = start_tic + 1
+    assert tic_at_stop() == expected
+    previous = None
+    stops = 0
+    duplicates = 0
+    while time.monotonic() < deadline:
+        point = session_call("breakpoints.create", dict(
+            kind="execution", once=True, address=address))
+        operation = session_call("execution.continue")
+        wait_for_tic(point["breakpoint_id"], operation["operation_id"],
+                     deadline=deadline, verify_placement=False)
+        tic = tic_at_stop()
+        stops += 1
+        if tic == previous:
+            duplicates += 1
+            assert duplicates <= DOSBOX_MAX_DUPLICATE_ENDPOINT_STOPS, (previous, tic)
+        else:
+            assert tic == expected, (expected, tic)
+            expected += 1
+        if tic == end_tic:
+            return stops, duplicates
+        previous = tic
+    raise TimeoutError(f"DOSBox-X did not reach its source endpoint at tic {end_tic}")
+
+
 def _dosbox_measure(
     tmp_path: Path,
     source: Path,
@@ -303,7 +339,7 @@ def _dosbox_measure(
                     # DOSBox guest clock by several times, so measured spans
                     # validate the site only at their endpoints.
                     current = placement(view, image)
-                    assert current and current["runtime_address"] == pc, current
+                    _require_dosbox_endpoint(current, pc, counter)
                 return
             raise TimeoutError("DOSBox-X did not reach its start breakpoint before the deadline")
 
@@ -349,11 +385,8 @@ def _dosbox_measure(
         assert settle_end["fast_forward"] is False, settle_end
         assert settle_end["guest_ticks"] - settle_start["guest_ticks"] >= DOSBOX_SPEED_SETTLE_MS
 
-        # A fast-forward to ordinary-speed transition leaves the guest slow for
-        # roughly half a second: continuous and stop/continue boundaries both
-        # advance fewer leveltime tics per PIC millisecond until the engine
-        # settles. Run a bounded ordinary-speed warm-up before any measured
-        # endpoint so the span samples steady-state timing, not the transition.
+        # Start endpoint acquisition after a bounded ordinary-speed warm-up.
+        # Record the observed guest-clock and leveltime progress separately.
         warm_up = None
         if end_tic is not None:
             warm_start = session_call("execution.timing")
@@ -380,37 +413,38 @@ def _dosbox_measure(
             assert warm_stopped["stop_reason"]["kind"] == "pause", warm_stopped
             warm_finish = session_call("execution.timing")
             assert warm_finish["fast_forward"] is False, warm_finish
-            settle_tic = tic_at_stop()
+            warm_end_tic = tic_at_stop()
             warm_up = dict(
                 requested_ms=DOSBOX_WARM_UP_MS,
                 advanced_ms=warm_finish["guest_ticks"] - warm_start["guest_ticks"],
-                start_tic=warm_tic_start, end_tic=settle_tic,
-                tics=settle_tic - warm_tic_start)
-            if settle_tic > target_start_tic:
+                start_tic=warm_tic_start, end_tic=warm_end_tic,
+                tics=warm_end_tic - warm_tic_start)
+            if warm_end_tic > target_start_tic:
                 raise AssertionError(
                     "DOSBox-X warm-up passed the requested endpoint tic: "
-                    f"{settle_tic} > {target_start_tic}")
+                    f"{warm_end_tic} > {target_start_tic}")
 
-        start_tic = settle_tic
+        acquisition_tic = warm_up["end_tic"] if warm_up is not None else settle_tic
+        start_tic = acquisition_tic
         post_settle_acquisition = dict(
             requested_target_tic=target_start_tic,
-            start_tic=settle_tic,
-            end_tic=settle_tic,
+            start_tic=acquisition_tic,
+            end_tic=acquisition_tic,
             source_site_hits=0,
             ordinary_speed=True,
             endpoint="not_requested",
             elapsed_pic_guest_ms=0)
         if target_start_tic is not None:
-            assert settle_tic <= target_start_tic, (
+            assert acquisition_tic <= target_start_tic, (
                 "DOSBox-X passed the requested post-settle Doom tic before acquisition: "
-                f"settle={settle_tic}, target={target_start_tic}")
+                f"start={acquisition_tic}, target={target_start_tic}")
             acquisition_start_clock = session_call("execution.timing")["guest_ticks"]
             acquisition_deadline = min(
                 total_deadline,
                 time.monotonic() + DOSBOX_WINDOW_DEADLINE_SECONDS)
             previous_tic = None
             hits = 0
-            tic = settle_tic
+            tic = acquisition_tic
             while True:
                 if time.monotonic() >= acquisition_deadline:
                     raise TimeoutError(
@@ -434,17 +468,17 @@ def _dosbox_measure(
                 previous_tic = tic
                 if tic == target_start_tic:
                     break
-                if hits > target_start_tic - settle_tic + 3:
+                if hits > target_start_tic - acquisition_tic + 3:
                     raise AssertionError(
                         "DOSBox-X exceeded the bounded source-site hit count while "
                         "acquiring the requested start tic")
             start_tic = tic
             acquired_site = placement(view, image)
-            assert acquired_site and acquired_site["runtime_address"] == pc, acquired_site
+            _require_dosbox_endpoint(acquired_site, pc, counter)
             acquisition_end_clock = session_call("execution.timing")["guest_ticks"]
             post_settle_acquisition = dict(
                 requested_target_tic=target_start_tic,
-                start_tic=settle_tic,
+                start_tic=acquisition_tic,
                 end_tic=start_tic,
                 source_site_hits=hits,
                 ordinary_speed=True,
@@ -453,10 +487,6 @@ def _dosbox_measure(
                                       - acquisition_start_clock),
                 start_pic_guest_ticks=acquisition_start_clock,
                 end_pic_guest_ticks=acquisition_end_clock)
-        start_bda = int.from_bytes(
-            dosbox_read(view, "physical", BDA_TICKS_PHYSICAL, 4), "little")
-        start_timing = session_call("execution.timing")
-        start_clock = start_timing["guest_ticks"]
         if end_tic is not None:
             if start_tic != target_start_tic:
                 raise AssertionError(
@@ -471,52 +501,24 @@ def _dosbox_measure(
             stopped_clock_drift = dict(
                 probe_ms=int(round(DOSBOX_STOPPED_DRIFT_PROBE_SECONDS * 1000)),
                 advanced_ms=drift_after - drift_before,
-                clock_advances_while_stopped=(drift_after - drift_before) > 2)
+                clock_advances_while_stopped=drift_after > drift_before)
+            assert drift_after >= drift_before, stopped_clock_drift
             span_tic_count = end_tic - target_start_tic
             endpoint_deadline = min(
                 total_deadline,
                 time.monotonic() + endpoint_deadline_seconds)
+            start_bda = int.from_bytes(
+                dosbox_read(view, "physical", BDA_TICKS_PHYSICAL, 4), "little")
+            start_timing = session_call("execution.timing")
+            start_clock = start_timing["guest_ticks"]
             spans = []
             span_start_tic, span_start_clock, span_start_bda = (
                 start_tic, start_clock, start_bda)
             for span_index in range(endpoint_spans):
                 target_tic = span_start_tic + span_tic_count
-                # Execute the stopped pre-increment INC once so the next
-                # continued hit is the following tic instead of this stop
-                # address, exactly as the QEMU source-stop acquisition does.
-                stepped = session_call("execution.step", dict(mode="into"))
-                assert stepped["stop_reason"]["kind"] == "step", stepped
-                tic = tic_at_stop()
-                assert tic == span_start_tic + 1, (tic, span_start_tic)
-                stops = 0
-                duplicate_stops = 0
-                previous_tic = None
-                while tic < target_tic:
-                    if time.monotonic() >= endpoint_deadline:
-                        raise TimeoutError(
-                            "DOSBox-X did not reach its source endpoint before the "
-                            f"deadline: span={span_index}, observed_tic={tic}, "
-                            f"target_tic={target_tic}")
-                    point = session_call("breakpoints.create", dict(
-                        kind="execution", once=True, address=address))
-                    operation = session_call("execution.continue")
-                    wait_for_tic(point["breakpoint_id"], operation["operation_id"],
-                                 deadline=endpoint_deadline,
-                                 verify_placement=False)
-                    observed = tic_at_stop()
-                    stops += 1
-                    if previous_tic is not None and observed == previous_tic:
-                        duplicate_stops += 1
-                    assert span_start_tic <= observed <= target_tic, (
-                        observed, span_start_tic, target_tic)
-                    previous_tic = observed
-                    tic = observed
-                    if stops > span_tic_count + DOSBOX_MAX_DUPLICATE_ENDPOINT_STOPS + 3:
-                        raise AssertionError(
-                            "DOSBox-X exceeded the bounded source-stop count inside "
-                            "one endpoint span")
-                end_site = placement(view, image)
-                assert end_site and end_site["runtime_address"] == pc, end_site
+                stops, duplicate_stops = _dosbox_run_endpoint_span(
+                    session_call, tic_at_stop, wait_for_tic, address,
+                    span_start_tic, target_tic, endpoint_deadline)
                 end_timing = session_call("execution.timing")
                 end_clock = end_timing["guest_ticks"]
                 end_bda = int.from_bytes(
@@ -536,6 +538,9 @@ def _dosbox_measure(
                     duplicate_tic_stops=duplicate_stops))
                 span_start_tic, span_start_clock, span_start_bda = (
                     target_tic, end_clock, end_bda)
+            # Source matching reads the CPU and multiple memory regions. Keep it
+            # outside all measured spans; each hit above checked the breakpoint ID.
+            _require_dosbox_endpoint(placement(view, image), pc, counter)
             end_tic = spans[-1]["end_tic"]
             end_clock = spans[-1]["engine_clock"]["end"]
             end_bda = spans[-1]["bda"]["end"]
@@ -572,7 +577,7 @@ def _dosbox_measure(
                         "once breakpoints at the same site, whose stops are counted as "
                         "diagnostics, not errors."),
                     clock_read_while_stopped=True,
-                    intermediate_source_stops=sum(span["source_stops"] for span in spans),
+                    intermediate_source_stops=sum(span["source_stops"] for span in spans) - 1,
                     duplicate_tic_stops=sum(span["duplicate_tic_stops"] for span in spans)),
                 guest_time_budget=None,
                 pre_window_acquisition=dict(
@@ -590,12 +595,16 @@ def _dosbox_measure(
                 end_stop="breakpoint",
                 stopped_clock_drift=stopped_clock_drift,
                 intermediate_execution_breakpoints=sum(
-                    span["source_stops"] for span in spans),
+                    span["source_stops"] for span in spans) - 1,
                 guest_continues=sum(span["source_stops"] for span in spans),
                 audio_capture=False,
                 runtime_sha256=_sha(executable),
                 source_image_sha256=_sha(game / "DOOM.EXE"))
         else:
+            start_bda = int.from_bytes(
+                dosbox_read(view, "physical", BDA_TICKS_PHYSICAL, 4), "little")
+            start_timing = session_call("execution.timing")
+            start_clock = start_timing["guest_ticks"]
             operation = session_call("execution.continue")
             window_deadline = min(total_deadline,
                                   time.monotonic() + DOSBOX_WINDOW_DEADLINE_SECONDS)

@@ -19,7 +19,7 @@
     "test_native_history_input_refusals_preserve_owned_guest_and_history"
   ],
   "pinned_inputs": {
-    "qemu_executable": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-build/qemu-system-x86_64",
+    "qemu_executable": "<pinned-build>/qemu-system-x86_64",
     "qemu_runtime_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
     "dos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
     "mcopy_sha256": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",

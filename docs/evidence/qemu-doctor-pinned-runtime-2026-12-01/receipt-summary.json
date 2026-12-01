@@ -411,13 +411,13 @@
       "sha256": "e403e80efc2fc4991e37ca4b7c4c2d975f42db1ff9439389b8b8152e9a902cfc"
     },
     "qemu": {
-      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-build/qemu-system-x86_64",
+      "path": "<pinned-build>/qemu-system-x86_64",
       "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
       "version": "QEMU emulator version 10.0.13"
     },
     "qemu_image": {
       "format": "fdisbull-qemu-executed-image-1",
-      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-build/qemu-system-x86_64",
+      "path": "<pinned-build>/qemu-system-x86_64",
       "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
       "size": 24768952,
       "version": "10.0.13"

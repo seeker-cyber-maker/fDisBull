@@ -33,6 +33,14 @@ DESCRIPTION = dict(classes=['General registers','Segment registers'], bits=[], d
 FLAGS = 16 | 128 | 512
 
 
+def _owner_process(debug):
+    for owner in (getattr(debug, 'vm', None), getattr(debug, 'rpc', None)):
+        process = getattr(owner, 'process', None)
+        if process is not None:
+            return process
+    raise ValueError('DOS session has no owned process')
+
+
 class DOSRemoteDebugger(RemoteDebugger):
     def __init__(self, stream):
         super().__init__(stream,debugger_id=10)
@@ -46,6 +54,8 @@ class DOSRemoteDebugger(RemoteDebugger):
         if size>w.MAX_PACKET:raise ValueError('DOS extension response exceeds budget')
         document=json.loads(reply.raw(size));reply.finish()
         self.pending=document['event']
+        if self.pending['eid'] == 2:
+            self._stop(self.pending)
         return document['result']
 
 
@@ -67,17 +77,8 @@ class Session:
         if self.debug is not None:
             self.debug.close()
 
-    def owner_process(self):
-        vm=getattr(self.debug,'vm',None)
-        process=getattr(vm,'process',None) if vm is not None else None
-        if process is None:
-            process=getattr(getattr(self.debug,'rpc',None),'process',None)
-        if process is None:
-            raise ValueError('DOS session has no owned process')
-        return process
-
     def owner_pid(self):
-        return self.owner_process().pid
+        return _owner_process(self.debug).pid
 
     @staticmethod
     def address(value, length=1):
@@ -132,11 +133,35 @@ class Session:
             native_id=reason.get('breakpoint_id')
             if native_id is not None:native_ids.add(native_id)
             for value in self.breakpoints.values():
-                if native_ids.intersection(value['ids']) and value['type'] not in (4,8):
-                    result['hardware_address'] = value['address']
+                hits = native_ids.intersection(value['ids'])
+                if hits and value['type'] not in (4,8):
+                    offset = next(i for i, ident in enumerate(value['ids']) if ident in hits)
+                    result['hardware_address'] = value['address'] + offset
                     break
+        elif kind==7:
+            reply = native['session']['stop_reason']['native_reply']
+            result.update(handled=False, exception_code=int(reply[1:3], 16), can_continue=True,
+                          exception_address=address, info='QEMU GDB stop ' + reply[:3])
         self.pending = result
         return result
+
+    def _qemu_stop_event(self, result):
+        reason = result['session']['stop_reason']
+        kind = reason['kind']
+        if kind in ('guest_exit', 'guest_tsr', 'exited'):
+            if kind == 'exited':
+                reply = reason['native_reply']
+                status = int(reply[1:3], 16)
+                exit_code = 128 + status if reply.startswith('X') else status
+            else:
+                exit_code = reason['guest_exit']['code']
+            self.pending = dict(eid=2, pid=self.owner_pid(), tid=1, address=0,
+                                handled=True, exit_code=exit_code)
+            return self.pending
+        event_kind = {'breakpoint': 5, 'watchpoint': 5, 'step': 6, 'exception': 7}.get(kind, 13)
+        event = self.event(event_kind, result)
+        self.debug._event('ida-stop', dict(native=result, event=event))
+        return event
 
     def poll(self, timeout_ms):
         if self.queued is not None:
@@ -149,21 +174,10 @@ class Session:
             # breakpoints are active; each GET_EVENT executes at most a short
             # slice so pauses and other requests remain dispatchable.
             result=self.debug.run(timeout_ms=max(1,min(timeout_ms,500)))
-            outcome=result.get('outcome')
-            reason=(result.get('session') or {}).get('stop_reason') or {}
-            if outcome in ('timeout','guest_time') and result.get('timed_out'):
+            if result['outcome'] == 'timeout' and result['timed_out']:
                 return None
             self.operation=None
-            kind=reason.get('kind')
-            if outcome in ('guest_exit','guest_tsr','exited','exit') or kind in ('guest_exit','guest_tsr'):
-                code=0
-                requested=(reason.get('guest_exit') or {}).get('requested_exit_code')
-                if type(requested) is int:code=requested & 0xffffffff
-                self.pending=dict(eid=2,pid=self.owner_pid(),tid=1,address=0,handled=True,exit_code=code)
-                return self.pending
-            event=self.event(5 if kind=='breakpoint' else 6 if kind=='step' else 13,result)
-            self.debug._event('ida-stop',dict(native=result,event=event))
-            return event
+            return self._qemu_stop_event(result)
         result = self.debug.call('execution.wait',dict(operation_id=self.operation,timeout_ms=max(1,min(100,timeout_ms))))
         if result.get('running'):
             return None
@@ -177,13 +191,14 @@ class Session:
         return event
 
     def read(self, address, size):
+        real_address = self.address(address,size)
         if self.backend=='qemu-dos':
             result=self.debug.memory(address,length=size,space='physical')
             data=bytes.fromhex(result['hex'])
             if len(data)!=size:
                 raise ValueError('DOS native memory read failed verification')
             return data
-        result = self.debug.call('memory.read',dict(address=self.address(address,size),length=size))
+        result = self.debug.call('memory.read',dict(address=real_address,length=size))
         data = base64.b64decode(result['data_base64'],validate=True)
         if len(data)!=size or hashlib.sha256(data).hexdigest()!=result['sha256']:
             raise ValueError('DOS native memory read failed verification')
@@ -192,7 +207,7 @@ class Session:
     def dispatch(self, code, reader):
         if code==w.PROCESSES:
             reader.finish()
-            data=w.dd(0) if self.debug is None else w.dd(1)+w.dd(self.debug.owner_pid())+w.string(self.project.meta['filename'])
+            data=w.dd(0) if self.debug is None else w.dd(1)+w.dd(self.owner_pid())+w.string(self.project.meta['filename'])
             return w.OK,w.dd(1)+data
         if code==w.INIT:
             reader.dq();reader.dd();reader.string();reader.string()
@@ -223,13 +238,16 @@ class Session:
             event=w.decode_event(reader);reader.finish()
             if self.pending is None or event['pid']!=self.pending['pid'] or event['tid']!=1 or event['address']!=self.pending['address']:
                 raise ValueError('Continuation does not match the stopped event')
+            terminal = self.pending['eid'] == 2
             self.pending=None
+            if terminal:
+                return w.OK,w.dd(1)
             if self.mode==1:
                 if self.backend=='qemu-dos':
-                    self.debug.step(mode='into')
+                    self.queued=self._qemu_stop_event(self.debug.step(mode='into'))
                 else:
                     self.debug.call('execution.step',dict(mode='into'))
-                self.queued=self.event(6)
+                    self.queued=self.event(6)
             elif self.backend=='qemu-dos':
                 self.operation='native-run'
             else:
@@ -240,6 +258,7 @@ class Session:
             if self.backend=='qemu-dos':
                 # The adapter is between bounded run slices while stopped.
                 self.debug.pause()
+                self.operation=None
                 self.queued=self.event(13)
             else:
                 self.operation=self.debug.call('execution.pause')['operation_id']
@@ -323,7 +342,10 @@ class Session:
                     raise ValueError('Native QEMU DOS run supports timeout_ms only; refused: '
                                      + ', '.join(unsupported))
             result=getattr(self.debug,allowed[request['op']])(**params)
-            event=self.event(13)
+            if request['op']=='run' and self.backend=='qemu-dos':
+                event=self._qemu_stop_event(result)
+            else:
+                event=self.event(13)
             data=json.dumps(dict(result=result,event=event),separators=(',',':'),allow_nan=False).encode()
             return w.OK,w.dd(1)+w.dd(len(data))+data
         return w.UNKNOWN,b''
@@ -466,7 +488,7 @@ class Endpoint:
             # A broken peer must not strand the emulator while its RPC worker
             # is waiting on a native stop. Terminate only this endpoint's child;
             # EOF lets the worker record closure on its own SQLite thread.
-            process=self.debug.owner_process()
+            process=_owner_process(self.debug)
             if process.poll() is None:process.terminate()
         self.thread.join(15)
         if self.thread.is_alive():raise TimeoutError('DOS endpoint failed to reap its owned session')

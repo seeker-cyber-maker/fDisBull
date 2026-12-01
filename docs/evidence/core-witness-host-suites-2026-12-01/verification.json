@@ -16,7 +16,7 @@
     "tests/test_runtime_code.py"
   ],
   "limits": [
-    "Host/unit witness selection; not a native guest run and not campaign qualification.",
+    "This selection mixes host tests with an authored native QEMU doctor boot. It does not qualify a campaign.",
     "No code change; run on the current branch to confirm the witness suites still pass."
   ]
 }

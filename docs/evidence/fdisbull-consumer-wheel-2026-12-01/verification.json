@@ -56,7 +56,7 @@
   ],
   "decision": "The packaged wheel serves the native DOS consumer path on the pinned runtimes while DOSBox-X remains the selectable default. This is a bounded consumer exercise, not consumer-row or campaign qualification.",
   "qualification_limits": [
-    "The wheel carries pyproject version 0.33.0 from this branch, not the published 0.34.1 release artifact.",
+    "The wheel carries pyproject version 0.33.0 from this branch, not the installed 0.34.1 release artifact.",
     "The clean venv used the host Python 3.13.13; a different interpreter and the offline kit remain unexercised.",
     "One authored COM and the doctor authored images only; no real-game or vendor compatibility claim.",
     "The IDA session used the installed package but still launched the pinned private QEMU binary and boot image.",

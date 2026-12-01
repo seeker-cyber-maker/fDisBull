@@ -118,8 +118,10 @@ def _qemu_site(project, debug, output):
     return pc, counter, code
 
 
-def _qemu_wait_tic(debug, pc, counter, breakpoint_id, expected):
-    for _ in range(END_TIC + 8):
+def _qemu_wait_tic(debug, pc, counter, breakpoint_id, expected, *, deadline=None):
+    for _ in range(expected + 8):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError(f"QEMU did not reach start tic {expected} before the deadline")
         stopped = debug.run(timeout_ms=30_000)
         assert stopped["outcome"] == "breakpoint", stopped
         assert breakpoint_id in stopped["session"]["stop_reason"]["breakpoint_ids"], stopped

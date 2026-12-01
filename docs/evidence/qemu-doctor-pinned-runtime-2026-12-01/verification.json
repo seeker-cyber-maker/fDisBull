@@ -22,7 +22,7 @@
   "receipt_version": "0.33.0",
   "limits": [
     "Doctor admission on the pinned runtime at this commit; not a campaign qualification, merge or release.",
-    "The branch reports version 0.33.0; the published 0.34.1 final kit still lacks the Python modules, so this receipt does not fix the fallback rehearsal.",
+    "The branch reports version 0.33.0; the installed 0.34.1 final kit still lacks the Python modules, so this receipt does not fix the fallback rehearsal.",
     "native_state_restored is false because the doctor run does not exercise save/restore.",
     "--output is a directory holding receipt.json, trace.json and frame.png, not a file path."
   ]

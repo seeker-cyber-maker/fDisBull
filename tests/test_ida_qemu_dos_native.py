@@ -5,6 +5,7 @@ import socket
 
 import pytest
 
+from fdisbull import ida_wire as w
 from fdisbull.ida_dosbox import DOSRemoteDebugger, Endpoint
 from fdisbull.project import Project
 
@@ -65,7 +66,44 @@ def test_native_qemu_dos_endpoint_serves_the_public_ida_session(tmp_path):
             assert client.read(module["base"] + 0x40, 2) == b"\x29\0"
             bounded = client.extension("run", timeout_ms=50)
             assert bounded["context"] == "machine"
+            client.request(w.TERM).finish()
         finally:
             client.close()
-        assert endpoint.error is None
+    assert endpoint.error is None
     assert source.read_bytes() == _COM
+
+
+def test_native_qemu_timeout_watchpoint_and_dos_exit_status(tmp_path):
+    runtime = _runtime()
+    # Wait on our release byte, write one watched byte, then return DOS code 37.
+    source = tmp_path / "WATCH.COM"
+    source.write_bytes(bytes.fromhex("803e20010074f9c6062101a5b8254ccd21").ljust(0x22,b"\0"))
+    database = tmp_path / "watch.fdb"
+    with Project.create(database, source, image="com"):
+        pass
+    with Endpoint(database, runtime["FDISBULL_QEMU_DOS"], tmp_path, backend="qemu-dos",
+                  dos_boot_image=runtime["FDISBULL_QEMU_DOS_BOOT_IMAGE"],
+                  dos_mcopy=runtime["FDISBULL_QEMU_DOS_MCOPY"],
+                  qemu_firmware=runtime["FDISBULL_QEMU_DOS_FIRMWARE"],
+                  qemu_checkpoint_tool=runtime["FDISBULL_QEMU_IMG"]) as endpoint:
+        client = DOSRemoteDebugger(socket.create_connection(endpoint.address, timeout=5))
+        try:
+            started = client.start(source.name, bits=16)
+            base = started["module"]["base"]
+            processes = client.request(w.PROCESSES)
+            assert (processes.dd(), processes.dd(), processes.dd(), processes.string()) == (
+                1, 1, started["pid"], source.name)
+            processes.finish()
+            assert client.run(500)["stop_reason"]["kind"] == "timeout"
+            assert client.read(base + 0x20, 2) == b"\0\0"
+            watched = client.breakpoint(base + 0x21, access="w")
+            client.write(base + 0x20, b"\x01")
+            stop = client.run(10000)["stop_reason"]
+            assert stop["kind"] == "watchpoint" and stop["breakpoint_ids"] == [watched], stop
+            client.delete_breakpoint(watched)
+            exited = client.run(10000)
+            assert exited["state"] == "exited" and exited["exit_code"] == 37, exited
+            client.request(w.TERM).finish()
+        finally:
+            client.close()
+    assert endpoint.error is None

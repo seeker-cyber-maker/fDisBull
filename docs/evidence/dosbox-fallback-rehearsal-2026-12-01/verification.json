@@ -22,26 +22,13 @@
       "refused": true,
       "error": "DOSBox native state cannot be loaded as a QEMU DOS process checkpoint; start an explicit dosbox fallback session",
       "owner_stayed_alive": true,
-      "owner_pid_reused": true,
-      "fallback_launched": false
+      "owner_pid_reused": true
     },
     "dosbox_loads_qemu_state": {
       "refused": true,
       "error": "QEMU native state cannot be loaded into DOSBox; select the qemu-dos backend or start a fresh fallback run",
       "session_stayed_real_mode": true
     }
-  },
-  "uncertain_dispatch": {
-    "backend": "qemu-dos",
-    "armed_schedule_delay_ns": 1000000000,
-    "observed_state": "cancelled",
-    "requires_resolution": true,
-    "dispatch_ns": null,
-    "run_while_unresolved": "refused with 'reschedule or cancel'",
-    "automatic_replay": false,
-    "automatic_fallback": false,
-    "owner_stayed_alive": true,
-    "resolution": "input_cancel_pending cancelled one edge; pending edges reached zero and the schedule stopped requiring resolution"
   },
   "explicit_fallback": {
     "backend": "dosbox",
@@ -71,12 +58,23 @@
   "code_changes": [
     "src/fdisbull/qemu_dos_process.py: load_state refuses dosbox-x-native by name before any restore",
     "src/fdisbull/debugger.py: _restore_native_checkpoint refuses fdisbull-qemu-* formats before compatibility checks",
-    "tests/test_dos_fallback_rehearsal_native.py: two-backend capture, cross-load refusal, uncertain-dispatch cancellation, explicit fallback completion"
+    "tests/test_dos_fallback_rehearsal_native.py: two-backend capture, cross-load refusal, cancellation before dispatch, explicit fallback completion"
   ],
-  "decision": "Native checkpoints do not cross engines; an interrupted scheduled dispatch is reported as uncertain without replay or backend fallback; DOSBox remains an explicitly selected working fallback that completes the authored source.",
+  "decision": "The two cross-loads were refused. The scheduled input was cancelled before dispatch and required explicit resolution. The explicitly selected DOSBox session completed the authored source.",
   "campaign_limits": [
+    "The recorded native run exercised known cancellation. It did not drop a reply after a real input send or count all process launches.",
     "The rehearsal on the final delivery kit and offline clean machine remains open.",
     "One authored COM; no real-game, vendor or hardware compatibility.",
     "No removal review, default switch, merge or inventory qualification."
-  ]
+  ],
+  "cancelled_before_dispatch": {
+    "backend": "qemu-dos",
+    "armed_schedule_delay_ns": 1000000000,
+    "observed_state": "cancelled",
+    "requires_resolution": true,
+    "dispatch_ns": null,
+    "run_while_unresolved": "refused with 'reschedule or cancel'",
+    "owner_stayed_alive": true,
+    "resolution": "input_cancel_pending cancelled one edge; pending edges reached zero and the schedule stopped requiring resolution"
+  }
 }

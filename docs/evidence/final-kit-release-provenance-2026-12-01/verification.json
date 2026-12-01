@@ -32,7 +32,7 @@
       "src/fdisbull/dos_migration.py": "a5f4fb04113e8cbc3427"
     }
   },
-  "conclusion": "The published 0.34.1 prefix was installed from a wheel built from a tree that predates the QEMU-DOS modules (wheel path fdisbull-033-final; release commit 3aaac41 lacks qemu_dos_process, qemu_dos_checkpoint, dos_migration and the migration inventory, and is not an ancestor of this branch). Reinstalling or repairing that release cannot unblock the rehearsal; a release cut from this branch is required.",
+  "conclusion": "The inspected local candidate uses commit 3aaac41, whose tree lacks the four listed native DOS components. Reinstalling that wheel would restore the same contents. Rehearsal needs a package containing these components.",
   "limits": [
     "No install, build, merge, tag or publication was performed.",
     "The wheel file itself was not re-hashed; its hash comes from the installed direct_url.json.",

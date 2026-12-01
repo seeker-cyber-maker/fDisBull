@@ -17,7 +17,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 
 import pytest
 
@@ -175,13 +174,11 @@ def _complete_in_dosbox(debug):
     return exited["session"]["stop_reason"]["guest_exit"]["requested_exit_code"]
 
 
-def test_native_states_do_not_cross_backends_and_dosbox_fallback_completes(tmp_path):
+def test_native_states_do_not_cross_backends_and_dosbox_fallback_completes(tmp_path, monkeypatch):
     runtime = _runtime()
     boot_hash = digest(runtime["boot_image"])
     baseline = prepare_dos_baseline(runtime["boot_image"], tmp_path / "baseline.img", runtime["mcopy"])
-    disks = {name: tmp_path / f"{name}.img" for name in ("dosbox", "qemu-q1", "qemu-q2")}
-    for path in disks.values():
-        shutil.copyfile(baseline["image"], path)
+    disk = baseline["image"]
     game = tmp_path / "game"
     game.mkdir()
     source = game / "CHECK.COM"
@@ -190,14 +187,14 @@ def test_native_states_do_not_cross_backends_and_dosbox_fallback_completes(tmp_p
         project.analyze(max_instructions=64)
         observed = {}
 
-        with _open(project, runtime, game, disks["dosbox"], "dosbox") as dosbox:
+        with _open(project, runtime, game, disk, "dosbox") as dosbox:
             _reach_landmark(dosbox, "dosbox")
             saved_dosbox = _save_at_landmark(dosbox, "dosbox", "dosbox-before-input.sav")
         assert saved_dosbox["metadata"]["format"] == "dosbox-x-native"
         observed["dosbox_state"] = dict(format=saved_dosbox["metadata"]["format"],
                                         sha256=saved_dosbox["sha256"])
 
-        with _open(project, runtime, game, disks["qemu-q1"], "qemu-dos") as qemu:
+        with _open(project, runtime, game, disk, "qemu-dos") as qemu:
             _reach_landmark(qemu, "qemu-dos")
             saved_qemu = _save_at_landmark(qemu, "qemu-dos", "qemu-before-input.qcow2")
         observed["qemu_state"] = dict(format=saved_qemu["metadata"]["format"],
@@ -207,7 +204,7 @@ def test_native_states_do_not_cross_backends_and_dosbox_fallback_completes(tmp_p
 
         # A live QEMU owner refuses the DOSBox state before any restore attempt
         # and stays the selected backend; no fallback process is launched.
-        with _open(project, runtime, game, disks["qemu-q2"], "qemu-dos") as qemu:
+        with _open(project, runtime, game, disk, "qemu-dos") as qemu:
             owner_pid = qemu.vm.process.pid
             with pytest.raises(ValueError, match="DOSBox native state cannot be loaded as a QEMU DOS process checkpoint"):
                 qemu.load_state(saved_dosbox["artifact"])
@@ -215,9 +212,7 @@ def test_native_states_do_not_cross_backends_and_dosbox_fallback_completes(tmp_p
             assert qemu.vm.process.pid == owner_pid
             assert qemu.registers().get("cpu_mode") == "real"
 
-            # An interrupted scheduled dispatch is uncertain, not replayed and
-            # not a reason to retry or switch backends. The caller must resolve
-            # it explicitly; the retained fallback is never started here.
+            # The breakpoint cancels the armed input before dispatch.
             _reach_landmark(qemu, "qemu-dos")
             lease = qemu.keyboard_key_down("a")["lease"]
             armed = qemu.input_schedule(1_000_000_000)
@@ -239,15 +234,43 @@ def test_native_states_do_not_cross_backends_and_dosbox_fallback_completes(tmp_p
             assert qemu.input_state()["pending_edges"] == 0
             assert qemu.input_schedule_observe()["requires_resolution"] is False
             qemu.delete_breakpoint(early["breakpoint_id"])
-            observed["uncertain_dispatch"] = dict(
-                state=delivery["state"], requires_resolution=delivery["requires_resolution"],
-                auto_replay=False, auto_fallback=False, owner_stayed=True,
+            observed["cancelled_before_dispatch"] = dict(
+                state=delivery["state"], dispatch_ns=delivery["dispatch_ns"],
+                requires_resolution=delivery["requires_resolution"],
                 resolved_edges=cancelled["cancelled_edges"])
-        observed["qemu_refusal"] = dict(owner_stayed=qemu.vm.process.pid == owner_pid)
+            observed["qemu_refusal"] = dict(owner_stayed=qemu.vm.process.pid == owner_pid)
+
+            # Exercise the separate case where the owner actually loses the
+            # acknowledgement. Forward one real command, then discard its reply.
+            sent = []
+            call = qemu.vm.qmp.call
+
+            def lose_input_reply(command, *args, **kwargs):
+                result = call(command, *args, **kwargs)
+                if command == "input-send-event":
+                    sent.append(command)
+                    raise TimeoutError("discarded native input acknowledgement")
+                return result
+
+            started_runs = project.db.execute("SELECT count(*) FROM debug_runs").fetchone()[0]
+            qemu.keyboard_key_down("b")
+            with monkeypatch.context() as patch:
+                patch.setattr(qemu.vm.qmp, "call", lose_input_reply)
+                with pytest.raises(TimeoutError, match="discarded native input acknowledgement"):
+                    qemu.run(timeout_ms=5000)
+            state = qemu.input_state()
+            assert state["last_delivery"]["delivery"] == "delivery_unknown", state
+            assert not state["valid"] and not state["leases"] and state["pending_edges"] == 0
+            assert qemu.vm.process.poll() is not None
+            assert sent == ["input-send-event"]
+            assert project.db.execute("SELECT count(*) FROM debug_runs").fetchone()[0] == started_runs
+            observed["lost_acknowledgement"] = dict(
+                delivery=state["last_delivery"]["delivery"], sends=len(sent),
+                owner_returncode=qemu.vm.process.returncode)
 
         # The retained fallback is selected explicitly. It refuses the QEMU
         # state, then runs the same authored source to its guest exit code.
-        with _open(project, runtime, game, disks["dosbox"], "dosbox") as dosbox:
+        with _open(project, runtime, game, disk, "dosbox") as dosbox:
             with pytest.raises(ValueError, match="QEMU native state cannot be loaded into DOSBox"):
                 dosbox.load_state(saved_qemu["artifact"])
             assert dosbox.registers().get("cpu_mode") == "real"

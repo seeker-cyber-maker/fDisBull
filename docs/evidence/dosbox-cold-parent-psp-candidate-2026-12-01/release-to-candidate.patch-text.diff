@@ -1,5 +1,5 @@
---- /tmp/v0341-agent.patch	2026-12-01 10:44:33.187787628 -0500
-+++ /Users/tiga/Documents/Codex_Projects/fDisBull-dosbox-cold-psp-candidate-20261125-v2/candidate-regenerated.patch	2026-11-25 08:10:54.723210902 -0500
+--- release-bridge.patch
++++ candidate-regenerated.patch
 @@ -1324,7 +1324,7 @@
       return "unknown";
   }

@@ -1,19 +1,8 @@
-"""Measure one Doom leveltime span between identical pre-increment source stops.
+"""Record engine-local elapsed time between two bound Doom leveltime stops.
 
-QEMU-DOS and DOSBox-X both start and end at the same bound pre-increment
-``leveltime`` site, so the measured span is 64 Doom tics on both backends and
-the only retained clock is each engine's own. DOSBox-X is warmed up at ordinary
-speed after its fast-forward acquisition because the speed transition depresses
-the guest's leveltime rate for about half a second. Per-stop source-placement
-verification is host-heavy and confined to span endpoints; running it inside the
-span once inflated the DOSBox read from ~29 to ~123 ms/tic. The comparison
-classifies whether the historical ~4-7 tic deficit per
-1800 ms is an execution-rate/timer-source difference or a non-atomic
-window-endpoint artifact. Repeating a span does not qualify a claim: the
-residual offsets are systematic (QEMU -1.08 ms/tic in three independent runs;
-DOSBox +1.07 after the harness fix), so the trial retains its inconclusive
-verdict with the measured engine-time differential recorded and makes no
-execution-rate claim.
+The guest runs under a debugger on each backend, with intermediate stops at
+the same source location. Both endpoints, source/runtime identity and the
+DOSBox stopped-clock probe are retained in the receipt.
 """
 from __future__ import annotations
 
@@ -25,9 +14,7 @@ import time
 import pytest
 
 from fdisbull.project import Project
-from support.doom_endpoint_clock import (
-    NOMINAL_MS_PER_TIC, receipt as endpoint_receipt, summarize,
-)
+from support.doom_endpoint_clock import receipt as endpoint_receipt
 from support.doom_le_qemu import PINS, runtime_inputs as qemu_runtime_inputs, stage_game
 from support.doom_le_dosbox import CODE_OFFSET, DATA_OFFSET
 from test_doom_leveltime_paired_native import (
@@ -80,11 +67,11 @@ def _qemu_measure_endpoint(tmp_path: Path, source: Path, runtime: dict,
             pc, counter, code = _qemu_site(project, debug, stage / "source-binding.json")
             breakpoint_id = debug.breakpoint(pc)["breakpoint_id"]
             _, _, breakpoint_id = _qemu_wait_tic(
-                debug, pc, counter, breakpoint_id, start_tic)
+                debug, pc, counter, breakpoint_id, start_tic, deadline=deadline)
             binding = _qemu_rebind_at_endpoint(debug, pc, counter, start_tic)
+            start_bda = _bda_ticks_qemu(debug)
             start_clock = debug.clock_observe()
             assert start_clock["clock_profile"]["profile"] == "virtual", start_clock
-            start_bda = _bda_ticks_qemu(debug)
             breakpoint_id = _qemu_advance_from_landmark(
                 debug, pc, counter, breakpoint_id, start_tic)
             observed = start_tic + 1
@@ -98,14 +85,8 @@ def _qemu_measure_endpoint(tmp_path: Path, source: Path, runtime: dict,
                 assert stopped["outcome"] == "breakpoint", stopped
                 assert (breakpoint_id
                         in stopped["session"]["stop_reason"]["breakpoint_ids"]), stopped
-                debug.dos_source_binding(refresh=True, timeout_ms=10_000)
-                code_now = bytes.fromhex(debug.memory(
-                    pc, length=6, space="virtual")["hex"])
-                assert code_now[:2] == b"\xff\x05", code_now
-                assert int.from_bytes(code_now[2:], "little") == counter, code_now
-                assert int(debug.registers()["linear_pc"], 0) == pc
                 tic = _qemu_counter(debug, counter)
-                assert observed <= tic <= end_tic, (observed, tic, end_tic)
+                assert tic == observed, (observed, tic)
                 stops += 1
                 if tic == end_tic:
                     break
@@ -117,6 +98,8 @@ def _qemu_measure_endpoint(tmp_path: Path, source: Path, runtime: dict,
             assert end_clock["epoch"] == start_clock["epoch"], (start_clock, end_clock)
             machine = _qemu_machine_counter_interval(start_clock, end_clock)
             end_binding = _qemu_rebind_at_endpoint(debug, pc, counter, end_tic)
+            end_code = bytes.fromhex(debug.memory(pc, length=6, space="virtual")["hex"])
+            assert end_code == code, end_code
             result = dict(
                 backend="qemu-dos", start_tic=start_tic, end_tic=end_tic,
                 leveltime_delta=end_tic - start_tic,
@@ -165,7 +148,7 @@ def _qemu_measure_endpoint(tmp_path: Path, source: Path, runtime: dict,
 
 def test_paired_doom_e1m1_endpoint_aligned_clock(tmp_path):
     if os.environ.get("FDISBULL_REQUIRE_DOOM_ENDPOINT_CLOCK") != "1":
-        pytest.skip("Set FDISBULL_REQUIRE_DOOM_ENDPOINT_CLOCK=1 with pinned private runtimes")
+        pytest.skip("Set FDISBULL_REQUIRE_DOOM_ENDPOINT_CLOCK=1 with selected private runtimes")
     source_value = os.environ.get("FDISBULL_DOOM_LE_SOURCE")
     dosbox_value = os.environ.get("FDISBULL_DOSBOX")
     missing = [name for name, value in (("FDISBULL_DOOM_LE_SOURCE", source_value),
@@ -178,7 +161,6 @@ def test_paired_doom_e1m1_endpoint_aligned_clock(tmp_path):
     assert _source_hashes(source) == PINS
     runtime = qemu_runtime_inputs()
     assert Path(runtime["firmware"]).is_dir()
-    assert _sha(runtime["boot_image"]) and _sha(runtime["executable"]) and _sha(dosbox)
 
     qemu = _qemu_measure_endpoint(tmp_path, source, runtime, START_TIC, END_TIC)
     print(json.dumps({"phase": "qemu", "duration_ms": qemu["engine_clock"]["delta"] / 1_000_000.0}))
@@ -186,51 +168,17 @@ def test_paired_doom_e1m1_endpoint_aligned_clock(tmp_path):
         tmp_path, source, dosbox, target_start_tic=START_TIC, end_tic=END_TIC,
         endpoint_deadline_seconds=DOSBOX_ENDPOINT_DEADLINE_SECONDS,
         total_deadline_seconds=DOSBOX_TOTAL_DEADLINE_SECONDS)
-    dosbox_obs = dict(dosbox_result)
-    dosbox_obs["backend"] = "dosbox"
+    dosbox_obs = dosbox_result
 
     for observation in (qemu, dosbox_obs):
         assert observation["start_tic"] == START_TIC, observation
         assert observation["end_tic"] == END_TIC, observation
         assert observation["endpoint_atomicity"]["atomic"] is True, observation
-    dosbox_span = dosbox_result["end_tic"] - dosbox_result["start_tic"]
-    dosbox_per_tic = dosbox_result["engine_clock"]["delta"] / dosbox_span
-    # Per-stop source-placement verification is host-heavy and, when run inside
-    # the measured span, once inflated the DOSBox guest clock to ~123 ms/tic.
-    # The admitted span verifies placement only at its endpoints; keep a coarse
-    # harness-integrity bound so reintroducing work inside the span fails loudly
-    # instead of silently masquerading as an execution-rate difference.
-    assert dosbox_per_tic < 2 * NOMINAL_MS_PER_TIC, (
-        "DOSBox measured span exceeds twice the nominal tic cost; measurement "
-        f"harness work likely re-entered the span: {dosbox_per_tic:.2f} ms/tic")
-    summary = summarize(qemu, dosbox_obs)
-    drift = dosbox_result["stopped_clock_drift"]
-    summary["stopped_clock_drift"] = drift
-    summary["dosbox_warm_up"] = dosbox_result.get("warm_up")
-    if drift["clock_advances_while_stopped"]:
-        # The DOSBox-X engine clock keeps advancing while the guest is stopped;
-        # the raw endpoint span therefore includes service time and cannot be
-        # classified as an execution-rate measurement.
-        summary["classification"] = "inconclusive"
-        summary["reason"] = "dosbox_engine_clock_advances_while_stopped"
-    elif summary["classification"] == "execution_rate_difference":
-        # The fast-forward transition itself depresses Doom's leveltime rate for
-        # roughly half a second; an endpoint span that samples that window is
-        # not a steady-state measurement even though the stopped clock is
-        # honest. The admitted measurement warms up at ordinary speed first, so
-        # a rate difference here would mean the warm-up did not cover the
-        # transition; refuse the claim instead of attributing it to the
-        # execution rate.
-        summary["classification"] = "inconclusive"
-        summary["reason"] = "dosbox_measured_span_harness_work"
-    assert summary["classification"] in (
-        "endpoint_phase_artifact", "inconclusive"), summary
     payload = endpoint_receipt(
         PINS["DOOM.EXE"],
         {"qemu": qemu["runtime_sha256"], "dosbox": dosbox_result["runtime_sha256"]},
         qemu, dosbox_obs)
-    payload["summary"] = summary
     (tmp_path / "paired-doom-endpoint-clock.json").write_text(
         json.dumps(payload, sort_keys=True, indent=2) + "\n")
-    print(json.dumps(summary, sort_keys=True))
+    print(json.dumps(payload["summary"], sort_keys=True))
     assert _source_hashes(source) == PINS

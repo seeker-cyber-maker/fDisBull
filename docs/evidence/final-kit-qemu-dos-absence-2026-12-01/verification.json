@@ -1,7 +1,7 @@
 {
   "format": "fdisbull-final-kit-capability-evidence-1",
   "date": "2026-12-01",
-  "status": "read-only inspection; final-delivery-kit rehearsal blocked on a release cut",
+  "status": "Native rehearsal unavailable on the inspected local candidate",
   "base_commit": "82f9510c",
   "kit": {
     "current_symlink": "/Users/Shared/fDisBull/current",
@@ -17,7 +17,11 @@
       "fdisbull.qemu_dos_checkpoint",
       "fdisbull.dos_migration"
     ],
-    "doctor_backends": ["dosbox", "dosbox-qemu", "wine-qemu"],
+    "doctor_backends": [
+      "dosbox",
+      "dosbox-qemu",
+      "wine-qemu"
+    ],
     "qemu_media_present": {
       "wrapper": "backend/native-macos-arm64/qemu-system-x86_64",
       "wrapper_behavior": "exec bin/qemu-system-x86_64 -L share/qemu",
@@ -25,10 +29,10 @@
       "binary_bytes": 26006736
     }
   },
-  "blocker": "The published 0.34.1 kit predates the native qemu-dos backend. It ships the QEMU media through the 0.33.0 backend symlink but has no fdisbull.qemu_dos_process, qemu_dos_checkpoint or dos_migration module, and doctor admits only dosbox, dosbox-qemu and wine-qemu. The fallback rehearsal therefore cannot run on this kit until a release is cut from branch head 82f9510c (or later) after review.",
+  "blocker": "The installed 0.34.1 package omits the listed Python modules and its doctor offers three other selectors. Rehearsal requires a kit containing the native DOS backend.",
   "not_done": [
     "No install, build, merge, release or default change.",
     "No fallback rehearsal was attempted in the kit; the required Python backend is absent, which is a capability fact rather than a failing rehearsal.",
-    "The kit's DOSBox backends remain available for the retained fallback."
+    "This inspection enumerated backend selectors. The separate installed doctor record covers DOSBox and dosbox-qemu behavior."
   ]
 }

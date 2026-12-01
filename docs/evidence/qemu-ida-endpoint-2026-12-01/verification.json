@@ -48,6 +48,7 @@
     "bounded_run": {"route": "client extension run(timeout_ms=50)", "context": "machine"},
     "refusal": {"request": "run(guest_ms=20)", "message": "Native QEMU DOS run supports timeout_ms only; refused: guest_ms"}
   },
+  "review_scope": "The following native observation predates the pause, watchpoint and exit-reporting repairs. It did not verify those paths.",
   "decision": "The IDA interface-31 endpoint admits the explicit native qemu-dos backend and serves start, module identity, read, breakpoint, run, step, guarded register/memory edits and bounded run against the pinned QEMU runtime. DOSBox-X remains the default; the row and campaign stay unqualified.",
   "qualification_limits": [
     "One authored COM route; not arbitrary DOS applications or real-game parity.",

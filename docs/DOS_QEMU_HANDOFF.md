@@ -2,23 +2,17 @@
 
 ## Endpoint clock decision and strict cold-exit limit (2026-12-01)
 
-The endpoint-aligned Doom trial now attributes the former ~4x DOSBox excursion
-to harness work. Per-stop `placement()` (CPU state dump plus source-image
-match) inside the measured and acquisition stop loops inflated the DOSBox read
-from ~29 to ~123 ms/tic. Every stop still asserts the once-breakpoint id;
-placement verifies only the acquisition end and the span end, and a
-harness-integrity bound fails a span above twice the nominal per-tic cost.
-The span now starts at tic 120 after an 800 ms ordinary-speed warm-up, because
-the fast-forward transition depresses Doom's leveltime rate for about half a
-second.
+[The original Doom clock trial](evidence/qemu-doom-endpoint-clock-2026-12-01)
+reported 29.64 DOSBox-X PIC ms/tic and 27.49 QEMU virtual ms/tic on separate
+engine clocks over tics 120–184. The DOSBox interval included a 250 ms
+stopped-clock probe and the final source-placement check. The original probe
+read zero PIC drift on that run. These raw readings leave the cause of the
+historical timing difference unresolved.
 
-Final 64-tic span on the pinned runtime: DOSBox-X 29.64 ms/tic (+1.07 vs
-nominal 28.571), QEMU 27.49 ms/tic (-1.08), an engine-time differential of
-2.15 ms/tic (7.8% of the QEMU period). QEMU reproduced -1.089, -1.082 and
--1.085 across three independent runs. The classification stays `inconclusive`
-under the pre-registered 1 ms nominal band; because the offsets are systematic,
-repeating the same span is not a qualifying criterion, and no execution-rate
-claim is made.
+The revised harness samples outside the drift probe and final placement
+check, verifies the actual instruction pointer at both endpoints, and waits
+for a pre-increment breakpoint even across a single tic. A repeat on the
+selected native engines is pending.
 
 The strict DOSBox-X cold guest-exit gate remains unqualified on the installed
 binary and is now localized. The selected layers bridge issues no `dos_process_identity` from
@@ -48,13 +42,12 @@ stored beside the evidence. The candidate is not installed. Its source is now
 reproducible: the candidate patch applies cleanly to upstream baseline
 `029bd65c` and reproduces 35 of 37 files; the two remaining files carry the
 parent/ancestor edits in a 306-line built-tree delta, and baseline plus both
-patches reproduces the built tree byte-for-byte (`built-tree-delta.patch`,
+patches reproduces all 37 patched files byte-for-byte (`built-tree-delta.patch`,
 SHA-256 `3036fbff...`). The delta is derived by diffing the built tree, the
 fork worktree is gone. A rebuild from the composed source (Homebrew clang
 23.1.6, SDL2 2.32.74, NASM 3.02, `make -j6`) produced a new binary
 `f412b816...` that passes the identity suite 18/18 in 9.03 s and the strict
-paired gate in 11.29 s; byte identity with the candidate is not established
-because the toolchain differs.
+paired gate in 11.29 s; the rebuild and the candidate have different hashes. The cause of the difference is unverified.
 
 The IDA interface-31 endpoint now admits an explicit native `qemu-dos` backend.
 It requires the DOS boot image and accepts optional mcopy, firmware, transport,
@@ -63,10 +56,10 @@ DOS boot options on the DOSBox backends stay refused. Control uses the public
 machine API: breakpoints are QEMU TCG stops, continue is a bounded run slice per
 poll because asynchronous resume refuses active user breakpoints, step/pause use
 the native controls, register and memory edits are guarded readback edits, and
-the `run` extension accepts `timeout_ms` only. The guarded native gate passed
+the `run` extension accepts `timeout_ms` only. At the original adapter revision the guarded native gate passed
 1/1 in 13.56 s (start, 0x23700/66-byte module identity, read, breakpoint at
 base+2, step, register/memory edits, bounded run); 14 host contract tests and
-the 6 existing IDA DOSBox cases pass. Evidence:
+the 6 existing IDA DOSBox cases passed. The later changes to pause, process enumeration, watchpoint and exit translation have host protocol coverage. Their native replay is pending. Historical evidence:
 `docs/evidence/qemu-ida-endpoint-2026-12-01`. The packaged consumer path was
 exercised from a wheel built at `691c0ab6` and installed in a clean venv
 (capstone 5.0.9, iced-x86 1.21.0, lief 1.0.0, Pillow 12.3.0): doctor passed for
@@ -867,7 +860,7 @@ and reaped the owner. Missing-input preflight cases spawned zero owners.
 A 2026-12-01 native state-separation rehearsal captured one checkpoint per
 backend on an authored COM and cross-loaded them. A live QEMU owner refused
 the `dosbox-x-native` state by name, stayed on the selected qemu-dos backend
-with the same owner pid, and launched no fallback; a DOSBox session refused
+with the same owner pid; a DOSBox session refused
 the QEMU process checkpoint by name and remained in real mode. The retained
 DOSBox fallback, selected explicitly afterwards, completed the same source
 with guest exit 37.
@@ -875,9 +868,8 @@ with guest exit 37.
 [Evidence](evidence/dosbox-fallback-rehearsal-2026-12-01)
 The same session also cancelled an armed virtual-clock key dispatch: the stop
 reported `requires_resolution` with no dispatch, further `run` refused with
-reschedule-or-cancel, the owner stayed on qemu-dos with no replay or fallback
-launch, and `input_cancel_pending` resolved one edge explicitly. A rehearsal
-on the final delivery kit is blocked on a release cut: the published 0.34.1
+reschedule-or-cancel, the selected QEMU owner stayed alive, and `input_cancel_pending` resolved one edge explicitly. A rehearsal
+with a lost acknowledgement remains open. The installed 0.34.1
 kit has no native qemu-dos modules and its doctor admits only dosbox,
 dosbox-qemu and wine-qemu, even though its 0.33.0 backend symlink ships
 `qemu-system-x86_64`; see
@@ -9084,14 +9076,12 @@ A clean-environment doctor run against the installed `0.34.1-3aaac41` prefix fai
 exposes is therefore unusable for the rehearsal, consistent with its mixed provenance. An
 earlier attempt was discarded because `PYTHONPATH` shadowed the installed package with the
 branch source; the retained run reports `0.34.1`. The release's DOSBox backend passes the
-full authored self-test (`1 passed`, 1.31 s), so DOSBox-X remains the only working installed
-route. See [fallback doctor failure](evidence/release-dosbox-qemu-doctor-2026-12-01).
+full authored self-test (`1 passed`, 1.31 s). See [fallback doctor failure](evidence/release-dosbox-qemu-doctor-2026-12-01).
 
 ## Branch wheel packaging (2026-12-01)
 
 A local no-isolation wheel build at `42b9352b` includes `qemu_dos_process.py`,
-`qemu_dos_checkpoint.py`, `dos_migration.py` and `data/dos-migration.json`, so the branch
-is packaging-ready for the migration. The wheel version is `0.33.0`, which collides with
+`qemu_dos_checkpoint.py`, `dos_migration.py` and `data/dos-migration.json`. This records wheel contents. The wheel version is `0.33.0`, which collides with
 the existing 0.33.0 identity; the release cut must choose a version. No install, upload or
 publication. See [wheel packaging](evidence/branch-wheel-packaging-2026-12-01).
 
@@ -9101,8 +9091,7 @@ The installed `0.34.1-3aaac41` prefix was built from a tree that predates the QE
 modules: its `direct_url.json` points at `/private/tmp/fdisbull-033-final/dist/...`, its
 release commit `3aaac41` lacks `qemu_dos_process`, `qemu_dos_checkpoint`, `dos_migration`
 and the migration inventory, and that commit is not an ancestor of this branch (merge base
-`089c1841`). Reinstalling or repairing the published prefix therefore cannot unblock the
-rehearsal; only a release cut from this branch can. Read-only audit:
+`089c1841`). The installed candidate cannot run the rehearsal. It requires a package that includes these modules. Read-only audit:
 [release provenance](evidence/final-kit-release-provenance-2026-12-01).
 
 ## QEMU-DOS doctor on the pinned runtime (2026-12-01)
@@ -9110,7 +9099,7 @@ rehearsal; only a release cut from this branch can. Read-only audit:
 The current branch's `doctor --backend qemu-dos` passed all 11 checks against the pinned
 native executable (SHA-256 d311...) and reaped its one spawned process. The receipt reports
 version 0.33.0 for this branch. This is operator-visible admission evidence only: the
-published 0.34.1 final kit still lacks the Python modules, so the fallback rehearsal is
+installed 0.34.1 candidate still lacks the Python modules, so the fallback rehearsal is
 unchanged, and no campaign is qualified. See
 [doctor receipt summary](evidence/qemu-doctor-pinned-runtime-2026-12-01).
 

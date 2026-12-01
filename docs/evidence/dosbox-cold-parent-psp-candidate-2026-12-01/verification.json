@@ -32,7 +32,7 @@
     },
     "patch_relationship": {
       "patch_text_delta_lines": 530,
-      "patch_text_delta_sha256": "6ffe69348fa0eee8bebf285fa91c3efb5d759e39ab4cb08faab6551c7b2d695b",
+      "patch_text_delta_sha256": "64ec5d3118b524f922371bd5ab98cf670d5ec7be30d33df2d0ca311361312a8d",
       "artifact": "release-to-candidate.patch-text.diff",
       "note": "This is a diff between the two patch texts, not a source-applicable incremental patch."
     },
@@ -79,7 +79,7 @@
       "delta_patch_sha256": "3036fbff8f095b59d8b30f341609bf6ba17e01c86698be6ffb08e562fd7d69f6",
       "delta_patch_lines": 306,
       "composition_verified": true,
-      "composition": "baseline 029bd65c + candidate-regenerated.patch + built-tree-delta.patch reproduces the built tree byte-for-byte across all 37 patched files."
+      "composition": "The baseline and both patches reproduce all 37 patched files byte for byte."
     },
     "reverse_check_note": "The earlier reverse check failed in the same two files; the forward composition check supersedes it as the provenance route."
   },
@@ -193,6 +193,6 @@
       "tests/test_dos_guest_exit.py": "18 passed in 9.03 s",
       "strict paired COM": "1 passed in 11.29 s"
     },
-    "note": "The rebuilt binary's hash differs from the candidate because the toolchain differs; behavior on both gates matches."
+    "note": "The candidate and rebuild have different binary hashes. Both passed the recorded gates. The original build inputs were insufficient to attribute the binary difference."
   }
 }

@@ -1,6 +1,9 @@
 """Host-side validation and comparison helpers for Doom endpoint clock observations."""
 from __future__ import annotations
 
+import re
+
+
 TICRATE = 35
 NOMINAL_MS_PER_TIC = 1000.0 / TICRATE
 PER_TIC_TOLERANCE_MS = 1.0
@@ -38,6 +41,9 @@ def validate_observation(obs):
     if not (cend > cstart):
         raise ValueError("engine_clock end must be > start")
 
+    if "delta" in clock and (type(clock["delta"]) is not int or clock["delta"] != cend - cstart):
+        raise ValueError("engine_clock delta disagrees with endpoints")
+
     bda = obs.get("bda")
     if not isinstance(bda, dict):
         raise ValueError("bda must be dict")
@@ -59,6 +65,8 @@ def validate_observation(obs):
 def summarize(qemu_obs, dosbox_obs):
     validate_observation(qemu_obs)
     validate_observation(dosbox_obs)
+    if (qemu_obs["backend"], dosbox_obs["backend"]) != ("qemu-dos", "dosbox"):
+        raise ValueError("comparison requires one qemu-dos observation followed by one dosbox observation")
     if qemu_obs["start_tic"] != dosbox_obs["start_tic"]:
         raise ValueError("start_tic mismatch")
     qspan = qemu_obs["end_tic"] - qemu_obs["start_tic"]
@@ -74,14 +82,24 @@ def summarize(qemu_obs, dosbox_obs):
     qdelta = qper - NOMINAL_MS_PER_TIC
     ddelta = dper - NOMINAL_MS_PER_TIC
 
-    if abs(qdelta) <= PER_TIC_TOLERANCE_MS and abs(ddelta) <= PER_TIC_TOLERANCE_MS:
-        classification = "endpoint_phase_artifact"
-    elif ddelta > PER_TIC_TOLERANCE_MS and abs(qdelta) <= PER_TIC_TOLERANCE_MS:
-        classification = "execution_rate_difference"
+    reason = "engine_local_clocks_with_debugger_stops"
+    drift = dosbox_obs.get("stopped_clock_drift")
+    if drift is None:
+        reason = "dosbox_stopped_clock_unobserved"
     else:
-        classification = "inconclusive"
+        if not isinstance(drift, dict):
+            raise ValueError("invalid stopped-clock probe")
+        advanced = drift.get("advanced_ms")
+        _require_int(advanced, "stopped-clock advanced_ms")
+        if advanced < 0 or drift.get("clock_advances_while_stopped") is not (advanced > 0):
+            raise ValueError("inconsistent stopped-clock probe")
+        if advanced:
+            reason = "dosbox_clock_advanced_while_stopped"
 
-    interpretation_limit = "engine-local clocks; no shared clock claim; endpoints are pre-increment source stops"
+    interpretation_limit = (
+        "Elapsed time on each engine's own clock between source stops. "
+        "The measurement includes debugger stops and cannot identify the cause of a timing difference."
+    )
 
     return {
         "span_ticks": span,
@@ -90,24 +108,35 @@ def summarize(qemu_obs, dosbox_obs):
             "duration_ms": qdur,
             "per_tic_ms": qper,
             "nominal_delta_ms_per_tic": qdelta,
+            "within_nominal_band": abs(qdelta) <= PER_TIC_TOLERANCE_MS,
         },
         "dosbox": {
             "duration_ms": ddur,
             "per_tic_ms": dper,
             "nominal_delta_ms_per_tic": ddelta,
+            "within_nominal_band": abs(ddelta) <= PER_TIC_TOLERANCE_MS,
         },
-        "classification": classification,
+        "classification": "inconclusive",
+        "reason": reason,
+        "stopped_clock_drift": drift,
         "tolerance_ms_per_tic": PER_TIC_TOLERANCE_MS,
         "interpretation_limit": interpretation_limit,
     }
 
 
 def receipt(source_sha256, runtime_sha256, qemu_obs, dosbox_obs):
-    if not source_sha256:
-        raise ValueError("missing source hash")
-    if not runtime_sha256:
-        raise ValueError("missing runtime hash")
     summary = summarize(qemu_obs, dosbox_obs)
+    if not isinstance(source_sha256, str) or not re.fullmatch("[0-9a-f]{64}", source_sha256):
+        raise ValueError("invalid source SHA-256")
+    if not isinstance(runtime_sha256, dict) or set(runtime_sha256) != {"qemu", "dosbox"}:
+        raise ValueError("expected both runtime hashes")
+    for engine, obs in (("qemu", qemu_obs), ("dosbox", dosbox_obs)):
+        if obs.get("source_sha256") != source_sha256:
+            raise ValueError("observation source SHA-256 mismatch")
+        digest = runtime_sha256[engine]
+        if (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+                or obs.get("runtime_sha256") != digest):
+            raise ValueError(f"{engine} runtime SHA-256 mismatch")
     interpretation_limit = summary["interpretation_limit"]
     return {
         "format": "fdisbull-doom-endpoint-clock-comparison-1",
