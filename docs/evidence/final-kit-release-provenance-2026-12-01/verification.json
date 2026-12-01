@@ -1,0 +1,41 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "kind": "read-only release provenance audit; no install, build or publication",
+  "release": {
+    "prefix": "/Users/Shared/fDisBull/releases/0.34.1-3aaac41",
+    "version": "0.34.1",
+    "release_status": "local_candidate",
+    "source_commit": "3aaac41b1f73220568fc07b9d53f5ccd4307a242",
+    "installed_wheel_url": "file:///private/tmp/fdisbull-033-final/dist/fdisbull-0.34.1-py3-none-any.whl",
+    "installed_wheel_sha256": "0fc2b6db571513c0df4cfb04d98cd217261dd2f2a10279808fe2fc925c626210"
+  },
+  "source_tree_check": {
+    "commit_present_locally": true,
+    "commit_is_ancestor_of_branch": false,
+    "merge_base": "089c1841c415eb2b5cdfa90d03b6291a07f73919",
+    "merge_base_subject": "Add execution event searches and callback-safe trace predicates [skip ci]",
+    "release_commit_has": {
+      "src/fdisbull/qemu_machine.py": true,
+      "src/fdisbull/qemu_dos_process.py": false,
+      "src/fdisbull/qemu_dos_checkpoint.py": false,
+      "src/fdisbull/dos_migration.py": false,
+      "src/fdisbull/data/dos-migration.json": false
+    },
+    "installed_record_qemu_rows": [
+      "fdisbull/dosbox_rpc.py",
+      "fdisbull/qemu_machine.py"
+    ],
+    "branch_has": {
+      "src/fdisbull/qemu_dos_process.py": "966573ec8ebd4c40ed27",
+      "src/fdisbull/qemu_dos_checkpoint.py": "ebce72303362039c5a3a",
+      "src/fdisbull/dos_migration.py": "a5f4fb04113e8cbc3427"
+    }
+  },
+  "conclusion": "The published 0.34.1 prefix was installed from a wheel built from a tree that predates the QEMU-DOS modules (wheel path fdisbull-033-final; release commit 3aaac41 lacks qemu_dos_process, qemu_dos_checkpoint, dos_migration and the migration inventory, and is not an ancestor of this branch). Reinstalling or repairing that release cannot unblock the rehearsal; a release cut from this branch is required.",
+  "limits": [
+    "No install, build, merge, tag or publication was performed.",
+    "The wheel file itself was not re-hashed; its hash comes from the installed direct_url.json.",
+    "This audit does not decide who performs the release cut or which commit it uses."
+  ]
+}

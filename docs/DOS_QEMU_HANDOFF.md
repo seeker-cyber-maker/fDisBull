@@ -9075,6 +9075,16 @@ that require the ordered DOSBox diagnostic stream keep selecting DOSBox-X. The c
 changes no code, inventory row or qualification; see
 [disposition candidate](evidence/core-diagnostics-disposition-candidate-2026-12-01).
 
+## Final-kit release provenance root cause (2026-12-01)
+
+The installed `0.34.1-3aaac41` prefix was built from a tree that predates the QEMU-DOS
+modules: its `direct_url.json` points at `/private/tmp/fdisbull-033-final/dist/...`, its
+release commit `3aaac41` lacks `qemu_dos_process`, `qemu_dos_checkpoint`, `dos_migration`
+and the migration inventory, and that commit is not an ancestor of this branch (merge base
+`089c1841`). Reinstalling or repairing the published prefix therefore cannot unblock the
+rehearsal; only a release cut from this branch can. Read-only audit:
+[release provenance](evidence/final-kit-release-provenance-2026-12-01).
+
 ## QEMU-DOS doctor on the pinned runtime (2026-12-01)
 
 The current branch's `doctor --backend qemu-dos` passed all 11 checks against the pinned
