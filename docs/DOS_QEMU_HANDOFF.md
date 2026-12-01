@@ -40,10 +40,16 @@ and forged-PSP rejection, and passes the strict paired authored-COM gate in
 13.09 s with cold exit 37 on both engines; its default gate passes in 11.16 s.
 The earlier pre-parent candidate `b9c1e051...` passes 16/18: the ancestor and
 forged-identity cases fail closed with different errors. The installed
-0.33.0 binary still fails the strict gate at the identity preflight. The
-candidate is not installed, and its worktree gitdir was removed, so its exact
-source delta is not reproduced; the recorded patch hashes differ from the
-2026-11-25 record. Evidence:
+0.33.0 binary still fails the strict gate at the identity preflight; the
+0.34.1 release backend resolves to that same binary. Release v0.34.1's
+37-file bridge patch contains no identity code; the candidate patch keeps the
+same file set and adds five identity sites, with the 530-line patch-text delta
+stored beside the evidence. The candidate is not installed, and its exact
+source still cannot be reproduced: the fork worktree and its repository were
+removed, and the candidate patch does not reverse-match the built tree in
+`agent_server.cpp` (5 of 42 hunks) or `savestates.cpp` (1 of 1), which adds
+`agent_allow_program_mismatch`; forward application to the baseline was not
+re-verified. Evidence:
 `docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01`. Evidence for the
 installed-binary limitation and the endpoint decision remains
 `docs/evidence/qemu-doom-endpoint-clock-2026-12-01` and

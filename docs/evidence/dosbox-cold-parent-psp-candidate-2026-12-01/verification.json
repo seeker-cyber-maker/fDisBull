@@ -23,7 +23,43 @@
       "build-cold-parent-serial-attempt3.log",
       "build-cold-parent-serial-attempt4.log"
     ],
-    "build_note": "Four serial attempts completed their make/link stages with only a missing-search-path ld warning. The recorded patch hash does not match the candidate patch hash in the 2026-11-25 record, so this binary's exact source delta is not independently reproduced."
+    "build_note": "Four serial attempts completed their make/link stages with only a missing-search-path ld warning. The recorded patch hash does not match the candidate patch hash in the 2026-11-25 record, so this binary's exact source delta is not independently reproduced.",
+    "candidate_patch": {
+      "sha256": "363de97eb39b149aef5af5e7bc8b7aa175b673dee124f506587c9b3bd56e7a00",
+      "files": 37,
+      "identity_sites": 5,
+      "file_set_equals_release_patch": true
+    },
+    "patch_relationship": {
+      "patch_text_delta_lines": 530,
+      "patch_text_delta_sha256": "6ffe69348fa0eee8bebf285fa91c3efb5d759e39ab4cb08faab6551c7b2d695b",
+      "artifact": "release-to-candidate.patch-text.diff",
+      "note": "This is a diff between the two patch texts, not a source-applicable incremental patch."
+    },
+    "tree_files": [
+      {
+        "path": "src/agent/server/agent_server.cpp",
+        "sha256": "e71383af51697dc19f575c003d643605071a3676f9f5296419f8bdf986058a76"
+      },
+      {
+        "path": "src/misc/savestates.cpp",
+        "sha256": "6071482ecfcc6ec37b0d3da2c98690d9f1994c55a171bd9257b56e533fd14eb7"
+      }
+    ],
+    "reverse_check": {
+      "files_patched": 37,
+      "mismatches": [
+        {
+          "path": "src/agent/server/agent_server.cpp",
+          "failed_hunks": "5 of 42"
+        },
+        {
+          "path": "src/misc/savestates.cpp",
+          "failed_hunks": "1 of 1"
+        }
+      ]
+    },
+    "observed_tree_extra": "The built tree adds agent_allow_program_mismatch handling in savestates.cpp and further agent_server.cpp edits that are absent from the candidate patch."
   },
   "runtime_inputs": {
     "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
@@ -36,21 +72,37 @@
   "test_runs": [
     {
       "selection": "tests/test_dos_guest_exit.py",
-      "guards": {"FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY": "1"},
+      "guards": {
+        "FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY": "1"
+      },
       "passed": 18,
       "failed": 0,
       "duration_seconds": 8.82
     },
     {
       "selection": "tests/test_paired_com_checkpoint_input_native.py",
-      "guards": {"FDISBULL_REQUIRE_DOSBOX_COLD_COM_GUEST_EXIT": "1"},
+      "guards": {
+        "FDISBULL_REQUIRE_DOSBOX_COLD_COM_GUEST_EXIT": "1"
+      },
       "passed": 1,
       "failed": 0,
       "duration_seconds": 13.09,
       "observations": {
         "cold": {
-          "dosbox": {"guest_exit_observed": true, "guest_exit_code": 37, "key_byte": 107, "marker": 165, "owner_returncode": 0},
-          "qemu": {"guest_exit_observed": true, "guest_exit_code": 37, "key_byte": 107, "marker": 165, "owner_returncode": 0}
+          "dosbox": {
+            "guest_exit_observed": true,
+            "guest_exit_code": 37,
+            "key_byte": 107,
+            "marker": 165,
+            "owner_returncode": 0
+          },
+          "qemu": {
+            "guest_exit_observed": true,
+            "guest_exit_code": 37,
+            "key_byte": 107,
+            "marker": 165,
+            "owner_returncode": 0
+          }
         }
       }
     },
@@ -82,8 +134,17 @@
   "qualification_limits": [
     "Authored COM routes only; each engine retains its own native checkpoint format.",
     "Identity metadata is trusted only inside a compatible project artifact and is not cryptographically authenticated.",
-    "The built commit cannot be reconstructed because the worktree gitdir and its repository were removed; the recorded patch hashes do not match the 2026-11-25 candidate record.",
+    "The built commit cannot be reconstructed: the fork/worktree repository is removed, the candidate patch does not reverse-match the built tree in two files, and its identity delta survives only as a patch-text diff.",
+    "Forward application of the candidate patch to the documented baseline was not re-verified locally, and the baseline fork itself is not available.",
     "No arbitrary DOS application, child-current foreign process, or general DOSBox/QEMU parity claim.",
     "No installation, default-backend switch, CI run, merge, or release."
-  ]
+  ],
+  "release_context": {
+    "tag": "v0.34.1",
+    "installed_backend_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "installed_backend_note": "The 0.34.1 release backend symlink resolves to the same 0.33.0 backend binary used for the failing strict gate.",
+    "release_bridge_patch_sha256": "bc0ca8c93deaf6cb96eea91e39176b2713ab333e29bfefcf730e1a1d3c75eb2f",
+    "release_bridge_patch_files": 37,
+    "release_bridge_patch_identity_sites": 0
+  }
 }
