@@ -9065,6 +9065,16 @@ The [native authored VGA evidence](evidence/qemu-scene1-frame-wait-2026-11-25/RE
 The shared scene evaluator and frame-probe schema have 391 focused host passes, including a simulated outer DOS runtime scope and fixed-input first-slice admission. The first native pass qualified only the authored QEMU VGA predicate and first-stop behavior on the earlier adapter source. A later guarded rerun after fixed-input and failure-cleanup edits was refused for memory pressure before VM launch. A subsequent guarded recheck on `10f09206` passed (`1 passed in 1.62s`), establishing the same bounded predicate/first-stop behavior on the current adapter. A further recheck at `2369d667` passed (`1 passed in 2.47s`) on the current source; see [recheck evidence](evidence/qemu-scene1-frame-wait-recheck-2026-12-01). This does not compare DOSBox-X frame phase, prove application-frame completion, or qualify scene actions/navigation or broader game parity. DOSBox-X remains default; no CI.
 
 
+## Core diagnostics disposition candidate (2026-12-01)
+
+A review packet proposes treating `debug.output.read` and `debugger.execute_command`
+(HELP/CPU/PIC) as declared backend-specific semantic differences rather than drop-in RPC
+replacements: the supported QEMU diagnostics are the owner-bound process-log cursor and
+structured registers/memory, with no arbitrary human-monitor-command passthrough. Consumers
+that require the ordered DOSBox diagnostic stream keep selecting DOSBox-X. The candidate
+changes no code, inventory row or qualification; see
+[disposition candidate](evidence/core-diagnostics-disposition-candidate-2026-12-01).
+
 ## QEMU DOS history route recheck (2026-12-01)
 
 `tests/test_qemu_dos_history_native.py::test_native_history_default_single_step_and_rewind_routes`
