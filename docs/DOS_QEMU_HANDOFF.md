@@ -873,8 +873,11 @@ DOSBox fallback, selected explicitly afterwards, completed the same source
 with guest exit 37.
 [Fallback rehearsal](../tests/test_dos_fallback_rehearsal_native.py)
 [Evidence](evidence/dosbox-fallback-rehearsal-2026-12-01)
-The uncertain-dispatch rehearsal and a rehearsal on the final delivery kit
-remain open; the campaign stays unqualified.
+The same session also cancelled an armed virtual-clock key dispatch: the stop
+reported `requires_resolution` with no dispatch, further `run` refused with
+reschedule-or-cancel, the owner stayed on qemu-dos with no replay or fallback
+launch, and `input_cancel_pending` resolved one edge explicitly. A rehearsal
+on the final delivery kit remains open; the campaign stays unqualified.
 Native QEMU refused the DOSBox state while preserving the active session and
 its CPU state. Reopening the project showed three exited runs. The wheel
 reports `default_backend=dosbox`. The rehearsal did not inject an uncertain

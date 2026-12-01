@@ -214,6 +214,35 @@ def test_native_states_do_not_cross_backends_and_dosbox_fallback_completes(tmp_p
             assert qemu.vm.process.poll() is None
             assert qemu.vm.process.pid == owner_pid
             assert qemu.registers().get("cpu_mode") == "real"
+
+            # An interrupted scheduled dispatch is uncertain, not replayed and
+            # not a reason to retry or switch backends. The caller must resolve
+            # it explicitly; the retained fallback is never started here.
+            _reach_landmark(qemu, "qemu-dos")
+            lease = qemu.keyboard_key_down("a")["lease"]
+            armed = qemu.input_schedule(1_000_000_000)
+            assert armed["state"] == "armed", armed
+            early = _break_at(qemu, "qemu-dos", _POLL_RETURN_IP)
+            stopped = qemu.run(timeout_ms=5000)
+            assert stopped["outcome"] == "breakpoint", stopped
+            delivery = stopped["input_delivery"]
+            assert delivery["state"] == "cancelled" and delivery["requires_resolution"] is True, delivery
+            assert delivery["dispatch_ns"] is None
+            assert qemu.vm.process.poll() is None and qemu.vm.process.pid == owner_pid
+            with pytest.raises(ValueError, match="reschedule or cancel"):
+                qemu.run(timeout_ms=1000)
+            assert qemu.vm.process.poll() is None and qemu.vm.process.pid == owner_pid
+            cancelled = qemu.input_cancel_pending()
+            assert cancelled["cancelled_edges"] >= 1, cancelled
+            if lease in cancelled["retained_dispatched_holds"]:
+                qemu.keyboard_key_up(lease)
+            assert qemu.input_state()["pending_edges"] == 0
+            assert qemu.input_schedule_observe()["requires_resolution"] is False
+            qemu.delete_breakpoint(early["breakpoint_id"])
+            observed["uncertain_dispatch"] = dict(
+                state=delivery["state"], requires_resolution=delivery["requires_resolution"],
+                auto_replay=False, auto_fallback=False, owner_stayed=True,
+                resolved_edges=cancelled["cancelled_edges"])
         observed["qemu_refusal"] = dict(owner_stayed=qemu.vm.process.pid == owner_pid)
 
         # The retained fallback is selected explicitly. It refuses the QEMU
