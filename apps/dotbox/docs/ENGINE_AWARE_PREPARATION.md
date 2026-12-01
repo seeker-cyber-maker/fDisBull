@@ -89,6 +89,30 @@ parse-work limit through cache reuse. `instructions_attempted` and
 unique decryption/hash work in metadata mode. `unique_text_bytes` counts the
 processed spans; overlapping suffixes still require their own span work.
 
+The Python module `dotbox.agi_geometry` converts AGI position predicates to
+masks in logical room coordinates. For example, the following guard tests
+whether a three-pixel baseline lies entirely inside an inclusive rectangle.
+
+```python
+from dotbox.agi_geometry import activation_zone
+
+zone = activation_zone("obj.in.box", [3, 2, 5, 4], actor_width=3, width=9, height=7)
+assert zone == {"row_runs": [[2, 3, 4], [3, 3, 4], [4, 3, 4]]}
+```
+
+Each run stores the row, the first included x and the exclusive right edge.
+`posn`, `center.posn` and `right.posn` test the corresponding baseline point.
+`negated=True` returns the complement among anchors whose baseline fits in the
+room. For a decoded census LOGIC, pass the row and an IF payload offset to
+`lift_condition(logic, condition_offset, actor_widths={0: 3})`. It retains the
+source identity, ordered conditions and branch successors. An object with
+unknown current cel width has a null anchor mask. `visual_bounds(pose)`
+returns the inclusive render rectangle for a supplied cel pose.
+
+These masks describe individual conditions. To evaluate an approach, check the
+actor footprint, hazards and reachability against a spatial map. DotBox's route
+planner excludes portal footprints, even when a source position guard matches.
+
 Read `dotbox agi inspect --help` for the command arguments. The current census
 inspects a bounded resource set; it does not yet offer a per-LOGIC CLI filter.
 Retain the manifest and report so subsequent near-term work can consult them

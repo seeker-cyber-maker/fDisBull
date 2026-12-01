@@ -20,6 +20,11 @@ For a built-wheel installation, supply the matching `fdisbull-core` development
 wheel explicitly. See [standalone installation](docs/STANDALONE.md) and
 [repository transition](docs/REPOSITORIES.md).
 
+DotBox can annotate a frozen PNG with predicate results or semantic regions.
+Supply the captured frame and its calibrated viewport to the renderer.
+Run `dotbox guide --topic overlays` for the specification and an example.
+See the [frozen overlay guide](docs/DEBUG_OVERLAYS.md).
+
 Dot's planned [internal game model](docs/WORLD_MODEL.md) retains entities,
 relationships, rules, evidence and her own useful abstractions. Z-scenes are
 bounded views of that knowledge plus current observations. The proposed model
