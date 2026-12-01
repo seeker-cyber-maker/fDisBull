@@ -9075,6 +9075,15 @@ that require the ordered DOSBox diagnostic stream keep selecting DOSBox-X. The c
 changes no code, inventory row or qualification; see
 [disposition candidate](evidence/core-diagnostics-disposition-candidate-2026-12-01).
 
+## QEMU-DOS doctor on the pinned runtime (2026-12-01)
+
+The current branch's `doctor --backend qemu-dos` passed all 11 checks against the pinned
+native executable (SHA-256 d311...) and reaped its one spawned process. The receipt reports
+version 0.33.0 for this branch. This is operator-visible admission evidence only: the
+published 0.34.1 final kit still lacks the Python modules, so the fallback rehearsal is
+unchanged, and no campaign is qualified. See
+[doctor receipt summary](evidence/qemu-doctor-pinned-runtime-2026-12-01).
+
 ## QEMU DOS history file recheck (2026-12-01)
 
 The complete `tests/test_qemu_dos_history_native.py` file passed 5/5 in 105.49 s on

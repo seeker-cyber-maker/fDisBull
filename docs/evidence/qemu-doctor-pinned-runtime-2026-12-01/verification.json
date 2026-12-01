@@ -1,0 +1,29 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "source_commit": "48b8fa40",
+  "command": "python3 -m fdisbull doctor --backend qemu-dos --executable <pinned qemu-system-x86_64> --qemu-firmware <homebrew qemu share> --boot-timeout-ms 60000 --output <dir>",
+  "pinned_executable_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+  "result": "passed",
+  "checks": [
+    "backend input admission",
+    "launch native QEMU",
+    "native breakpoint and real-mode address context",
+    "guarded registers and physical/virtual memory",
+    "bounded stopped-boundary trace",
+    "native data watchpoint",
+    "bounded continue and post-timeout control",
+    "stored display surface",
+    "reopen project and export JSON/PNG evidence",
+    "source-image isolation",
+    "owned process cleanup"
+  ],
+  "process_cleanup": {"spawned": 1, "reaped": true, "forced": false},
+  "receipt_version": "0.33.0",
+  "limits": [
+    "Doctor admission on the pinned runtime at this commit; not a campaign qualification, merge or release.",
+    "The branch reports version 0.33.0; the published 0.34.1 final kit still lacks the Python modules, so this receipt does not fix the fallback rehearsal.",
+    "native_state_restored is false because the doctor run does not exercise save/restore.",
+    "--output is a directory holding receipt.json, trace.json and frame.png, not a file path."
+  ]
+}

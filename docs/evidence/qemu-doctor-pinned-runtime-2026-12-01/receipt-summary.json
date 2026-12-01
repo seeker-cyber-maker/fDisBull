@@ -1,0 +1,428 @@
+{
+  "architecture": "arm64",
+  "backend": "qemu-dos",
+  "checks": [
+    {
+      "name": "backend input admission",
+      "status": "passed"
+    },
+    {
+      "name": "launch native QEMU",
+      "status": "passed"
+    },
+    {
+      "name": "native breakpoint and real-mode address context",
+      "status": "passed"
+    },
+    {
+      "name": "guarded registers and physical/virtual memory",
+      "status": "passed"
+    },
+    {
+      "name": "bounded stopped-boundary trace",
+      "status": "passed"
+    },
+    {
+      "name": "native data watchpoint",
+      "status": "passed"
+    },
+    {
+      "name": "bounded continue and post-timeout control",
+      "status": "passed"
+    },
+    {
+      "name": "stored display surface",
+      "status": "passed"
+    },
+    {
+      "name": "reopen project and export JSON/PNG evidence",
+      "status": "passed"
+    },
+    {
+      "name": "source-image isolation",
+      "status": "passed"
+    },
+    {
+      "name": "owned process cleanup",
+      "status": "passed"
+    }
+  ],
+  "format": "fdisbull-doctor-1",
+  "input_sha256": {
+    "executable": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c"
+  },
+  "native_state_restored": false,
+  "platform": "darwin",
+  "process_cleanup": {
+    "forced": false,
+    "reaped": true,
+    "spawned": 1
+  },
+  "runtime_inputs": {
+    "boot_image": {
+      "path": "/private/tmp/fdisbull-qemu-doctor-8f2_w8w0/AUTHORED.img",
+      "sha256": "a6eb95407e9edcf7d30e2afc500242601405f32ae248b496a09a994360b60547"
+    },
+    "firmware": {
+      "files": [
+        {
+          "name": "QEMU,cgthree.bin",
+          "sha256": "a99f3a06fdac5cf5d72bd0fd24647d897302c3ff8e918add65168185f8cbdf4d",
+          "size": 850
+        },
+        {
+          "name": "QEMU,tcx.bin",
+          "sha256": "92da99a770ab24f96c33c78382940cac8b25e88cb110634c1b32aa2d8cb852e7",
+          "size": 1402
+        },
+        {
+          "name": "ast27x0_bootrom.bin",
+          "sha256": "f46fbeb7adbc300d65aef4862fc4566208aae9b34be3eceecb5aa5ae4ea3c535",
+          "size": 28564
+        },
+        {
+          "name": "bios-256k.bin",
+          "sha256": "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
+          "size": 262144
+        },
+        {
+          "name": "bios-microvm.bin",
+          "sha256": "d226177d125aaf1b91e507738f4e9a0ade9474169b211751f78be08008cb394c",
+          "size": 131072
+        },
+        {
+          "name": "bios.bin",
+          "sha256": "3dfd946d0c03ab0e022f84f10c3eb5f1dd507761f73e7d8067511ba35a10f776",
+          "size": 131072
+        },
+        {
+          "name": "edk2-aarch64-code.fd",
+          "sha256": "47765fe344818cbc464b1c14ae658fb4b854f5c2ceffa982411731eb4865594d",
+          "size": 67108864
+        },
+        {
+          "name": "edk2-arm-code.fd",
+          "sha256": "c632a04ddd55dfa7136a0a36790c72f5c9b52542ecba979bbeeb5ddef99acd64",
+          "size": 67108864
+        },
+        {
+          "name": "edk2-arm-vars.fd",
+          "sha256": "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f",
+          "size": 67108864
+        },
+        {
+          "name": "edk2-i386-code.fd",
+          "sha256": "c8161f6e8464778e13795297e87f5e83cf97c8987480eea1d80742f6c98c18a9",
+          "size": 3653632
+        },
+        {
+          "name": "edk2-i386-secure-code.fd",
+          "sha256": "2c5e36fc70b391532ceff5bc9b410c6e0fb29b486906e91577f5818368b0ce78",
+          "size": 3653632
+        },
+        {
+          "name": "edk2-i386-vars.fd",
+          "sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e",
+          "size": 540672
+        },
+        {
+          "name": "edk2-licenses.txt",
+          "sha256": "1ddeaed2e7d2e9ecb960bdfc1b8ee45387aff70d056d985d145949af3951657c",
+          "size": 42903
+        },
+        {
+          "name": "edk2-loongarch64-code.fd",
+          "sha256": "edd5a67fe50f7597faecb2fe67c5733b9a31b0b345a2127c3c358a5737446ef7",
+          "size": 16777216
+        },
+        {
+          "name": "edk2-loongarch64-vars.fd",
+          "sha256": "adbfcb31d6470ef090220baeb53559e26323b6cfb5e7614f879e89608a3ed748",
+          "size": 16777216
+        },
+        {
+          "name": "edk2-riscv-code.fd",
+          "sha256": "c3b779f86671c0cadf9cbdb274917a20210aeceb6f58b42d68406cdddfa48869",
+          "size": 33554432
+        },
+        {
+          "name": "edk2-riscv-vars.fd",
+          "sha256": "ea8094e953b1215444bd001ee1cf22818f1f7f8abcb158e62180cbaa6c1f70af",
+          "size": 33554432
+        },
+        {
+          "name": "edk2-x86_64-code.fd",
+          "sha256": "33090cc07675baa5190d9f1e84bf5176b33bcbfa9bacac522961150cdb6dbb2a",
+          "size": 3653632
+        },
+        {
+          "name": "edk2-x86_64-secure-code.fd",
+          "sha256": "32807682a9e5c0e2d192ecb6077941d4be8bcfa6b9cd6e60830c3a9f48c0555a",
+          "size": 3653632
+        },
+        {
+          "name": "efi-e1000.rom",
+          "sha256": "f37222fcdf0481bfbaf7a16d9aaf740aeb41d3d24c187801eb6e9a628cec0fc8",
+          "size": 159232
+        },
+        {
+          "name": "efi-e1000e.rom",
+          "sha256": "102c20348be2d0ebe45a77b076b31848182c2f7b4364775b6bc2ece6e97b4024",
+          "size": 159232
+        },
+        {
+          "name": "efi-eepro100.rom",
+          "sha256": "2b5b55ba8afae7b5ef7116606babf60e6ceaa531c345d54542857cc3fbe3912e",
+          "size": 159232
+        },
+        {
+          "name": "efi-ne2k_pci.rom",
+          "sha256": "9925e0a34547118110479d8fc4e01092a0a73e0a236416e9ff862655b46751f7",
+          "size": 157696
+        },
+        {
+          "name": "efi-pcnet.rom",
+          "sha256": "71c494fde94efa9871cf43868d7e3c8f4190e406d47a5102a2a21b36ded8a162",
+          "size": 157696
+        },
+        {
+          "name": "efi-rtl8139.rom",
+          "sha256": "4cdd69a7f5c6ce7aec3a3f20a034dc80e1d22aa37a739c364378952d997a32c7",
+          "size": 160768
+        },
+        {
+          "name": "efi-virtio.rom",
+          "sha256": "26be36901db7f8181c306cc62bd74891d8646528965a78e40cceadba5dd7c8e7",
+          "size": 160768
+        },
+        {
+          "name": "efi-vmxnet3.rom",
+          "sha256": "33e833123ad9831df94b2d623a17f91e4c779e3cb799baa97058f5972676a32a",
+          "size": 156672
+        },
+        {
+          "name": "hppa-firmware.img",
+          "sha256": "04f20553e93b723cdfc252ca098c50ed4d950920d0e26b4ae50fadee26b1a98d",
+          "size": 633992
+        },
+        {
+          "name": "hppa-firmware64.img",
+          "sha256": "ae9ddea11aad5c059625fd52e123f5d285b62b92ef7b810087bb467b3786e4a1",
+          "size": 666392
+        },
+        {
+          "name": "kvmvapic.bin",
+          "sha256": "cdf057a71b07e3b52b19cbe210bdefa59250d01a9810b960f7fe1f98eed95a27",
+          "size": 9216
+        },
+        {
+          "name": "linuxboot_dma.bin",
+          "sha256": "9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950",
+          "size": 1536
+        },
+        {
+          "name": "multiboot_dma.bin",
+          "sha256": "46def003b1c413cc4a5880d858ca54456ad6978d5fdb6e1b7d086b2905a66df0",
+          "size": 1024
+        },
+        {
+          "name": "npcm7xx_bootrom.bin",
+          "sha256": "2b17c3531daba9c133cbaa53595052e799505b2b4b3005ebc7b229f5c5e64322",
+          "size": 736
+        },
+        {
+          "name": "npcm8xx_bootrom.bin",
+          "sha256": "30b1f5151076e789c33c886a3a87a909df89dd4226bdc4829ebbaf063152f9cd",
+          "size": 672
+        },
+        {
+          "name": "openbios-ppc",
+          "sha256": "032884eab588cd8d45903ed7be718f7a23fecaa4fc45c2dbf18c1220f13218ef",
+          "size": 673104
+        },
+        {
+          "name": "openbios-sparc32",
+          "sha256": "bf6e231eeea72b17f97055a20de1195005cf79cbd6c118b7ca89287b4a77fd1f",
+          "size": 382048
+        },
+        {
+          "name": "openbios-sparc64",
+          "sha256": "0f9a2ef7db57d9c4ece8e94fdc1a35c7e127288034001f149192c4c9a0cef23f",
+          "size": 1593408
+        },
+        {
+          "name": "opensbi-riscv32-generic-fw_dynamic.bin",
+          "sha256": "ee4c0a2115960824e203c7f4ae8e55efb04dc6616727eb464a0954e6159c1ed7",
+          "size": 270384
+        },
+        {
+          "name": "opensbi-riscv64-generic-fw_dynamic.bin",
+          "sha256": "894e2aef99590fc07ec6c60ab00282b8bc5d5d5bb2a1d0c6ada0c52df24274c0",
+          "size": 275928
+        },
+        {
+          "name": "palcode-clipper",
+          "sha256": "9f8da7264c7438fe4a24a2215e81893586f5cfafcd6e5fd0059fccc31a4e8839",
+          "size": 153728
+        },
+        {
+          "name": "pnv-pnor.bin",
+          "sha256": "241ac7576721f565abd8b492b8acda036c72d233e03d1f78bddbd7b1599d863f",
+          "size": 139264
+        },
+        {
+          "name": "pvh.bin",
+          "sha256": "918ff03a118615c2f4611a5df2d9496aabe099b5cfaaf69e544ebf973305d59d",
+          "size": 1536
+        },
+        {
+          "name": "pxe-e1000.rom",
+          "sha256": "981a728f95b7a01645645e9b753cfb764c9eb59266fa888ac58d7008fbb48c10",
+          "size": 67072
+        },
+        {
+          "name": "pxe-eepro100.rom",
+          "sha256": "07b89a742e0f6d0e92dafe57b0f28c493436d0e1e07b7b77e728490c1f7b45dd",
+          "size": 61440
+        },
+        {
+          "name": "pxe-ne2k_pci.rom",
+          "sha256": "bb9c0eaad36b9b4ce26c5f348bd05a832c8bf83ef38391db0ce9b51de8523ac7",
+          "size": 61440
+        },
+        {
+          "name": "pxe-pcnet.rom",
+          "sha256": "92358396c05b3346c6bfd52bbf2a47978d0a8c6ddea932ee091a24faefbd489e",
+          "size": 61440
+        },
+        {
+          "name": "pxe-rtl8139.rom",
+          "sha256": "d491351e37a50eb5a40e98a9f6b4d85010ee60fb9e64129d65ea10839287f138",
+          "size": 61440
+        },
+        {
+          "name": "pxe-virtio.rom",
+          "sha256": "6994337fe07783a6233072e33771dc4f58260edc3269debe677a5227b264bfdc",
+          "size": 60416
+        },
+        {
+          "name": "qboot.rom",
+          "sha256": "9b9dfc6c25740d6225625570d71cab6805cc9216e68c8932e343266daaeb8c4b",
+          "size": 65536
+        },
+        {
+          "name": "qemu-nsis.bmp",
+          "sha256": "93f79a2b6e0f97bc7b7c75ded89a3c4c7657af37c087cf067470771e0affda9c",
+          "size": 154542
+        },
+        {
+          "name": "qemu_vga.ndrv",
+          "sha256": "d8697354bde8a7ac9e6fe3a5fbca03698de623e95433a59c248e8e09b882c6b8",
+          "size": 18752
+        },
+        {
+          "name": "s390-ccw.img",
+          "sha256": "9c2fcdee7d89d7804f5711c20af352aeb17bb5bdb67618bdbecb03666533dfc4",
+          "size": 104216
+        },
+        {
+          "name": "skiboot.lid",
+          "sha256": "bad55219becfc1198a3dfc0cb33aa9e27eb97c0f447f499031044f920d708a7e",
+          "size": 2592960
+        },
+        {
+          "name": "slof.bin",
+          "sha256": "c68816fe81f8eb1d7bc4413a8a15e09ecaaec7c0bea7cb084c9b8b1810abc501",
+          "size": 997576
+        },
+        {
+          "name": "trace-events-all",
+          "sha256": "9a51198ac4c1b379fe5f6a19ff93a099e4db4015cebe8ef95726bcaf55557fc9",
+          "size": 577657
+        },
+        {
+          "name": "u-boot-sam460.bin",
+          "sha256": "2bc672480506885e658ccfb4486cb85214f331b4364c717ed7dff741d7d61623",
+          "size": 524288
+        },
+        {
+          "name": "u-boot.e500",
+          "sha256": "f0250e391566bca7b5e643c43b761ab9629a0b82427792a772e80c8b97836425",
+          "size": 421720
+        },
+        {
+          "name": "vgabios-ati.bin",
+          "sha256": "f033484968c31c066c0e9fbc77127e0d41211496c7559f57076c9344885665b0",
+          "size": 39424
+        },
+        {
+          "name": "vgabios-bochs-display.bin",
+          "sha256": "da07e26661279edb7935284a99f8ddfa77dbf04ddb939e4a8c7bc7e36e40cdc7",
+          "size": 28672
+        },
+        {
+          "name": "vgabios-cirrus.bin",
+          "sha256": "10ecbac600620eb589f0c6d98f3f32a073d745c8a7f390b1704155d46a6b59d7",
+          "size": 39424
+        },
+        {
+          "name": "vgabios-qxl.bin",
+          "sha256": "33f6e0775ff725026e6f7eba21c8a0ad816ecfe238c4923fa26e8eeaa2aa0b04",
+          "size": 39424
+        },
+        {
+          "name": "vgabios-ramfb.bin",
+          "sha256": "24f6b98b2c263f3f562b1180df23e949f7dd27f194fa26aeba27f36bbf6265c6",
+          "size": 28672
+        },
+        {
+          "name": "vgabios-stdvga.bin",
+          "sha256": "e8fc9e55790dbe3cb31f019a3deb57206ba6c54f5e581adb2ab2677a9d391472",
+          "size": 39424
+        },
+        {
+          "name": "vgabios-virtio.bin",
+          "sha256": "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee",
+          "size": 39424
+        },
+        {
+          "name": "vgabios-vmware.bin",
+          "sha256": "00bfccc4e09b832a98a727c0fa5bceaaad0556e38b7718f5a6579189abbe627b",
+          "size": 39424
+        },
+        {
+          "name": "vgabios.bin",
+          "sha256": "a7ea86bb06a58ff969fd0942e73b8eae00cb58e4c90bccbd900f6a3a01f54fbb",
+          "size": 38912
+        },
+        {
+          "name": "vof-nvram.bin",
+          "sha256": "cf97201f9403212ab75287bf209bfb7710cb5f253e8fe80723cf43760a9e8a12",
+          "size": 16384
+        },
+        {
+          "name": "vof.bin",
+          "sha256": "8c88070f252075111468e7b2a8043209e7798c3fb136326227390ea50f168f13",
+          "size": 3456
+        }
+      ],
+      "path": "/opt/homebrew/Cellar/qemu/11.1.3/share/qemu",
+      "scope": "top-level firmware file identities at admission; not guest OS qualification",
+      "sha256": "e403e80efc2fc4991e37ca4b7c4c2d975f42db1ff9439389b8b8152e9a902cfc"
+    },
+    "qemu": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-build/qemu-system-x86_64",
+      "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+      "version": "QEMU emulator version 10.0.13"
+    },
+    "qemu_image": {
+      "format": "fdisbull-qemu-executed-image-1",
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-build/qemu-system-x86_64",
+      "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+      "size": 24768952,
+      "version": "10.0.13"
+    }
+  },
+  "status": "passed",
+  "version": "0.33.0"
+}
