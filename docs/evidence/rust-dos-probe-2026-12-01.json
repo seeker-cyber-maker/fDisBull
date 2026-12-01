@@ -1,0 +1,46 @@
+{
+  "format": "fdisbull-rust-dos-probe-1",
+  "complete": true,
+  "scope": "test-only probe: hidden launch, loopback debug server, status, text screen, typed DOS command, screenshot, clean quit",
+  "host": {
+    "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.13"
+  },
+  "rust_dos": {
+    "binary": "rust-dos/target/release/rust-dos",
+    "binary_sha256": "c9965a62d4c96e8091362c27afa724624d05d5c5eb5f44777dd6c6d83fee4e3d",
+    "version": "rust-dos 1.9.4 (commit 645869c)",
+    "checkout_commit": "645869cf05a87b0b0af4e3ca958a9943d49a6dec"
+  },
+  "fixture": {
+    "path": "game/PROBE.BAT",
+    "sha256": "d441a2a6eaba0bfb9249b1643d9332bdac1daecfbc8a5e50e15e3d7b0c8dd10e",
+    "bytes": 34
+  },
+  "observed": {
+    "ready_seconds": 0.093,
+    "typed_command_seconds": 0.633,
+    "total_seconds": 1.515,
+    "status_paused": false,
+    "status_after_paused": false,
+    "prompt_seen": true,
+    "marker_seen": true,
+    "screen_excerpt": [
+      "\u2551                                                        \u2551",
+      "\u2551 Config file: none (--no-config)                        \u2551",
+      "\u2551 Press Ctrl+F12 or type DOSCONFIG to open the settings. \u2551",
+      "\u2551 Type RC to run Rat-Commander.                          \u2551",
+      "\u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d",
+      "C:\\>PROBE.BAT",
+      "RUSTDOS_PROBE_OK",
+      "C:\\>"
+    ]
+  },
+  "artifacts": {
+    "screenshot_bytes": 16156,
+    "screenshot_sha256": "3515ee6fd3ebebaae616f550855795f2959f216af15dc8f3bee505eed3b7ad38",
+    "emulator_log_sha256": "c07b73e28d73309c3d43611206071e4a71c46ec3461cf1d5e40adab0a09e331c"
+  },
+  "limits": "not tested: graphics/full-screen capture, mouse, save states, real games, fDisBull adapter wiring or default backend change"
+}
