@@ -1,0 +1,5 @@
+# V0 bit-variable source candidate
+
+This source-only candidate adds an explicitly authored, independent 512-byte v0 Classic bit-variable authority. CPU-resolved operands are byte-narrowed after resolution; masks 0–30 follow the declared defined-32-bit shift profile, while masks 31–255 remain a nonretiring dependency. Getters use the existing destination writeVar path. Changed setter bytes produce checkpoint-bound typed scene records after actual postcommit source, PC and retirement validation. Reset preflights and restores the independent initial vector. This does not model the separate actor-bit operations or establish an original game checkpoint.
+
+The reviewed source overlay manifest SHA-256 is `849ca91a4e2b018bee328dee720ac0ead38b56d0e4f3079f1c1c6390f1e53157`. No native v0 bit-variable guest was run. The parent verb-operation native attempt was denied before launch for macOS warning memory pressure; its refusal is preserved separately. This commit is source-only and is not native qualification.

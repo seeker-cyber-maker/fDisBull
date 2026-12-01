@@ -1,0 +1,7 @@
+# Object position query qualification
+
+The native v1/v2 Classic old-bundle X/Y query resolves actor coordinates or a source-bound object position through the current owner, inventory and local-object authorities. V0 retains its typed-actor conversion, including negative and actor-zero behavior. The query writes its result through the existing variable path. Position-changing drawObject, unadmitted v0 OBCD and unsupported formats remain outside this slice.
+
+The local candidate `qemu-system-scumm-object-position-candidate` is SHA-256 `c01b72a2a74811263ecd866226b966f49dea0661de17d31b407be4fa6985bfbf`. The position receipt SHA-256 `0c8d0775818d28c5c45ca54c953f9958952d8cd0f2f052d979dcdf77855ed99a` covers 328 contexts; the CPU-selected position/inventory/PRINT world receipt `44e53eed0bdd29fa57e03af85fb0ade271a1d0167c8c9dc42f11cf1c1e9e8a2e` covers 16 contexts. Prior suites passed on the same binary across the preserved prefix and continuations.
+
+The private qualification manifest SHA-256 is `97cd53ec731a98b9c53c1ca0945e27522849d02076f6c473659cc202133804fd`. It binds the 177 committed overlay files and the separate source closures and logs. The prefix and first continuation stopped on inherited host assertion defects; the second continuation passed those suites before a missing host fixture stopped it; the final two world suites passed in the third continuation. The failed logs remain diagnostic evidence, and the final guard completed with exit 0 and no events.

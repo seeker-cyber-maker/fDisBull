@@ -81,3 +81,51 @@ void scumm_sched_room_teardown(ScummScheduler *s,uint16_t room)
   if(p->status!=SCUMM_SLOT_FREE&&p->scope!=SCUMM_SCOPE_GLOBAL&&p->room_id==room){p->status=SCUMM_SLOT_STOPPED;emit(s,n,SCUMM_EVENT_ROOM_TEARDOWN);}
  }
 }
+
+/* Slot 1 matches the reference's first allocatable script slot. A yield
+ * ends a pass but remains runnable without a per-slot wake command. */
+bool scumm_sched_root_init(ScummScheduler *scheduler, uint16_t script)
+{
+    ScummSchedSlot *slot;
+
+    if (!scheduler || !script) {
+        return false;
+    }
+    scumm_sched_init(scheduler, 2, SCUMM_SCHED_MAX_EVENTS, 0);
+    slot = &scheduler->slots[1];
+    slot->status = SCUMM_SLOT_RUNNABLE;
+    slot->scope = SCUMM_SCOPE_GLOBAL;
+    slot->script_id = script;
+    slot->starts = 1;
+    emit(scheduler, 1, SCUMM_EVENT_START);
+    return true;
+}
+
+bool scumm_sched_root_pass(ScummScheduler *scheduler)
+{
+    if (!scheduler || scheduler->slots[1].status != SCUMM_SLOT_RUNNABLE ||
+        scheduler->cycle == UINT64_MAX) {
+        return false;
+    }
+    ++scheduler->cycle;
+    ++scheduler->slots[1].cycles;
+    return true;
+}
+
+void scumm_sched_root_boundary(ScummScheduler *scheduler, uint32_t pc,
+                               uint64_t retired, enum ScummSchedResult result)
+{
+    ScummSchedSlot *slot = &scheduler->slots[1];
+
+    slot->pc = pc;
+    slot->retired = retired;
+    if (result == SCUMM_RUN_YIELD) {
+        emit(scheduler, 1, SCUMM_EVENT_YIELD);
+    } else if (result == SCUMM_RUN_RETURN) {
+        slot->status = SCUMM_SLOT_STOPPED;
+        emit(scheduler, 1, SCUMM_EVENT_RETURN);
+    } else if (result == SCUMM_RUN_FAULT) {
+        slot->status = SCUMM_SLOT_STOPPED;
+        emit(scheduler, 1, SCUMM_EVENT_STOP);
+    }
+}

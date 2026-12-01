@@ -1,7 +1,7 @@
-"""Reference-derived, source-bound SCUMM v2 room-transition contract.
+"""Reference-derived, source-bound SCUMM v2 room-transition effect ledger.
 
-This is a host-side planning/receipt validator, NOT the native QEMU room
-loader. It deliberately models phase boundaries and cannot mutate a game.
+This is a host-side reference-order planner and receipt validator, NOT a native
+QEMU room-loader preflight or implementation. It cannot mutate a game.
 SPDX-License-Identifier: GPL-2.0-or-later
 """
 from __future__ import annotations
@@ -13,9 +13,9 @@ import re
 SCHEMA = "fdisbull-scumm-v2-room-transition-1"
 PHASES = (
     "run_old_room_exit", "stop_room_owned_scripts",
-    "release_room_owned_resources", "admit_target_room",
-    "parse_target_room", "reset_room_objects", "rebuild_room_state",
-    "initialize_camera_and_actors", "publish_current_room",
+    "release_room_owned_resources", "publish_current_room", "admit_target_room",
+    "parse_target_room", "rebuild_room_state", "reset_room_objects",
+    "initialize_camera_and_actors",
     "run_target_entry_script", "run_global_script_5", "complete",
 )
 
@@ -50,10 +50,13 @@ def _optional_script(room: dict, name: str) -> dict | None:
 def plan_room_transition(*, current_room: dict | None, target_room: dict,
                          target_resource_sha256: str, source: dict,
                          global_script_5_available: bool) -> dict:
-    """Build a deterministic phase plan from two admitted room snapshots.
+    """Build a deterministic phase plan from source-bound room snapshots.
 
-    The current-room snapshot is optional (initial boot). Only room-owned
-    scripts/resources are torn down; global scripts are not implicitly killed.
+    This records the pinned interpreter's effect order. It is not a native
+    resource preflight, mutation recipe, atomicity guarantee, or execution
+    receipt. The target is an already cataloged nonzero room resource. The
+    current-room snapshot may be absent when no prior source-bound snapshot is
+    available (including initial startup).
     """
     _digest(target_resource_sha256, "target_resource_sha256")
     _require(type(source) is dict and source.get("version") == 2
@@ -84,24 +87,54 @@ def plan_room_transition(*, current_room: dict | None, target_room: dict,
         phases.append({"index": len(phases), "phase": name, "required": required,
                        "evidence_contract": evidence or {}})
     add("run_old_room_exit", required=exit_script is not None, evidence={"script_span": exit_script})
-    add("stop_room_owned_scripts", evidence={"ownership": "room"})
-    add("release_room_owned_resources", evidence={"ownership": "room"})
+    add("stop_room_owned_scripts", evidence={
+        "timing": "after_old_room_exit",
+        "stopped_scopes": ["room", "floating_object", "local"],
+        "global_scripts_preserved": True,
+    })
+    add("release_room_owned_resources", evidence={
+        "timing": "after_old_room_exit",
+        "cleared_script_arrays": True,
+        "room_owned_local_names_released_when_unowned": True,
+        "resource_cache_eviction_implied": False,
+    })
+    add("publish_current_room", evidence={
+        "room_id": target["id"], "room_sha256": target["sha256"],
+        "reference_timing": "before_target_resource_admission",
+    })
     add("admit_target_room", evidence={"room_id": target["id"], "resource_sha256": target_resource_sha256})
     add("parse_target_room", evidence={"room_sha256": target["sha256"]})
+    add("rebuild_room_state", evidence={
+        "walkboxes_admitted": target_room["walkboxes"]["admitted"],
+        "subblocks_reset_before_room_objects": True,
+        "background_buffers_initialized_before_room_objects": True,
+    })
     add("reset_room_objects", evidence={"object_count": target_room["object_directory"]["count"]})
-    add("rebuild_room_state", evidence={"walkboxes_admitted": target_room["walkboxes"]["admitted"]})
-    add("initialize_camera_and_actors", evidence={"dimensions_pixels": target_room["dimensions_pixels"]})
-    add("publish_current_room", evidence={"room_id": target["id"], "room_sha256": target["sha256"]})
+    add("initialize_camera_and_actors", evidence={
+        "dimensions_pixels": target_room["dimensions_pixels"],
+        "v2_camera_mode": "normal",
+        "v2_camera_y": "screen_center",
+        "v2_camera_x": "preserved_by_start_scene",
+        "existing_actors_shown": True,
+        "ego_placement_or_walk_implied": False,
+    })
     add("run_target_entry_script", required=entry_script is not None, evidence={"script_span": entry_script})
-    add("run_global_script_5", required=bool(global_script_5_available),
-        evidence={"script_id": 5, "scope": "global"})
+    add("run_global_script_5", evidence={
+        "script_id": 5, "scope": "global",
+        "available_at_plan_creation": bool(global_script_5_available),
+    })
     add("complete")
     payload = {"schema": SCHEMA, "source": deepcopy(source), "previous_room": deepcopy(old),
                "target_room": deepcopy(target), "target_resource_sha256": target_resource_sha256,
                "global_script_5_available": bool(global_script_5_available), "phases": phases,
                "semantics": {"global_scripts_survive_room_teardown": True,
                  "current_room_changes_at": "publish_current_room",
+                 "phase_order_basis": "pinned_reference_effect_order",
+                 "native_preflight_or_atomicity_claimed": False,
+                 "target_room_zero_modeled": False,
                  "entry_script_runs_after_room_publish": True,
+                 "plain_load_room_places_or_moves_ego": False,
+                 "initial_room_zero_is_no_resource_state": True,
                  "movement_is_not_implied": True, "native_execution_performed": False}}
     payload["plan_sha256"] = _plan_digest(payload)
     return payload
@@ -133,6 +166,8 @@ def validate_phase_receipts(plan: dict, receipts: list[dict]) -> dict:
         phase = phases[cursor]
         _require(receipt["index"] == phase["index"] and receipt.get("phase") == phase["phase"],
                  "phase receipt is out of order or names a different phase")
+        if phase["phase"] == "run_global_script_5" and not plan.get("global_script_5_available"):
+            raise TransitionError("global script 5 is unavailable; its required phase cannot be committed")
         _require(receipt.get("status") == "committed", "phase is not explicitly committed")
         _require(receipt.get("plan_sha256") == plan.get("plan_sha256"),
                  "phase receipt belongs to a different plan")

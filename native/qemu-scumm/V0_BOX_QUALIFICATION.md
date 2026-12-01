@@ -1,0 +1,5 @@
+# v0 bit variables, box flags and verb operations qualification
+
+The v0 bit-variable matrix passed on the candidate binary identified by SHA-256 `ec46a59d4046fddc42f2d91c0ea3eab8e8d469cfd511057187ef27f4117d4089`. Its run then stopped on a host branch-fixture schema error. The corrected branch fixture and all remaining regression suites passed in a separate guarded continuation on the same binary, with exit 0 and no guard events. The prior failure remains diagnostic evidence; it is not a complete passing run.
+
+The private qualification manifest `v0-box-qualified-manifest.json` has SHA-256 `21e1abf0d42baba14518a88361b3ccb17086c8e09d709648ddeb6052439d2783` and binds the binary, frozen sources, driver, matrix and tail receipts, logs, and independent matrix review. The previously refused verb-operations run and the earlier branch fixture failure are preserved separately. These tests qualify the authored bounded profiles, not complete opcode coverage, rendering, original-game restoration, or arbitrary room transitions.

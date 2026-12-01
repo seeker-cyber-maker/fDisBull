@@ -41,4 +41,8 @@ bool scumm_sched_push(ScummScheduler *,uint16_t,uint16_t,uint32_t,const uint16_t
 bool scumm_sched_pop(ScummScheduler *,uint16_t);
 void scumm_sched_cycle(ScummScheduler *,ScummSchedRun,void *,uint32_t);
 void scumm_sched_room_teardown(ScummScheduler *,uint16_t);
+/* Single-root adapter: asynchronous CPU execution reports stopped boundaries. */
+bool scumm_sched_root_init(ScummScheduler *, uint16_t);
+bool scumm_sched_root_pass(ScummScheduler *);
+void scumm_sched_root_boundary(ScummScheduler *, uint32_t, uint64_t, enum ScummSchedResult);
 #endif

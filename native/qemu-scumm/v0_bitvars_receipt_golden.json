@@ -1,0 +1,5616 @@
+{
+  "binary_sha256": "ec46a59d4046fddc42f2d91c0ea3eab8e8d469cfd511057187ef27f4117d4089",
+  "receipts": [
+    {
+      "contexts": [
+        {
+          "branch_value": null,
+          "case": "alias",
+          "catalog_sha256": "054bc47f7b9632ac58dd2e34e7c8759ef84da28df3a9f262eda81d8785e8f0bc",
+          "code_hex": "1a28011a29071a2a011d0107013132010700",
+          "code_sha256": "d08a00a48a81643504f22ea0db83bdaeae58457d29743d6daac37f929943a54b",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 49,
+          "graph_sha256": "3689b7c86f5799d987c3759890be5b2ee770a5507149402fec49468352857976",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d010701",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 29,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "31320107",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 49,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 29,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "alias",
+          "catalog_sha256": "250ead9131203761e813f202b02b336b79e140d94d9ca393ea560405bf83d87c",
+          "code_hex": "1a28011a29071a2a013d01072a7132012900",
+          "code_sha256": "863070eef31d8bae6e46d985097f4db47a05b391ef1861fb16efc89581da2b26",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 113,
+          "graph_sha256": "9cb58d982c4d325699068079d87eb70123fba10b1f34ee871627106b406b531b",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "3d01072a",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    1,
+                    42,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 61,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "71320129",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 113,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 61,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "alias",
+          "catalog_sha256": "904a5de33bdcce89501f9239ffa1fc33f7ef9c89674b05b6fcd63e1471bb7745",
+          "code_hex": "1a28011a29071a2a015d012901b132280700",
+          "code_sha256": "5dfbe7e5db22a990ab8568188bef7ed09b3051d3782c2cd7b97e598252c20295",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 177,
+          "graph_sha256": "bde28b7ff665ff6c55619faea24b5f7d0e5711fdf76df9eac896b8349d07bc42",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "5d012901",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 93,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "b1322807",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 177,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 93,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "alias",
+          "catalog_sha256": "a4ff89b7f90d0247f10f6be1313bad4ffd3ab63b752b2e9504b97105600b7452",
+          "code_hex": "1a28011a29071a2a017d01292af132282900",
+          "code_sha256": "ab43aa1fa22635534b86e2caf1ee25d8d7a7444d625e46682ecc5e22408a0e87",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 241,
+          "graph_sha256": "1fa3fd661d4b4fcfe68ee6a335897aab9affb808a3deaa949ca341c968857d60",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "7d01292a",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ],
+                  [
+                    1,
+                    42,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 125,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "f1322829",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 241,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 125,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "alias",
+          "catalog_sha256": "597f98f3f5b1f94968fd24b7738b69652f728b41bb28aa9aae37155eed591774",
+          "code_hex": "1a28011a29071a2a019d2807013132010700",
+          "code_sha256": "a00f006f8d49be4f644cd5fda850ce66113875488f16ee1cece029509e8b05aa",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 49,
+          "graph_sha256": "5764bd285f7f24f94d9f959d340af8f1a5b3a2a9258fb4bb934fbd1d61348369",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "9d280701",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 157,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "31320107",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 49,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 157,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "alias",
+          "catalog_sha256": "b323d9cca6d6eccdadf579d0a6a08fa526a02b6e0d81b7f2b4a50e9384c6547a",
+          "code_hex": "1a28011a29071a2a01bd28072a7132012900",
+          "code_sha256": "58d99bf93c5707d060d190d855fd3b138bfd77cb5247e635acc38904d826e25b",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 113,
+          "graph_sha256": "b8e5e853b9f8634754c1a5243a74a9d8fde1857dfa2b1623db82743428e40623",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "bd28072a",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    1,
+                    42,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 189,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "71320129",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 113,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 189,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "alias",
+          "catalog_sha256": "55d8a181a0efbde4558f95321f957c439a1cffd828c4485d3735d57e27866d2b",
+          "code_hex": "1a28011a29071a2a01dd282901b132280700",
+          "code_sha256": "c44b391f7066e5c0b4667f4f5a212920fb602ee45187232c4d94eed0f3d961ac",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 177,
+          "graph_sha256": "cb7fa476d462bafe16df93e9983a4445accb943db332bfed7b2c7001beea23bb",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "dd282901",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 221,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "b1322807",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 177,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 221,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "alias",
+          "catalog_sha256": "1b6869b50e04454a580bc05104f4f67d3cdda85b3124e8c97695e621574207cc",
+          "code_hex": "1a28011a29071a2a01fd28292af132282900",
+          "code_sha256": "e0b2bb57c5d228bd0eccf52080945b327ca75ce7852f82208a24cb4a834d046b",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 241,
+          "graph_sha256": "af9947a1e5c47a4ab24c35640b13f591108b612defde52d9e0ef900554d162d8",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "fd28292a",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ],
+                  [
+                    1,
+                    42,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 253,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "f1322829",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 241,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 253,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "clear",
+          "catalog_sha256": "619d0fa17e34c59e14554a5ce196fb9965672f58b3ae83f45a6e77bae51742cd",
+          "code_hex": "1a28011a29071a2a001d0107003132010700",
+          "code_sha256": "9b172d9288edf7a2e9555ba6202c2b730906b939132e2bcdc4aba4b38cf0863e",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 2,
+          "getter_opcode": 49,
+          "graph_sha256": "322ec7b76e2eeb6c3891bebb4804a964aa974ecc5b9b5bb6b1f13b3828444390",
+          "initial_flag": 130,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a00",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                0
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d010700",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 29,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                0
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "31320107",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 49,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 29,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "same",
+          "catalog_sha256": "32f9aed66cb8a5f4c6c59bca7ed293fc4a0fc8ad5d87268d286a8956df2f5033",
+          "code_hex": "1a28011a29071a2a011d0107013132010700",
+          "code_sha256": "d08a00a48a81643504f22ea0db83bdaeae58457d29743d6daac37f929943a54b",
+          "end_generation": 1,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 49,
+          "graph_sha256": "3689b7c86f5799d987c3759890be5b2ee770a5507149402fec49468352857976",
+          "initial_flag": 130,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d010701",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 29,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "31320107",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 49,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 29,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "mask0",
+          "catalog_sha256": "f25e569a45e478fee9e1f9a7826deb7c0939085c8ec9b11a6ffe73e47c99dc87",
+          "code_hex": "1a28011a29001a2a011d0100013132010000",
+          "code_sha256": "685624bce90863f628871451208bd58a6311b88c964485f97543e399cd81f9fe",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 3,
+          "getter_opcode": 49,
+          "graph_sha256": "49a5c3814ab9f7b95a1a8e67a1da35cdfe1d05b3eec4e482bc7aaedbc81a0c31",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2900",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                0
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d010001",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 29,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                0,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "31320100",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 49,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                0
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 29,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "mask8",
+          "catalog_sha256": "77482b1d042b79b3baac78576e16ab0764521d432ca1cac02472a96b9f6a251b",
+          "code_hex": "1a28011a29081a2a011d0108013132010800",
+          "code_sha256": "1d18c23f5c59aea9d69b301191c273ddaa75a2e8746b02d64e4bac08e9f0c233",
+          "end_generation": 1,
+          "fault": 0,
+          "final_flag": 2,
+          "getter_opcode": 49,
+          "graph_sha256": "d9eacec50a577abf680084f3e10e9c724d25624d30d8c05f641a7704f5d23eea",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2908",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    8,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 8,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                8
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d010801",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    8,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 29,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                8,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "31320108",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    8,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 49,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                8
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 29,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "mask30",
+          "catalog_sha256": "cae088737f8ce18981fef71525f948d5c1bd7c983b8ae7919c44d7e34f8943ca",
+          "code_hex": "1a28011a291e1a2a011d011e013132011e00",
+          "code_sha256": "5bdc9ecac22a76f69100f9a3ab48f73c7890dddffb6b10907d7852953af7854b",
+          "end_generation": 1,
+          "fault": 0,
+          "final_flag": 2,
+          "getter_opcode": 49,
+          "graph_sha256": "fe5e556826a86f32d809fdde28629934e930950daabf6a7ee90b28bf8b4c17e3",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a291e",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    30,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 30,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                30
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d011e01",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    30,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 29,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                30,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "3132011e",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    30,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 17,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 17,
+              "opcode": 49,
+              "pc": 13,
+              "resolved_signed": [
+                0,
+                1,
+                30
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 18,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 18,
+              "opcode": 0,
+              "pc": 17,
+              "resolved_signed": [],
+              "retired": 6
+            }
+          ],
+          "opcode": 29,
+          "outcome": "executed",
+          "pc": 18,
+          "retired": 6,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "mask31",
+          "catalog_sha256": "df97d493134ea220f663d18460d77c9ad0c7312a234876d07a94d347dfe3b968",
+          "code_hex": "1a28011a291f1a2a011d011f013132011f00",
+          "code_sha256": "5804a7e1afa3047364fd85fe0b9736243af87fa25b51f37c8634a98ddc03fc88",
+          "end_generation": 1,
+          "fault": 0,
+          "final_flag": 2,
+          "getter_opcode": 49,
+          "graph_sha256": "da67dd66bc7e85dfd5f58c376a45fd3d9aee304b3e3761817d7dbd5e3846145e",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a291f",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    31,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 31,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                31
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            }
+          ],
+          "opcode": 29,
+          "outcome": "dependency",
+          "pc": 9,
+          "retired": 3,
+          "start_generation": 1,
+          "status": 6
+        },
+        {
+          "branch_value": null,
+          "case": "wide",
+          "catalog_sha256": "fe8c145311ea7b14f85b965c55f5b9671c067a024c9b14b7b2cf610850e035aa",
+          "code_hex": "1a28ff5a28021a29ff5a29081a2aff5a2a02fd28292af132282900",
+          "code_sha256": "6df4d1a7c23b0a54ccfcd7c96d59704775417e804b974be03acfbcd5390d9a33",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": 241,
+          "graph_sha256": "e81a3db12a9f37b667b3b3ca62a27d65a72d40e00144956bf2e3e3fc2e7a1a20",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a28ff",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    255,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 255,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                255
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "5a2802",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    2,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o2_add",
+                "handler_id": 3,
+                "next": 6,
+                "op": "add",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 257,
+              "destination_before": 255,
+              "next_pc": 6,
+              "opcode": 90,
+              "pc": 3,
+              "resolved_signed": [
+                255,
+                2
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a29ff",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    255,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 255,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                255
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "5a2908",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    8,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o2_add",
+                "handler_id": 3,
+                "next": 12,
+                "op": "add",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 263,
+              "destination_before": 255,
+              "next_pc": 12,
+              "opcode": 90,
+              "pc": 9,
+              "resolved_signed": [
+                255,
+                8
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2aff",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    255,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 15,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 255,
+              "destination_before": 0,
+              "next_pc": 15,
+              "opcode": 26,
+              "pc": 12,
+              "resolved_signed": [
+                0,
+                255
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "5a2a02",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    2,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o2_add",
+                "handler_id": 3,
+                "next": 18,
+                "op": "add",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 257,
+              "destination_before": 255,
+              "next_pc": 18,
+              "opcode": 90,
+              "pc": 15,
+              "resolved_signed": [
+                255,
+                2
+              ],
+              "retired": 6
+            },
+            {
+              "branch_taken": false,
+              "bytes": "fd28292a",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ],
+                  [
+                    1,
+                    42,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 22,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 22,
+              "opcode": 253,
+              "pc": 18,
+              "resolved_signed": [
+                257,
+                263,
+                257
+              ],
+              "retired": 7
+            },
+            {
+              "branch_taken": false,
+              "bytes": "f1322829",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 26,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 26,
+              "opcode": 241,
+              "pc": 22,
+              "resolved_signed": [
+                0,
+                257,
+                263
+              ],
+              "retired": 8
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 27,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 27,
+              "opcode": 0,
+              "pc": 26,
+              "resolved_signed": [],
+              "retired": 9
+            }
+          ],
+          "opcode": 253,
+          "outcome": "executed",
+          "pc": 27,
+          "retired": 9,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "mod256",
+          "catalog_sha256": "3be06d05ed469134f4ac762abb3e445d5c3eda95ee1e1bdfd63f883baf840d55",
+          "code_hex": "1a28011a29071a2aff5a2a01fd28292af132282900",
+          "code_sha256": "b93c08e2d77d3448356ba47fe6dbbc90c441ecc74df15db30603dde192474d61",
+          "end_generation": 1,
+          "fault": 0,
+          "final_flag": 2,
+          "getter_opcode": 241,
+          "graph_sha256": "4a54f353e4ba668b8af432442b14d76099f28fa7477d8fcbf5fe640da2bd6334",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2aff",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    255,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 255,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                255
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "5a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o2_add",
+                "handler_id": 3,
+                "next": 12,
+                "op": "add",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 256,
+              "destination_before": 255,
+              "next_pc": 12,
+              "opcode": 90,
+              "pc": 9,
+              "resolved_signed": [
+                255,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "fd28292a",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ],
+                  [
+                    1,
+                    42,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 16,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 16,
+              "opcode": 253,
+              "pc": 12,
+              "resolved_signed": [
+                1,
+                7,
+                256
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "f1322829",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 20,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 20,
+              "opcode": 241,
+              "pc": 16,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 6
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 21,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 21,
+              "opcode": 0,
+              "pc": 20,
+              "resolved_signed": [],
+              "retired": 7
+            }
+          ],
+          "opcode": 253,
+          "outcome": "executed",
+          "pc": 21,
+          "retired": 7,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "negative_flag",
+          "catalog_sha256": "25110a01ce0f011f34083ad4f0c1a31d13e0e0587bc7cde2668df9284e956014",
+          "code_hex": "1a28003a28011a29071a2a01fd28292af132282900",
+          "code_sha256": "0644215eac4fedcf3d7b666518cd703833284b54a96b05ddbddcffd774197114",
+          "end_generation": 1,
+          "fault": 0,
+          "final_flag": 2,
+          "getter_opcode": 241,
+          "graph_sha256": "fac77dee1d8e5c6c0449e9af3e2f0a44853d1a196ab6d171164ced0bb0f35420",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2800",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                0
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "3a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o2_subtract",
+                "handler_id": 63,
+                "next": 6,
+                "op": "subtract",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": -1,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 58,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 12,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 12,
+              "opcode": 26,
+              "pc": 9,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "fd28292a",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ],
+                  [
+                    1,
+                    42,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 16,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 16,
+              "opcode": 253,
+              "pc": 12,
+              "resolved_signed": [
+                -1,
+                7,
+                1
+              ],
+              "retired": 5
+            },
+            {
+              "branch_taken": false,
+              "bytes": "f1322829",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    1,
+                    41,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 20,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 20,
+              "opcode": 241,
+              "pc": 16,
+              "resolved_signed": [
+                0,
+                -1,
+                7
+              ],
+              "retired": 6
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 21,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 21,
+              "opcode": 0,
+              "pc": 20,
+              "resolved_signed": [],
+              "retired": 7
+            }
+          ],
+          "opcode": 253,
+          "outcome": "executed",
+          "pc": 21,
+          "retired": 7,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "badvar",
+          "catalog_sha256": "adeed5d900ad6bf066f89b57ddaae1ae41dca11eff67e2c27f6f101b07cf7872",
+          "code_hex": "1a28011a29071a2a019dff07013132010700",
+          "code_sha256": "adde2082b7494f121f53242b97a57e8c7e19550d0339af23877f459ba3e18ff4",
+          "end_generation": 1,
+          "fault": 5,
+          "final_flag": 2,
+          "getter_opcode": 49,
+          "graph_sha256": "cc82b99367b9eccb82ef3291df47c65c590fa198494c482c1f410d27b7772d87",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            }
+          ],
+          "opcode": 157,
+          "outcome": "fault",
+          "pc": 9,
+          "retired": 3,
+          "start_generation": 1,
+          "status": 5
+        },
+        {
+          "branch_value": null,
+          "case": "bad_destination",
+          "catalog_sha256": "97a42d5d0c9b396f484493bce996cac00f963f40cb4989fdf9e1c6be556158fb",
+          "code_hex": "1a28011a29071a2a011d01070131ff010700",
+          "code_sha256": "c2b2ff166e1a3c3c5dab13cccb50de8130cee68ded30a600f3160e2eadb39072",
+          "end_generation": 2,
+          "fault": 5,
+          "final_flag": 130,
+          "getter_opcode": 49,
+          "graph_sha256": "2944ff704fd9883f8924afc6f859e7a3cc166247bcaf3baf482f223a63bba2ad",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d010701",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 13,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 13,
+              "opcode": 29,
+              "pc": 9,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 4
+            }
+          ],
+          "opcode": 29,
+          "outcome": "fault",
+          "pc": 13,
+          "retired": 4,
+          "start_generation": 1,
+          "status": 5
+        },
+        {
+          "branch_value": null,
+          "case": "missing",
+          "catalog_sha256": "f6b847a35b65144b3cf18b8af3858acda00b5e3fb7d175d8f7b2d4df8fc9fdbf",
+          "code_hex": "1a28011a29071a2a011d0107013132010700",
+          "code_sha256": "d08a00a48a81643504f22ea0db83bdaeae58457d29743d6daac37f929943a54b",
+          "end_generation": null,
+          "fault": 0,
+          "final_flag": null,
+          "getter_opcode": 49,
+          "graph_sha256": "cc020ad0f52f949ec6693de1adb7ddd185c0b7880954fde8bcd4d90f8231b878",
+          "initial_flag": null,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            }
+          ],
+          "opcode": 29,
+          "outcome": "dependency",
+          "pc": 9,
+          "retired": 3,
+          "start_generation": null,
+          "status": 6
+        },
+        {
+          "branch_value": null,
+          "case": "missing_badvar",
+          "catalog_sha256": "9fa7f800795559acb0e4fdcdcfa485ac24e1d847a975ce8255ca3f1f66f61b58",
+          "code_hex": "1a28011a29071a2a019dff07013132010700",
+          "code_sha256": "adde2082b7494f121f53242b97a57e8c7e19550d0339af23877f459ba3e18ff4",
+          "end_generation": null,
+          "fault": 5,
+          "final_flag": null,
+          "getter_opcode": 49,
+          "graph_sha256": "c409783779044d3629817c5c7f1303e0eaa9feeca7979320d9d72b4f0eeae103",
+          "initial_flag": null,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2907",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    41,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 6,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 41,
+              "destination_after": 7,
+              "destination_before": 0,
+              "next_pc": 6,
+              "opcode": 26,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                7
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1a2a01",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    42,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 9,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 42,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 9,
+              "opcode": 26,
+              "pc": 6,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 3
+            }
+          ],
+          "opcode": 157,
+          "outcome": "fault",
+          "pc": 9,
+          "retired": 3,
+          "start_generation": null,
+          "status": 5
+        },
+        {
+          "branch_value": null,
+          "case": "getter_only",
+          "catalog_sha256": "a9ad822a3b212274264ad1fa07564a9bace7618fdbfdc9a7097824bfbafd5a7b",
+          "code_hex": "3132010700",
+          "code_sha256": "3456ea28cbd31cc91f5f569dc3eff359a1e5ed71837eb11de3174a3be5f2daac",
+          "end_generation": 1,
+          "fault": 0,
+          "final_flag": 2,
+          "getter_opcode": 49,
+          "graph_sha256": "191eba35d53de69f7ebea72419ebbbaa208b621a1ad72d034e604827a1dffdbb",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "31320107",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    50,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_getBitVar",
+                "handler_id": 114,
+                "next": 4,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 50,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 4,
+              "opcode": 49,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1,
+                7
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 5,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 5,
+              "opcode": 0,
+              "pc": 4,
+              "resolved_signed": [],
+              "retired": 2
+            }
+          ],
+          "opcode": null,
+          "outcome": "executed",
+          "pc": 5,
+          "retired": 2,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": null,
+          "case": "missing_getter",
+          "catalog_sha256": "f1f62b618c66a40d63e4052676a49c5d219ab7adf081e6139f22933296a37f6c",
+          "code_hex": "3132010700",
+          "code_sha256": "3456ea28cbd31cc91f5f569dc3eff359a1e5ed71837eb11de3174a3be5f2daac",
+          "end_generation": null,
+          "fault": 0,
+          "final_flag": null,
+          "getter_opcode": 49,
+          "graph_sha256": "4f4f7d8334649a35d56812ea644318e4bb97f46351f8af61697e5e5bc0844340",
+          "initial_flag": null,
+          "instruction_golden": [],
+          "opcode": null,
+          "outcome": "dependency",
+          "pc": 0,
+          "retired": 0,
+          "start_generation": null,
+          "status": 6
+        },
+        {
+          "branch_value": null,
+          "case": "missing_bad_destination",
+          "catalog_sha256": "b39fa6366248ebd7e4d3ca6931c71cb28b9be17f3eee9824c4e03fde600fc0a9",
+          "code_hex": "31ff010700",
+          "code_sha256": "1c951d3acdf1c43550954092c398a39e4b97dda97032044166a4fb07539dcca9",
+          "end_generation": null,
+          "fault": 5,
+          "final_flag": null,
+          "getter_opcode": 49,
+          "graph_sha256": "210200e4e9f7a9a1f83dde6c03cfea831a5a73f8c10795ad52a2e2a8b92daa0f",
+          "initial_flag": null,
+          "instruction_golden": [],
+          "opcode": null,
+          "outcome": "fault",
+          "pc": 0,
+          "retired": 0,
+          "start_generation": null,
+          "status": 5
+        }
+      ],
+      "schema": "fdisbull-v0-bitvars-native-1"
+    },
+    {
+      "contexts": [
+        {
+          "branch_value": 0,
+          "case": "conditional_set_clear",
+          "catalog_sha256": "64d246386c460185034f1874707c12653effd060ca25e0a1315c03b69e38ba81",
+          "code_hex": "1a280048280007001d0107001804001d01070100",
+          "code_sha256": "b29adbff6fb4d8b1625ac17ec9a1dec1c3fb878cb808c8a96b8bc0b02df91c89",
+          "end_generation": 1,
+          "fault": 0,
+          "final_flag": 2,
+          "getter_opcode": null,
+          "graph_sha256": "fc789d7ca85e2c53069b040c5347b5d77f08120df4a1e8cf17d3034e555537f7",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2800",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                0
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": false,
+              "bytes": "4828000700",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": 15,
+                "conditional": 1,
+                "execution_support": "implemented",
+                "handler": "o5_isEqual",
+                "handler_id": 89,
+                "next": 8,
+                "op": "equal",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 5,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 8,
+              "opcode": 72,
+              "pc": 3,
+              "resolved_signed": [
+                0,
+                0
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d010700",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 12,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 12,
+              "opcode": 29,
+              "pc": 8,
+              "resolved_signed": [
+                1,
+                7,
+                0
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": true,
+              "bytes": "180400",
+              "decoded": {
+                "args": [],
+                "branch": 19,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_jumpRelative",
+                "handler_id": 93,
+                "next": 15,
+                "op": "jump",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 19,
+              "opcode": 24,
+              "pc": 12,
+              "resolved_signed": [],
+              "retired": 4
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 20,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 20,
+              "opcode": 0,
+              "pc": 19,
+              "resolved_signed": [],
+              "retired": 5
+            }
+          ],
+          "opcode": null,
+          "outcome": "executed",
+          "pc": 20,
+          "retired": 5,
+          "start_generation": 1,
+          "status": 3
+        },
+        {
+          "branch_value": 1,
+          "case": "conditional_set_clear",
+          "catalog_sha256": "26c19be0deb2697ac5e3c1eae22c545294217256e395edddc055a269e5992f86",
+          "code_hex": "1a280148280007001d0107001804001d01070100",
+          "code_sha256": "8b611d5a467cded722d524d18b17bbab3e6694f86cc4d8c5d862946c4afcf0b2",
+          "end_generation": 2,
+          "fault": 0,
+          "final_flag": 130,
+          "getter_opcode": null,
+          "graph_sha256": "15002e7e75feb66ba808604a9ea3c90e2a82176f85922e7898bc7dd6a8dcf449",
+          "initial_flag": 2,
+          "instruction_golden": [
+            {
+              "branch_taken": false,
+              "bytes": "1a2801",
+              "decoded": {
+                "args": [
+                  [
+                    2,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_move",
+                "handler_id": 95,
+                "next": 3,
+                "op": "move",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 3,
+                "subop": 0
+              },
+              "destination": 40,
+              "destination_after": 1,
+              "destination_before": 0,
+              "next_pc": 3,
+              "opcode": 26,
+              "pc": 0,
+              "resolved_signed": [
+                0,
+                1
+              ],
+              "retired": 1
+            },
+            {
+              "branch_taken": true,
+              "bytes": "4828000700",
+              "decoded": {
+                "args": [
+                  [
+                    1,
+                    40,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "branch": 15,
+                "conditional": 1,
+                "execution_support": "implemented",
+                "handler": "o5_isEqual",
+                "handler_id": 89,
+                "next": 8,
+                "op": "equal",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 5,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 15,
+              "opcode": 72,
+              "pc": 3,
+              "resolved_signed": [
+                1,
+                0
+              ],
+              "retired": 2
+            },
+            {
+              "branch_taken": false,
+              "bytes": "1d010701",
+              "decoded": {
+                "args": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    7,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ]
+                ],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "conditional",
+                "handler": "o_setBitVar",
+                "handler_id": 136,
+                "next": 19,
+                "op": "decoded_unimplemented",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 4,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 19,
+              "opcode": 29,
+              "pc": 15,
+              "resolved_signed": [
+                1,
+                7,
+                1
+              ],
+              "retired": 3
+            },
+            {
+              "branch_taken": false,
+              "bytes": "00",
+              "decoded": {
+                "args": [],
+                "branch": -1,
+                "conditional": 0,
+                "execution_support": "implemented",
+                "handler": "o5_stopObjectCode",
+                "handler_id": 105,
+                "next": 20,
+                "op": "stop",
+                "payload_pc": 0,
+                "payload_size": 0,
+                "size": 1,
+                "subop": 0
+              },
+              "destination": 0,
+              "destination_after": 0,
+              "destination_before": 0,
+              "next_pc": 20,
+              "opcode": 0,
+              "pc": 19,
+              "resolved_signed": [],
+              "retired": 4
+            }
+          ],
+          "opcode": null,
+          "outcome": "executed",
+          "pc": 20,
+          "retired": 4,
+          "start_generation": 1,
+          "status": 3
+        }
+      ],
+      "schema": "fdisbull-v0-bitvars-branch-native-1"
+    }
+  ],
+  "schema": "fdisbull-v0-bitvars-receipt-golden-1"
+}

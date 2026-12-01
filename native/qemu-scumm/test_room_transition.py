@@ -25,21 +25,80 @@ class TransitionTests(unittest.TestCase):
             "plan_sha256": plan["plan_sha256"], "evidence": deepcopy(phase["evidence_contract"])}
     def test_initial_room_has_no_old_room_exit(self):
         p = self.plan()
+        self.assertEqual(p["phases"][0]["phase"], "run_old_room_exit")
         self.assertFalse(p["phases"][0]["required"])
         self.assertTrue(p["semantics"]["movement_is_not_implied"])
         self.assertFalse(p["semantics"]["native_execution_performed"])
     def test_exit_entry_and_global5_are_separate_phases(self):
         p = self.plan(old=room(1, exit_span={"offset": 80, "size": 10}))
         names = [x["phase"] for x in p["phases"] if x["required"]]
-        self.assertEqual(names[:4], ["run_old_room_exit", "stop_room_owned_scripts",
-            "release_room_owned_resources", "admit_target_room"])
+        self.assertEqual(names[:6], ["run_old_room_exit", "stop_room_owned_scripts",
+            "release_room_owned_resources", "publish_current_room",
+            "admit_target_room", "parse_target_room"])
+        self.assertLess(names.index("publish_current_room"), names.index("admit_target_room"))
+        self.assertLess(names.index("admit_target_room"), names.index("parse_target_room"))
+        self.assertLess(names.index("parse_target_room"), names.index("rebuild_room_state"))
+        self.assertLess(names.index("rebuild_room_state"), names.index("reset_room_objects"))
+        self.assertLess(names.index("reset_room_objects"), names.index("initialize_camera_and_actors"))
+        self.assertLess(names.index("initialize_camera_and_actors"), names.index("run_target_entry_script"))
         self.assertIn("run_target_entry_script", names)
         self.assertEqual(names[-2:], ["run_global_script_5", "complete"])
-    def test_no_entry_or_global5_is_not_invented(self):
+        phases = {x["phase"]: x for x in p["phases"]}
+        self.assertEqual(phases["stop_room_owned_scripts"]["evidence_contract"]["timing"], "after_old_room_exit")
+        self.assertTrue(phases["stop_room_owned_scripts"]["evidence_contract"]["global_scripts_preserved"])
+        self.assertFalse(phases["release_room_owned_resources"]["evidence_contract"]["resource_cache_eviction_implied"])
+        self.assertEqual(phases["publish_current_room"]["evidence_contract"]["reference_timing"],
+                         "before_target_resource_admission")
+        self.assertTrue(phases["rebuild_room_state"]["evidence_contract"]["subblocks_reset_before_room_objects"])
+
+    def test_plan_is_reference_order_not_native_preflight_or_atomicity(self):
+        p = self.plan()
+        self.assertEqual(p["semantics"]["phase_order_basis"], "pinned_reference_effect_order")
+        self.assertFalse(p["semantics"]["native_preflight_or_atomicity_claimed"])
+        self.assertFalse(p["semantics"]["native_execution_performed"])
+
+    def test_legacy_phase_order_and_its_receipts_are_rejected(self):
+        plan = self.plan(old=room(1, exit_span={"offset": 80, "size": 10}))
+        old_order = ["run_old_room_exit", "stop_room_owned_scripts",
+            "release_room_owned_resources", "admit_target_room", "parse_target_room",
+            "reset_room_objects", "rebuild_room_state", "initialize_camera_and_actors",
+            "publish_current_room", "run_target_entry_script", "run_global_script_5", "complete"]
+        phases = {phase["phase"]: phase for phase in plan["phases"]}
+        plan["phases"] = []
+        for name in old_order:
+            phase = deepcopy(phases[name])
+            phase["index"] = len(plan["phases"])
+            plan["phases"].append(phase)
+        plan["plan_sha256"] = rt._plan_digest(plan)
+        legacy_receipts = [self.receipt(plan, phase) for phase in plan["phases"] if phase["required"]]
+        with self.assertRaises(rt.TransitionError):
+            rt.validate_phase_receipts(plan, legacy_receipts)
+
+    def test_room_zero_and_plain_load_room_boundaries_are_explicit(self):
+        p = self.plan()
+        self.assertFalse(p["semantics"]["target_room_zero_modeled"])
+        self.assertTrue(p["semantics"]["initial_room_zero_is_no_resource_state"])
+        self.assertFalse(p["semantics"]["plain_load_room_places_or_moves_ego"])
+        camera = next(x for x in p["phases"] if x["phase"] == "initialize_camera_and_actors")
+        self.assertEqual(camera["evidence_contract"]["v2_camera_mode"], "normal")
+        self.assertEqual(camera["evidence_contract"]["v2_camera_x"], "preserved_by_start_scene")
+        self.assertFalse(camera["evidence_contract"]["ego_placement_or_walk_implied"])
+    def test_missing_entry_is_optional_but_global5_remains_required(self):
         p = self.plan(new=room(2), global5=False)
-        optional = {x["phase"]: x["required"] for x in p["phases"]}
-        self.assertFalse(optional["run_target_entry_script"])
-        self.assertFalse(optional["run_global_script_5"])
+        required = {x["phase"]: x["required"] for x in p["phases"]}
+        self.assertFalse(required["run_target_entry_script"])
+        self.assertTrue(required["run_global_script_5"])
+        self.assertFalse(p["phases"][-2]["evidence_contract"]["available_at_plan_creation"])
+
+    def test_unavailable_global5_cannot_be_committed(self):
+        p = self.plan(new=room(2), global5=False)
+        required = [x for x in p["phases"] if x["required"]]
+        before_global5 = [self.receipt(p, x) for x in required[:-2]]
+        pending = rt.validate_phase_receipts(p, before_global5)
+        self.assertFalse(pending["complete"])
+        self.assertEqual(pending["next_required_phase"], "run_global_script_5")
+        with self.assertRaisesRegex(rt.TransitionError, "global script 5 is unavailable"):
+            rt.validate_phase_receipts(p, before_global5 + [self.receipt(p, required[-2])])
     def test_receipts_must_be_ordered_and_source_bound(self):
         p = self.plan(); required = [x for x in p["phases"] if x["required"]]
         good = [self.receipt(p, x) for x in required[:3]]

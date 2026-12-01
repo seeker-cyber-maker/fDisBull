@@ -1,0 +1,9 @@
+# Room color checkpoint
+
+This local checkpoint qualifies bounded v1/v2 RoomOps on the preserved `object-native/qemu-system-scumm-room-color-candidate`, SHA-256 `5c7b2801078511f8220035213986325fe486980ee769a15365efcfde408f803e`. Selector 1 uses the existing camera path. Selector 2 updates the explicitly admitted Classic DOS small-header Maniac/Zak room-owned palette and full-redraw state. Other selectors retire after resolving both operands without a room context. An out-of-range v2 palette index remains a nonretiring bounded-profile dependency because the source access is unchecked; it is not described as an original-source fault.
+
+The room-owned snapshot binds its digest, independent epoch and generation to the common actor snapshot and reports the actual actor room generation separately. Its full-redraw flag is the single full-mode authority while the context is admitted. The ordered palette and redraw events describe logical state only; they do not claim rendered pixels or completed room transitions.
+
+The native receipt SHA-256 `af7c8fd05379fe121c151e8f9d973ab26f3351146457e0df5c24f87249cdfafd` records 140 contexts: 108 executed, 24 dependencies and 8 faults. The static v0 graph receipt SHA-256 `a464dbe9688d1d177a8c4542111a6600d2fa43cc089b7408525120acfdc12767` preserves prior v0 classification and does not claim v0 RoomOps execution.
+
+The exact-binary combined regression log SHA-256 `182581cc16130e98a2a13ad2d2e995ccdee06007e53f89abe012662c1759825d` completed all prior suites and world/branch scenes with guard exit 0 and no guard events. The frozen overlay manifest SHA-256 is `832069f70a79987407d0979cb97c6153eafe9171a7f64542d68e20badfae2f7d`; the host closure manifest is `b4fef29b0017eb6c31acd69c414b0b2226f13a88c5cb6908c872d864d0233424`. Both are retained in the private `object-native` workspace.

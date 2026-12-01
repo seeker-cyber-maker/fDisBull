@@ -12,7 +12,8 @@ int main(void)
  int a=scumm_sched_start(&s,1,SCUMM_SCOPE_GLOBAL,0,99,locals,2,run,&p,3);
  int b=scumm_sched_start(&s,2,SCUMM_SCOPE_ROOM,0,7,NULL,0,run,&p,3);
  assert(a==0&&b==1&&p.calls==2&&s.slots[a].status==SCUMM_SLOT_WAITING);
- assert(s.slots[a].room_id==0&&s.slots[b].room_id==7&&s.slots[a].locals[1]==22);
+ assert(s.slots[a].room_id==0&&s.slots[b].room_id==7);
+ assert(s.slots[a].locals[0]==11&&s.slots[a].locals[1]==22);
  int c=scumm_sched_start(&s,3,SCUMM_SCOPE_OBJECT,44,7,NULL,0,run,&p,3);
  assert(c==2&&s.slots[c].status==SCUMM_SLOT_STOPPED&&scumm_sched_wake(&s,a)&&!scumm_sched_wake(&s,a));
  p.next[1]=SCUMM_RUN_CONTINUE;p.next[2]=SCUMM_RUN_YIELD;scumm_sched_cycle(&s,run,&p,2);
@@ -23,7 +24,7 @@ int main(void)
  p.next[4]=SCUMM_RUN_YIELD;int d=scumm_sched_start(&s,4,SCUMM_SCOPE_GLOBAL,0,0,NULL,0,run,&p,1);
  assert(d==1&&scumm_sched_chain(&s,d,5,run,&p,1)&&s.slots[d].script_id==5);
  uint16_t nested[]={77};uint16_t outer=s.slots[d].script_id;uint32_t pc=s.slots[d].pc;
- assert(scumm_sched_push(&s,d,9,123,nested,1)&&s.slots[d].script_id==9&&s.slots[d].locals[0]==77);
+ assert(scumm_sched_push(&s,d,9,123,nested,1)&&s.slots[d].script_id==9&&s.slots[d].pc==123&&s.slots[d].locals[0]==77);
  assert(scumm_sched_pop(&s,d)&&s.slots[d].script_id==outer&&s.slots[d].pc==pc);
  for(unsigned k=0;k<SCUMM_SCHED_MAX_CALL_DEPTH;k++)assert(scumm_sched_push(&s,d,9,k,NULL,0));
  assert(!scumm_sched_push(&s,d,9,0,NULL,0));

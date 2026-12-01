@@ -16,22 +16,35 @@ static void insn_start(DisasContextBase *db,CPUState *cs){tcg_gen_insn_start(db-
 static void insn(DisasContextBase *db,CPUState *cs)
 {
  ScummCPU *cpu=SCUMM_CPU(cs);ScummInsn decoded;
- bool ok=scumm_decode(cpu->env.version,cpu->code,cpu->env.code_size,db->pc_next,&decoded);
+ uint32_t pc=cpu->env.full_mode ? db->pc_next - cpu->env.full_fetch_base : cpu->env.multiglobal ? (db->pc_next & 0xffffu) : db->pc_next;
+ bool ok=cpu->env.full_mode ? scumm_decode_profile(cpu->env.version,cpu->env.dialect,scumm_active_code(cpu),cpu->env.code_size,pc,&decoded) :
+                            scumm_decode(cpu->env.version,scumm_active_code(cpu),cpu->env.code_size,pc,&decoded);
  unsigned size=ok?decoded.size:1;
- /* The canonical decoder reads the immutable script copy. Register its bytes
-  * with QEMU too, including a second page for long instructions, so TB page
-  * tracking and diagnostic disassembly cover the entire instruction. */
- for(unsigned n=0;n<size;n++) {
+ if(ok && decoded.framing==S_FRAME_VALUE_DEPENDENT){
+  uint32_t logical=cpu->env.full_mode ? db->pc_next - cpu->env.full_fetch_base : cpu->env.multiglobal?(db->pc_next & 0xffffu):db->pc_next;
+  for(unsigned i=0;i<decoded.alt_count;i++)if(decoded.alt[i].size>size)size=decoded.alt[i].size;
+  if(size>cpu->env.code_size-logical)size=cpu->env.code_size-logical;
+ }
+ /* The canonical decoder reads the immutable script copy. Register a prefix
+  * with QEMU for TB page tracking and diagnostic disassembly. */
+ /* Full views are immutable. QEMU tracks at most two code pages per TB;
+  * one helper still decodes the complete source-bound instruction. */
+ unsigned tracked=size;
+ if(cpu->env.full_mode){
+  unsigned page_limit=2u*TARGET_PAGE_SIZE-(db->pc_next & (TARGET_PAGE_SIZE-1));
+  if(tracked>page_limit)tracked=page_limit;
+ }
+ for(unsigned n=0;n<tracked;n++) {
   translator_ldub(&cpu->env,db,db->pc_next+n);
  }
  /* Mode variants share canonical semantics. Mask zero emits no observer and
   * passes no capture buffer; SCENE-only scalar instructions do the same.
   * Mode is part of the TB key, so stopped changes reuse the correct variant. */
  unsigned mask=db->tb->flags&SCUMM_OBS_MASK;
- if(!(mask&SCUMM_OBS_DISASM)&&(!ok||!scumm_scene_op(decoded.op)))mask=0;
+ if(!(mask&SCUMM_OBS_DISASM)&&(!ok||!((db->tb->flags&4)?scumm_event3_scene_op(&decoded,cpu->env.full_mode,cpu->env.version):scumm_scene_op(decoded.op))))mask=0;
  gen_helper_scumm_step(tcg_env,tcg_constant_i32(mask));
  if(mask)gen_helper_scumm_observe(tcg_env);
- db->pc_next+=size;db->is_jmp=DISAS_TOO_MANY;
+ db->pc_next+=tracked;db->is_jmp=DISAS_TOO_MANY;
 }
 static void stop(DisasContextBase *db,CPUState *cs){tcg_gen_exit_tb(NULL,0);}
 static const TranslatorOps ops={.init_disas_context=init,.tb_start=start,.insn_start=insn_start,

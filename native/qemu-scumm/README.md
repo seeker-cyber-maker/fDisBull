@@ -63,10 +63,12 @@ The profile explicitly declares one active global script and zero initial
 controls; it does not claim authentic game boot state.
 
 Status values are **0 ready, 1 running, 2 budget, 3 return, 4 yield, 5 fault,
-6 blocked effect**. A subsequent `cont` resumes after a budget stop or yield.
-Return, fault and blocked states remain stopped until restart; an unimplemented
-effect is neither committed nor retired. Yield currently pauses one script;
-there is no script scheduler.
+6 blocked effect**. In the default isolated profile, a subsequent `cont` resumes
+after a budget stop or yield. Return, fault and blocked states remain stopped
+until restart; an unimplemented effect is neither committed nor retired. The
+optional [multi-global pilot](MULTIGLOBAL.md) schedules bounded source-bound v2
+global scripts with explicit pass controls; it is not a full game scheduler.
+The separate full logical profile has its own [global-script catalog and pass controls](FULL_GLOBALS.md) and [bounded actor context](FULL_ACTOR.md).
 
 Operand tuples contain kind/value/width: kind 0 is immediate, 1 variable,
 2 destination. Conditional branches use the relative target when the condition
@@ -85,11 +87,27 @@ epoch, generation, generated-code and record contracts. The
 code bytes and produces a stateless packet without claiming complete history
 or inventing rendered output.
 
+[The versioned logical runtime](FULL_RUNTIME.md) adds an opt-in signed-state profile with a digest-bound authored catalog and explicitly partial opcode coverage.
+
+[CPU-bound scene composition](SCENE_COMPOSITION.md) combines source-bound static candidates with bounded observed state while retaining unresolved paths and observation loss.
+
+[Native initial-room transitions](ROOM_NATIVE.md) add an opt-in, source-bound
+headless empty-room slice. The opt-in [object profile](OBJECT_NATIVE.md) adds
+source-bound object initialization and bounded headless room setup; complete
+gameplay remains unverified.
+
 [Room navigation](NAVIGATION.md) adds read-only inspection of v2 walkboxes and
 their stored next-hop matrix. It creates deterministic, source/state-bound
 movement proposals and rechecks them against the complete captured packet.
 Caller-selected initial or overridden flags remain explicit assumptions.
 This host capability does not execute a walk command or initialize a room.
+
+[Room catalog inspection](ROOM_CATALOG.md) adds a bounded, source-bound inventory
+of room headers, object offset tables, script spans and declared dependencies.
+The [room lifecycle notes](ROOM_LIFECYCLE.md) and
+[transition contract](ROOM_TRANSITION.md) describe a host-side phase plan and
+receipt validator. These tools do not instantiate objects, run scripts, mutate
+room state or perform a native room transition.
 
 ## Verified scope
 
@@ -161,7 +179,7 @@ instructions likewise need no observer. The mode is part of the TB key;
 changing it selects a matching cached variant without a blanket flush.
 No opcode-specific TCG lowering is claimed. The opt-in v2 profile adds verified resource availability, logical
 residency/locks, cutscene entry, cursor/control state and 100 authored verb slots.
-Script scheduling, room transitions, object semantics, native actor walking,
+Room/object script scheduling, room transitions, object semantics, native actor walking,
 verb dispatch, timers, rendered UI, audio
 and save migration remain unimplemented. Original
 game equivalence and complete gameplay remain unverified, and supplied real

@@ -67,10 +67,22 @@ class QMP:
     """One owned, time-bounded QEMU child and its line-delimited QMP stream."""
 
     def __init__(self, binary: Path, version: int, code: bytes, timeout: float,
-                 *, log_in_asm: bool = False, resource_manifest: Path | None = None):
+                 *, log_in_asm: bool = False, resource_manifest: Path | None = None,
+                 root_slot: bool = False, multi_global: bool = False,
+                 room_transitions: bool = False, room_objects: bool = False,
+                 object_receipt: Path | None = None, object_receipt_first: bool = False,
+                 repeat_resource_manifest: bool = False, full_catalog: Path | None = None):
         self.binary, self.version, self.code = binary, version, code
         self.timeout = timeout
         self.resource_manifest = resource_manifest
+        self.root_slot = root_slot
+        self.multi_global = multi_global
+        self.room_transitions = room_transitions
+        self.room_objects = room_objects
+        self.object_receipt = object_receipt
+        self.object_receipt_first = object_receipt_first
+        self.repeat_resource_manifest = repeat_resource_manifest
+        self.full_catalog = full_catalog
         self.temporary = tempfile.TemporaryDirectory(prefix="scumm-native-")
         self.stderr = tempfile.TemporaryFile()
         self.selector = selectors.DefaultSelector()
@@ -86,8 +98,24 @@ class QMP:
         script.write_bytes(self.code)
         try:
             machine = f"scumm-test,version={self.version}"
+            if self.full_catalog is not None:
+                machine += ",full-catalog=" + str(self.full_catalog).replace(",", ",,")
+            if self.object_receipt_first and self.object_receipt is not None:
+                machine += ",object-receipt=" + str(self.object_receipt).replace(",", ",,")
             if self.resource_manifest is not None:
                 machine += ",resource-manifest=" + str(self.resource_manifest).replace(",", ",,")
+            if self.repeat_resource_manifest and self.resource_manifest is not None:
+                machine += ",resource-manifest=" + str(self.resource_manifest).replace(",", ",,")
+            if self.root_slot:
+                machine += ",root-slot=on"
+            if self.multi_global:
+                machine += ",multi-global=on"
+            if self.room_transitions:
+                machine += ",room-transitions=on"
+            if self.room_objects:
+                machine += ",room-objects=on"
+            if not self.object_receipt_first and self.object_receipt is not None:
+                machine += ",object-receipt=" + str(self.object_receipt).replace(",", ",,")
             arguments = [str(self.binary), "-M", machine,
                  "-accel", "tcg,thread=single", "-kernel", str(script), "-S",
                  "-display", "none", "-serial", "none", "-monitor", "none",
