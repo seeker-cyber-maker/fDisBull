@@ -59,7 +59,29 @@
         }
       ]
     },
-    "observed_tree_extra": "The built tree adds agent_allow_program_mismatch handling in savestates.cpp and further agent_server.cpp edits that are absent from the candidate patch."
+    "observed_tree_extra": "The built tree adds agent_allow_program_mismatch handling in savestates.cpp and further agent_server.cpp edits that are absent from the candidate patch.",
+    "baseline_verification": {
+      "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
+      "source": "joncampbell123/dosbox-x at the documented baseline commit",
+      "baseline_files_fetched": 29,
+      "files_created_by_patch": 8,
+      "note": "The baseline contains src/agent, so the patch targets existing agent sources."
+    },
+    "forward_check": {
+      "candidate_patch_applied_cleanly": true,
+      "files_patched": 37,
+      "files_equal_to_built_tree": 35,
+      "files_differing": [
+        "src/agent/server/agent_server.cpp",
+        "src/misc/savestates.cpp"
+      ],
+      "delta_patch": "built-tree-delta.patch",
+      "delta_patch_sha256": "3036fbff8f095b59d8b30f341609bf6ba17e01c86698be6ffb08e562fd7d69f6",
+      "delta_patch_lines": 306,
+      "composition_verified": true,
+      "composition": "baseline 029bd65c + candidate-regenerated.patch + built-tree-delta.patch reproduces the built tree byte-for-byte across all 37 patched files."
+    },
+    "reverse_check_note": "The earlier reverse check failed in the same two files; the forward composition check supersedes it as the provenance route."
   },
   "runtime_inputs": {
     "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
@@ -134,8 +156,8 @@
   "qualification_limits": [
     "Authored COM routes only; each engine retains its own native checkpoint format.",
     "Identity metadata is trusted only inside a compatible project artifact and is not cryptographically authenticated.",
-    "The built commit cannot be reconstructed: the fork/worktree repository is removed, the candidate patch does not reverse-match the built tree in two files, and its identity delta survives only as a patch-text diff.",
-    "Forward application of the candidate patch to the documented baseline was not re-verified locally, and the baseline fork itself is not available.",
+    "The built-tree delta is derived by diffing the built tree; the composition is reproducible but the delta is not independently authored, and the fork worktree repository is gone.",
+    "The build environment, not just the source, affects the candidate binary; no rebuild was performed in this slice.",
     "No arbitrary DOS application, child-current foreign process, or general DOSBox/QEMU parity claim.",
     "No installation, default-backend switch, CI run, merge, or release."
   ],
