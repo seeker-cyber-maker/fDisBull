@@ -9083,8 +9083,9 @@ A clean-environment doctor run against the installed `0.34.1-3aaac41` prefix fai
 `c6f4ebcc...` (the other three resources match). The only QEMU-based fallback the release
 exposes is therefore unusable for the rehearsal, consistent with its mixed provenance. An
 earlier attempt was discarded because `PYTHONPATH` shadowed the installed package with the
-branch source; the retained run reports `0.34.1`. See
-[fallback doctor failure](evidence/release-dosbox-qemu-doctor-2026-12-01).
+branch source; the retained run reports `0.34.1`. The release's DOSBox backend passes the
+full authored self-test (`1 passed`, 1.31 s), so DOSBox-X remains the only working installed
+route. See [fallback doctor failure](evidence/release-dosbox-qemu-doctor-2026-12-01).
 
 ## Branch wheel packaging (2026-12-01)
 

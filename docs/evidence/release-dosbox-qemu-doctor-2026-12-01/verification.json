@@ -1,31 +1,66 @@
 {
-  "format": "fdisbull-sanitized-verification-1",
-  "date": "2026-12-01",
-  "source_commit": "174b6265",
-  "kind": "read-only doctor run against the installed 0.34.1 prefix; no code or install change",
-  "installation": "/Users/Shared/fDisBull/releases/0.34.1-3aaac41",
-  "command": "env -u PYTHONPATH <prefix>/venv/bin/fdisbull doctor --backend dosbox-qemu --executable <prefix>/backend/native-macos-arm64/qemu-system-x86_64 --kernel <prefix>/backend/runtime/linux-amd64 --initramfs <prefix>/backend/runtime/fdisbull-dos-runtime.cpio.gz --boot-timeout-ms 180000",
-  "receipt_version": "0.34.1",
-  "result": "failed",
-  "checks": [
-    {"name": "genuine dependencies and native decoding", "status": "passed"},
-    {"name": "backend inputs", "status": "passed"},
-    {"name": "launch authored target", "status": "failed", "error": "DebuggerError: Wine runtime resource mismatch; rebuild with the installed package"}
-  ],
-  "runtime_resource_diff": {
-    "init": "match",
-    "opt/fdisbull/dos_broker.py": "match",
-    "opt/fdisbull/remote/__init__.py": "match",
-    "opt/fdisbull/remote/dosbox_rpc.py": {
-      "package_expected_sha256": "b6112a55b710ca10de454f499e1c74a8dd6d684d9a71ddc8c36f31bd83f8c17e",
-      "shipped_runtime_sha256": "c6f4ebcc66df1ffe5c1f3da6e8b5145f06f0fb7d399ad12be01c654353478a30",
-      "status": "differs"
-    }
+ "format": "fdisbull-sanitized-verification-1",
+ "date": "2026-12-01",
+ "source_commit": "174b6265",
+ "kind": "read-only doctor run against the installed 0.34.1 prefix; no code or install change",
+ "installation": "/Users/Shared/fDisBull/releases/0.34.1-3aaac41",
+ "command": "env -u PYTHONPATH <prefix>/venv/bin/fdisbull doctor --backend dosbox-qemu --executable <prefix>/backend/native-macos-arm64/qemu-system-x86_64 --kernel <prefix>/backend/runtime/linux-amd64 --initramfs <prefix>/backend/runtime/fdisbull-dos-runtime.cpio.gz --boot-timeout-ms 180000",
+ "receipt_version": "0.34.1",
+ "result": "failed",
+ "checks": [
+  {
+   "name": "genuine dependencies and native decoding",
+   "status": "passed"
   },
-  "conclusion": "The installed 0.34.1 prefix cannot launch its own dosbox-qemu doctor target: the package's expected DOS guest dosbox_rpc.py does not match the runtime shipped through the 0.33.0 backend symlink. The only QEMU-based fallback the release exposes is therefore unusable for the rehearsal. This is consistent with the recorded mixed provenance (0.34.1 wheel built from an 033 tree, backend symlinked to 0.33.0-bdd096f) and does not change the required release cut.",
-  "limits": [
-    "One authored disposable target; no game compatibility, timing or campaign claim.",
-    "The dosbox backend was not re-run in this record.",
-    "An earlier attempt was excluded because PYTHONPATH shadowed the installed package with the branch source; the retained run has a clean environment and reports version 0.34.1."
+  {
+   "name": "backend inputs",
+   "status": "passed"
+  },
+  {
+   "name": "launch authored target",
+   "status": "failed",
+   "error": "DebuggerError: Wine runtime resource mismatch; rebuild with the installed package"
+  }
+ ],
+ "runtime_resource_diff": {
+  "init": "match",
+  "opt/fdisbull/dos_broker.py": "match",
+  "opt/fdisbull/remote/__init__.py": "match",
+  "opt/fdisbull/remote/dosbox_rpc.py": {
+   "package_expected_sha256": "b6112a55b710ca10de454f499e1c74a8dd6d684d9a71ddc8c36f31bd83f8c17e",
+   "shipped_runtime_sha256": "c6f4ebcc66df1ffe5c1f3da6e8b5145f06f0fb7d399ad12be01c654353478a30",
+   "status": "differs"
+  }
+ },
+ "conclusion": "The installed 0.34.1 prefix cannot launch its own dosbox-qemu doctor target (package/runtime resource mismatch), while its DOSBox backend passes the full authored self-test. DOSBox-X therefore remains the only working installed route; the QEMU-DOS native route exists only in the branch wheel, and a release cut from this branch is required.",
+ "limits": [
+  "One authored disposable target; no game compatibility, timing or campaign claim.",
+  "The dosbox backend was not re-run in this record.",
+  "An earlier attempt was excluded because PYTHONPATH shadowed the installed package with the branch source; the retained run has a clean environment and reports version 0.34.1."
+ ],
+ "dosbox_run": {
+  "command": "env -u PYTHONPATH <prefix>/venv/bin/fdisbull doctor --backend dosbox --executable <prefix>/backend/native-macos-arm64/dosbox-x --boot-timeout-ms 120000",
+  "receipt_version": "0.34.1",
+  "status": "passed",
+  "duration_seconds": 1.31,
+  "checks_passed": [
+   "genuine dependencies and native decoding",
+   "backend inputs",
+   "launch authored target",
+   "execution breakpoint",
+   "execution overlay",
+   "native save",
+   "screenshot",
+   "click with coordinate frame",
+   "data watch",
+   "bounded instruction trace",
+   "native restore",
+   "offline temporal interpretation"
   ]
+ },
+ "installed_matrix": {
+  "dosbox": "passed",
+  "dosbox-qemu": "failed (DOS guest dosbox_rpc.py resource mismatch)",
+  "qemu-dos": "not present in 0.34.1"
+ }
 }
