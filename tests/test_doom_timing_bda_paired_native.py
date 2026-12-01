@@ -38,6 +38,8 @@ DOSBOX_TOTAL_DEADLINE_SECONDS = 180
 DOSBOX_WINDOW_DEADLINE_SECONDS = 60
 DOSBOX_SPEED_SETTLE_MS = 250
 DOSBOX_MAX_WINDOW_OVERSHOOT_MS = 250
+DOSBOX_MAX_DUPLICATE_ENDPOINT_STOPS = 3
+DOSBOX_STOPPED_DRIFT_PROBE_SECONDS = 0.25
 QEMU_WINDOW_DEADLINE_MS = 60_000
 
 
@@ -200,6 +202,10 @@ def _dosbox_measure(
     max_window_overshoot_ms: int = DOSBOX_MAX_WINDOW_OVERSHOOT_MS,
     target_start_tic: int | None = None,
     budget_ms: int = BUDGET_MS,
+    end_tic: int | None = None,
+    endpoint_spans: int = 1,
+    endpoint_deadline_seconds: int = 300,
+    total_deadline_seconds: int = DOSBOX_TOTAL_DEADLINE_SECONDS,
 ) -> dict:
     if type(budget_ms) is not int or not 1 <= budget_ms <= 60_000:
         raise ValueError("DOSBox-X timing budget_ms must be an integer in 1..60000")
@@ -211,6 +217,20 @@ def _dosbox_measure(
     if target_start_tic is not None and (
             type(target_start_tic) is not int or not START_TIC <= target_start_tic <= 200):
         raise ValueError("DOSBox-X target_start_tic must be None or an integer in 64..200")
+    if end_tic is not None:
+        if type(end_tic) is not int or end_tic <= START_TIC:
+            raise ValueError("DOSBox-X end_tic must be None or an integer above the landmark")
+        if target_start_tic is None:
+            raise ValueError("DOSBox-X end_tic requires an explicit target_start_tic")
+        if not 1 <= end_tic - target_start_tic <= 400:
+            raise ValueError("DOSBox-X endpoint span must be 1..400 Doom tics")
+        if type(endpoint_spans) is not int or not 1 <= endpoint_spans <= 8:
+            raise ValueError("DOSBox-X endpoint_spans must be an integer in 1..8")
+    if (type(endpoint_deadline_seconds) is not int
+            or not 30 <= endpoint_deadline_seconds <= 900):
+        raise ValueError("DOSBox-X endpoint_deadline_seconds must be an integer in 30..900")
+    if type(total_deadline_seconds) is not int or not 30 <= total_deadline_seconds <= 600:
+        raise ValueError("DOSBox-X total_deadline_seconds must be an integer in 30..600")
     stage = tmp_path / "dosbox"
     game = stage / "game"
     game.mkdir(parents=True)
@@ -222,7 +242,7 @@ def _dosbox_measure(
     image = load_runtime_le_carrier((game / "DOOM.EXE").read_bytes())
     rpc = DOSBoxRPC(executable, game)
     owner = rpc.process
-    total_deadline = time.monotonic() + DOSBOX_TOTAL_DEADLINE_SECONDS
+    total_deadline = time.monotonic() + total_deadline_seconds
     last_tic = None
 
     def call(method, parameters=None, *, timeout_ms=15_000):
@@ -385,82 +405,217 @@ def _dosbox_measure(
             dosbox_read(view, "physical", BDA_TICKS_PHYSICAL, 4), "little")
         start_timing = session_call("execution.timing")
         start_clock = start_timing["guest_ticks"]
-        operation = session_call("execution.continue")
-        window_deadline = min(total_deadline,
-                              time.monotonic() + DOSBOX_WINDOW_DEADLINE_SECONDS)
-        while time.monotonic() < window_deadline:
-            timing = session_call("execution.timing")
-            if timing["guest_ticks"] - start_clock >= budget_ms:
-                break
-            pending = session_call("execution.wait", dict(
-                operation_id=operation["operation_id"], timeout_ms=poll_wait_ms),
-                timeout_ms=1_000)
-            assert pending.get("running"), pending
+        if end_tic is not None:
+            if start_tic != target_start_tic:
+                raise AssertionError(
+                    "DOSBox-X start stop does not equal the requested source endpoint: "
+                    f"{start_tic} != {target_start_tic}")
+            # The guest is stopped here. Probe whether the engine clock advances
+            # while stopped; if it does, endpoint-stop elapsed time cannot be
+            # treated as execution time without a stopped-time correction.
+            drift_before = session_call("execution.timing")["guest_ticks"]
+            time.sleep(DOSBOX_STOPPED_DRIFT_PROBE_SECONDS)
+            drift_after = session_call("execution.timing")["guest_ticks"]
+            stopped_clock_drift = dict(
+                probe_ms=int(round(DOSBOX_STOPPED_DRIFT_PROBE_SECONDS * 1000)),
+                advanced_ms=drift_after - drift_before,
+                clock_advances_while_stopped=(drift_after - drift_before) > 2)
+            span_tic_count = end_tic - target_start_tic
+            endpoint_deadline = min(
+                total_deadline,
+                time.monotonic() + endpoint_deadline_seconds)
+            spans = []
+            span_start_tic, span_start_clock, span_start_bda = (
+                start_tic, start_clock, start_bda)
+            for span_index in range(endpoint_spans):
+                target_tic = span_start_tic + span_tic_count
+                # Execute the stopped pre-increment INC once so the next
+                # continued hit is the following tic instead of this stop
+                # address, exactly as the QEMU source-stop acquisition does.
+                stepped = session_call("execution.step", dict(mode="into"))
+                assert stepped["stop_reason"]["kind"] == "step", stepped
+                tic = tic_at_stop()
+                assert tic == span_start_tic + 1, (tic, span_start_tic)
+                stops = 0
+                duplicate_stops = 0
+                previous_tic = None
+                while tic < target_tic:
+                    if time.monotonic() >= endpoint_deadline:
+                        raise TimeoutError(
+                            "DOSBox-X did not reach its source endpoint before the "
+                            f"deadline: span={span_index}, observed_tic={tic}, "
+                            f"target_tic={target_tic}")
+                    point = session_call("breakpoints.create", dict(
+                        kind="execution", once=True, address=address))
+                    operation = session_call("execution.continue")
+                    wait_for_tic(point["breakpoint_id"], operation["operation_id"],
+                                 deadline=endpoint_deadline)
+                    observed = tic_at_stop()
+                    stops += 1
+                    if previous_tic is not None and observed == previous_tic:
+                        duplicate_stops += 1
+                    assert span_start_tic <= observed <= target_tic, (
+                        observed, span_start_tic, target_tic)
+                    previous_tic = observed
+                    tic = observed
+                    if stops > span_tic_count + DOSBOX_MAX_DUPLICATE_ENDPOINT_STOPS + 3:
+                        raise AssertionError(
+                            "DOSBox-X exceeded the bounded source-stop count inside "
+                            "one endpoint span")
+                end_timing = session_call("execution.timing")
+                end_clock = end_timing["guest_ticks"]
+                end_bda = int.from_bytes(
+                    dosbox_read(view, "physical", BDA_TICKS_PHYSICAL, 4), "little")
+                assert end_clock > span_start_clock, (span_start_clock, end_clock)
+                spans.append(dict(
+                    start_tic=span_start_tic, end_tic=target_tic,
+                    leveltime_delta=target_tic - span_start_tic,
+                    engine_clock=dict(unit="PIC_Ticks_milliseconds",
+                                      start=span_start_clock, end=end_clock,
+                                      delta=end_clock - span_start_clock),
+                    bda=dict(address_physical=hex(BDA_TICKS_PHYSICAL),
+                             start=span_start_bda, end=end_bda,
+                             delta=(end_bda - span_start_bda) % BDA_TICKS_PER_DAY,
+                             tick_period_ns=54_925_493),
+                    source_stops=stops,
+                    duplicate_tic_stops=duplicate_stops))
+                span_start_tic, span_start_clock, span_start_bda = (
+                    target_tic, end_clock, end_bda)
+            end_tic = spans[-1]["end_tic"]
+            end_clock = spans[-1]["engine_clock"]["end"]
+            end_bda = spans[-1]["bda"]["end"]
+            assert end_tic == target_start_tic + span_tic_count * endpoint_spans, (
+                end_tic, target_start_tic, span_tic_count, endpoint_spans)
+            result = dict(
+                backend="dosbox", start_tic=start_tic, end_tic=end_tic,
+                acquisition_landmark_tic=START_TIC,
+                leveltime_delta=end_tic - start_tic,
+                measurement_basis="source endpoints",
+                source_sha256=PINS["DOOM.EXE"],
+                site=dict(object_index=1, object_offset=CODE_OFFSET,
+                          target_object=3, target_offset=DATA_OFFSET,
+                          runtime_pc=pc, runtime_counter=counter,
+                          instruction_bytes=site["runtime_bytes"]),
+                bda=dict(address_physical=hex(BDA_TICKS_PHYSICAL),
+                         start=spans[0]["bda"]["start"], end=end_bda,
+                         delta=(end_bda - spans[0]["bda"]["start"]) % BDA_TICKS_PER_DAY,
+                         tick_period_ns=54_925_493),
+                engine_clock=dict(unit="PIC_Ticks_milliseconds",
+                                  start=spans[0]["engine_clock"]["start"],
+                                  end=end_clock,
+                                  delta=end_clock - spans[0]["engine_clock"]["start"]),
+                endpoint_spans=spans,
+                endpoint_kind="pre-increment source stop",
+                endpoint_atomicity=dict(
+                    atomic=True,
+                    description=(
+                        "Every endpoint is a once execution breakpoint at the bound "
+                        "pre-increment leveltime source site: the counter already equals "
+                        "the requested tic and the guest is stopped before that INC "
+                        "executes. Between endpoints the guest runs freely except for "
+                        "once breakpoints at the same site, whose stops are counted as "
+                        "diagnostics, not errors."),
+                    clock_read_while_stopped=True,
+                    intermediate_source_stops=sum(span["source_stops"] for span in spans),
+                    duplicate_tic_stops=sum(span["duplicate_tic_stops"] for span in spans)),
+                guest_time_budget=None,
+                pre_window_acquisition=dict(
+                    initial_fast_forward=initial_timing["fast_forward"],
+                    acquisition_fast_forward=acquisition_start["fast_forward"],
+                    transition_fast_forward=speed_transition["fast_forward"],
+                    transition_guest_ticks=speed_transition["guest_ticks"],
+                    settle_requested_ms=DOSBOX_SPEED_SETTLE_MS,
+                    settle_start_guest_ticks=settle_start["guest_ticks"],
+                    settle_end_guest_ticks=settle_end["guest_ticks"],
+                    settle_elapsed_guest_ticks=(settle_end["guest_ticks"]
+                                                - settle_start["guest_ticks"]),
+                    settle_start_tic=START_TIC, settle_end_tic=settle_tic),
+                post_settle_target_acquisition=post_settle_acquisition,
+                end_stop="breakpoint",
+                stopped_clock_drift=stopped_clock_drift,
+                intermediate_execution_breakpoints=sum(
+                    span["source_stops"] for span in spans),
+                guest_continues=sum(span["source_stops"] for span in spans),
+                audio_capture=False,
+                runtime_sha256=_sha(executable),
+                source_image_sha256=_sha(game / "DOOM.EXE"))
         else:
-            raise TimeoutError(
-                f"DOSBox-X did not reach its {budget_ms} ms guest-time budget")
+            operation = session_call("execution.continue")
+            window_deadline = min(total_deadline,
+                                  time.monotonic() + DOSBOX_WINDOW_DEADLINE_SECONDS)
+            while time.monotonic() < window_deadline:
+                timing = session_call("execution.timing")
+                if timing["guest_ticks"] - start_clock >= budget_ms:
+                    break
+                pending = session_call("execution.wait", dict(
+                    operation_id=operation["operation_id"], timeout_ms=poll_wait_ms),
+                    timeout_ms=1_000)
+                assert pending.get("running"), pending
+            else:
+                raise TimeoutError(
+                    f"DOSBox-X did not reach its {budget_ms} ms guest-time budget")
 
-        pause = session_call("execution.pause")
-        stopped = session_call("execution.wait", dict(
-            operation_id=pause["operation_id"], timeout_ms=3_000))
-        assert not stopped.get("running"), stopped
-        assert stopped["stop_reason"]["kind"] == "pause", stopped
-        end_bda = int.from_bytes(
-            dosbox_read(view, "physical", BDA_TICKS_PHYSICAL, 4), "little")
-        end_timing = session_call("execution.timing")
-        end_clock = end_timing["guest_ticks"]
-        end_tic = tic_at_stop()
-        assert end_tic > start_tic, end_tic
-        (stage / "dosbox-window-endpoint.json").write_text(json.dumps(dict(
-            source_sha256=PINS["DOOM.EXE"], start_tic=start_tic,
-            end_tic=end_tic, start_bda=start_bda, end_bda=end_bda,
-            start_guest_ticks=start_clock, end_guest_ticks=end_clock,
-            requested_guest_ms=budget_ms,
-            observed_overshoot_ms=end_clock - start_clock - budget_ms,
-            poll_wait_ms=poll_wait_ms,
-            maximum_accepted_overshoot_ms=max_window_overshoot_ms,
-            endpoint_atomic=False), sort_keys=True, indent=2) + "\n")
-        assert budget_ms <= end_clock - start_clock <= budget_ms + max_window_overshoot_ms, (
-            start_clock, end_clock)
-        result = dict(
-            backend="dosbox", start_tic=start_tic, end_tic=end_tic,
-            acquisition_landmark_tic=START_TIC,
-            leveltime_delta=end_tic - start_tic,
-            source_sha256=PINS["DOOM.EXE"],
-            site=dict(object_index=1, object_offset=CODE_OFFSET,
-                      target_object=3, target_offset=DATA_OFFSET,
-                      runtime_pc=pc, runtime_counter=counter,
-                      instruction_bytes=site["runtime_bytes"]),
-            bda=dict(address_physical=hex(BDA_TICKS_PHYSICAL),
-                     start=start_bda, end=end_bda,
-                     delta=(end_bda - start_bda) % BDA_TICKS_PER_DAY,
-                     tick_period_ns=54_925_493),
-            engine_clock=dict(unit="PIC_Ticks_milliseconds",
-                              start=start_clock, end=end_clock,
-                              delta=end_clock - start_clock),
-            guest_time_budget=dict(unit="milliseconds", requested=budget_ms,
-                                   elapsed=end_clock - start_clock,
-                                   overshoot=end_clock - start_clock - budget_ms,
-                                   poll_wait_ms=poll_wait_ms,
-                                   max_overshoot_ms=max_window_overshoot_ms,
-                                   endpoint_atomic=False),
-            pre_window_acquisition=dict(
-                initial_fast_forward=initial_timing["fast_forward"],
-                acquisition_fast_forward=acquisition_start["fast_forward"],
-                transition_fast_forward=speed_transition["fast_forward"],
-                transition_guest_ticks=speed_transition["guest_ticks"],
-                settle_requested_ms=DOSBOX_SPEED_SETTLE_MS,
-                settle_start_guest_ticks=settle_start["guest_ticks"],
-                settle_end_guest_ticks=settle_end["guest_ticks"],
-                settle_elapsed_guest_ticks=(settle_end["guest_ticks"]
-                                            - settle_start["guest_ticks"]),
-                settle_start_tic=START_TIC, settle_end_tic=settle_tic),
-            post_settle_target_acquisition=post_settle_acquisition,
-            end_stop=stopped["stop_reason"]["kind"],
-            intermediate_execution_breakpoints=0,
-            uninterrupted_guest_continues=1, audio_capture=False,
-            runtime_sha256=_sha(executable),
-            source_image_sha256=_sha(game / "DOOM.EXE"))
+            pause = session_call("execution.pause")
+            stopped = session_call("execution.wait", dict(
+                operation_id=pause["operation_id"], timeout_ms=3_000))
+            assert not stopped.get("running"), stopped
+            assert stopped["stop_reason"]["kind"] == "pause", stopped
+            end_bda = int.from_bytes(
+                dosbox_read(view, "physical", BDA_TICKS_PHYSICAL, 4), "little")
+            end_timing = session_call("execution.timing")
+            end_clock = end_timing["guest_ticks"]
+            end_tic = tic_at_stop()
+            assert end_tic > start_tic, end_tic
+            (stage / "dosbox-window-endpoint.json").write_text(json.dumps(dict(
+                source_sha256=PINS["DOOM.EXE"], start_tic=start_tic,
+                end_tic=end_tic, start_bda=start_bda, end_bda=end_bda,
+                start_guest_ticks=start_clock, end_guest_ticks=end_clock,
+                requested_guest_ms=budget_ms,
+                observed_overshoot_ms=end_clock - start_clock - budget_ms,
+                poll_wait_ms=poll_wait_ms,
+                maximum_accepted_overshoot_ms=max_window_overshoot_ms,
+                endpoint_atomic=False), sort_keys=True, indent=2) + "\n")
+            assert budget_ms <= end_clock - start_clock <= budget_ms + max_window_overshoot_ms, (
+                start_clock, end_clock)
+            result = dict(
+                backend="dosbox", start_tic=start_tic, end_tic=end_tic,
+                acquisition_landmark_tic=START_TIC,
+                leveltime_delta=end_tic - start_tic,
+                source_sha256=PINS["DOOM.EXE"],
+                site=dict(object_index=1, object_offset=CODE_OFFSET,
+                          target_object=3, target_offset=DATA_OFFSET,
+                          runtime_pc=pc, runtime_counter=counter,
+                          instruction_bytes=site["runtime_bytes"]),
+                bda=dict(address_physical=hex(BDA_TICKS_PHYSICAL),
+                         start=start_bda, end=end_bda,
+                         delta=(end_bda - start_bda) % BDA_TICKS_PER_DAY,
+                         tick_period_ns=54_925_493),
+                engine_clock=dict(unit="PIC_Ticks_milliseconds",
+                                  start=start_clock, end=end_clock,
+                                  delta=end_clock - start_clock),
+                guest_time_budget=dict(unit="milliseconds", requested=budget_ms,
+                                       elapsed=end_clock - start_clock,
+                                       overshoot=end_clock - start_clock - budget_ms,
+                                       poll_wait_ms=poll_wait_ms,
+                                       max_overshoot_ms=max_window_overshoot_ms,
+                                       endpoint_atomic=False),
+                pre_window_acquisition=dict(
+                    initial_fast_forward=initial_timing["fast_forward"],
+                    acquisition_fast_forward=acquisition_start["fast_forward"],
+                    transition_fast_forward=speed_transition["fast_forward"],
+                    transition_guest_ticks=speed_transition["guest_ticks"],
+                    settle_requested_ms=DOSBOX_SPEED_SETTLE_MS,
+                    settle_start_guest_ticks=settle_start["guest_ticks"],
+                    settle_end_guest_ticks=settle_end["guest_ticks"],
+                    settle_elapsed_guest_ticks=(settle_end["guest_ticks"]
+                                                - settle_start["guest_ticks"]),
+                    settle_start_tic=START_TIC, settle_end_tic=settle_tic),
+                post_settle_target_acquisition=post_settle_acquisition,
+                end_stop=stopped["stop_reason"]["kind"],
+                intermediate_execution_breakpoints=0,
+                uninterrupted_guest_continues=1, audio_capture=False,
+                runtime_sha256=_sha(executable),
+                source_image_sha256=_sha(game / "DOOM.EXE"))
         cycle_keys = ("cpu_cycle_max", "cpu_cycle_auto_adjust",
                       "cpu_cycle_auto_detect", "cpu_cycle_auto_adjust_skipped")
         if all(key in start_timing and key in end_timing for key in cycle_keys):
