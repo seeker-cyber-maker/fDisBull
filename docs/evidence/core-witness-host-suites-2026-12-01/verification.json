@@ -1,0 +1,22 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "source_commit": "4d1fe6a0",
+  "command": "python3 -m pytest tests/test_qemu_doctor.py tests/test_qemu_operation_deadlines.py tests/test_qemu_step_count.py tests/test_runtime_code.py -q",
+  "environment": {
+    "python": "3.13.13",
+    "admission": "FDISBULL_REQUIRE_QEMU_LAYERS=1 with the pinned native executable (SHA-256 d311...)",
+    "inputs": "dos boot image 552f..., mcopy 8573..., nasm 5d22..., firmware manifest e4de..."
+  },
+  "result": {"passed": 84, "failed": 0, "duration_seconds": 6.48},
+  "test_files": [
+    "tests/test_qemu_doctor.py",
+    "tests/test_qemu_operation_deadlines.py",
+    "tests/test_qemu_step_count.py",
+    "tests/test_runtime_code.py"
+  ],
+  "limits": [
+    "Host/unit witness selection; not a native guest run and not campaign qualification.",
+    "No code change; run on the current branch to confirm the witness suites still pass."
+  ]
+}
