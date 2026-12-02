@@ -1,0 +1,53 @@
+{
+  "format": "fdisbull-qemu-post-fix-native-regression-evidence-1",
+  "date": "2026-12-02",
+  "status": "both bounded native gates pass at the slice head after the quarantine allowlist change",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "head_at_run": "6ec3ed47ad7858992337de0710338d5b9233e4de",
+    "code_head": "f95d6780 (src unchanged by the two docs commits after it)",
+    "hashes": {
+      "src/fdisbull/qemu_machine.py": "4f594b04a65b907304554cb15a184102485c4627fc4170c626f11d927a5a51d8",
+      "tests/test_ida_qemu_dos_native.py": "b515cad7",
+      "tests/test_qemu_dos_history_native.py": "0e004860"
+    }
+  },
+  "runtimes": {
+    "qemu": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate",
+      "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c"
+    },
+    "boot_image": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img",
+      "sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"
+    },
+    "mcopy": "/opt/homebrew/bin/mcopy",
+    "firmware": "/opt/homebrew/share/qemu",
+    "qemu_img": "/opt/homebrew/bin/qemu-img"
+  },
+  "runs": [
+    {
+      "gate": "FDISBULL_REQUIRE_IDA_QEMU_DOS=1",
+      "test": "tests/test_ida_qemu_dos_native.py::test_native_qemu_timeout_watchpoint_and_dos_exit_status",
+      "result": "1 passed in 13.68 s",
+      "covers": "IDA interface-31 timeout slice, watchpoint and DOS guest exit status"
+    },
+    {
+      "test": "tests/test_qemu_dos_history_native.py::test_native_history_default_single_step_and_rewind_routes",
+      "result": "3 passed in 6.43 s",
+      "covers": "default history route surfaces: rewind start, one recorded checkpoint, python/JSON/script rewind routes"
+    }
+  ],
+  "context": "The quarantine allowlist change (10888d5e) only affects a closed owner whose execution publication failed. These gates do not exercise a quarantined owner; they confirm the ordinary IDA endpoint and history routes still pass on the same tree.",
+  "decision": "No regression observed in the two gates that the guard change could plausibly touch indirectly; both are bounded authored-fixture observations, not campaign qualification.",
+  "limits": [
+    "These runs prove the named gates only; they do not re-prove quarantine refusal or the fallback rehearsal (covered by docs/evidence/qemu-fallback-uncertain-input-receipt-2026-12-02).",
+    "No DOSBox-X comparison in this slice.",
+    "DOSBox-X remains the default; no CI, merge, release or qualification."
+  ],
+  "publication": {
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "note": "Committed as its own slice; hub and GitLab fast-forward only."
+  }
+}

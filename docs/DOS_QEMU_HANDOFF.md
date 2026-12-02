@@ -9315,3 +9315,14 @@ so a release cut must choose a version; no IDA interface-31 flow was served
 through the installed package (the native gate passed on source at `bba0b787`);
 no system install, offline kit, upload or campaign qualification. See
 [installed wheel consumer](evidence/installed-wheel-consumer-2026-12-02).
+
+## Post-fix native regression (2026-12-02 UTC)
+
+After the quarantine allowlist change, two native gates on the same tree
+(`6ec3ed47`, source `f95d6780`) still pass on the pinned runtimes: the IDA
+interface-31 timeout/watchpoint/DOS-exit gate (`1 passed`, 13.68 s) and the
+default history route gate (`3 passed`, 6.43 s). The guard change only affects
+an owner whose execution publication failed, so these confirm the ordinary
+paths did not regress; the quarantine refusal itself is covered by the
+fallback rehearsal. See
+[post-fix native regression](evidence/qemu-post-fix-native-regression-2026-12-02).
