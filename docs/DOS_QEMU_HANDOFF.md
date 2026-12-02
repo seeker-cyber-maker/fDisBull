@@ -9292,3 +9292,26 @@ debugger stops; the drift probe advanced 0 ms while stopped. Evidence:
 
 These are bounded authored observations. DOSBox-X remains the default; no CI,
 merge, release, activation or campaign qualification occurred.
+
+## Installed wheel consumer exercise (2026-12-02 UTC)
+
+The branch was packaged at `f95d6780` into `fdisbull-0.33.0-py3-none-any.whl`
+(3,136,267 bytes, SHA-256 `1b8f973a…`), installed into an isolated venv over
+site-packages, and exercised as a consumer would. The wheel contains
+`qemu_dos_process.py`, `qemu_dos_checkpoint.py`, `dos_migration.py` and
+`data/dos-migration.json`; imports resolve from
+`/private/tmp/fdisbull-wheel-venv/.../site-packages/fdisbull`.
+
+Against the pinned runtimes (`d31111a8` QEMU 10.0.13, `df2080bc` DOSBox-X), the
+installed package passed both doctor matrices: `qemu-dos` 11/11 checks (authored
+bare-metal fixture) and `dosbox` 13/13 (authored disposable target). A
+`--kernel` request on `qemu-dos` refuses with the authored-image contract, and
+`dos-migration` reports `default_backend=dosbox`, `native_backend=qemu-dos`,
+retained fallback `dosbox`/`dosbox-qemu`, no automatic runtime fallback,
+inventory `37/83/23`, and `eligible=false` with 143 unqualified surfaces.
+
+Limits: the wheel version is `0.33.0` and collides with the published identity,
+so a release cut must choose a version; no IDA interface-31 flow was served
+through the installed package (the native gate passed on source at `bba0b787`);
+no system install, offline kit, upload or campaign qualification. See
+[installed wheel consumer](evidence/installed-wheel-consumer-2026-12-02).

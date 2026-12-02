@@ -1,0 +1,125 @@
+{
+  "format": "fdisbull-wheel-consumer-evidence-1",
+  "date": "2026-12-02",
+  "status": "installed wheel consumer exercised from an isolated venv: both doctor backends passed, migration policy reports the DOSBox default and 143 unqualified surfaces",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "commit": "f95d678079eb0f66a24046e8e22218663d36bd05",
+    "commit_short": "f95d6780"
+  },
+  "wheel": {
+    "filename": "fdisbull-0.33.0-py3-none-any.whl",
+    "bytes": 3136267,
+    "sha256": "1b8f973a9a04233d47a17761cd1a65894ba084904fc09288d13c4a18c78669ae",
+    "build": "python3 -m pip wheel . --no-deps --no-build-isolation -w /tmp/fdisbull-wheel-slice",
+    "contents_checked": [
+      "fdisbull/qemu_dos_process.py",
+      "fdisbull/qemu_dos_checkpoint.py",
+      "fdisbull/dos_migration.py",
+      "fdisbull/data/dos-migration.json"
+    ],
+    "version_note": "Wheel carries 0.33.0, which collides with the published 0.33.0 identity; the release cut must choose a version. Not this branch's release."
+  },
+  "consumer": {
+    "venv": "/tmp/fdisbull-wheel-venv",
+    "python": "3.13.13",
+    "install": "pip install --no-index --no-deps <wheel>; runtime dependencies installed separately at the pyproject pins",
+    "imported_from": "/private/tmp/fdisbull-wheel-venv/lib/python3.13/site-packages/fdisbull",
+    "site_packages_import": true,
+    "ida_module": "fdisbull.ida_dosbox imported from site-packages",
+    "dependencies": {
+      "capstone": "5.0.9 (module reports 5.0.7)",
+      "iced-x86": "1.21.0",
+      "lief": "1.0.0",
+      "pillow": "12.3.0"
+    },
+    "note": "An isolated venv without the runtime dependencies fails doctor on capstone/iced_x86/lief/PIL; the wheel itself declares the pins and pip installs them for a normal consumer."
+  },
+  "runtimes": {
+    "qemu": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate",
+      "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c"
+    },
+    "dosbox_x": {
+      "path": "/Users/Shared/fDisBull/current/backend/native-macos-arm64/dosbox-x",
+      "sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e"
+    },
+    "qemu_firmware": "/opt/homebrew/share/qemu",
+    "qemu_version": "QEMU emulator version 10.0.13"
+  },
+  "runs": [
+    {
+      "command": "fdisbull doctor --backend qemu-dos --executable <qemu> --qemu-firmware /opt/homebrew/share/qemu",
+      "result": "passed",
+      "checks": 11,
+      "checks_detail": [
+        "backend input admission",
+        "launch native QEMU",
+        "native breakpoint and real-mode address context",
+        "guarded registers and physical/virtual memory",
+        "bounded stopped-boundary trace",
+        "native data watchpoint",
+        "bounded continue and post-timeout control",
+        "stored display surface",
+        "reopen project and export JSON/PNG evidence",
+        "source-image isolation",
+        "owned process cleanup"
+      ],
+      "scope": "Authored bare-metal PC fixture; finite native core acceptance. No DOS, game, checkpoint or timing-parity qualification."
+    },
+    {
+      "command": "fdisbull doctor --backend dosbox --executable <dosbox-x>",
+      "result": "passed",
+      "checks": 13,
+      "scope": "Authored disposable target; finite debugger acceptance; no game compatibility or timing parity claim."
+    },
+    {
+      "command": "fdisbull doctor --backend qemu-dos --kernel /tmp/fake-kernel",
+      "result": "refused",
+      "error": "Native QEMU doctor boots its authored image without a kernel/initramfs",
+      "ok": false
+    }
+  ],
+  "policy_readback": {
+    "command": "fdisbull dos-migration",
+    "status": "in_progress",
+    "default_backend": "dosbox",
+    "native_backend": "qemu-dos",
+    "retained_fallback_backends": ["dosbox", "dosbox-qemu"],
+    "automatic_runtime_fallback": false,
+    "inventory_counts": {
+      "rpc_methods": 37,
+      "public_methods": 83,
+      "extra_surfaces": 23
+    },
+    "default_switch_gate": {
+      "eligible": false,
+      "unqualified_surfaces": 143
+    }
+  },
+  "capabilities_readback": {
+    "runtime_version": "0.33.0",
+    "distribution_version": "0.33.0",
+    "provider_fingerprint": "3c3587821db87aa58b09dc1c13bb1df93ff84e93a45a91ef08aa4f7291c35af6",
+    "targets_executed": false,
+    "native_modules_imported": false
+  },
+  "timing": {
+    "wheel_build_install_seconds": 18.8,
+    "both_doctor_commands_seconds": 7.51
+  },
+  "decision": "A consumer installing this wheel gets the branch's QEMU-DOS backend and can pass both doctor matrices; the shipped migration policy still reports DOSBox as the default with 143 unqualified surfaces.",
+  "limits": [
+    "No IDA interface-31 flow was served through the installed package in this slice; the native IDA gate passed on source at bba0b787 (14.22 s) and import identity alone is not a served-flow receipt.",
+    "The wheel version 0.33.0 collides with the published identity; no release cut, tag or upload.",
+    "No system install, no offline kit, no different-interpreter exercise.",
+    "Doctor passes are authored-fixture acceptance only: they do not qualify DOS, games, campaign surfaces or timing parity.",
+    "The isolated-venv build reused network-installed dependency pins; it is not an offline-kit validation."
+  ],
+  "publication": {
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "commit": "this docs/evidence commit",
+    "note": "Committed as its own slice; hub and GitLab fast-forward only."
+  }
+}
