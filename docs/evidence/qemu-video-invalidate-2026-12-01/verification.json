@@ -1,0 +1,75 @@
+{
+  "format": "fdisbull-qemu-video-invalidate-evidence-1",
+  "date": "2026-12-01",
+  "status": "fixed on a candidate runtime; pinned runtime unchanged",
+  "defect": {
+    "test": "tests/test_qemu_video_frame_native.py::test_native_machine_restore_invalidates_old_live_stream",
+    "symptom": "load_machine_state adopted the pre-save live source-video owner: state observing/stopped, retained frame present, old token still owned. The test requires an idle/invalidated stream with no frame.",
+    "verified_cause": "tests/support/qemu_owned_checkpoint._capture stores an instrumented sidecar; fdisbull_video_frame_checkpoint_restore adopts a saved stream with a fresh token and generation. The only retire hook, fdisbull_clock_checkpoint_restore -> fdisbull_video_frame_clock_retire, runs before that adoption, and no QMP command reached fdisbull_video_frame_invalidate."
+  },
+  "native_change": {
+    "source_dir": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-source",
+    "files": {
+      "system/fdisbull-video-frame.c": {
+        "change": "qmp_x_fdisbull_invalidate_video_frame(reason): validate a 1..1024 byte reason, require the stopped native clock, then call fdisbull_video_frame_invalidate when an owner exists. Clock epoch and stream generation are untouched; the retained frame is dropped.",
+        "patch": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-patches/fdisbull-video-frame.c.patch",
+        "patch_sha256": "6aabd4f8620fec8ccbbd23739768ba4a558447fd801c926ceec4abebbcc93163"
+      },
+      "qapi/fdisbull-video-frame.json": {
+        "change": "New command x-fdisbull-invalidate-video-frame with a bounded reason and a FdisbullVideoFrameInfo reply.",
+        "patch": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-patches/fdisbull-video-frame.json.patch",
+        "patch_sha256": "6a1c84ae1dc92a85f7b9e7e8535d4711d0136f0055baf1385d96b7ceed303a32"
+      }
+    },
+    "pristine_sources": [
+      "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-patches/fdisbull-video-frame.c.pristine",
+      "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-patches/fdisbull-video-frame.json.pristine"
+    ]
+  },
+  "candidate_runtime": {
+    "build_dir": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-fix-build",
+    "executable_sha256": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+    "configure": "source configure with the pinned target/feature set, current Homebrew glib 2.90.2, --firmwarepath=<source>/pc-bios",
+    "runtime_identity_delta": "Not the pinned runtime. The pinned binary (d31111a8) is untouched at its original path. This candidate was configured against glib 2.90.2 because Homebrew removed the 2.90.1 dylib the pinned build links; it also compiles the stable source pc-bios path instead of the vanished temporary firmware directory.",
+    "qmp_command_check": "x-fdisbull-invalidate-video-frame present in query-commands (303 commands listed)."
+  },
+  "host_change": {
+    "src/fdisbull/qemu_instrumented_checkpoint.py": {
+      "sha256": "245398fdccf569722616103905400a6192c261d84be75fb3310f02f88d2ec610",
+      "change": "invalidate_restored_video(vm, instrumentation): when an owned restore adopted a live stream, call the native invalidation once and require state invalidated, no frame, and the same fresh token; otherwise raise."
+    },
+    "src/fdisbull/qemu_owned_checkpoint.py": {
+      "sha256": "a85a53314f1a74df03db3c31327551e97e7df445969f72af7456fa1a5237a8d9",
+      "change": "_load_owned_machine_state calls invalidate_restored_video immediately after the instrumented restore and its readback verification."
+    },
+    "test_source_sha256": "b409a123262e9fa5dc2a65cab8211387fb0b48b52437ccea0336976fe3d7a053"
+  },
+  "attempts": [
+    {
+      "gate": "tests/test_qemu_video_frame_native.py::test_native_machine_restore_invalidates_old_live_stream",
+      "runtime": "candidate 54434b72",
+      "result": { "passed": 1, "failed": 0, "duration_seconds": 2.93 }
+    },
+    {
+      "gate": "tests/test_qemu_video_frame_native.py, test_qemu_owned_checkpoint.py, test_qemu_owned_checkpoint_public.py, test_qemu_owned_checkpoint_native.py",
+      "runtime": "candidate 54434b72",
+      "result": { "passed": 91, "failed": 0, "duration_seconds": 31.94 }
+    },
+    {
+      "gate": "tests/test_qemu_video_checkpoint.py, tests/test_qemu_video_control.py",
+      "runtime": "host-only",
+      "result": { "passed": 304, "failed": 0, "duration_seconds": 6.26 }
+    }
+  ],
+  "pinned_runtime": {
+    "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-build/qemu-system-x86_64",
+    "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "state": "unchanged; its build tree still cannot be relinked because the recorded Homebrew glib 2.90.1 inputs no longer exist"
+  },
+  "qualification_limits": [
+    "The defect-2 test passes only on the candidate runtime that carries the new command; on the pinned runtime the host raise is the correct refusal and the test still fails.",
+    "The candidate runtime is not install-qualified or pinned; no new runtime identity, wheel, or release is produced.",
+    "No CI run; verification is local on macOS arm64 with the existing private boot image and mcopy.",
+    "Only the restored-video invalidation path is exercised; unrelated machine-restore fields rely on the pre-existing 91-test set."
+  ]
+}

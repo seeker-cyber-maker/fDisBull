@@ -55,6 +55,7 @@ _VIDEO_FORMATS = frozenset(_VIDEO_MODEL)
 _REPEAT_FORMATS = _VIDEO_FORMATS - {VIDEO_FRAME_FORMAT}
 RESTORE_RECEIPT_FORMATS = _VIDEO_FORMATS | {FORMAT}
 PREFIX = 'x-fdisbull-instrumented-'
+INVALIDATE_VIDEO = 'x-fdisbull-invalidate-video-frame'
 COMMANDS = frozenset(PREFIX + name for name in (
     'checkpoint-export', 'checkpoint-import', 'checkpoint-status',
     'snapshot-save', 'snapshot-load'))
@@ -359,6 +360,29 @@ def restore(vm, record):
             error.machine_cleanup_error = type(cleanup_error).__name__
         clear_video_checkpoint_caches(vm)
         raise
+
+
+def invalidate_restored_video(vm, instrumentation):
+    """Drop a source-video owner adopted by an owned machine restore.
+
+    Instrumented restore deliberately adopts a saved stream so a source
+    checkpoint keeps its exact readback. An owned machine snapshot instead
+    replays guest execution in a fresh process, where that adopted owner can
+    never sample another row: it keeps a stale raster and its old token.
+    Retire it once the restore's own verification has passed. An idle stream
+    and an already invalidated stream are left alone.
+    """
+    window = (instrumentation or {}).get('windows', {}).get('video_frame')
+    if window is None:
+        return None
+    if INVALIDATE_VIDEO not in vm.qmp_commands:
+        raise DebuggerError('Restored machine requires native source-video invalidation')
+    result = vm.qmp.call(INVALIDATE_VIDEO, {'reason': 'owned-machine-restore'})
+    if (not isinstance(result, dict) or result.get('state') != 'invalidated'
+            or result.get('frame') is not None or result.get('token') != window.get('new')):
+        raise DebuggerError('Restored source-video owner was not invalidated')
+    clear_video_checkpoint_caches(vm)
+    return result
 
 
 def _verify_key_repeat(vm, state):

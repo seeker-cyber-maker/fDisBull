@@ -715,7 +715,7 @@ def _load_owned_machine_state(session, artifact, timeout_ms=60000, rebind_protec
     from .qemu_checkpoint_controls import restore_controls
     from .qemu_dos_checkpoint import _compatibility, _decode_origin, _serial_idle, _source
     from .qemu_dos_tasks import read_task_context, restore_task_checkpoint
-    from .qemu_instrumented_checkpoint import validate, restore
+    from .qemu_instrumented_checkpoint import invalidate_restored_video, validate, restore
     from .qemu_machine import QemuMachine, MachineContext, _tracking, _machine_operation_guard
     from .qemu_cpu_undo_guard import attest_machine_restore
     with _operation(session, timeout_ms) as (owner, deadline):
@@ -777,6 +777,7 @@ def _load_owned_machine_state(session, artifact, timeout_ms=60000, rebind_protec
             snapshot_job(new, 'load', tag=bundle['tag'], vmstate='disk0', devices=['disk0'],
                          timeout_ms=_remaining(deadline), instrumented=bundle['instrumentation'] is not None)
             instrumentation = restore(new, bundle['instrumentation'])
+            invalidate_restored_video(new, instrumentation)
             native_task = restore_task_checkpoint(new, bundle['native_task'], None)
             actual = MachineContext(new).registers()
             _cpu_equal(actual, bundle['registers'])
