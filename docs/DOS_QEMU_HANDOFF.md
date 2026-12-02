@@ -9362,3 +9362,15 @@ prefix literal is not a command. The candidate's functional corroboration is the
 8/8 video-frame file and the pin's declared failure on the same test. This is a
 static inventory signal, not schema proof; no pin, code or default changed. See
 [runtime command coverage](evidence/qemu-runtime-command-coverage-2026-12-02).
+
+## Image-identity gate probe (2026-12-02 UTC)
+
+`tests/test_qemu_image_native.py::test_old_producer_state_refused_before_new_machine_construction`
+is not runnable with the available producer pair. With `d31111a8`
+(segment-rights) and `d41bece6` (SB16 count) — same QEMU 10.0.13, different image
+bytes — the negative control fails in 4.64 s at line 99 with "The negative
+control must change only QEMU producer identity", before any identity or
+refusal assertion runs. The pair the test was authored against (and its expected
+old/new image hashes) is not recorded in the tree or evidence, so the gate stays
+unrun and unqualified. See
+[image-identity probe](evidence/qemu-image-identity-probe-2026-12-02).

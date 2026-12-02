@@ -1,0 +1,42 @@
+{
+  "format": "fdisbull-qemu-image-identity-probe-evidence-1",
+  "date": "2026-12-02",
+  "status": "gate not runnable with the available producer pair; the negative control rejects the pair before the identity assertions",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "head_at_run": "cdbd9308",
+    "test": "tests/test_qemu_image_native.py::test_old_producer_state_refused_before_new_machine_construction",
+    "gate": "FDISBULL_REQUIRE_QEMU_IMAGE_IDENTITY=1"
+  },
+  "attempt": {
+    "producers": {
+      "baseline": {
+        "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate",
+        "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+        "version": "QEMU emulator version 10.0.13"
+      },
+      "sb16": {
+        "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-sb16-count-20261118/native-build/qemu-system-x86_64",
+        "sha256": "d41bece601da8127ed049b76c2e09a43fd04aab85299632d48942e1dcc551268",
+        "version": "QEMU emulator version 10.0.13"
+      }
+    },
+    "expected_hashes": "set to the two binaries' SHA-256 values; no recorded expected values exist in the repository or evidence",
+    "boot_image": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img (552f7cbb)",
+    "firmware": "/opt/homebrew/share/qemu",
+    "result": "1 failed in 4.64 s",
+    "error": "AssertionError: The negative control must change only QEMU producer identity",
+    "site": "tests/test_qemu_image_native.py:99"
+  },
+  "interpretation": "The test requires two producers whose compatibility projections differ only in the qemu_image component. The available pin (d31111a8, segment-rights build) and the SB16-count build (d41bece6) differ in other projected inputs, so the negative control rejects the pair before any identity/refusal assertion can run. The pair the test was authored against is not recorded anywhere in the tree or evidence.",
+  "decision": "Leave the gate unrun and unqualified; record the rejected pair so it is not retried blindly. Qualifying it needs the authored producer pair (or a recorded replacement pair whose compatibility inputs differ only in qemu_image) and expected hashes.",
+  "limits": [
+    "No guest was admitted by the failing assertion, so nothing about identity refusal, restore preservation or owner cleanup is established.",
+    "The two producers were chosen because they share QEMU 10.0.13 and differ in image bytes; that is necessary but not sufficient for this test.",
+    "No code, pin or default changed."
+  ],
+  "publication": {
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "note": "Committed as its own slice; hub and GitLab fast-forward only."
+  }
+}
