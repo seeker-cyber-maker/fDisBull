@@ -1,5 +1,6 @@
 """Stopped QEMU layer transitions keyed by physical RAM backing."""
 from __future__ import annotations
+from .qemu_ram import low_ram_end
 
 from copy import deepcopy
 import hashlib
@@ -15,6 +16,11 @@ from .memory_search_runtime import _locked
 
 LAYER_COMMANDS = frozenset(('x-fdisbull-layer-configure', 'x-fdisbull-layer-observe'))
 MAX_BYTES = 65536
+
+
+class _UnsupportedLayerMapping(ValueError):
+    """The legacy layer walker cannot interpret this mapping."""
+
 
 
 def _chunks(before, after):
@@ -70,10 +76,21 @@ class QemuLayerSessionMixin:
         raise ValueError('Source layer extent is outside the verified DOS module')
 
     def _layer_ram_extent(self, address, length):
-        ram_end = min(self.vm.machine_configuration['memory_mib'] << 20, 0xc0000000)
+        ram_end = low_ram_end(self.vm.machine_configuration)
         end = address + length
         if not (0 <= address < end <= 0xa0000 or 0x100000 <= address < end <= ram_end):
             raise ValueError('Layer backing must be conventional or extended PC RAM')
+
+    def _layer_execute_extent(self, address, length):
+        """Admit low RAM or capability-backed high RAM for execute overlays."""
+        from .qemu_ram import high_ram_end
+        high_end = high_ram_end(self.vm.machine_configuration)
+        if (type(address) is int and type(length) is int and length > 0
+                and high_end is not None and 2**32 <= address < address + length <= high_end):
+            if 'x-fdisbull-layer-observe-physical64' not in getattr(self.vm, 'qmp_commands', ()):
+                raise ValueError('High execution layers require native physical64 support')
+            return
+        self._layer_ram_extent(address, length)
 
     def _layer_spans(self, address, length, space, cs=None):
         if type(length) is not int or not 1 <= length <= MAX_BYTES:
@@ -111,19 +128,92 @@ class QemuLayerSessionMixin:
         start = linear
         while start < linear + length:
             count = min(4096 - (start & 4095), linear + length - start)
-            mapping = translate_386_page(start, state, read_table)
-            if mapping['status'] != 'mapped':
-                raise ValueError('Layer requires an observed RAM mapping: ' + mapping['status'])
-            backing = int(mapping['physical_address'], 16)
-            self._layer_ram_extent(backing, count)
+            if state['cpu_mode'] == 'long':
+                from .qemu_long_mode_fence import walk
+                mapping = walk(state, start & ~4095, read_table, allow_high=True)
+                backing = int(mapping['physical_address'], 16) + (start & 4095)
+                self._layer_execute_extent(backing, count)
+            else:
+                mapping = translate_386_page(start, state, read_table)
+                if mapping['status'] != 'mapped':
+                    error = _UnsupportedLayerMapping if mapping['status'] == 'unsupported' else ValueError
+                    raise error('Layer requires an observed RAM mapping: ' + mapping['status'])
+                backing = int(mapping['physical_address'], 16)
+                self._layer_ram_extent(backing, count)
             if remote.memory(start, count, space='virtual') != remote.memory(backing, count, space='physical'):
                 raise DebuggerError('Native virtual read differs from the selected layer backing')
             spans.append((backing, count))
             start += count
         return linear, static, spans, state
 
+    def _capture_linear_spans(self, address, length, cs):
+        """Resolve a stopped linear capture through independently checked page walks."""
+        from .qemu_le_translation import parse_hmp, translate_linear
+        from .qemu_paged_le_capture import _cpu, _ram_limits, _ram_extent, _pse36
+        from .qemu_runtime_capture import _qemu_input_hashes
+
+        if getattr(self, '_dos_task_monitor', None) or getattr(self, '_dos_task_binding', None):
+            raise ValueError('Extended capture does not admit task-private views')
+        if cs is not None or type(length) is not int or not 1 <= length <= MAX_BYTES:
+            raise ValueError('Invalid capture extent')
+        linear = int(address, 0) if isinstance(address, str) else address
+        if type(linear) is not int or not 0 <= linear <= 0x100000000 - length:
+            raise ValueError('Capture extent must fit a 32-bit address space')
+        registers = self.registers()
+        context = parse_hmp(self.vm.qmp.call('human-monitor-command', {'command-line': 'info registers'}))
+        _cpu(registers, context)
+        config = deepcopy(self.vm.machine_configuration)
+        ram_end, high_end = _ram_limits(config)
+        recorded = deepcopy(self.metadata['machine_configuration'])
+        if _ram_limits(recorded) != (ram_end, high_end) or recorded['memory_mib'] != config['memory_mib']:
+            raise ValueError('Guest RAM configuration differs from run metadata')
+        inputs = _qemu_input_hashes(self.metadata['runtime_inputs'])
+        if hasattr(self.vm, 'inputs') and _qemu_input_hashes(self.vm.inputs) != inputs:
+            raise ValueError('Paged capture native input identity differs')
+        remote = self._stopped()
+        reads = {}
+
+        def physical(address, size):
+            if not _ram_extent(address, size, ram_end, high_end):
+                raise ValueError('Paged capture witness is outside RAM')
+            data = remote.memory(address, size, space='physical')
+            key = address, size
+            if key in reads and reads[key] != data:
+                raise ValueError('Paged capture witness changed')
+            reads[key] = data
+            return data
+
+        def virtual(address, size):
+            return remote.memory(address, size, space='virtual')
+
+        image_hash = inputs.get('qemu_image')
+        pse36 = _pse36(config, image_hash)
+
+        def walk():
+            return translate_linear(context, linear, length, physical, virtual,
+                                    qemu_image_sha256=image_hash, high_ram_end=high_end, pse36=pse36)
+
+        baseline, walks = walk()
+
+        def verify():
+            _, after = walk()
+            current = parse_hmp(self.vm.qmp.call('human-monitor-command', {'command-line': 'info registers'}))
+            if (self.vm.machine_configuration != config
+                    or self.metadata['machine_configuration'] != recorded
+                    or _qemu_input_hashes(self.metadata['runtime_inputs']) != inputs
+                    or (hasattr(self.vm, 'inputs') and _qemu_input_hashes(self.vm.inputs) != inputs)
+                    or walks != after or self.registers() != registers or current != context):
+                raise ValueError('Paged capture context, identity, or mapping changed')
+
+        spans = [(entry['physical'], entry['length']) for entry in walks]
+        return linear, None, spans, registers['address_state'], verify, baseline
+
     def _layer_native_observe(self, **extent):
-        result = self.vm.qmp.call('x-fdisbull-layer-observe', extent or None)
+        physical64 = extent.get('address', 0) >= 2**32
+        if physical64 and 'x-fdisbull-layer-observe-physical64' not in getattr(self.vm, 'qmp_commands', ()):
+            raise ValueError('High execution observation requires native physical64 support')
+        command = 'x-fdisbull-layer-observe-physical64' if physical64 else 'x-fdisbull-layer-observe'
+        result = self.vm.qmp.call(command, extent or None)
         valid_fault = isinstance(result, dict) and isinstance(result.get('fault'), str) and result['fault']
         expected_count = 0 if valid_fault else len(self._layer_exec)
         if (not isinstance(result, dict) or type(result.get('generation')) is not int
@@ -200,6 +290,11 @@ class QemuLayerSessionMixin:
         for definition in definitions:
             for patch in definition['patches']:
                 addresses = self._layer_positions(definition, patch)
+                if any(a >= 2**32 for a in addresses):
+                    if definition['kind'] != 'execute':
+                        raise ValueError('High RAM layer writes are unsupported')
+                    for span in groups(addresses):
+                        self._layer_execute_extent(span[0], len(span))
                 before = bytes.fromhex(patch['expected_hex'])
                 after = bytes.fromhex(patch['data_hex'])
                 if len(addresses) != len(before) or len(before) != len(after):
@@ -294,7 +389,18 @@ class QemuLayerSessionMixin:
             raise ValueError('A layer cannot resize memory')
         if space is None:
             space = 'source' if hasattr(self, '_process') else 'linear'
-        linear, static, spans, _ = self._layer_spans(address, len(before), space)
+        try:
+            linear, static, spans, _ = self._layer_spans(address, len(before), space)
+        except _UnsupportedLayerMapping:
+            if not (kind == 'execute' and space == 'linear' and self.backend_id == 'qemu-dos'
+                    and 'x-fdisbull-layer-observe-physical64' in self.vm.qmp_commands):
+                raise
+            linear, static, spans, _, verify, _ = self._capture_linear_spans(address, len(before), None)
+            for start, count in spans:
+                self._layer_execute_extent(start, count)
+            verify()
+        if kind == 'ram' and any(start >= 2**32 for start, _ in spans):
+            raise ValueError('High RAM layer writes are unsupported')
         patch = dict(address=hex(linear if static is None else static), expected_hex=before.hex(), data_hex=after.hex())
         if space == 'source':
             result = self.project.debug_layer(name, kind=kind, patches=[patch], version=self.version['id'])
@@ -312,15 +418,47 @@ class QemuLayerSessionMixin:
 
     @_locked
     def code(self, address, *, cs=None, length=32, view='execute', space=None):
+        return self._code(address, cs=cs, length=length, view=view, space=space)
+
+    def _code(self, address, *, cs=None, length=32, view='execute', space=None, capture=False):
         from iced_x86 import Decoder, Formatter, FormatterSyntax
 
         self._layer_preflight()
-        self._layer_native_observe()
+        initial_layers = self._layer_native_observe()
         if view not in ('ram', 'execute'):
             raise ValueError('view must be ram or execute')
         if space is None:
             space = 'source' if hasattr(self, '_process') else 'linear'
-        linear, static, spans, state = self._layer_spans(address, length, space, cs)
+        verify = None
+        baseline = None
+        try:
+            linear, static, spans, state = self._layer_spans(address, length, space, cs)
+        except _UnsupportedLayerMapping:
+            if not (capture and space == 'linear' and self.backend_id == 'qemu-dos'):
+                raise
+            linear, static, spans, state, verify, baseline = self._capture_linear_spans(address, length, cs)
+        empty_overlay_witness = None
+        high_native = (verify is not None and view == 'execute'
+                       and any(start >= 2**32 for start, _ in spans)
+                       and 'x-fdisbull-layer-observe-physical64' in getattr(self.vm, 'qmp_commands', ()))
+        if high_native:
+            from .qemu_runtime_capture import _qemu_input_hashes
+            empty_overlay_witness = dict(method='native-physical64-execution-overlay',
+                                         generation=initial_layers['generation'],
+                                         execution_bytes=initial_layers['execution-bytes'],
+                                         qemu_image_sha256=_qemu_input_hashes(self.vm.inputs).get('qemu_image'))
+        if not high_native and verify is not None and view == 'execute' and any(start >= 2**32 for start, _ in spans):
+            from .qemu_le_translation import QEMU_TCG_QUALIFIED_IMAGE
+            from .qemu_runtime_capture import _qemu_input_hashes
+
+            if _qemu_input_hashes(self.vm.inputs).get('qemu_image') == QEMU_TCG_QUALIFIED_IMAGE:
+                # This binary's addressed overlay observer accepts 32-bit addresses.
+                # With zero native overrides the effective fetch view equals the
+                # independently observed RAM. Bracket that fact across the read.
+                if initial_layers.get('fault') or initial_layers.get('execution-bytes') != 0:
+                    raise ValueError('High-backed execute capture requires an empty, fault-free native execution overlay')
+                empty_overlay_witness = dict(method='native-empty-execution-overlay',
+                                             generation=initial_layers['generation'], execution_bytes=0)
         remote = self._stopped()
         observed = bytearray()
         task_view = None
@@ -334,7 +472,9 @@ class QemuLayerSessionMixin:
                 observed.extend(data)
                 continue
             ram = remote.memory(start, count, space='physical')
-            if view == 'ram':
+            if baseline is not None and ram != baseline[len(observed):len(observed) + count]:
+                raise ValueError('Paged capture RAM changed during observation')
+            if view == 'ram' or (empty_overlay_witness is not None and not high_native and start >= 2**32):
                 observed.extend(ram)
                 continue
             expected = bytearray(ram)
@@ -348,6 +488,10 @@ class QemuLayerSessionMixin:
             if native.get('fault') or native.get('data-hex') != expected.hex():
                 raise DebuggerError('QEMU did not verify the effective instruction fetch view')
             observed.extend(expected)
+        if verify is not None:
+            verify()
+        if (empty_overlay_witness is not None or high_native) and self._layer_native_observe() != initial_layers:
+            raise DebuggerError('Native execution overlay changed during capture')
         bits = state['code_bits']
         instructions = []
         runtime_cs = project_cs = None
@@ -357,28 +501,49 @@ class QemuLayerSessionMixin:
             if bits == 16:
                 segment = state['segments'].get('cs') or {}
                 segment_base = int(segment.get('base') or '0x0', 16)
+                selector = None
                 if static is not None:
                     _, selector = self.project._dos_parse_address(address, cs)
                     if selector is not None:
                         segment_base = (selector << 4) + linear - static
-                if not 0 <= linear - segment_base < 0x10000:
+                if selector is None and state['cpu_mode'] == 'real':
+                    delta = linear - static if static is not None else 0
+                    def representable(base):
+                        return (base & 15 == 0 and 0 <= base <= 0xffff0
+                                and 0 <= linear - base and linear - base + length <= 0x10000
+                                and (static is None or 0 <= base - delta <= 0xffff0
+                                     and (base - delta) & 15 == 0))
+                    if not representable(segment_base):
+                        segment_base = min(linear, 0xffff0,
+                                           0xffff0 + delta if static is not None else 0xffff0) & ~15
+                        if not representable(segment_base):
+                            raise ValueError('Code view has no representable 16-bit real-mode CS')
+                elif selector is None and not 0 <= linear - segment_base < 0x10000:
                     segment_base = linear & ~0xf
                 ip = linear - segment_base
-                if ip + length > 0x10000:
+                if ip < 0 or ip + length > 0x10000:
                     raise ValueError('Code view crosses a 16-bit segment boundary')
                 if state['cpu_mode'] == 'real':
+                    if segment_base & 15 or not 0 <= segment_base >> 4 <= 0xffff:
+                        raise ValueError('Code view has no representable 16-bit real-mode CS')
                     runtime_cs = hex(segment_base >> 4)
                     if static is not None:
-                        project_cs = hex((segment_base - linear + static) >> 4)
+                        project_base = segment_base - linear + static
+                        if project_base & 15 or not 0 <= project_base >> 4 <= 0xffff:
+                            raise ValueError('Code view has no representable 16-bit project CS')
+                        project_cs = hex(project_base >> 4)
             for instruction in Decoder(bits, bytes(observed), ip=ip):
                 if instruction.is_invalid:
                     break
                 offset = (instruction.ip - ip) & ((1 << bits) - 1)
-                instructions.append(dict(runtime_address=hex(linear + offset),
+                item = dict(runtime_address=hex(linear + offset),
                     project_address=hex(static + offset) if static is not None else None,
                     ip=hex(instruction.ip), size=instruction.len,
                     bytes=bytes(observed[offset:offset + instruction.len]).hex(),
-                    instruction=formatter.format(instruction)))
+                    instruction=formatter.format(instruction))
+                if runtime_cs is not None:
+                    item['cs'] = runtime_cs
+                instructions.append(item)
         return dict(hex=observed.hex(), sha256=hashlib.sha256(observed).hexdigest(), length=length,
                     view=view, space=space, runtime_address=hex(linear),
                     project_address=hex(static) if static is not None else None, instructions=instructions,
@@ -386,13 +551,45 @@ class QemuLayerSessionMixin:
                     generation=self._layer_generation if task_view is None else task_view['generation'],
                     active_layers=list(self._layer_active if task_view is None else task_view['active']),
                     backing=[dict(physical_address=hex(a), length=n) for a, n in spans],
-                    evidence='stopped native backing bytes and guarded instruction overlay')
+                    evidence='stopped native backing bytes and guarded instruction overlay',
+                    **({'execute_view_witness': empty_overlay_witness} if empty_overlay_witness is not None else {}))
+
+    def _needs_translated_le_capture(self):
+        from .qemu_dos_source_admission import _integer
+        if not getattr(self, '_process', None):
+            return False
+        registers = self.registers()
+        state = registers.get('address_state', {})
+        if registers.get('cpu_mode') != 'protected':
+            return False
+        try:
+            return state.get('paging') is True or bool(_integer(registers.get('registers', {}).get('cs')) & 4)
+        except ValueError:
+            return False
 
     @_locked
     def capture_code(self, address, *, cs=None, length=64, view='execute', space=None, name='code-view.json'):
-        result = self.code(address, cs=cs, length=length, view=view, space=space)
+        result = self._code(address, cs=cs, length=length, view=view, space=space, capture=True)
         metadata = {key: result[key] for key in ('view', 'space', 'project_address', 'generation', 'active_layers')}
         metadata['static_promotion'] = 'unqualified'
+        if result['space'] == 'source':
+            from .qemu_runtime_capture import qualify_qemu_source_capture
+            qualified = qualify_qemu_source_capture(self, result)
+            if qualified is not None:
+                result = qualified
+                metadata['static_promotion'] = 'qualified-source-capture'
+        elif result['space'] == 'linear' and self._needs_translated_le_capture():
+            from .qemu_paged_le_capture import qualify
+            qualified = qualify(self, result)
+            if qualified is not None:
+                result = qualified
+                metadata['offline_analysis'] = 'qualified-paged-le-source-capture'
+        elif result['space'] == 'linear' and getattr(self, '_le_source', None) is not None:
+            from .qemu_runtime_capture import qualify_qemu_le_capture
+            qualified = qualify_qemu_le_capture(self, result)
+            if qualified is not None:
+                result = qualified
+                metadata['offline_analysis'] = 'qualified-le-source-capture'
         return self._artifact(name, 'qemu-code-snapshot', json.dumps(result, indent=2).encode(), metadata)
 
     def _layer_base_bytes(self, address, length):

@@ -298,9 +298,9 @@ refused. After full completion, a new press can be admitted normally.
 The separate host clock controller can supply that explicitly requested bounded
 execution through `clock_sync_step()`. Its fixed mapping, drift latch and
 first-stop policy still apply; input never advances the clock or rebases the
-mapping by itself. Coordinate clicks remain unavailable, and `timed_input`,
-`guest_time_control` and `completed_guest_frames` stay false.
-See the [native press contract](../native/qemu-keyboard-press/README.md).
+mapping by itself. The general `timed_input`, `guest_time_control` and
+`completed_guest_frames` capabilities stay false.
+[Native press contract](../native/qemu-keyboard-press/README.md)
 
 ### Queue bounded US-layout text
 
@@ -458,12 +458,45 @@ Callback/sync completion does not establish packet acceptance, arbitrary guest
 consumption, INT33 behavior or an application click. Zero-delta packets require
 independent evidence from a controlled initialized fixture.
 
-There is no `GuestMouse` facade or legacy `DebugSession` stub. `click(x, y)`,
-`debug-click`, `click`/`click-frame` and `input.mouse.click` keep their
-coordinate/frame contracts and native refusal. General `timed_input`,
-`absolute_mouse`, `guest_time_control` and `completed_guest_frames` remain false;
-DOSBox stays the default and all 127 promotion qualifications remain open.
-See the [native click contract](../native/qemu-mouse-click/README.md).
+The coordinate-free button operation has a separate
+[native click contract](../native/qemu-mouse-click/README.md).
+
+### Observed coordinate clicks
+
+QEMU-DOS accepts `delivery="observed-int33"` with `click`, SDK
+`input.mouse.click`, and the `debug-click` JSON method. Pass `session_id`,
+`mode_id` and `frame_id` from a retained QEMU source-raster capture or
+`video.screenshot` response. `click_frame` and `debug-click-frame` capture and
+mark the exact retained pre-input raster. They can also verify an expected
+session, mode and frame. The stored screenshot and grid carry the full capture
+metadata.
+
+This route executes bounded virtual-clock phases for the pinned CuteMouse
+2.1b4 Mode 13h profile. It can move to an in-range target using successive
+packets of up to four physical counts per axis, or use an already-observed
+landing. Each stopped read must confirm the incremental position and unchanged
+driver, video mode, clip bounds and buttons. The receipt records only verified
+packet progress and the latest attempted step. All packets share the request's
+`timeout_ms` host deadline. The route admits left and right
+buttons. The stopped driver reports the consumed press and release coordinates.
+`hold_ms` is the minimum guest-time interval after the verified press and
+before queuing release. Check `complete` and `outcome` in the receipt. A
+competing stop returns its original cause and any live input lease for explicit
+recovery. Stale selectors, unsupported driver state and targets outside the
+observed range are refused before input.
+
+DOSBox-X remains the default and uses its existing queued click behavior.
+The scoped QEMU readback includes the pinned driver's signed `driver_mickeys`
+accumulators without consuming them. The paired Mode 13h guest observed
+different AX=0Bh counts when QEMU moved relative to the cursor and DOSBox-X
+placed it directly. At a separate guest-owned AX=0Bh boundary, both engines
+reported zero additional mickeys for a stationary press and release over the
+same already-landed target. Software that requires zero mickeys during a
+nonstationary click still needs the DOSBox-X path.
+
+General `timed_input`, `absolute_mouse`, `guest_time_control` and
+`completed_guest_frames` remain false. Saved QEMU scripts continue to use
+their separate physical input operations.
 
 ### Clock synchronization and retrace waits
 

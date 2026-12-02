@@ -5,11 +5,14 @@ import math
 import re
 
 from .native_controller import NativeControlError
+from .qemu_video_checkpoint import (VGA480_LAYOUTS, VGA480_MODELS, VIDEO_MODELS,
+                                    valid_vbe101_frame_metadata, video_frame_size)
 
 _MAX_RECORD_BYTES = 1024 * 1024
 _MAX_ATTEMPT_BYTES = 4 * 1024 * 1024
 _SHA = re.compile(r'^[0-9a-f]{64}$')
-_QEMU_FRAME_FIELDS = ('source', 'frame_profile', 'frame_identity', 'state_revision_scope',
+_QEMU_FRAME_FIELDS = ('source', 'frame_profile', 'frame_identity', 'state_revision_scope', 'scanout_layout',
+    'vbe101_origin_bytes', 'vbe101_pitch_bytes', 'vbe101_pel',
     'source_bpp', 'width', 'height', 'double_width', 'double_height',
     'captured_ns', 'captured_ticks', 'captured_ticks_clock')
 
@@ -17,16 +20,21 @@ _QEMU_FRAME_FIELDS = ('source', 'frame_profile', 'frame_identity', 'state_revisi
 def _source_issue(metadata):
     """Validate the declared source contract, never its native authenticity."""
     source = metadata.get('source')
+    profile = metadata.get('frame_profile')
+    valid_profile = type(profile) is str and profile in VIDEO_MODELS
     if source == 'last_completed_guest_frame':
-        return ('frame source/profile conflict' if metadata.get('frame_profile') ==
-                'qemu-vga-chain4-scanline-v1' else None)
+        return 'frame source/profile conflict' if valid_profile else None
     if source != 'qemu_completed_source_raster':
         return 'frame source is missing or invalid'
-    if (metadata.get('frame_profile') != 'qemu-vga-chain4-scanline-v1'
+    width, height = video_frame_size(profile)
+    if (not valid_profile
             or metadata.get('state_revision_scope') != 'cooperative-session-control-v1'
             or metadata.get('source_bpp') != 24 or type(metadata.get('source_bpp')) is not int
-            or metadata.get('width') != 320 or type(metadata.get('width')) is not int
-            or metadata.get('height') != 200 or type(metadata.get('height')) is not int
+            or metadata.get('width') != width or type(metadata.get('width')) is not int
+            or metadata.get('height') != height or type(metadata.get('height')) is not int
+            or ('scanout_layout' in metadata) != (profile in VGA480_MODELS)
+            or profile in VGA480_MODELS and metadata.get('scanout_layout') not in VGA480_LAYOUTS
+            or not valid_vbe101_frame_metadata(metadata, profile, metadata.get('scanout_layout'))
             or metadata.get('double_width') is not False or metadata.get('double_height') is not False
             or metadata.get('captured_ticks_clock') != 'QEMU_CLOCK_VIRTUAL_milliseconds'
             or type(metadata.get('captured_ns')) is not int or metadata['captured_ns'] < 0

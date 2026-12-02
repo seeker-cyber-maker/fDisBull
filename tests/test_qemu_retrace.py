@@ -23,6 +23,52 @@ RAW = {'msr': 1, 'sr1': 0, 'cr00': 95, 'cr04': 80, 'cr05': 9,
 # The inclusive horizontal/vertical windows both contain positions 80..90.
 TIMING = {'ticks-per-char': 317, 'total-chars': 10_000, 'htotal': 100,
           'hstart': 80, 'hend': 90, 'vstart': 80, 'vend': 90, 'freq': 0}
+VBE101_PERIOD = 14_284_200
+VBE101_ENTER = 13_331_920
+VBE101_EXIT = 13_386_337
+VBE101_TIMING = {'line-period-ns': 27_208, 'chars-per-line': 100, 'lines-per-frame': 525,
+                 'hblank-start-ns': 21_766, 'hblank-end-ns': 26_663,
+                 'hsync-start-ns': 22_854, 'hsync-end-ns': 26_119,
+                 'vblank-start-line': 480, 'vsync-start-line': 490, 'vsync-end-line': 492}
+
+
+def vbe101_receipt(value):
+    phase_ns = value['virtual-ns'] % VBE101_PERIOD
+    line, line_ns = divmod(phase_ns, 27_208)
+    character = line_ns * 100 // 27_208
+    vertical = VBE101_ENTER <= phase_ns < VBE101_EXIT
+    horizontal = 22_854 <= line_ns <= 26_119
+    bits = (8 if vertical else 0) | int(line >= 480 or 21_766 <= line_ns <= 26_663)
+    return dict(value, **{'raw': dict(value['raw'], **{'vbe-enable': 1}),
+        'vbe101-timing': deepcopy(VBE101_TIMING),
+        'phase': {'period-ns': VBE101_PERIOD, 'phase-ns': phase_ns,
+                  'character': line * 100 + character, 'line': line, 'line-character': character,
+                  'vertical-retrace': vertical, 'horizontal-retrace': horizontal,
+                  'status1-timing-bits': bits}})
+
+
+def vbe101_flip_receipt(value, *, programmed=0, active=0):
+    vbe = vbe101_receipt(value)
+    starts = {'programmed-origin-bytes': programmed, 'active-origin-bytes': active}
+    if programmed != active:
+        base = (vbe['virtual-ns'] // VBE101_PERIOD) * VBE101_PERIOD
+        deadline = base + VBE101_ENTER
+        starts['pending-deadline-ns'] = deadline if deadline > vbe['virtual-ns'] else deadline + VBE101_PERIOD
+    vbe['vbe101-display-start'] = starts
+    return vbe
+
+
+def vbe101_pan_receipt(value, *, pitch=704, programmed=(0, 0), active=(0, 0)):
+    programmed_origin, programmed_pel = programmed
+    active_origin, active_pel = active
+    receipt = vbe101_flip_receipt(value, programmed=programmed_origin, active=active_origin)
+    panning = {'pitch-bytes': pitch, 'programmed-pel': programmed_pel, 'active-pel': active_pel}
+    if programmed_pel != active_pel:
+        now = value['virtual-ns']
+        target = (now // VBE101_PERIOD) * VBE101_PERIOD + VBE101_EXIT - 1
+        panning['pending-deadline-ns'] = target if target > now else target + VBE101_PERIOD
+    receipt['vbe101-panning'] = panning
+    return receipt
 
 
 class RetraceWire(NativeWire):
@@ -235,6 +281,194 @@ def test_unsupported_vbe_or_wrapped_timing_is_normal_and_generation_qualified(re
     assert invalid['unsupported_reason'] == 'invalid-timing' and invalid['phase'] is None
     assert first['timing_generation'] < vbe['timing_generation'] < invalid['timing_generation']
     assert not o.vm.closed
+
+
+@pytest.mark.parametrize('time,bits,horizontal', [
+    (21_765, 0, False), (21_766, 1, False), (22_854, 1, True),
+    (26_119, 1, True), (26_120, 1, False), (26_664, 0, False),
+    (13_059_839, 0, False), (13_059_840, 1, False),
+    (VBE101_ENTER - 1, 1, False), (VBE101_ENTER, 9, False),
+    (VBE101_EXIT - 1, 9, False), (VBE101_EXIT, 1, False),
+    (VBE101_PERIOD - 1, 1, False), (VBE101_PERIOD, 0, False),
+])
+def test_sync_profile_validates_blanking_and_sync_independently_of_crtc_timing(
+        retrace, time, bits, horizontal):
+    from fdisbull.qemu_video_checkpoint import VGA480_SYNC_PROFILE
+
+    o = initialized(retrace)
+    o.vm.machine_configuration['video_source_profile'] = VGA480_SYNC_PROFILE
+    o.wire.receipt['virtual-ns'] = time
+    o.wire.mutate = vbe101_receipt
+    result = o.context.retrace_observe()
+    assert result['timing'] == TIMING
+    assert result['vbe101_timing'] == VBE101_TIMING
+    assert result['phase']['status1-timing-bits'] == bits
+    assert result['phase']['horizontal-retrace'] is horizontal
+    assert result['phase']['vertical-retrace'] is bool(bits & 8)
+    assert not o.vm.closed and not o.executions
+
+
+@pytest.mark.parametrize('case', ['old-profile', 'wrong-generation', 'malformed', 'lfb', 'crtc'])
+def test_bad_vbe101_phase_does_not_become_an_owned_observation(retrace, case):
+    from fdisbull.qemu_video_checkpoint import VGA480_SYNC_PROFILE
+
+    o = initialized(retrace)
+    if case != 'old-profile':
+        o.vm.machine_configuration['video_source_profile'] = VGA480_SYNC_PROFILE
+    if case == 'wrong-generation':
+        o.wire.retrace.update({'phase-supported': False, 'unsupported-reason': 'vbe-enabled'})
+        o.wire.retrace['raw']['vbe-enable'] = 1
+        assert o.context.retrace_observe()['unsupported_reason'] == 'vbe-enabled'
+        o.wire.initialized()
+    corruptions = {
+        'malformed': (('vbe101-timing', 'vsync-end-line'), 491),
+        'lfb': (('raw', 'vbe-enable'), 0x41),
+        'crtc': (('timing', 'ticks-per-char'), 272),
+    }
+    o.wire.mutate = (lambda value: change(vbe101_receipt(value), *corruptions[case])
+                     if case in corruptions else vbe101_receipt(value))
+    with pytest.raises(DebuggerError):
+        o.context.retrace_observe()
+    assert o.vm.closed
+
+
+def test_pending_and_active_display_starts_do_not_change_timing_generation(retrace):
+    from fdisbull.qemu_video_checkpoint import VGA480_FLIP_PROFILE
+
+    o = initialized(retrace)
+    o.vm.machine_configuration['video_source_profile'] = VGA480_FLIP_PROFILE
+    page_b = 640 * 480
+    o.wire.receipt['virtual-ns'] = VBE101_ENTER - 1
+    o.wire.mutate = lambda value: vbe101_flip_receipt(value, programmed=page_b)
+    pending = o.context.retrace_observe()
+    assert pending['vbe101_display_start'] == {
+        'programmed-origin-bytes': page_b, 'active-origin-bytes': 0,
+        'pending-deadline-ns': VBE101_ENTER}
+    o.wire.receipt['virtual-ns'] = VBE101_ENTER
+    o.wire.mutate = lambda value: vbe101_flip_receipt(value, programmed=page_b, active=page_b)
+    active = o.context.retrace_observe()
+    assert active['vbe101_display_start'] == {'programmed-origin-bytes': page_b, 'active-origin-bytes': page_b}
+    assert active['timing_generation'] == pending['timing_generation']
+    assert active['phase']['vertical-retrace'] is True
+
+
+@pytest.mark.parametrize('defect', ['old-profile', 'missing', 'early', 'late', 'unaligned', 'too-large', 'settled'])
+def test_vbe101_display_start_rejects_bad_profile_bounds_and_deadlines(retrace, defect):
+    from fdisbull.qemu_video_checkpoint import VGA480_FLIP_PROFILE, VGA480_SYNC_PROFILE
+
+    o = initialized(retrace)
+    o.vm.machine_configuration['video_source_profile'] = (
+        VGA480_SYNC_PROFILE if defect == 'old-profile' else VGA480_FLIP_PROFILE)
+    o.wire.receipt['virtual-ns'] = VBE101_ENTER
+
+    def invalid(value):
+        vbe = vbe101_flip_receipt(value, programmed=640)
+        start = vbe['vbe101-display-start']
+        if defect == 'missing':
+            del vbe['vbe101-display-start']
+        elif defect in ('early', 'late'):
+            start['pending-deadline-ns'] += -1 if defect == 'early' else 1
+        elif defect == 'unaligned':
+            start['programmed-origin-bytes'] = 4
+        elif defect == 'too-large':
+            start['active-origin-bytes'] = 12001 * 640
+        elif defect == 'settled':
+            start['active-origin-bytes'] = start['programmed-origin-bytes']
+        return vbe
+
+    o.wire.mutate = invalid
+    with pytest.raises(DebuggerError):
+        o.context.retrace_observe()
+    assert o.vm.closed
+
+
+def test_vbe101_panning_keeps_independent_coarse_and_fine_latches(retrace):
+    from fdisbull.qemu_video_checkpoint import VGA480_PAN_PROFILE
+
+    o = initialized(retrace)
+    o.vm.machine_configuration['video_source_profile'] = VGA480_PAN_PROFILE
+    programmed = (704 * 480 + 12, 1)
+    held = None
+    for now, active in [(VBE101_ENTER - 1, (64, 3)), (VBE101_ENTER, (programmed[0], 3)),
+                        (VBE101_EXIT - 1, programmed)]:
+        o.wire.receipt['virtual-ns'] = now
+        o.wire.mutate = lambda value, active=active: vbe101_pan_receipt(
+            value, programmed=programmed, active=active)
+        observed = o.context.retrace_observe()
+        starts = observed['vbe101_display_start']
+        panning = observed['vbe101_panning']
+        assert starts['active-origin-bytes'] == active[0]
+        assert panning['active-pel'] == active[1]
+        assert starts.get('pending-deadline-ns') == (VBE101_ENTER if now < VBE101_ENTER else None)
+        assert panning.get('pending-deadline-ns') == (VBE101_EXIT - 1 if now < VBE101_EXIT - 1 else None)
+        if held is not None:
+            assert observed['timing_generation'] == held['timing_generation']
+        held = observed
+    assert not o.vm.closed
+
+
+def test_vbe101_request_between_edges_can_latch_fine_before_coarse(retrace):
+    from fdisbull.qemu_video_checkpoint import VGA480_PAN_PROFILE
+
+    o = initialized(retrace)
+    o.vm.machine_configuration['video_source_profile'] = VGA480_PAN_PROFILE
+    o.wire.receipt['virtual-ns'] = VBE101_ENTER + 1
+    o.wire.mutate = lambda value: vbe101_pan_receipt(value, programmed=(12, 1))
+    receipt = o.context.retrace_observe()
+    assert receipt['vbe101_display_start']['pending-deadline-ns'] == VBE101_ENTER + VBE101_PERIOD
+    assert receipt['vbe101_panning']['pending-deadline-ns'] == VBE101_EXIT - 1
+
+
+def test_vbe101_xy_reversal_in_one_window_leaves_both_latches_settled(retrace):
+    from fdisbull.qemu_video_checkpoint import VGA480_XY_PROFILE
+
+    o = initialized(retrace)
+    o.vm.machine_configuration['video_source_profile'] = VGA480_XY_PROFILE
+    o.wire.receipt['virtual-ns'] = VBE101_ENTER - 1000
+    o.wire.mutate = lambda value: vbe101_pan_receipt(value, programmed=(704 * 480 + 12, 1))
+    queued = o.context.retrace_observe()
+    assert queued['vbe101_display_start']['pending-deadline-ns'] == VBE101_ENTER
+    assert queued['vbe101_panning']['pending-deadline-ns'] == VBE101_EXIT - 1
+    o.wire.receipt['virtual-ns'] += 128
+    o.wire.mutate = vbe101_pan_receipt
+    settled = o.context.retrace_observe()
+    assert settled['vbe101_display_start'] == {
+        'programmed-origin-bytes': 0, 'active-origin-bytes': 0}
+    assert settled['vbe101_panning'] == {'pitch-bytes': 704, 'programmed-pel': 0, 'active-pel': 0}
+    assert settled['timing_generation'] == queued['timing_generation']
+
+
+@pytest.mark.parametrize('case', ['pitch-cap', 'pitch-alignment', 'fine-range',
+    'coarse-alignment', 'fine-deadline', 'wrong-profile', 'programmed-spill', 'missing-fine'])
+def test_vbe101_viewport_rejects_incoherent_boundaries(retrace, case):
+    from fdisbull.qemu_video_checkpoint import VGA480_FLIP_PROFILE, VGA480_PAN_PROFILE
+
+    o = initialized(retrace)
+    o.vm.machine_configuration['video_source_profile'] = (
+        VGA480_FLIP_PROFILE if case == 'wrong-profile' else VGA480_PAN_PROFILE)
+    o.wire.receipt['virtual-ns'] = VBE101_ENTER - 1
+
+    def invalid(value):
+        descriptor = vbe101_pan_receipt(value, programmed=(60, 1), active=(64, 3))
+        pan = descriptor['vbe101-panning']
+        if case in ('pitch-cap', 'pitch-alignment'):
+            pan['pitch-bytes'] = 8192 if case == 'pitch-cap' else 703
+        elif case == 'fine-range':
+            pan['active-pel'] = 4
+        elif case == 'coarse-alignment':
+            descriptor['vbe101-display-start']['active-origin-bytes'] = 63
+        elif case == 'fine-deadline':
+            pan['pending-deadline-ns'] = VBE101_EXIT
+        elif case == 'programmed-spill':
+            descriptor['vbe101-display-start']['programmed-origin-bytes'] = 64
+        elif case == 'missing-fine':
+            del descriptor['vbe101-panning']
+        return descriptor
+
+    o.wire.mutate = invalid
+    with pytest.raises(DebuggerError):
+        o.context.retrace_observe()
+    assert o.vm.closed
 
 
 def test_unsupported_reason_and_phase_fields_have_exact_state_shape(retrace):

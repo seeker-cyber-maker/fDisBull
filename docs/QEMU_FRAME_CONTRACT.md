@@ -1,15 +1,18 @@
 # QEMU retained-frame compatibility contract
 
 The native QEMU backends provide `frame_probe` and `frame_rgba` over an explicitly
-retained 320 × 200 chain-4 source raster. Inspect the session's `frame_contract`
-capability before using them. The producer must support the source-raster and
-virtual-clock extensions, the VM must use the explicit virtual/precise profiles,
-and the cooperating owner must have its bound protocol authority.
+retained source raster. The selected profile admits standard 320 × 200 chain-4,
+the Mode 13h timing models, unchained page-latched VGA, or 640 × 480 planar VGA
+and banked VBE scanout.
+Inspect `frame_contract` and `frame_contract_profile` before using these operations.
+The producer must support the source-raster and virtual-clock extensions, the VM
+must use the explicit virtual/precise profiles, and the cooperating owner must
+have its bound protocol authority.
 
 This adapter provides the existing pixel-consumer shapes. It preserves an
 explicit QEMU source profile and clock. It does not promote
-`completed_guest_frames`, change the default backend, or qualify wider video
-modes, scene readiness, pointer mapping, sampling-phase equivalence, or atomic
+`completed_guest_frames`, change the default backend, or qualify additional
+video modes, scene readiness, pointer mapping, sampling-phase equivalence, or atomic
 frame/CPU state. Existing `screenshot()` / `capture_surface()` continue to observe
 the stopped display surface; `capture_video_frame()` is the source-raster
 artifact route.
@@ -19,6 +22,13 @@ artifact route.
 The caller explicitly starts the source stream and chooses bounded execution
 until a complete raster exists. The frame consumers never start, restart,
 advance, repair, or fall back to another stream or backend.
+
+A correlated native start refusal keeps the session available when readback
+confirms the same native stream and stopped clock. The error carries
+`verified_refusal: true` in its video-frame evidence. An uncertain start or
+changed readback still closes the captured owner. This lets callers continue
+with renderer capture or process checkpoints when the guest uses an
+unsupported source layout.
 
 ```python
 assert debug.capabilities['frame_contract']
@@ -47,8 +57,9 @@ One successful call publishes one `frame-probe` event. It creates no image
 artifact and includes no encoded image payload.
 
 `frame_rgba(*, encoding='rgba-zstd', timeout_ms=1000)` returns the existing
-`RGBAFrame` object: 320 × 200, RGBA8, stride 1280, 256,000 immutable bytes, and
-opaque alpha. It performs actual encoding and decoding through the selected
+`RGBAFrame` object with RGBA8 pixels, opaque alpha and a packed stride of four
+bytes per pixel. The artifact carries 256,000 bytes at 320 × 200 or 1,228,800
+bytes at 640 × 480. It performs encoding and decoding through the selected
 host codec. Direct reads invoke no screenshot hooks and publish no event or
 artifact. The lower-level `video_frame_rgba()` continues to convert the native
 RGB export directly without an intermediate PNG or Zstandard encoding.
@@ -68,14 +79,24 @@ to QEMU. An optional supplied `session_id` must match the current owner.
 
 Each retained probe, RGBA read, local screenshot call and source-frame artifact
 capture retains its original owner before its existing initial stopped-clock
-context. After that context succeeds, one explicit admission freezes the
-cooperative revision before source selection. Admission adds no native request.
+context. When the original pipe monitor advertises
+`x-fdisbull-take-pending-events`, one bounded matching-response event batch is
+taken after that context succeeds. Its original events are fully validated and
+delivered through the existing event handler before one explicit admission
+freezes the cooperative revision. Admission itself adds no native request.
+Missing-command and other transport paths add no speculative cut query.
 An event or cooperating effect delivered before that boundary can become part
 of the new baseline only while the original owner, resources, configuration and
 session lifetime remain unchanged. Every covered effect after admission still
 invalidates the read, including unknown or same-valued events and same-byte
-bound memory writes. The reader never filters events, drains, retries or repairs
-the stream. Delivery time does not establish when a device generated an event.
+bound memory writes. The reader never filters events, drains after the matching
+reply, retries or repairs the stream. Later bytes remain buffered for their
+proper next operation. Delivery time does not establish when a device generated
+an event. The batch does not establish an event-free stream, complete history or
+device-cause order. See [QEMU_PENDING_EVENTS.md](QEMU_PENDING_EVENTS.md) for its
+bounds and status sequencing. Durable frame keys, including an attached
+controller with no held keys, do not alone make the native cut ineligible; the
+cut never queries, releases, detaches, or mutates those keys.
 
 The returned revision and mode projection use the captured original authority.
 The scope retains its original cleanup resources through the outer operation's
@@ -91,11 +112,12 @@ the caller's earlier bracket. No prior status is rewritten to match the read.
 The source-step helper retains its existing owner and execution contract.
 
 Missing, invalidated, or stale source rasters fail without implicit execution.
-Stopping a healthy source stream retains its last complete raster. A changed
-native configuration invalidates it; explicit restart and subsequent execution
-are required. Completed or cancelled input schedules do not prevent frame
-reads. The adapter does not call the separate selected-state observer and does
-not require initial neutral keyboard/scheduler state.
+Stopping a healthy source stream retains its last complete raster. A change in
+display layout invalidates the stream and requires explicit restart and execution.
+The unchained latch profile retains the active raster across programmed page
+starts and CPU plane selection. Completed or cancelled input schedules do not
+prevent frame reads. The adapter does not call the separate selected-state
+observer and does not require initial neutral keyboard/scheduler state.
 
 ## Advance the existing source stream
 
@@ -147,8 +169,108 @@ Arming preserves partial source rows and their original deadlines.
 `baseline_rows_sampled` reports the pre-arm count; a next accepted raster may
 contain rows sampled before an input edge or step request. An owned safe stop
 does not establish application drawing completion or atomic image/CPU state.
-The paired Native07 evidence still distinguishes DOSBox phase 1 from QEMU phase
-0 for its authored dynamic raster; this adapter does not change either phase.
+The paired Native07 evidence still distinguishes DOSBox phase 1 from the
+default QEMU phase 0 for its authored dynamic raster. The opt-in
+`dosbox-mode13` model retains its first/steady phase from observed guest
+programming and uses format 5 for checkpoint restore. Its scope is the
+qualified standard BIOS programming and exact mode geometry. Native paired
+measurements cover the authored text-to-Mode 13h transition and two steady
+palette pulses. See the [paired timing diagnostics](DOS_QEMU_VGA_STEADY_PHASE_DIAGNOSTIC.md)
+and the [native mode timing profile](../native/qemu-video-mode13-phase/README.md).
+
+The explicit `dosbox-mode13-overlap` profile adds the same-mode BIOS reapply
+sequence. The older stream retires at reapply. Start the new source stream
+before the next raster boundary to capture the overlapping callbacks. Format 7
+preserves both pending deadlines and the partial raster through restore.
+[Paired Mode 13h overlap evidence](DOS_QEMU_VGA_STEADY_PHASE_DIAGNOSTIC.md#paired-mode-13h-reapply-and-format-7-restore)
+
+The explicit `vga-640x480` source profile samples one physical row at a time
+in standard planar Mode 12h and banked VBE 101h. Select it with
+`qemu_video_source_profile="vga-640x480"` for native DOS debug launch or
+`video_source_profile="vga-640x480"` on the machine API. Both routes require
+the virtual clock, precise VGA instrumentation and a matching native QEMU.
+The source reports its `scanout-layout` as `vga-mode12` or `vbe-banked-101`.
+Format 8 preserves the last complete 640 × 480 RGB raster, the partial next
+raster, and its deadline independently. Banked VBE source capture uses its
+own timing model while the legacy VGA retrace observer reports `vbe-enabled`.
+A source stream belongs to one layout. Start a new stream after a mode change.
+
+Select `vga-640x480-sync` to also model the guest’s port 03DAh status in the
+admitted banked VBE 101h layout. Bit 0 follows display blanking and bit 3 marks
+vertical sync. Retrace observation, waits and retrace-scheduled input use that
+same sync interval. The native receipt includes `vbe101-timing` alongside
+the inherited VGA timing registers. This profile uses format 9 checkpoints.
+
+Select `vga-640x480-flip` with an explicit QEMU firmware directory containing
+`fdisbull-vgabios-vbe101-flip.bin` to enable retrace-synchronized display
+starts for banked VBE 101h. The runtime loads a verified private copy of that
+ROM. The retrace receipt reports the programmed and active byte origins in
+`vbe101-display-start`. A scheduled change also reports its next retrace
+deadline. Format 10 checkpoints preserve the device's display start and
+deadline even with source capture idle. Each completed banked raster reports
+its own sampled origin, which can precede the currently active page.
+
+Select `vga-640x480-pan` to add horizontal panning in banked VBE 101h. This
+profile uses the same VGA ROM and supports byte pitches from 640 through 8184
+in increments of eight. The coarse origin latches at line 490 and the fine
+horizontal offset at line 492. Format 11 checkpoints preserve both pending
+deadlines and the active viewport, including a stop between the two latches.
+Each completed banked raster retains the sampled pitch, coarse byte origin
+and fine offset. A pitch change retires the source stream.
+
+Select `vga-640x480-xy` with `fdisbull-vgabios-vbe101-xy.bin` in the explicit
+firmware directory to submit X and Y together through VBE function `4F07h`.
+This profile checks the whole pair before either coordinate is programmed.
+A rejected pair leaves the active viewport and any previously queued change
+intact. The accepted pair keeps the separate coarse and fine latch times.
+Format 12 checkpoints preserve both latches with the same raster metadata
+used by the panning profile.
+
+Select `vga-640x480-palette` with `fdisbull-vgabios-vbe101-palette.bin`
+to add banked VBE stride queries and setters, six- and eight-bit DAC
+selection, and immediate and retrace-timed palette transfers. Format 13
+restores BIOS execution while a palette transfer waits for a fresh
+retrace edge. It also restores the DAC width, stored palette and partial
+raster after the transfer. A stride or DAC-width change invalidates the
+current stream. Palette data writes leave both the sampled prefix and
+the previous complete frame intact.
+
+Select `vga-640x480-pmi` with `fdisbull-vgabios-vbe101-pmi.bin` to expose
+the VBE 2.0 4F0Ah table for protected-mode bank selection, display
+start and palette writes in banked 101h. The guest can discover the
+table before setting the mode and execute its 32-bit near calls from
+copied RAM. Format 13 restores the guest CPU and stack inside a
+pending protected-mode wait. The selected ROM and firmware inventory
+remain part of the checkpoint's machine identity.
+
+Select `vga-640x480-lfb` with `fdisbull-vgabios-vbe101-lfb.bin` for
+linear VBE 101h. The guest selects the linear bit with 4F02h and writes
+via the PCI aperture reported by 4F01h. Source frames distinguish
+`vbe-linear-101` from `vbe-banked-101`. Format 14 restores the
+addressing mode, VGA memory, the existing display-start latches and the
+sampled raster. Switching between linear and banked modes invalidates
+the current raster stream.
+
+Select `vga-640x480-vbe-state` and `fdisbull-vgabios-vbe101-state.bin`
+for corrected VBE 4F04h guest display-state save and restore.
+The profile keeps format 14 for native checkpoints. A saved guest buffer
+can survive a native checkpoint and then restore the saved VGA
+configuration. Guest 4F04h preserves the current framebuffer bytes.
+After a guest restore changes video configuration, explicitly start
+a new source stream.
+
+Select `vga-640x480-vbe-compat` with the separate
+`fdisbull-vgabios-vbe101-compat.bin` for the bounded VBE 4F00h, 4F01h,
+4F05h and 4F09h fixes. It uses the same banked and linear device model,
+timed source capture, and checkpoint format 14 as the preceding profile.
+The ROM is part of machine identity; a checkpoint must restore with
+the same selected firmware.
+
+To save a script with literal coordinates outside the standard 320 × 200
+source, give the script an explicit `qemu-machine` or `qemu-dos` backend and
+the selected `video_source_profile`. The script must match the owner's launch
+profile when it runs. A running session also checks each resolved probe against
+the selected source extent.
 
 `advance_frames(frames=1, timeout_ms=10000)` on a machine context accepts 1..128
 frames under one outer deadline and original VM/channel lifetime. DOS process
@@ -187,9 +309,12 @@ and timing remain visible.
 | Field | QEMU meaning |
 | --- | --- |
 | `source` | `qemu_completed_source_raster` |
-| `frame_profile` | `qemu-vga-chain4-scanline-v1` |
+| `frame_profile` | The selected native model, including `qemu-vga-chain4-scanline-v1`, `qemu-vga-chain4-dosbox-mode13-v1`, `qemu-vga-chain4-dosbox-mode13-overlap-v1`, `qemu-vga-unchained-320x200-latch-v1`, `qemu-vga-640x480-scanline-v1`, `qemu-vga-640x480-sync-v1`, `qemu-vga-640x480-flip-v1`, `qemu-vga-640x480-pan-v1`, `qemu-vga-640x480-xy-v1`, `qemu-vga-640x480-palette-v1`, and `qemu-vga-640x480-lfb-v1` |
+| `scanout_layout` | `vga-mode12`, `vbe-banked-101`, or `vbe-linear-101` for the 640 × 480 source models |
+| `vbe101_origin_bytes` | The coarse byte origin sampled in a completed VBE 101h raster on a viewport-aware profile |
+| `vbe101_pitch_bytes`, `vbe101_pel` | The backing row pitch and fine horizontal offset on a panning-capable profile. The first pixel uses the coarse origin plus the fine offset |
 | `source_bpp` | **24**, the native producer's RGB888 source bytes |
-| `double_width`, `double_height` | Both false; source coordinates are 320 × 200 |
+| `double_width`, `double_height` | Both false. Coordinates use the retained source extent |
 | `frame_id` | Native accepted raster ordinal, including identical consecutive pixels |
 | `mode_id` | Monotonic session-local projection of the complete source-generation key |
 | `captured_ns` | Native `completed-ns`, on `QEMU_CLOCK_VIRTUAL` |
@@ -254,7 +379,7 @@ request; `encoding` records what was actually produced. The shared screenshot
 decoder validates payload hashes, layout, encoded dimensions, Zstandard bounds,
 and canonical pixel identity.
 
-The direct RGBA object's `sha256` hashes its 256,000 canonical RGBA bytes.
+The direct RGBA object's `sha256` hashes the packed RGBA bytes of the selected extent.
 `transport` describes the selected host codec and its encoded-byte hash;
 `native_transport` preserves the underlying P6/RGB888 export identity. The
 native `pixel_sha256` still hashes the 192,000 RGB source bytes. Stored PNG

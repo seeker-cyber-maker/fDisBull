@@ -1,6 +1,6 @@
 {
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "20fd864b63057f486ddb4a6eee78e24b7b548b312029a37280684ffd69b2d9d2",
+  "patch_sha256": "a9d31f59e0a53fb795dd5567c290f7dd47d2e74a5ad9f0c920a0287db751f7d3",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -94,8 +94,8 @@
     },
     {
       "path": "src/agent/server/agent_server.cpp",
-      "sha256": "70cd74a6c75b2efcffdb2589576807dc02c85cc37ec1cf34129bd62c6ac76e01",
-      "size": 216172
+      "sha256": "450793ca0ce6391a2c81b1e0c90a8c95921907c2667a855b4487153597f171d1",
+      "size": 225005
     },
     {
       "path": "src/agent/transport/local_transport.cpp",
@@ -169,8 +169,8 @@
     },
     {
       "path": "src/misc/savestates.cpp",
-      "sha256": "7828e82d90fe8998633d8f1f5a42846c3f606883510fcb17755d8452db082338",
-      "size": 32489
+      "sha256": "6071482ecfcc6ec37b0d3da2c98690d9f1994c55a171bd9257b56e533fd14eb7",
+      "size": 33270
     },
     {
       "path": "tests/agent_headless/MOUSEVID.asm",
@@ -242,5 +242,16 @@
     "native_regression": "tests/test_dosbox_pause_native.py",
     "native_verification": "Pending a rebuilt exact producer; previous stock stopped-clock failures remain preserved",
     "verification_document": "docs/DOS_PAUSE_QUIESCENCE_FIX.md"
+  },
+  "timing_cycle_readback": {
+    "method": "execution.timing",
+    "fields": [
+      "cpu_cycle_max",
+      "cpu_cycle_auto_adjust",
+      "cpu_cycle_auto_detect",
+      "cpu_cycle_auto_adjust_skipped"
+    ],
+    "boundary": "emulation-thread snapshot when queried",
+    "scope": "Read-only effective CPU cycle state; stopped-boundary samples do not prove mode throughout an uninterrupted interval."
   }
 }

@@ -10,6 +10,8 @@ import re
 import threading
 import uuid
 
+from .qemu_video_checkpoint import video_vm_size
+
 
 REVISION_SCOPE = 'cooperative-session-control-v1'
 _PASSIVE_PUBLIC = frozenset({
@@ -21,15 +23,16 @@ _PASSIVE_PUBLIC = frozenset({
     'vga_configuration_observe', 'retrace_observe', 'clock_sync_observe',
     'audio_observe', 'mixer_observe', 'capture_audio', 'capture_display',
     'screenshot', 'capture_surface', 'hooks', 'code', 'capture_code',
-    'dos_process_info', 'runtime_memory', 'dos_source_binding',
+    'dos_process_info', 'runtime_memory', 'dos_source_binding', 'observe_int33_mouse',
     'rewind_status', 'cpu_delta_status', 'timeline_status', 'le_rewind_status',
+    'breakpoints_list',
 })
 # Exact schemas, not a query-* naming convention. Unknown commands count as
 # effects even when their names look observational.
 _EMPTY_QMP_READS = frozenset({
     'query-status', 'query-replay', 'query-commands',
     'x-fdisbull-query-clock', 'x-fdisbull-query-video-frame',
-    'x-fdisbull-query-input', 'x-fdisbull-query-frame-keys',
+    'x-fdisbull-query-input', 'x-fdisbull-query-frame-keys', 'x-fdisbull-query-frame-key-repeat',
     'x-fdisbull-query-retrace', 'x-fdisbull-query-vga-configuration',
     'x-fdisbull-query-display', 'x-fdisbull-query-audio',
     'x-fdisbull-query-mixer', 'x-fdisbull-query-task-context',
@@ -71,8 +74,14 @@ def passive_dispatch(vm, admission, stack):
     if protocol == 'qmp':
         if type(operation) is not str:
             return False
+        if operation == 'x-fdisbull-take-pending-events':
+            return (operation in getattr(vm, 'qmp_commands', ())
+                    and (arguments is None or type(arguments) is dict and not arguments))
         if operation in _EMPTY_QMP_READS:
             return arguments is None or type(arguments) is dict and not arguments
+        if operation == 'x-fdisbull-plan-frame-key-batch':
+            from .qemu_frame_key_batch import strict_plan_request
+            return strict_plan_request(arguments)
         if operation == 'human-monitor-command':
             return (type(arguments) is dict and set(arguments) == {'command-line'}
                     and arguments['command-line'] == 'info registers')
@@ -90,10 +99,11 @@ def passive_dispatch(vm, admission, stack):
             if not _selector(arguments, {'token', 'frame-id', 'points'}):
                 return False
             points = arguments['points']
+            width, height = video_vm_size(vm)
             return (type(points) is list and len(points) <= 256
                     and all(type(point) is dict and set(point) == {'x', 'y'}
-                        and type(point['x']) is int and 0 <= point['x'] < 320
-                        and type(point['y']) is int and 0 <= point['y'] < 200 for point in points))
+                        and type(point['x']) is int and 0 <= point['x'] < width
+                        and type(point['y']) is int and 0 <= point['y'] < height for point in points))
         if operation == 'x-fdisbull-export-video-frame':
             if not _selector(arguments, {'token', 'frame-id', 'filename'}):
                 return False

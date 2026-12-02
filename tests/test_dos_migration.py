@@ -106,13 +106,28 @@ def test_diagnostic_rpc_consumers_remain_unqualified_until_dispositioned():
     output = migration_status(surface='debug.output.read')['rpc_methods'][0]
     diagnostic = migration_status(surface='debugger.execute_command')['rpc_methods'][0]
     assert output['qualification'] == diagnostic['qualification'] == 'unqualified'
-    assert output['current_status'] == 'pending'
+    assert output['current_status'] == 'partial'
+    assert 'debug-diagnostics' in output['native_route']
+    assert 'not the DOSBox ordered diagnostic-record stream' in output['native_route']
     assert diagnostic['current_status'] == 'partial'
     assert diagnostic['legacy_contract']['allowed_commands'] == ['HELP', 'CPU', 'PIC']
     assert diagnostic['legacy_contract']['requires_stopped'] is True
     assert 'runtime_source_matching._descriptors' in diagnostic['consumers']
     assert output['disposition']['status'] == diagnostic['disposition']['status'] == 'open'
     assert migration_status()['default_switch_gate']['eligible'] is False
+
+
+def test_retained_raster_input_routes_are_partial_but_unqualified():
+    report = migration_status(details=True)
+    rows = {row.get('method'): row for key in ('rpc_methods', 'public_methods')
+            for row in report[key]}
+    for method in ('input.mouse.click', 'debug-click', 'debug-click-frame',
+                   'debug-frame-probe'):
+        assert rows[method]['current_status'] == 'partial'
+        assert rows[method]['qualification'] == 'unqualified'
+        assert rows[method]['native_route']
+    assert report['default_backend'] == 'dosbox'
+    assert report['default_switch_gate']['eligible'] is False
 
 
 def test_work_plan_partitions_every_inventory_obligation_once():

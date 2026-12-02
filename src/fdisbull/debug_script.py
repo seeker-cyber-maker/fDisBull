@@ -10,6 +10,7 @@ from functools import wraps
 
 from .debugger import bounded
 from .operation_budget import rpc_budget
+from .qemu_video_checkpoint import VIDEO_SOURCE_PROFILES, video_frame_size, video_vm_size
 from .qemu_video_frame import VIDEO_FRAME_SCRIPT_OPERATIONS, validate_video_frame_script_parameters
 from .qemu_video_frame_state import validate_video_frame_state_parameters
 from .qemu_stopped_control import validate_stopped_control_parameters
@@ -87,7 +88,8 @@ OPERATIONS = {
 def validate_script(script, *, session=None):
     from .debugger import DebugSession
     if (not isinstance(script,dict) or not {'format','steps'}<=set(script)
-            or set(script)-{'format','steps','backend'} or script['format'] != 'fdisbull-script-1'):
+            or set(script)-{'format','steps','backend','video_source_profile'}
+            or script['format'] != 'fdisbull-script-1'):
         raise ValueError('Script requires format=fdisbull-script-1 and steps')
     backend=script.get('backend')
     supported_backends=('wine-qemu','wine-ne','scummvm-agi','scummvm-gob','scummvm-kyra','qemu-machine','qemu-dos','qemu-chip8')
@@ -126,9 +128,20 @@ def validate_script(script, *, session=None):
             from .scummvm_debugger import ScummVMAGISession
             owner=ScummVMAGISession
     outcomes={'breakpoint','watchpoint','guest_time','timeout','exited','pause'}
-    if (backend or actual) == 'qemu-dos':
-        # DOS return/residency leave the owned machine alive. Preserve the
-        # separate 'exited' outcome for native machine termination.
+    vm = getattr(session, 'vm', None)
+    if 'video_source_profile' in script:
+        profile = script['video_source_profile']
+        if (backend not in ('qemu-machine', 'qemu-dos') or type(profile) is not str
+                or profile not in VIDEO_SOURCE_PROFILES):
+            raise ValueError('Script video source profile requires an explicit native QEMU backend and known profile')
+        if session is not None and profile != getattr(vm, 'machine_configuration', {}).get('video_source_profile'):
+            raise ValueError('Script video source profile differs from the live debugger')
+        probe_size = video_frame_size(VIDEO_SOURCE_PROFILES[profile][0])
+    else:
+        probe_size = video_vm_size(vm)
+    if (backend or actual) in (None, 'dosbox', 'dosbox-x', 'dosbox-qemu', 'qemu-dos'):
+        # Both DOS process implementations distinguish a selected program's
+        # return or residency from the native emulator exiting.
         outcomes|={'guest_exit','guest_tsr'}
     if (backend or actual) in ('qemu-machine','qemu-dos'):
         outcomes.add('hook')
@@ -231,6 +244,8 @@ def validate_script(script, *, session=None):
                                 raise ValueError('LE source history records one explicit capture; stepping is unsupported')
                         if op=='le-rewind' and 'count' in params:
                             bounded(params['count'],'count',1,128)
+                    if op in ('click', 'click-frame') and (backend or actual) in ('qemu-machine', 'qemu-dos'):
+                        raise ValueError('Unsupported operation for this backend script: ' + op)
                     operation_owner=owner
                     if session is None and backend is None and op in ENGINE_OPERATIONS and op!='step':
                         # Engine-only saved routes retain the AGI grammar; ordinary
@@ -354,7 +369,13 @@ def validate_script(script, *, session=None):
                                     raise ValueError('Native frame key input requires its ownership extension')
                             if session is not None and op in ('frame-advance','timeline-start',
                                     'timeline-advance','timeline-rewind','timeline-pin'):
-                                if not source_step and not getattr(session,'capabilities',{}).get('frame_timeline'):
+                                capabilities = getattr(session,'capabilities',{})
+                                source_timeline = _source_timeline_step(op, params, backend or actual)
+                                if (op == 'timeline-start' and params.get('frame_source') == 'source-raster'
+                                        and not capabilities.get('source_raster_timeline')):
+                                    raise ValueError('Source raster timeline requires native source stepping and checkpoints')
+                                if (not source_step and not capabilities.get('frame_timeline')
+                                        and not (source_timeline and capabilities.get('source_raster_timeline'))):
                                     raise ValueError('Native frame histories require the renderer-frame fence and full checkpoints')
                                 if session.project.db.in_transaction:
                                     raise ValueError('Native frame histories require a project outside a caller-owned transaction')
@@ -385,6 +406,11 @@ def validate_script(script, *, session=None):
                                 from .external_files import _file_name
                                 _file_name(params['name'])
                         if op=='timeline-start':
+                            source = params.get('frame_source')
+                            if source not in (None, 'renderer', 'source-raster'):
+                                raise ValueError('frame_source must be renderer or source-raster')
+                            if source == 'source-raster' and params.get('period_ns',16666667) != 16666667:
+                                raise ValueError('Source raster timing uses the native stream period')
                             validate_storage(params.get('storage_mode','full'), params.get('keyframe_interval',8), allow_references=True)
                             sizes=[params.get('max_state_bytes',(128 if native_frames else 8)*1024**2),
                                    params.get('max_image_bytes',2*1024**2),
@@ -555,14 +581,15 @@ def validate_script(script, *, session=None):
                         if session is not None and not getattr(session,'capabilities',{}).get('frame_contract'):
                             raise ValueError('Frame probe requires the owned QEMU source-raster contract')
                         from .qemu_video_frame import validate_video_frame_probe
-                        validate_video_frame_probe(**params, allow_references=True)
+                        validate_video_frame_probe(**params, allow_references=True, frame_size=probe_size)
                     if op in VIDEO_FRAME_SCRIPT_OPERATIONS:
                         if (backend or actual) not in ('qemu-machine','qemu-dos'):
                             raise ValueError('Source video frames require an explicit native QEMU backend')
                         capability = 'video_frame_control' if op == 'video-frame-advance' else 'video_frame_capture'
                         if session is not None and not getattr(session,'capabilities',{}).get(capability):
                             raise ValueError('Source video frames require their native extension and explicit virtual/precise profiles')
-                        validate_video_frame_script_parameters(op, params, allow_references=True)
+                        validate_video_frame_script_parameters(op, params, allow_references=True,
+                                                              frame_size=probe_size)
                     if op == 'video-frame-state-observe':
                         if (backend or actual) not in ('qemu-machine','qemu-dos'):
                             raise ValueError('Source raster state observation requires an explicit native QEMU backend')
@@ -703,6 +730,15 @@ def _suppress_automatic_keeps(function):
     return invoke
 
 
+def _source_timeline_step(op, params, backend):
+    if backend != 'qemu-dos' or not op.startswith('timeline-'):
+        return False
+    if op != 'timeline-start':
+        return True
+    return (params.get('frame_source') == 'source-raster'
+            or 'timeline' in params and params.get('frame_source') is None)
+
+
 @rpc_budget
 @_suppress_automatic_keeps
 def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_step=None, _bindings_out=None):
@@ -738,8 +774,11 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
         in ('qemu-machine','qemu-dos') and bool(getattr(session,'capabilities',{}).get('frame_step')))
     capabilities = (getattr(session,'capabilities',{}) if native_frames or source_steps else
                     getattr(getattr(session,'rpc',None),'capabilities',{}))
+    backend = getattr(session,'metadata',{}).get('backend')
     if any(step['op'] in frame_operations and not (native_frames and step['op']=='frame-inputs')
-            and not (source_steps and step['op']=='frame-advance') for step in steps):
+            and not (source_steps and step['op']=='frame-advance')
+            and not (isinstance(capabilities,dict) and capabilities.get('source_raster_timeline')
+                     and _source_timeline_step(step['op'],step,backend)) for step in steps):
         if not isinstance(capabilities,dict) or not capabilities.get('frame_timeline'):
             raise ValueError('Frame/timeline script operations require backend frame_timeline capability')
     for step in steps:
@@ -769,7 +808,9 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
         return normalized
     frame_owned_before = None
     native_key_tracking = native_frames and bool(capabilities.get('frame_key_ownership'))
-    track_restored_input = ((not native_frames or native_key_tracking) and isinstance(capabilities,dict) and capabilities.get('frame_timeline')
+    timeline_input = isinstance(capabilities,dict) and (
+        capabilities.get('frame_timeline') or capabilities.get('source_raster_timeline'))
+    track_restored_input = ((not native_frames or native_key_tracking) and timeline_input
                            and any(step['op'] in restore_operations for step in steps))
     track_native_edges = native_key_tracking and any(step['op'] in ('frame-inputs','timeline-advance') for step in steps)
     if track_restored_input or track_native_edges:
@@ -904,14 +945,15 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if step['op'] == 'frame-probe' and (getattr(session,'backend_name',None)
                     or getattr(session,'metadata',{}).get('backend')) in ('qemu-machine','qemu-dos'):
                 from .qemu_video_frame import validate_video_frame_probe
-                validate_video_frame_probe(**params)
+                validate_video_frame_probe(**params, frame_size=video_vm_size(getattr(session, 'vm', None)))
                 params['timeout_ms'] = min(params.get('timeout_ms', 1000), remaining)
             if step['op'] == 'frame-advance' and source_steps:
                 from .qemu_frame_step import validate_source_frame_advance
                 validate_source_frame_advance(**params)
                 params['timeout_ms'] = min(params.get('timeout_ms', 10000), remaining)
             if step['op'] in VIDEO_FRAME_SCRIPT_OPERATIONS:
-                validate_video_frame_script_parameters(step['op'], params)
+                validate_video_frame_script_parameters(step['op'], params,
+                                                       frame_size=video_vm_size(getattr(session, 'vm', None)))
                 default = 5000 if step['op'] == 'video-frame-advance' else 1000
                 params['timeout_ms'] = min(params.get('timeout_ms', default), remaining)
             if step['op'] == 'video-frame-state-observe':

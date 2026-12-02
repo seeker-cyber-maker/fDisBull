@@ -1,0 +1,198 @@
+{
+  "format": "fdisbull-dosbox-cold-parent-psp-candidate-evidence-1",
+  "date": "2026-12-01",
+  "status": "bounded candidate qualification",
+  "candidate": {
+    "executable_sha256": "bab81ba19db7014236ca8ee729f44d3d5624d8f18c30281e2a9fcebb345a2fda",
+    "executable_bytes": 19116856,
+    "built_local": "2026-11-25 08:58:08",
+    "private_copy_path_included": false
+  },
+  "source_provenance": {
+    "build_worktree": "fDisBull-dosbox-cold-psp-candidate-20261125-v2",
+    "gitdir_present": false,
+    "gitdir_note": "The worktree .git file points at a removed /Volumes/CACHE path, so the built commit cannot be read back.",
+    "patches": {
+      "candidate-regenerated.patch": "363de97eb39b149aef5af5e7bc8b7aa175b673dee124f506587c9b3bd56e7a00",
+      "pre-compile-fix.patch": "363de97eb39b149aef5af5e7bc8b7aa175b673dee124f506587c9b3bd56e7a00",
+      "manual-patch-before-regeneration.patch": "9f944c813f9acf21918923591f6dee4da25217d33324ae41f61f54c6162e8267"
+    },
+    "build_logs": [
+      "build-cold-parent-serial-attempt1.log",
+      "build-cold-parent-serial-attempt2.log",
+      "build-cold-parent-serial-attempt3.log",
+      "build-cold-parent-serial-attempt4.log"
+    ],
+    "build_note": "Four serial attempts completed their make/link stages with only a missing-search-path ld warning. The recorded patch hash does not match the candidate patch hash in the 2026-11-25 record, so this binary's exact source delta is not independently reproduced.",
+    "candidate_patch": {
+      "sha256": "363de97eb39b149aef5af5e7bc8b7aa175b673dee124f506587c9b3bd56e7a00",
+      "files": 37,
+      "identity_sites": 5,
+      "file_set_equals_release_patch": true
+    },
+    "patch_relationship": {
+      "patch_text_delta_lines": 530,
+      "patch_text_delta_sha256": "64ec5d3118b524f922371bd5ab98cf670d5ec7be30d33df2d0ca311361312a8d",
+      "artifact": "release-to-candidate.patch-text.diff",
+      "note": "This is a diff between the two patch texts, not a source-applicable incremental patch."
+    },
+    "tree_files": [
+      {
+        "path": "src/agent/server/agent_server.cpp",
+        "sha256": "e71383af51697dc19f575c003d643605071a3676f9f5296419f8bdf986058a76"
+      },
+      {
+        "path": "src/misc/savestates.cpp",
+        "sha256": "6071482ecfcc6ec37b0d3da2c98690d9f1994c55a171bd9257b56e533fd14eb7"
+      }
+    ],
+    "reverse_check": {
+      "files_patched": 37,
+      "mismatches": [
+        {
+          "path": "src/agent/server/agent_server.cpp",
+          "failed_hunks": "5 of 42"
+        },
+        {
+          "path": "src/misc/savestates.cpp",
+          "failed_hunks": "1 of 1"
+        }
+      ]
+    },
+    "observed_tree_extra": "The built tree adds agent_allow_program_mismatch handling in savestates.cpp and further agent_server.cpp edits that are absent from the candidate patch.",
+    "baseline_verification": {
+      "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
+      "source": "joncampbell123/dosbox-x at the documented baseline commit",
+      "baseline_files_fetched": 29,
+      "files_created_by_patch": 8,
+      "note": "The baseline contains src/agent, so the patch targets existing agent sources."
+    },
+    "forward_check": {
+      "candidate_patch_applied_cleanly": true,
+      "files_patched": 37,
+      "files_equal_to_built_tree": 35,
+      "files_differing": [
+        "src/agent/server/agent_server.cpp",
+        "src/misc/savestates.cpp"
+      ],
+      "delta_patch": "built-tree-delta.patch",
+      "delta_patch_sha256": "3036fbff8f095b59d8b30f341609bf6ba17e01c86698be6ffb08e562fd7d69f6",
+      "delta_patch_lines": 306,
+      "composition_verified": true,
+      "composition": "The baseline and both patches reproduce all 37 patched files byte for byte."
+    },
+    "reverse_check_note": "The earlier reverse check failed in the same two files; the forward composition check supersedes it as the provenance route."
+  },
+  "runtime_inputs": {
+    "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "freedos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"
+  },
+  "test_source_hashes": {
+    "tests/test_dos_guest_exit.py": "8575ff6f6faf627e9fda5a1f895a0d110bf099c7d4dda2511c735372feeaa5f4",
+    "tests/test_paired_com_checkpoint_input_native.py": "5fad51c62b8db8e3de6cd60447140ded06e1f05e846c21068f98b77c9a080dc0"
+  },
+  "test_runs": [
+    {
+      "selection": "tests/test_dos_guest_exit.py",
+      "guards": {
+        "FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY": "1"
+      },
+      "passed": 18,
+      "failed": 0,
+      "duration_seconds": 8.82
+    },
+    {
+      "selection": "tests/test_paired_com_checkpoint_input_native.py",
+      "guards": {
+        "FDISBULL_REQUIRE_DOSBOX_COLD_COM_GUEST_EXIT": "1"
+      },
+      "passed": 1,
+      "failed": 0,
+      "duration_seconds": 13.09,
+      "observations": {
+        "cold": {
+          "dosbox": {
+            "guest_exit_observed": true,
+            "guest_exit_code": 37,
+            "key_byte": 107,
+            "marker": 165,
+            "owner_returncode": 0
+          },
+          "qemu": {
+            "guest_exit_observed": true,
+            "guest_exit_code": 37,
+            "key_byte": 107,
+            "marker": 165,
+            "owner_returncode": 0
+          }
+        }
+      }
+    },
+    {
+      "selection": "tests/test_paired_com_checkpoint_input_native.py",
+      "guards": {},
+      "passed": 1,
+      "failed": 0,
+      "duration_seconds": 11.16,
+      "note": "Default non-strict gate remains qualified."
+    }
+  ],
+  "comparisons": {
+    "pre_parent_candidate": {
+      "executable_sha256": "b9c1e0510b413032cab5e034573c3845dbe1e6ed6ba66001dc49bb15b998fa36",
+      "tests": "16 passed, 2 failed",
+      "failures": [
+        "test_cold_parent_restore_tracks_ancestor_while_child_is_current: state.load returned State compatibility mismatch (STATE_FAILED)",
+        "test_cold_restore_rejects_forged_process_identity_psp: generic identity error instead of the expected ancestor-validation message"
+      ]
+    },
+    "installed_binary": {
+      "executable_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+      "strict_paired_gate": "fails in 1.01 s with the missing dos_process_identity preflight",
+      "default_paired_gate": "1 passed in 12.35 s"
+    }
+  },
+  "decision": "The parent/ancestor candidate qualifies the strict DOSBox-X cold guest-exit gate and the parent-selected-PSP cold restore for the authored COM routes at current host source. The installed 0.33.0 binary remains unqualified for strict cold exit and the candidate is not installed or selected by default.",
+  "qualification_limits": [
+    "Authored COM routes only; each engine retains its own native checkpoint format.",
+    "Identity metadata is trusted only inside a compatible project artifact and is not cryptographically authenticated.",
+    "The built-tree delta is derived by diffing the built tree; the composition is reproducible but the delta is not independently authored, and the fork worktree repository is gone.",
+    "The rebuilt binary used Homebrew clang 23.1.6 and NASM 3.02, not the candidate's original toolchain, so byte identity with the candidate is not established.",
+    "No arbitrary DOS application, child-current foreign process, or general DOSBox/QEMU parity claim.",
+    "No installation, default-backend switch, CI run, merge, or release.",
+    "The rebuild was local and is not packaged, installed, or activated."
+  ],
+  "release_context": {
+    "tag": "v0.34.1",
+    "installed_backend_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "installed_backend_note": "The 0.34.1 release backend symlink resolves to the same 0.33.0 backend binary used for the failing strict gate.",
+    "release_bridge_patch_sha256": "bc0ca8c93deaf6cb96eea91e39176b2713ab333e29bfefcf730e1a1d3c75eb2f",
+    "release_bridge_patch_files": 37,
+    "release_bridge_patch_identity_sites": 0
+  },
+  "rebuild": {
+    "date_utc": "2026-12-01T16:05:32Z",
+    "source_composition": "baseline 029bd65c + candidate-regenerated.patch + built-tree-delta.patch",
+    "build_host": {
+      "platform": "macOS arm64",
+      "compiler": "Homebrew clang 23.1.6",
+      "sdl2": "2.32.74",
+      "nasm": "3.02",
+      "make_jobs": 6
+    },
+    "configure_flags": "--enable-sdl2 --enable-debug=heavy --enable-dosbox_agent --disable-avcodec --disable-libslirp --disable-libfluidsynth",
+    "pipeline_result": {
+      "autogen_exit": 0,
+      "configure_exit": 0,
+      "make_exit": 0
+    },
+    "rebuilt_executable_sha256": "f412b816648d7aee3a0ebe924a1bcf1ffe37f678da5ace9d6078dc0e3cf308ab",
+    "rebuilt_executable_bytes": 20379288,
+    "private_cache_basename": "dosbox-x-rebuild-20261201",
+    "gates": {
+      "tests/test_dos_guest_exit.py": "18 passed in 9.03 s",
+      "strict paired COM": "1 passed in 11.29 s"
+    },
+    "note": "The candidate and rebuild have different binary hashes. Both passed the recorded gates. The original build inputs were insufficient to attribute the binary difference."
+  }
+}

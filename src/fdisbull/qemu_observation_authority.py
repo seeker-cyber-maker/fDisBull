@@ -5,6 +5,7 @@ socket/descriptor use, independent controllers and native/device mutations are
 explicitly outside this authority. One observation holds the existing VM lock.
 """
 from __future__ import annotations
+from .qemu_ram import low_ram_end
 
 from contextlib import contextmanager
 from copy import deepcopy
@@ -20,7 +21,8 @@ from .dosbox_rpc import DebuggerError
 
 _UNSET = object()
 _QMP_QUERIES = frozenset({'query-status', 'query-replay', 'x-fdisbull-query-clock',
-    'x-fdisbull-query-video-frame', 'x-fdisbull-query-frame-keys', 'x-fdisbull-query-input'})
+    'x-fdisbull-query-video-frame', 'x-fdisbull-query-frame-keys',
+    'x-fdisbull-query-frame-key-repeat', 'x-fdisbull-query-input'})
 _EXPORT_NAME = re.compile(r'video-frame-[0-9a-f]{32}\.ppm\Z')
 _REPLY_LIMIT = 128 * 1024
 
@@ -60,8 +62,7 @@ def _state(context, vm):
 def _ranges(vm, values):
     if type(values) not in (tuple, list) or len(values) > 64:
         raise ValueError('Observation RAM ranges must be a bounded sequence')
-    ram_end = min(getattr(vm, 'machine_configuration', {}).get('memory_mib', 0) << 20,
-                  0xc0000000)
+    ram_end = low_ram_end(getattr(vm, 'machine_configuration', {}))
     result = []
     total = 0
     for value in values:
@@ -212,6 +213,8 @@ class _Admission:
         self.max_reply_bytes = _REPLY_LIMIT if authority is not None and authority._active else None
 
     def dispatch(self):
+        from .qemu_frame_read import check_frame_read_client
+        check_frame_read_client(self.client)
         _remaining(self.deadline)
         authority = self.authority
         if authority is None:
@@ -228,6 +231,8 @@ class _Admission:
         self.dispatched = True
 
     def event(self, value):
+        from .qemu_frame_read import check_frame_read_client
+        check_frame_read_client(self.client)
         if self.authority is not None:
             from .qemu_session_revision import session_revision
             session_revision(self.authority.vm).effect()

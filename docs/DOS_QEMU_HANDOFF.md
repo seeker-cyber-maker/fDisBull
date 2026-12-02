@@ -1,5 +1,1782 @@
 # DOSBox-X to QEMU: migration plan and handoff log
 
+## Strict cold DOS exit on the authored COM (2026-12-01)
+
+The strict DOSBox-X cold guest-exit gate remains unqualified on the installed
+binary and is now localized. The selected layers bridge issues no `dos_process_identity` from
+`state.save`, so a fresh owner restores the authored COM but cannot arm
+selected-process exit tracking. The restored guest returns to DOS, and `run()`
+times out at BIOS `F000:CA64` (guest 319 ms, 428 PIC ticks) instead of
+reporting exit 37. The opt-in gate now fails with that cause in about one
+second rather than after the child timeout; the default non-strict paired gate
+still passes in 12.35 s. Host-side identity validation already exists and is
+covered separately, so closing the gap needs a bridge build that issues the
+saved selected-PSP identity; adopting a restored current PSP host-side would
+risk reporting a foreign process exit.
+
+A later candidate does close these gates at current host source. Binary
+`bab81ba19db7014236ca8ee729f44d3d5624d8f18c30281e2a9fcebb345a2fda` (built
+2026-11-25 08:58) passes `tests/test_dos_guest_exit.py` 18/18 under the
+cold-identity guard in 8.82 s, including parent-selected-PSP ancestor tracking
+and forged-PSP rejection, and passes the strict paired authored-COM gate in
+13.09 s with cold exit 37 on both engines; its default gate passes in 11.16 s.
+The earlier pre-parent candidate `b9c1e051...` passes 16/18: the ancestor and
+forged-identity cases fail closed with different errors. The installed
+0.33.0 binary still fails the strict gate at the identity preflight; the
+0.34.1 release backend resolves to that same binary. Release v0.34.1's
+37-file bridge patch contains no identity code; the candidate patch keeps the
+same file set and adds five identity sites, with the 530-line patch-text delta
+stored beside the evidence. The candidate is not installed. Its source is now
+reproducible: the candidate patch applies cleanly to upstream baseline
+`029bd65c` and reproduces 35 of 37 files; the two remaining files carry the
+parent/ancestor edits in a 306-line built-tree delta, and baseline plus both
+patches reproduces all 37 patched files byte-for-byte (`built-tree-delta.patch`,
+SHA-256 `3036fbff...`). The delta is derived by diffing the built tree, the
+fork worktree is gone. A rebuild from the composed source (Homebrew clang
+23.1.6, SDL2 2.32.74, NASM 3.02, `make -j6`) produced a new binary
+`f412b816...` that passes the identity suite 18/18 in 9.03 s and the strict
+paired gate in 11.29 s; the rebuild and the candidate have different hashes. The cause of the difference is unverified.
+
+[Candidate and rebuild evidence](evidence/dosbox-cold-parent-psp-candidate-2026-12-01) · [Installed bridge evidence](evidence/qemu-cold-exit-strict-2026-12-01)
+
+## Public nested DOS/TSR route and current SB16 count (2026-11-24)
+
+The paired authored parent now runs a nonresident child, an AH=31h resident
+child and an INT 27h resident child through saved scripts to the parent
+continuation. Public JSON then observes each child's DOS status, the callable
+INT 60h handler result in AX for resident cases and the selected parent's
+normal exit. Both DOSBox-X and QEMU pass with the same parent/child bytes and
+original boot image preserved. The existing direct-Python pair independently
+checks the resident vector, handler bytes and MCB owner. Seven related paired
+native cases pass on the selected macOS binaries, with zero failures or skips.
+The separate COM exit smoke test passes. This advances public route coverage,
+but a DOSBox arbitrary-memory JSON read and broader group contracts remain open.
+
+The current QEMU source tree contains the corrected SB16 Bx/Cx stereo count
+arithmetic, and four paired unsigned 8-bit mono/stereo FIFO count cases pass on
+its selected executable. Signed 16-bit count and actual Doom audio fidelity on
+this producer remain separate acceptance work. The [local evidence](evidence/qemu-public-dos-parity-2026-11-24/README.md)
+pins binaries, inputs and private JUnit receipts. The broad macOS host run is
+retained as failed: eight child-process import failures pass when the source
+path is exported, while two failures and 23 setup errors require Linux ELF
+tooling. This slice does not claim a full-suite pass. Every formal surface and
+campaign remains unqualified; DOSBox-X stays default. No CI, merge, release or
+shared installation occurred.
+
+## High-backed CMPXCHG16B layer binding (2026-11-24)
+
+The same DOS MZ long-mode witness now maps its linear 16-byte operand at
+`0x130000` to physical `0x100802000`, above 4 GiB. It marks both low
+physical aliases with `0f0b` bytes so an accidental 32-bit wrap or
+identity-map selection cannot satisfy the comparison. Bochs independently
+checked the guest PTE and its `page` mapping in sparse high RAM. QEMU
+checked virtual bytes against the high physical backing.
+
+The public QEMU layer adapter can now bind a long-mode linear execute
+layer through a bounded four-level walk to a high physical page. This path
+requires a native physical64 layer observer and a declared high RAM bank.
+The walk permits physical address bits 32–39; wider or reserved entries
+fail closed. High RAM layer writes remain refused. Owned checkpoint
+RIP/RSP fences still use their low-physical default, so this change does
+not claim high-backed code or stack checkpoint admission.
+
+Plain and LOCK CMPXCHG16B matched Bochs at low and high backing, live and
+after each engine's unprimed cold restore. Every case retained the three
+guest write faults, failed-compare overlay preservation, matched-store
+notification, complete 16-byte RAM and unchanged low aliases. The
+receiving QEMU session began in real mode with paging off and restored
+its high-backed active layer. A prior low-backed owned checkpoint made
+by the earlier tool package also restored and continued under the new
+package with identical observations and a fresh layer ID.
+
+The frozen native QEMU image remains SHA-256
+`7b086a0a6e580114852fe2d27fedcd04a82e4401380263037bce110111ccb79e`.
+The new local host wheel is
+`84ee5c22f73521074bfb0f671cd0e730b9229596cc97a59ba2460614148149d3`.
+Five paired/preservation native cases and 228 focused host checks passed.
+The package also replayed 12 earlier code captures and nine traces.
+Only a 4 KiB high operand page was exercised natively; 2 MiB and 1 GiB
+high leaf handling has offline walker tests. Parallel TCG, later device
+faults and full DOSBox-X replacement parity remain open. DOSBox-X stays
+the default. No CI was run.
+
+See the [paired test](../tests/test_qemu_cmpxchg16b_fault_retry_native.py),
+the [native candidate](../native/qemu-cmpxchg16b-fault-retry/README.md)
+and the [Bochs procedure](../native/bochs-pae-reference/README.md#compare-cmpxchg16b-page-fault-retry-and-cross-page-watchpoints).
+
+## CMPXCHG16B and page-fault retry with active overlays (2026-11-24)
+
+The nonparallel x86 TCG candidate now handles the full 16-byte failed
+`CMPXCHG16B` writeback without reporting an execute-layer write. A successful
+comparison uses the ordinary observed store, including when the replacement
+equals the current value. The authored DOS MZ guest enters four-level long
+mode, makes its aligned operand read-only before each compare, records the
+guest page fault, changes the PTE, invalidates the translation and retries.
+The target is at physical `0x130000`, below 4 GiB.
+
+For both unlocked and LOCK-prefixed instructions, QEMU and independent Bochs
+observed three write faults with error code 3 and CR2 `0x130000`. The failed
+compare left the initial 16 bytes intact, cleared ZF and kept the execute
+layer active. The changed-value and same-value matches set ZF and reported
+the layer conflict after the instruction, with the following sentinel still
+untouched. Clearing the layer let execution reach the sentinel. The full
+register, memory and guest fault observations matched Bochs before and after
+each engine's unprimed cold restore. Each receiving QEMU process began in
+real mode without paging, then restored the active layer from the public
+owned-machine checkpoint. The older QEMU candidate instead reported an
+execute-layer conflict at the failed comparison.
+
+The owned checkpoint now fences canonical RIP and RSP pages in four-level
+long mode using a bounded page-table walk and physical/virtual byte
+comparison. This permits the active-layer test through the public DOS
+process debugger. It admits low physical RAM only, refuses unsupported
+long-mode features and task context, and does not claim active backing
+identity beyond the compared pages.
+
+The native patch also checks both sides of a cross-page access for watchpoints
+before either dirty callback. A high-backed 4 KiB PAE split store with a
+second-page GDB watchpoint committed its complete DWORD and stopped with
+the sentinel untouched, live and after cold restore, matching Bochs. The
+predecessor produced the same visible result because the x86 GDB watchpoint
+stops after access; this trial establishes preservation, not a distinct
+stop-before-access improvement. This initial trial used low physical
+backing; the later high-backed qualification is recorded above. Later
+MMIO or device faults and parallel TCG remain unqualified.
+
+The frozen QEMU image is SHA-256
+`7b086a0a6e580114852fe2d27fedcd04a82e4401380263037bce110111ccb79e`;
+the independent Bochs reference is
+`06a966b0eb29f20540b8e17956d426a222f3ff15e64dfdb5554e61ab841c0641`.
+The final bound local batch passed all three paired native cases, eight
+selected native preservation cases and 500 host checks. The packaged host
+modules matched source byte-for-byte and replayed 12 earlier code captures
+plus nine traces from six isolated database copies. No CI was run.
+
+See the [native candidate](../native/qemu-cmpxchg16b-fault-retry/README.md)
+and the [authored paired test](../tests/test_qemu_cmpxchg16b_fault_retry_native.py).
+DOSBox-X remains the default.
+
+## CMPXCHG8B and second-page store overlays (2026-11-24)
+
+The nonparallel native x86 path now treats the failed CMPXCHG8B writeback
+as an access that preserves the execute overlay. The comparison still
+performs its architectural eight-byte write cycle. A match reports the
+overlap after the instruction completes, including a match that writes the
+existing value. The same path handles locked and unlocked CMPXCHG8B.
+
+The authored guest batches a sibling write, a failed compare, a changed-value
+match, a same-value match and a DWORD store crossing a physical 4 KiB subpage
+boundary. Its initial atomic operand is `8877665544332211` in memory. The
+failed compare loads EDX:EAX with `11223344:55667788` and clears ZF. The match
+changes memory to `1122334455667788` and sets ZF. After rebinding the overlay,
+the same-value match sets ZF and reports another conflict.
+
+The separate DWORD at linear `0x401ffd` spans physical `0x100801ffd` through
+`0x100802000`. Its overlay covers only the last byte on the second subpage.
+The instruction commits all four bytes as `d4c3b2a1` before QEMU stops. The
+following sentinel remains at `90`. The existing cross-page store path
+supplies this behavior. The native patch changes the CMPXCHG8B path.
+
+The paired fixture compares QEMU with independent Bochs register, ZF,
+memory, page-table and post-instruction observations. Each mode and prefix
+combination reuses one startup and repeats from the engine's own checkpoint
+in a fresh process. QEMU restores the initial active execute overlay after
+starting in real mode with paging, PAE and PSE off. The split-store stage is
+then armed in the restored session.
+
+All six paging-mode and prefix combinations passed live and after cold
+restore. The DWORD write stopped at linear `0x402198` for the plain variant
+and `0x40219b` for the variant with locked comparisons. Bochs independently
+reproduced the complete eight-byte atomic value, four-byte split value and
+each post-instruction PC. An offline read of Bochs's saved CPU, page tables
+and sparse RAM confirmed the initial operands and backing.
+
+The split operand ends just before an LE relocation at offset `0x2001`.
+The buffer leaves that relocation intact. The native executable was frozen
+throughout the local qualification. Paging-fault retry, later watchpoint
+faults, parallel execution, CMPXCHG16B and plugin callback parity remain
+open.
+
+See the [native patch and scope](../native/qemu-atomic-overlay-batch/README.md)
+and the [local test procedure](../native/bochs-pae-reference/README.md#compare-cmpxchg8b-and-split-store-overlays).
+DOSBox-X remains the default.
+
+## Scalar CMPXCHG overlay notification on dirty high pages (2026-11-24)
+
+The native nonparallel x86 path preserves CMPXCHG's writeback cycle on a
+failed comparison. It suppresses execute-layer notification for that one
+writeback. A matching comparison uses the ordinary observed store, even
+when the replacement equals the current RAM value.
+
+The fixture dirties the watched physical subpage with a sibling store,
+then compares against the overlaid byte at linear `0x401f01` and physical
+`0x100801f01`. A mismatch loads `90` into AL, leaves RAM at `90`, and clears
+ZF. The next comparison writes `5a` and sets ZF. QEMU reports the layer fault
+just after the matched instruction. Clearing the fault and rebinding the
+overlay lets the guest attempt a same-value match, which reports the same
+fault with RAM still at `5a`. The following sentinel is unchanged at either
+notification boundary.
+
+The paired test covers 4 KiB PAE, 2 MiB PAE, and 4 MiB PSE-36 with both
+locked and unlocked scalar memory instructions. Bochs supplies independent
+post-instruction PCs, physical translation, visible RAM and arithmetic
+flags. QEMU starts its receiving process in real mode with paging, PAE and
+PSE off and restores the active layer with the checkpoint. Bochs starts a
+fresh process directly from its own saved state.
+
+All six paging-mode and prefix combinations passed live and after unprimed
+cold restore. The final local run completed the locked 2 MiB PAE and 4 MiB
+PSE-36 comparisons on the frozen candidate. In each phase, a mismatch left
+the layer active and RAM at `90`. A changed-value match and a same-value
+match each stopped after the instruction, with RAM at `5a`, ZF set, and
+the following sentinel at `90`.
+
+For locked instructions, the stopped linear PCs were `0x402133` after the
+changed-value match and `0x402146` after the same-value match in every paging
+mode. The arithmetic flags were `0x885` after the failed comparison and
+`0x44` after each matched comparison. Bochs independently reproduced these
+flags, the high physical mapping and both stop PCs before and after restore.
+
+The predecessor raised the conflict at the mismatch in all three mappings,
+with or without LOCK. A separate real-mode control covered byte, word and
+doubleword comparisons, including same-value matches for both prefixes.
+
+See the [native patch and scope](../native/qemu-cmpxchg-overlay/README.md) and
+the [Bochs test procedure](../native/bochs-pae-reference/README.md#compare-cmpxchg-outcomes-on-dirty-pages).
+DOSBox-X remains the default.
+
+## Immediate overlay write stops on dirty high pages (2026-11-24)
+
+The guest wrote a sibling byte and then the byte covered by an execute
+layer in a single uninterrupted debugger run. The writer ran on a different
+4 KiB subpage. In all three mappings the watched guest address
+`0x401f01` resolved to physical `0x100801f01`. Bochs checked the mapping
+through its debugger and an independent walk of its guest page tables.
+
+| QEMU result | Previous high-execute build | Dirty-page candidate |
+| --- | --- | --- |
+| Stop PC | `0x402115`, past the sentinel | `0x40210e`, before the sentinel |
+| Sibling / watched / sentinel RAM | `a5 / 5a / cc` | `a5 / 5a / 90` |
+| Stop reason | Fallback breakpoint | Native execution-layer write conflict |
+
+The table held for 4 KiB PAE, 2 MiB PAE and 4 MiB PSE-36, both live and
+after cold restore. Each new QEMU receiver started in real mode with paging,
+PAE and PSE disabled. Loading its checkpoint restored the control registers
+and re-established the active layer in the new session. Bochs supplied the
+PC and all three RAM bytes at the two store boundaries from both its original
+process and a fresh process started directly from its own checkpoint.
+The low 32-bit alias of the QEMU target retained `90`. Clearing the fault
+allowed the sentinel store to execute and change its byte to `cc`.
+
+A separate word-store control touched the overlaid byte with the second byte
+of the store and wrote its existing value. The candidate still stopped there.
+An FXSAVE control exercised a prepared memory span. An untouched byte within
+the span kept its overlay, adjacent FPU fields were written, and a later
+explicit write to the watched byte stopped before its sentinel.
+
+This qualification covers ordinary CPU stores to execute overlays. Direct
+page-table A/D updates, conditional atomics and replay of multi-access
+instructions with side effects remain open. DOSBox-X remains the default.
+See the [native candidate](../native/qemu-dirty-overlay/README.md) and the
+[local Bochs procedure](../native/bochs-pae-reference/README.md#compare-writes-to-overlaid-bytes-on-dirty-pages).
+
+## High-backed execute capture with active overlays (2026-11-24)
+
+The physical64 QEMU candidate captured an active execute overlay at the
+stopped LE instruction `000c:1400` while a different overlay was active at
+its wrapped 32-bit alias. The three fixtures placed the instruction at
+`0x100810400` (4 KiB PAE), `0x100a01400` (2 MiB PAE), and `0x100c01400`
+(4 MiB PSE-36). Each execute layer was bound by translating the guest linear
+address to its physical backing before activation.
+
+| Stopped observation | High instruction | Wrapped low alias |
+| --- | --- | --- |
+| Underlying RAM | `46 cb` | `0f 0b` |
+| Native execute view | `4e cb` | `f0 0b` |
+
+For each mapping, the public debugger exported 15 bytes from both views before
+and after unprimed cold restore. All 12 captures matched the independent Bochs
+comparison. Bochs's original CPU, page tables and saved RAM supplied the raw
+reference. After saving the raw state, each Bochs owner substituted `4e` at
+the high physical byte in its own RAM. QEMU and Bochs both executed `DEC ESI`
+and decremented ESI by one in all six paired instruction steps.
+
+Each receiving QEMU process started in real mode with paging, PSE and PAE off.
+Restoring the checkpoint reconstructed both execution layers before the first
+capture, with fresh layer IDs bound to the receiver's epoch. The stopped
+registers matched the producer's. Each layered artifact records its active
+layer IDs, and the execute view identifies the native observer, binary,
+generation and override count. These artifacts are runtime observations.
+
+The native command refused stale backing, a read outside the high RAM bank,
+and a wrapping address range. A separate control confirmed high RAM layer
+writes are still refused. Eager notification of every guest write to an
+already-dirty page remains unqualified. The previous QEMU binary retains
+its empty-overlay capture path. DOSBox-X remains the default. See the
+[local reference procedure](../native/bochs-pae-reference/README.md#compare-active-execute-overlays)
+and the [native candidate manifest](../native/qemu-high-execute/source-manifest.json).
+
+## One-shot high-backed LE capture (2026-11-24)
+
+The public QEMU-DOS debugger captured a 15-byte linear extent from the same
+stopped LE instruction at `000c:1400` (linear `0x401400`) in three native
+FreeDOS fixtures. The adapter checked the stopped CPU, verified the launch RAM
+topology and native input identities, walked the page tables, and compared
+QEMU's physical and virtual reads. It repeated the observations before saving
+the artifact.
+
+| Paging mode | Physical address of the first capture byte |
+| --- | --- |
+| PAE, 4 KiB | `0x100810400` |
+| PAE, 2 MiB | `0x100a01400` |
+| PSE-36, 4 MiB | `0x100c01400` |
+
+All 12 RAM and execute captures matched Bochs 3.1 over the full 15 bytes, both
+at the original stop and after unprimed cold restore. Each QEMU receiver
+started in real mode with paging, PSE and PAE disabled. It restored its own
+checkpoint with no live LE binding. Both engines read `46 cb` at the high
+code addresses and `0f 0b` at their wrapped 32-bit aliases. A separate walk
+of Bochs's saved CPU and RAM confirmed the backing. After each QEMU process
+exited, offline analysis resolved the stopped instruction to LE object 1,
+offset `0x1400`. The capture left the stopped registers intact. The PAE
+comparison retains the known QEMU TCG accessed bit in the PDPTE.
+
+The pinned QEMU binary accepts 32-bit addresses in its execution-overlay
+observer. For a high execute capture the adapter checks the native overlay
+generation, override count and fault status before and after reading the
+bytes. A nonempty or faulted execution overlay prevents that capture. Offline
+analysis can recheck the stored bytes and translations. The overlay status is
+a live observation. Writable high-address layers and general DOSBox-X parity
+remain open. DOSBox-X remains the default. See the
+[local test procedure](../native/bochs-pae-reference/README.md#one-shot-high-backed-capture).
+
+## High physical backing for 4 MiB PSE-36 LE tracking (2026-11-24)
+
+The QEMU-DOS debugger and Bochs 3.1 independently executed a FreeDOS LE
+fixture using legacy 4 MiB pages. The guest enabled CR4.PSE, left CR4.PAE
+clear, and wrote both code copies above 4 GiB. CPUID leaf 1 reported PSE and
+PSE-36 in both engines. QEMU used the qualified TCG binary and the opt-in PC
+profile with a 32 MiB high RAM bank.
+
+| Guest stop | Physical instruction address | 32-bit PDE at `0x300004` |
+| --- | --- | --- |
+| First visit at `000c:1400` | `0x100801400` | `0x008020a3` |
+| Same selector and offset after remap, at checkpoint | `0x100c01400` | `0x00c020a3` |
+| Subsequent visit at `001c:1400` | `0x100c01400` | `0x00c020a3` |
+
+In these PDEs bit 13 supplies physical address bit 32, as specified in the
+[Intel system programming manual, §4.3](https://www.intel.la/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-3a-part-1-manual.pdf).
+Both engines matched on the raw PDE, native instruction bytes and physical
+backing at all 35
+source-bound hot stops and 28 source-bound restored stops. Four stops per
+phase were outside the LE. The full 39-stop hot sequence included two remap
+cycles. After cold restore each engine reproduced the entire 32-stop suffix.
+
+The fresh QEMU receiver entered DOS with paging disabled and CR4 zero. At
+the first restored stop, CR3 was `0x300000`, CR4 was `0x10`, and execution
+was at `000c:1400`. A separate walk of the saved Bochs CPU and sparse RAM
+files recovered the same PDE and instruction address. The high addresses
+contained `46 cb`. Their low aliases contained `0f 0b` (UD2). The previously
+observed LDT descriptor accessed bit differed between engines (`9a` in QEMU
+and `9b` in Bochs).
+
+This run qualifies the two guest-authored mappings inside the tested high
+bank. In a separate cold receiver, the public one-shot `capture_code` call at
+the same instruction raised `Layer requires an observed RAM mapping: unsupported`.
+At that time the operation used the generic 4 KiB layer walker. The one-shot
+capture result above supersedes that failure for the three tested mappings. Other high address bits and full DOSBox-X replacement remain open.
+DOSBox-X remains the default. See the [local test procedure](../native/bochs-pae-reference/README.md).
+
+## High physical backing for PAE LE tracking (2026-11-24)
+
+QEMU and Bochs 3.1 ran the same guest-authored FreeDOS remap twice and
+restored the checkpoint in separate, unprimed processes. On each visit the
+LE object and offset stayed the same while the guest changed the mapping.
+
+| PAE code page | First visit at `000c:1400` | Checkpoint at `000c:1400` | Next visit at `001c:1400` |
+| --- | --- | --- | --- |
+| 4 KiB | `0x100801400` | `0x100810400` | `0x100810400` |
+| 2 MiB | `0x100801400` | `0x100a01400` | `0x100a01400` |
+
+For each page size, the two engines matched on 39 hot stops and all 32
+remaining stops after cold restore. The 35 hot and 28 restored LE stops
+matched on instruction bytes and guest physical backing, including the
+Bochs debugger's native MMU translation. Four stops in each phase fell
+outside the LE. Both engines read `46 cb` at both high code addresses and
+`0f 0b` at both wrapped 32-bit addresses. QEMU started the restore session
+in real mode with CR4 zero and restored protected execution with
+`CR3=0x300000` and `CR4=0x30`. The first Bochs observation after restore
+matched its saved CPU context and clock.
+
+An independent walk from the Bochs saved CPU and RAM recovered each
+checkpoint address and its code bytes. The readback used the saved allocation
+map and accounted for the 3–4 GiB PCI gap in the sparse RAM file. The two
+previously observed accessed-bit differences persisted in the raw PDPTE and
+LDT code descriptor. Directory and leaf entries agreed exactly.
+
+QEMU's opt-in 64 MiB PC profile places 32 MiB below 4 GiB and 32 MiB
+starting at 4 GiB. The adapter verifies both banks against QEMU's memory map
+on launch and restore. This qualifies the tested mappings in that high bank.
+The 4 MiB PSE-36 follow-up appears above. Wider physical addressing and
+full DOSBox-X replacement remain open. DOSBox-X remains the default. See the [local test procedure](../native/bochs-pae-reference/README.md).
+
+## Independent PAE reference for protected LE tracking (2026-11-24)
+
+The opt-in local comparison uses [Bochs 3.1](../native/bochs-pae-reference/README.md)
+and the QEMU-DOS debugger. Both execute the same authored LE carrier on
+FreeDOS. Bochs observes its own control registers, LDT, instruction bytes
+and physical memory. A debugger-only command invokes the upstream snapshot
+writer at the stopped instruction. The Bochs receiver starts another process
+with the native restore option and reads its state before the first step.
+The QEMU receiver starts with paging disabled at DOS program entry, restores
+its own machine checkpoint and binds the original LE in a new capture epoch.
+
+| PAE code page | First visit at `000c:1400` | Checkpoint at `000c:1400` | Next visit at `001c:1400` |
+| --- | --- | --- | --- |
+| 4 KiB | `0x801400` | `0x810400` | `0x810400` |
+| 2 MiB | `0x801400` | `0xa01400` | `0xa01400` |
+
+Each engine recorded 39 hot stops across two remap cycles, then reproduced
+all 32 remaining stops in a fresh process. At the 35 hot and 28 restored
+LE stops, both agreed on the instruction bytes, linear address and physical
+backing. Four stops in each trace were outside the LE and had no source
+attribution. Bochs's own `page` translation and physical memory reads
+confirmed the backing even where the two mapped pages held identical bytes.
+
+Both QEMU receivers started with CR4 zero and restored `CR3=0x300000`,
+`CR4=0x30` and `CS:EIP=000c:1400`. Each Bochs receiver's first debugger
+observation had the producer's register context and clock. Reading the saved
+Bochs CPU and RAM files independently reproduced the PAE translation to the
+checkpoint address and the instruction bytes `46 cb` there.
+
+Two raw accessed-bit differences were consistent across all 63 source-bound
+comparisons per page size. The guest's directory-pointer entry was
+`0x301021` in QEMU and `0x301001` in Bochs. The LDT code descriptor access
+byte was `0x9a` in QEMU and `0x9b` in Bochs. All directory and leaf entry
+bits matched. The qualification covers stopped LE source tracking on these
+two low-memory mappings. The high-memory follow-up appears above.
+
+## Unprimed DOSBox-X restore for 4 MiB protected LE code (2026-11-24)
+
+The [separate DOSBox-X candidate](../native/dosbox-pse-checkpoint/README.md)
+saves CR4 with the CPU checkpoint and restores the engine's derived PSE
+flag after the paging loader clears cached translations. The installed
+DOSBox-X default remains the frozen reference described below.
+
+The paired local test starts a fresh process for each engine and loads the
+protected checkpoint directly. The DOSBox-X receiver first records its DOS
+entry state for a second restore at shutdown. The first
+candidate check reproduced the frozen reference failure on return to DOS,
+where CR4 retained `0x10`. This caught a reader that used `peek()` on
+the native ZIP stream, which implements bulk reads. The corrected reader
+validates the length and version of the CPU extension using a bulk read.
+
+The verified macOS arm64 candidate has SHA-256
+`ac27edcf960767550058e8cb0862b20d619d0c9ef72956be2e99d83bfdcdf439`.
+Across two guest cycles it matched QEMU on all 39 hot stops and all 32
+remaining stops after fresh-process restore. LE object 1 at offset `0x1400`
+moved from physical `0x801400` to `0xc01400` under selector `000c`,
+then kept the new backing under `001c`. QEMU attributed 35 hot and 28
+restored stops to the LE and withheld attribution on the four stops in
+selector `0008` in each trace.
+
+The fresh DOSBox-X receiver started with CR4 zero. Loading the protected
+checkpoint restored CR4 to `0x10` without executing guest paging setup.
+Both DOSBox-X sessions then reloaded their entry state, verified its
+address context including CR4 zero, and stepped in real mode. The CPU ZIP
+member ended in `5053453110000000` for the protected state and
+`5053453100000000` at entry. The native format tests loaded the versioned
+and legacy layouts and rejected an unknown marker, a short extension,
+trailing data and a short historical prefix. The local preservation batch
+also passed for code/RAM layers, hooks, 4 KiB remap and LDT restore, and
+the original Doom LE selector and fixup before and after restore. Native
+PAE reference parity and a default-backend change remain open.
+
+## Large-page and PAE protected LE tracking (2026-11-24)
+
+An authored guest rewrote its own page tables, reloaded CR3 and switched
+between LDT code selectors. QEMU tracked LE object 1 offset `0x1400` through
+three visits in each paging mode. The checkpoint was taken at the second
+visit to the instruction, while the alternate page was mapped.
+
+| Mode | First visit, CS 000c | After remap, CS 000c | After selector change, CS 001c |
+| --- | --- | --- | --- |
+| Legacy PSE, 4 MiB | 0x801400 | 0xc01400 | 0xc01400 |
+| PAE, 4 KiB | 0x801400 | 0x810400 | 0x810400 |
+| PAE, 2 MiB | 0x801400 | 0xa01400 | 0xa01400 |
+
+Each hot trace covered 39 stopped boundaries over two cycles. A fresh QEMU
+process loaded its checkpoint, rebound the original LE and reproduced the 32
+remaining boundaries. Four of the hot stops were outside the LE. The trace
+withheld attribution there and reacquired it on return. The offline reader
+repeated the walks using the original source and retained physical reads.
+
+The installed DOSBox-X reference advertised PSE in CPUID leaf 1 (EDX
+`0x00000009`). Its 4 MiB hot trace matched the QEMU locations, instruction
+bytes and walked backing. At an unprepared fresh-process restore, CR4 read
+`0x00000000` against saved `0x00000010`. The verifier rejected the restore.
+A separate fresh receiver ran the guest's PSE initialization before loading
+the same checkpoint and reproduced all 32 remaining boundaries. Returning
+that receiver to the unprepared DOS entry checkpoint also failed its CPU
+context check. These observations keep unassisted DOSBox-X 4 MiB checkpoint
+restore open.
+
+The same reference had CPUID.PAE clear. A guest attempt to enable PAE ended
+the debugger channel before the first tracked boundary. Its legacy 4 KiB
+guest provides a separate comparison for the source-level sequence and ESI
+changes. Native PAE page-table and checkpoint evidence is from QEMU alone.
+The test uses the original QEMU and DOSBox-X executables with SHA-256 prefixes
+`863b36b07648` and `df2080bcd2e6`. DOSBox-X remains the default.
+
+[Tracking API and evidence limits](QEMU_DOS_PROTECTED_SOURCE.md#tracking-paged-code-and-ldt-selectors)
+
+## Tracking protected LE code across guest remaps (2026-11-24)
+
+On an authored 32-bit LE carrier, QEMU and DOSBox-X followed 39 instruction
+boundaries over two mapping cycles. The guest changed a PTE and reloaded CR3
+from a separate code page. LE object 1 offset `0x1400` executed `INC ESI` on
+each of the following visits.
+
+| CS:EIP | Physical instruction address |
+| --- | --- |
+| `000c:00001400` | `0x205400` |
+| `000c:00001400` | `0x215400` |
+| `001c:00001400` | `0x215400` |
+
+Both engines checkpointed the second visit. A fresh host process for each
+engine reproduced the remaining 32 boundaries, including the selector switch,
+return to the original mapping and an excursion into non-LE code. QEMU
+reported the two outside instructions without a source location and reacquired
+the LE on return. The DOSBox-X reference independently checked CS descriptors,
+instruction bytes, physical backing and the change in ESI. Each qualified
+QEMU location also replayed offline from its trace. The checkpoint restored
+guest state, and QEMU issued a fresh source binding in the new epoch.
+
+This comparison covers the authored guest with legacy 4 KiB pages. DOSBox-X
+remains the default. [Public tracking workflow](QEMU_DOS_PROTECTED_SOURCE.md#tracking-paged-code-and-ldt-selectors)
+
+## Protected LE captures with paging and LDT selectors (2026-11-24)
+
+A local authored LE carrier exercised paged GDT, unpaged LDT and paged LDT
+code on both QEMU and DOSBox-X. Each engine stopped at the five-byte MOV
+at LE object 1 offset 4094, saved a native checkpoint, and restored it in a
+fresh host process. Both engines loaded the relocated pointer `0x130080`
+and incremented its pointee on the next instruction. QEMU's offline analysis
+recovered the preferred pointer `0x20080` from the original LE.
+
+The LDT cases used selector `0x000c`, CS base `0x120000` and EIP `0x0ffe`.
+With paging enabled, the first two instruction bytes came from physical
+`0x200ffe` and the last three from `0x205000`. The DOSBox-X reference walked
+its own tables and compared physical, linear and segmented reads. The live
+QEMU capture rechecked its backing bytes, and the offline query repeated
+the walk from retained evidence. Whole-game use of paged code, PAE, large
+pages and persistent source bindings remain open. DOSBox-X is the default.
+[Capture workflow](RUNTIME_CODE.md#paged-code-and-ldt-selectors)
+
+## Offline protected-mode Doom LE instruction analysis (2026-11-24)
+
+The public QEMU-DOS debugger can reopen a private capture and decode an
+instruction in the embedded application's address space. The capture records
+its source binding, CS descriptor and stopped CPU, object placement and byte
+extent. The offline query rechecks this evidence and resolves complete internal
+offset32 fixups against the original carrier. [Agent workflow](RUNTIME_CODE.md#protected-mode-dos-le-instructions)
+
+On the original Doom 1.9 EXE (SHA-256
+`4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4`),
+both engines stopped at the level-time increment in `le:1+0x33120`.
+QEMU read the instruction at `0170:0017b120`, and DOSBox-X read it at
+`0170:001eb120`. Both descriptors had base zero and a 32-bit limit of
+`ffffffff`. DOSBox-X's segmented read agreed with its linear and physical
+reads. The EXE's fixup record at file offset 235260 targets `le:3+0x2d354`.
+The loaded counters were at `0x1bd354` and `0x22d354`, respectively. Both
+yielded the preferred operand `0x9d354`.
+
+Each engine retained the same selector, instruction and operand through its
+own checkpoint and a new host process. QEMU issued a fresh source binding and
+capture epoch. The one-shot offline CLI revalidated both QEMU captures after
+all guests closed. DOSBox-X supplied the independent native reference through
+its GDTR diagnostic, segmented memory and checkpoint APIs. The comparison is
+at the same source instruction during the two runs. It qualifies neither
+equal gameplay timing nor source-addressed protected-mode layers and hooks.
+DOSBox-X remains the default.
+
+## Real-mode DOS code captures and offline analysis (2026-11-24)
+
+The public QEMU DOS debugger can promote a stopped source-addressed RAM
+or instruction-fetch capture from a verified FreeDOS COM or MZ process into
+a separate analysis version. The previous wheel executed the overlaid MZ
+instruction but refused its capture at `debug-promote-code`. The new artifact
+retains its QEMU kind, native producer, source mapping, load segment, CS:IP,
+layer hashes and byte hash. [Runtime code workflow](RUNTIME_CODE.md)
+
+- **Authored COM.** DOSBox-X and QEMU both fetched `MOV AX,BEEFh` through
+  the execute layer. The guest's next instruction read `1234h` from the same
+  immediate as data into BX. After reopening the project, each backend's RAM
+  and execute captures produced separate child versions. Promoting an existing
+  capture again reused its child. The parent's instruction remained `MOV AX,1234h`.
+- **Relocated MZ.** Both engines ran the same DOS executable with its entry
+  two paragraphs above the load segment. They loaded different runtime segment
+  immediates. Offline analysis normalized both to the same project instruction
+  `B8 07 10`. Both guests stored `CAFEh` with the execute layer active and
+  exited with code 42. The original analysis kept the `BEEFh` immediate.
+  Both backends refused a capture that split the relocation word. QEMU also
+  refused offline promotion of physical and linear observations.
+- **Original Tic-Tac-Toe COM.** On both engines the JSON debugger followed
+  the original entry jump to file offset 1,238 and captured matching bytes at
+  both locations. A fresh QEMU process restored the checkpoint at the jump
+  destination and produced the same disassembly. Its new capture was promoted
+  offline in another CLI process. The fixture SHA-256 is
+  `b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43`.
+- **Producer dependency.** A separate Tic-Tac-Toe gameplay checkpoint after
+  a timed keypress passed on DOSBox-X and QEMU `863b36b0`. QEMU `54773e16`
+  refused the export with a pending native input schedule on both the preceding
+  wheel and this source. It passed the paired COM and MZ code-capture tests.
+
+The QEMU producers were
+`54773e161f54f5c356bb1626b6c82f5cb1362e77329ce8c7001aea892ebfe19a`
+and `863b36b07648d55f52f8d0bf8df6a592a46f1deed21415527a0f89f912329d25`.
+The DOSBox-X executable was
+`df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e`.
+Protected-mode LE and task-private captures remain open for offline promotion.
+The default remains DOSBox-X.
+
+## Ordinary Doom with mouse and Sound Blaster audio (2026-11-23)
+
+The original Doom 1.9 executable and WAD ran E1M1 on both engines with
+the same private setup file enabling mouse, SB16 effects and AdLib music.
+QEMU used the FreeDOS boot derivative with CuteMouse in PS/2 mode.
+Both engines saved the original 50-round state, fired one pistol round
+using a left-button press and release, then loaded the original game save
+and observed 50 rounds again. The ammunition readback used Doom's original
+WAD status-bar digit templates. Both saves had the same name, map, skill,
+version and active player. Both games exited to DOS with code 0 and reaped
+their owned process. The selected original inputs verified unchanged.
+
+QEMU's relative PS/2 movement turned the camera. DOSBox-X's retained
+agent RPC moved the absolute INT33 cursor from (320,100) to (600,100),
+and the viewport comparison changed just five pixels due to animation.
+Its separate keyboard turn changed the view. The retained RPC lacks
+relative mickey injection, so the paired input gate covers the physical
+button and game reaction. The two turn routes remain distinct.
+
+QEMU captured 32 kHz signed 16-bit stereo with zero dropped frames.
+Its separate prefire and first-shot windows retained 18,908 and 19,174
+frames. Native readback identified active AdLib and SB16 software voices.
+DOSBox-X finalized a 48 kHz signed 16-bit stereo WAV with 1,547,952 frames
+and no samples at the PCM rails. These windows start at different acquisition
+boundaries and their sample counts do not compare elapsed game time.
+
+An independent waveform search used the original WAD's pistol PCM at its
+declared rate, omitting the 16 guard samples at either end. The QEMU
+prefire control scored 0.075. The first 4,100 samples of the effect scored
+0.980 after QEMU's click. The original 600 ms window ends before the full
+effect finishes, so a fresh process restored the same post-load checkpoint,
+reproduced its 600 ms result, and observed another 400 ms without another
+input. The complete reference scored 0.967 there. The DOSBox-X capture
+segment near the observed button action scored 0.960. Its WAV origin is
+not anchored to the guest clock, and this test does not establish equal
+onset, gain, music mix or sample timing.
+
+QEMU's checkpoint was taken after the ordinary game load with a live
+stereo capture and neutral input. A separate Python process restored the
+same game-save bytes, protected CPU and virtual clock, RGB and 9,441
+retained PCM frames. It then replayed one new click and a 600 ms interval.
+The result matched forward execution exactly through the CPU, RGB, ammo
+50→49, save file and 28,482 retained PCM frames. The extra 400 ms diagnostic
+preserved that PCM prefix. The native INT33 and combined SB16/OPL checkpoint
+regressions also passed on the same producer.
+
+The retained DOSBox-X cold control reproduced a separate input failure.
+The checkpoint was taken at Doom's verified protected-mode increment of
+the world clock, with no keys or buttons held. A 125 ms mouse hold and
+350 ms release interval fired one round in the original session. A new
+Python process and DOSBox-X owner restored the exact exposed CPU and
+instruction bytes at leveltime 42. The RPC reported left-button state
+1 while pressed and held, then 0 after release. Doom advanced ten world
+tics while retaining 50 rounds. Independent cold runs also saw neither
+a Ctrl fire nor the usual Escape menu. Both input controls were admitted
+by the RPC. The original game files and checkpoint bytes verified.
+This establishes a cold input failure at the tested protected boundary.
+The failing boundary and original forward pass are retained for diagnosis.
+
+| Local evidence | SHA-256 |
+| --- | --- |
+| QEMU ordinary media route | `f3e0b9d10e33f73f56d4f5bcc168ec643d494ec322e8d58f741cd72e3a52c9c9` |
+| QEMU fresh Python media continuation | `3d180eb03667a10364df7548946d749b87fa57d9f2fdfa07632d30cc2bac0bc0` |
+| QEMU extended-pistol replay | `e2665e9c0e5772dc12fbb15783d3f5e3f7223abcc921e2d5226eea56bdeb455c` |
+| DOSBox-X ordinary media route | `28dbe97c538f9c9aa61be9e91d08a98633bf47aa990121e0b43b14c8fa4677dc` |
+| Paired pistol waveform diagnostic | `f14d498dd06c2e03bdd177eeb0fa9d9cced06316946ed11da0a76285c3f5a7f6` |
+| Native INT33 and SB16/OPL regression result | `38423cada6f7986eae564cfdbdc7a1465c2c2b749c07f07c5de1897c8321da58` |
+| DOSBox-X protected checkpoint, forward shot | `acc13ea51cd63110546aa01f339fa3f2f943ca0e83f4df92b5cef4ad0f6767c3` |
+| DOSBox-X failed cold shot | `d806c477755335d22f5b6d2b4b07f98025724085f980f4c009a4d9a17e951d7c` |
+| DOSBox-X cold mouse-state and Ctrl control | `4ec166cd5e40926c50e148b9fb08ade2efc03a19add667390c29cb290367daad` |
+| DOSBox-X cold mouse-state and Escape control | `a21c9d755d396e801e2b2be52ae84679a0ccfec03ca07f28f60d9bf82851affa` |
+
+## Doom save/load pixels at matching animation phases (2026-11-23)
+
+The previous E1M1 comparison reported seven changed pixels out of 29,376
+logical pixels (0.023829%). This was the same change within each engine
+between its selected reference and loaded views. The original capture
+selector used the closer of two reference frames. It chose the settled
+pre-save frame for QEMU and the named save frame for DOSBox-X. Using QEMU's
+named save frame alone gives ten changed pixels, including three on a second
+barrel. All coordinates below are in the original 320 × 200 raster.
+
+The seven common changes are accounted for by the original Doom animations.
+The five green pixels at x263–267, y97 come from the same sprite texels in
+BAR1A0 and BAR1B0. The two dark pixels at (143,92) and (89,93) come from
+armor bonus sprites. Projecting the placed actors into the starting view
+and applying Doom's lighting and the original WAD palette reproduces the
+observed values. Both original reference crops are identical across the
+engines in six-bit VGA DAC values, and both original loaded crops are
+identical at their different animation phase.
+[Original Doom animation states](https://github.com/id-Software/DOOM/blob/a77dfb96cb91780ca334d0d4cfd86957558007e0/linuxdoom-1.10/info.c#L942-L963)
+
+The revised comparison samples 24 stationary frames after the game save
+and 24 after the game load on each engine, requesting 28 ms of guest execution
+per sample. It identifies phases by ten projected sprite pixels and compares the
+entire original 288 × 102 crop for every pair with the same key. No crop
+pixels are masked. The verifier checks QEMU's 2 × 2 pixel duplication and
+checks each renderer's eight-bit expansion for DAC channel `u`. QEMU uses
+`(u << 2) | (3 * (u & 1))`, and DOSBox-X uses `(u << 2) | (u >> 4)`. The
+cross-engine check compares six-bit DAC channels. The within-engine check
+compares raw RGB.
+
+| Comparison | Exact pairs | Largest difference |
+| --- | ---: | ---: |
+| QEMU save versus load, matching phase | 58 / 58 | 0 pixels |
+| DOSBox-X save versus load, matching phase | 132 / 132 | 0 pixels |
+| QEMU versus DOSBox-X, matching phase and save/load side | 145 / 145 | 0 pixels |
+
+Each run used the original E1M1 keyboard route with sound and mouse disabled,
+exited to DOS with code 0, and passed input identity and process cleanup
+checks. The result is exact for these matched viewport samples. The original
+comparison between unmatched phases remains in the record. Timing, the rest of the frame and
+full replacement parity retain their separate acceptance checks.
+
+| Private receipt | SHA-256 |
+| --- | --- |
+| QEMU stationary samples | `026f471ad5986774ac88b3df7f05df29a9815b53717c3bcb4bb3f45fb50ee34a` |
+| DOSBox-X stationary samples | `e0bebd3f1e94853fb6b735c25b78c92e93f988736c87efab40d6a81cba2b43f3` |
+| Combined phase comparison | `5311723302defb6eebc6a2e446d439bd4c89b952646d0d9a7317e9f954d2979c` |
+
+## Paired DOS lifecycle and fallback rehearsal (2026-11-23)
+
+Both engines booted the same FreeDOS floppy and ran the same authored
+character driver and census COM. The COM opened the registered device,
+selected raw input via IOCTL, requested six bytes, received four, and closed
+the handle. Both returned A6h, 00h, 1Ah and 7Fh, preserved four following
+sentinel bytes, and reported exactly one command 04h packet with status 0100h.
+With the driver file still on disk and the DEVICE directive omitted, both
+reported an absent device and DOS error 2 at open.
+[Paired FreeDOS witness](../tests/test_qemu_dos_boot_driver_native.py)
+
+The same normal MZ fixture now runs through direct JSON requests and a script
+saved by ID on each backend. The witness independently computes the relocated
+module from the observed load segment, checks the guest write and stop PC,
+observes exit 42 and verifies the reaped owners and persisted run and script
+identities. The existing Python MZ witness also checks PSP, MCB and high-load
+requests. Nested EXEC and resident children still have separate Python checks.
+[Paired DOS lifecycle witnesses](../tests/test_qemu_dosbox_parity_native.py)
+
+At test commit `6b72c4b7507467f06edef82a0c32a7efc650e973`, the combined native
+run passed 24 cases. This included the new witnesses, Five Dice, Snake, VBE
+BIOS and protected-mode calls, Mode 13h reapply, VGA timeline restore, overdue
+keyboard repeat, IRQ/task-layer history, and a cross-session open guest file.
+The strict Tic-Tac-Toe callback-stop restore reproduced the retained DOSBox-X
+failure at the winning move: the game state reached the win but the BDA read
+mode 0 and 40 columns. The test and failure were kept. The separate native
+guest-instruction checkpoint passed for both engines, and the fresh paired
+round passed through reset and guest exit. The selected host suite passed 361
+cases with five optional skips.
+
+On the same native producer, a fresh original Doom E1M5 timed checkpoint
+reproduced the protected CPU boundary, all 200 timed rows and the PCM frontier
+across forward, hot and separate Python process execution. Original input
+hashes and clean owner exit were checked.
+
+The same original Doom executable and WAD ran the ordinary keyboard menu
+route from the attract demo into E1M1 on both engines, with `-nosound` and
+`-nomouse`. Both visibly created and loaded slot 0 with the chosen PARITY
+label. The host-mounted DOSBox-X directory and a QEMU owned-machine snapshot
+of its checkpointed DOS disk independently supplied the game-written
+`DOOMSAV0.DSG`. The two 25,638-byte files agree on version 109, default skill,
+episode 1, map 1, one active player and the end marker. They retain distinct
+saved level times (QEMU 29 and DOSBox-X 19) and different file digests.
+Turning right changed about 72.35% of a viewport crop in each run. The
+game's Load Game menu restored that crop to within 0.024% of its own saved
+view on each engine. Both reported DOS exit 0, reaped their owned process
+with return code 0, and verified the original inputs and producers.
+
+The QEMU workspace snapshot served file readback. Doom itself loaded the
+save, so this is paired game save/load evidence with keyboard and VGA.
+It does not cover cold emulator restore of the ordinary run, mouse, sound,
+cross-engine save interchange or equal gameplay cadence. The controller
+keeps earlier incomplete attempts and uses palette-aware menu checks and
+bounded observation through the level transition and quit sequence.
+
+A clean private installation of the tool wheel built from
+`b8d778c3016353ca421d87ee7084a72cbbf88e0f` repeated the three backend fallback
+rehearsal on macOS. Explicit `dosbox`, `dosbox-qemu` and `qemu-dos` each
+launched the same authored COM, restored its own checkpoint, observed exit 42
+and reaped the owner. Missing-input preflight cases spawned zero owners.
+A 2026-12-01 native state-separation rehearsal captured one checkpoint per
+backend on an authored COM and cross-loaded them. A live QEMU owner refused
+the `dosbox-x-native` state by name, stayed on the selected qemu-dos backend
+with the same owner pid; a DOSBox session refused
+the QEMU process checkpoint by name and remained in real mode. The retained
+DOSBox fallback, selected explicitly afterwards, completed the same source
+with guest exit 37.
+[Fallback rehearsal](../tests/test_dos_fallback_rehearsal_native.py)
+[Evidence](evidence/dosbox-fallback-rehearsal-2026-12-01)
+The same session also cancelled an armed virtual-clock key dispatch: the stop
+reported `requires_resolution` with no dispatch, further `run` refused with
+reschedule-or-cancel, the selected QEMU owner stayed alive, and `input_cancel_pending` resolved one edge explicitly. A rehearsal
+with a lost acknowledgement remains open. The installed 0.34.1
+kit has no native qemu-dos modules and its doctor admits only dosbox,
+dosbox-qemu and wine-qemu, even though its 0.33.0 backend symlink ships
+`qemu-system-x86_64`; see
+[final-kit evidence](evidence/final-kit-qemu-dos-absence-2026-12-01). The
+campaign stays unqualified.
+
+Native QEMU refused the DOSBox state while preserving the active session and
+its CPU state. Reopening the project showed three exited runs. The wheel
+reports `default_backend=dosbox`. The rehearsal did not inject an uncertain
+dispatch or qualify a release kit on other platforms.
+
+| Local evidence | SHA-256 |
+| --- | --- |
+| QEMU producer | `863b36b07648d55f52f8d0bf8df6a592a46f1deed21415527a0f89f912329d25` |
+| DOSBox-X reference | `df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e` |
+| FreeDOS input floppy | `552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc` |
+| Combined native result, including callback failure | `9496d745375a460c6d6fb10d556a18a3dac7981b1f86077fb22330bd90c440d0` |
+| Separate guest-instruction and fresh-game result | `13a3ddd65518b3e16be7b86dfb58f70a60e8995f38361039c97fac87de9769a6` |
+| Selected host result | `8b3fc64dd13a448c38ab75f5a535323fe96f06087a2ca27e87feb255e8751dbb` |
+| Doom forward and hot checkpoint | `f88f6cb6d0c8f5ac891bcd8d7818cecde7b3d1155f8bf3f522f89db39697dfa7` |
+| Doom fresh-process checkpoint | `b3ca173de3539fb61a1b08a1afe2d00155786f8c0ba175cc4d6bacda1152678f` |
+| Ordinary Doom save/load/exit result on QEMU | `ca330ae245fcebfea956e762e2de977e6931f03a75aa7a972778bd4e6a5b421f` |
+| Ordinary Doom save/load/exit result on DOSBox-X | `1c7bbe85f6c7eabd9763c7c131e2ec4a7615e66f6a14f96bc9fbe486830229d3` |
+| Private wheel | `698f23d62a18fb1d787f5aeba430bb38e1989d9586b8d96c7549d84f7ee0f09c` |
+| Fallback preflight | `370d7d5f953070a726c74c49332e010b4cb572749e0c8382b3a7db676baaad51` |
+| Fallback direct DOSBox-X | `5f9fde676da152010fc356cf507a392d445851080751d31b4c5ae18757545409` |
+| Fallback native QEMU | `15babe29cc124f2688371af38a431a064bcb49ba2fbad5dbef3e2a2d61fa0680` |
+| Fallback DOSBox-X under QEMU | `ed430ea3ed90502502608f72b04e6dbb715448584ff03ae0056a99e6c47264d7` |
+
+## VBE 101h controller and control-call compatibility (2026-11-23)
+
+The opt-in `vga-640x480-vbe-compat` profile selects a distinct
+SeaVGABIOS ROM with the existing QEMU linear/banked 101h device and
+checkpoint format 14. It leaves the preceding ROMs and DOSBox-X default
+unchanged. An independent source-patch rebuild produced the tested ROM
+byte-for-byte. [Patch and source manifest](../native/qemu-video-vbe101-compat/README.md)
+
+One authored COM ran on the pinned DOSBox-X S3 BIOS and QEMU. Both
+returned success for legacy and `VBE2` controller queries, 101h mode
+info, mode selection, bank 2 set/get and a two-entry primary palette
+set/get. Both reported 16 MiB, 640 × 480 × 8 geometry, 640-byte pitch,
+50 additional image pages and the same palette readback. Sentinels
+after the standard 256/512-byte controller blocks, 256-byte mode block
+and palette data remained unchanged on both. QEMU's `VBE2` OEM pointers
+resolved to strings inside the caller's 512-byte block.
+The new QEMU profile also saved and hot-restored a format 14 checkpoint
+at the guest's completed call sequence, retaining the controller and
+mode blocks, selected bank, palette readback and VGA configuration.
+
+The paired reference also exposed BIOS differences. QEMU reports VBE
+3.0, software revision 0100h, 50 banked and linear pages and a 640-byte
+linear stride. DOSBox-X reports VBE 2.0, revision 0200h and zero for
+the latter VBE 3.0 fields. Its mode attribute word is 009Bh; QEMU's is
+00BBh. On bank 256, beyond the advertised 16 MiB range, QEMU returns
+`014Fh` and leaves bank 2 active. This DOSBox-X build returns `004Fh`
+and wraps to bank zero. QEMU returns the VBE `024Fh` unsupported status
+for secondary palette requests; this DOSBox-X build returns `0109h`.
+These are measured exceptions to exact BIOS response parity.
+
+The ROM checks full caller segment extents for 4F00h, 4F01h and 4F09h
+before writing the buffer or touching the DAC. The local guest witness
+uses ordinary supported buffers and verifies their adjacent sentinels;
+it does not establish behavior for every possible guest pointer.
+
+The combined local native batch passed 35 cases, including the paired
+compatibility witness, VBE 4F04h guest save/restore, prior banked and
+linear checkpoints, protected-mode VBE calls, timed VGA, Mode 13h
+reapply and keyboard-repeat restore. Focused host routing, checkpoint
+and retrace checks passed 342 cases with five optional skips. CI was
+not run.
+
+An exploratory repository-wide host collection found 19,040 cases.
+The run was stopped after roughly 53% because agent-skill, ELF fixture,
+LLDB and AppKit tests had already failed outside the changed VBE paths.
+The first agent-skill failure also reproduces at the unchanged parent
+commit `542e44be`; the ELF fixture fails during a local `/usr/bin/gcc`
+build. The other broad-suite failures remain untriaged, so this slice
+does not claim a repository-wide host pass.
+
+On the unchanged QEMU producer and canonical Doom firmware, the private
+Doom witness reproduced the protected CPU landmark, 200-row raster and
+SB16/OPL frontier across forward, hot and fresh-process replay. Its
+original inputs remained hash-identical and both owned emulator
+processes exited cleanly.
+
+| Local evidence | SHA-256 |
+| --- | --- |
+| Authored paired COM | `9d1a5e666b5caea72c35c457ebf5538d3aa63ec3352212e4562c1014702450d6` |
+| Existing QEMU producer | `863b36b07648d55f52f8d0bf8df6a592a46f1deed21415527a0f89f912329d25` |
+| VBE compatibility SeaVGABIOS ROM | `8184519d242d868f4eaa3e97f9683be0f833e9e80b654e30ec387cae21672d14` |
+| Paired DOSBox-X and QEMU report with hot restore | `6b4f0406c1452c631d5204496b795be6b150ee0ed45b3181f54bf8088b5e0e92` |
+| Combined native preservation batch | `7e72f875744a7b83fbea58da5ebd0fa7946ca3545f152a934b0eb5cce75a21fd` |
+| Doom forward and hot restore | `5db0c3e4546533fdc291a91af6e0bcd8cafa4646715e89c87d7bd136de353f83` |
+| Doom fresh-process restore | `1cf2901038b407bd751922236f14fd20ce38c7b2d3511dfc647a987b48eb321a` |
+
+## VBE 101h guest display-state save and restore (2026-11-23)
+
+The opt-in `vga-640x480-vbe-state` profile uses a distinct SeaVGABIOS
+ROM and the existing QEMU producer and format 14. VBE 4F04h rounds
+the required buffer up to complete 64-byte blocks. The previous ROM
+reported 14 blocks for the paired test and wrote past the advertised
+boundary. The corrected restore preserves current VRAM, restores the
+selected DAC width and palette, and reapplies the saved stride,
+bank and X/Y through the existing VBE latches.
+[Firmware patch and scope](../native/qemu-video-vbe101-state/README.md)
+
+The same banked 101h COM reproduced the original and disturbed 480-row
+rasters on QEMU and DOSBox-X. Both full-mask restores reapplied the
+palette and retained the guest's intervening VRAM byte. QEMU restored
+the saved 648-byte pitch, X5/Y64 viewport and bank 2. DOSBox-X reported
+640 bytes, X1/Y0 and bank 0. The guest buffers are firmware-specific.
+QEMU reported and respected 15 blocks for the full mask. DOSBox-X
+reported and respected 16 blocks.
+
+The QEMU checkpoint captured 146 rows of the disturbed raster while the
+guest RAM still held the saved original VGA state. Forward execution,
+hot restore and fresh-process restore reproduced that buffer, the
+guest restore, the two pending viewport deadlines and the final
+restored raster. A separate DAC-only case restored width 8 and the
+full high-bit channels. DOSBox-X returned width 6 and truncated
+those channels.
+
+A native linear-mode check also selected 4101h, restored a DAC-only
+buffer and verified that stride, display start and mode were unchanged.
+Its zero-mask query and a save whose buffer would cross the end of
+ES both returned `014Fh`. A separate linear-to-banked-to-linear
+smoke test restored 4101h, stride and viewport with identical RGB.
+The banked write remained readable through the linear aperture.
+
+All 32 local native preservation cases passed, including linear and
+banked VGA, protected-mode VBE calls and keyboard repeat. Doom matched
+its protected CPU, timed raster and SB16/OPL frontier on forward, hot
+and fresh-process replay. The broader host run passed 5605 tests
+with 682 skips and no failures. The private wheel confirmed DOSBox-X
+as the default. CI was skipped.
+
+| Local evidence | SHA-256 |
+| --- | --- |
+| Authored paired COM | `09a8aac1f12291414efca5073be4471844a0d9f639cf0da763425080c0469994` |
+| Existing QEMU producer | `863b36b07648d55f52f8d0bf8df6a592a46f1deed21415527a0f89f912329d25` |
+| Display-state SeaVGABIOS ROM | `2adaebc70e0bd1930cf7f8605a12258b6216694ae3f6d5a757024f9abaf30f1b` |
+| DOSBox-X VBE 4F04h reference | `cdef00cbb1cc10edd03f74fbea7ae71b8cc2876ae2ceaecd0154ea07285e4c5c` |
+| QEMU VBE 4F04h and format 14 replay | `9263d8cb439b69f09ddc446e84f38a0a9765ec8b5e36077a92c1be506ede9c38` |
+| Paired native tests | `7019e40faf863f1d7eb2dd945bb1198e904a86ef5775dab27cc06fcf1836f648` |
+| Additional QEMU DAC and bounds test | `e202459d2ebe45e00830d6387802db6aa8d2b1028fff4a5c4c38454958556a3f` |
+| Additional QEMU linear restore and VRAM readback | `8a0456294bcc19ae945f43bd00bfcc586e178736d755aaf91dddbed36fadaa1e` |
+| Native VGA, protected-mode and keyboard regressions | `66d60b8274eec96f1b58de145aed014fdaf1f91e558a0767643e232bd556a397` |
+| Host suite | `2c340413b60719c4faa0aefaeaf72f9f9ab0a5d57d987d5813694e65ab2c67f0` |
+| Doom original run and hot restore | `10639d248a83084e6e84405dd3eb77177cf56ac1443102663060acdf72c1bd16` |
+| Doom fresh-process restore | `7f4f3279b41c9b4e23dbb763226e9b5a1596aa5f54f6f38c87b4aa0351e4783b` |
+
+## VBE 101h linear framebuffer and restore (2026-11-23)
+
+The opt-in `vga-640x480-lfb` profile uses the PCI VGA aperture
+advertised by VBE 4F01h when the guest selects 4101h. Native timed
+scanout distinguishes linear and banked addressing. Format 14 saves
+that addressing mode, VGA memory, the sampled raster and the two
+viewport latch deadlines. A mode switch retires the source stream.
+[Native patches, firmware and scope](../native/qemu-video-vbe101-lfb/README.md)
+
+The paired COM wrote each engine's BIOS-advertised framebuffer directly
+from 32-bit protected mode. QEMU reported FD000000h and DOSBox-X
+reported E0000000h. At a 648-byte pitch both engines agreed on the
+writes and reads across two 64 KiB boundaries, the X5/Y64 viewport
+and all pixels in five 640 × 480 rasters. Switching to banked 101h
+with no-clear preserved the four seam bytes and the complete updated
+raster.
+
+Both QEMU checkpoints retained 146 rows. One was taken between
+protected-mode framebuffer writes and the other while the real-mode
+pan waited for retrace with both deadlines pending. The original,
+hot and fresh-process continuations matched, including the two
+restored phases, guest readback, completed raster and frame stream
+retirement on the banked return.
+
+The paired comparison exposes several BIOS differences. Both mode
+attribute words advertise the LFB, with 00BBh on QEMU and 009Bh on
+DOSBox-X. During linear mode,
+the QEMU ROM refuses the VBE 4F05h software window query with `034Fh`
+and preserves DX. DOSBox-X returned `004Fh` and DX=0. After the no-clear
+banked set, 4F03h returned `8101h` on QEMU and `0101h` on DOSBox-X.
+The mode and linear bit agreed after accounting for the returned
+no-clear flag.
+[VBE window and mode rules](https://www.sra.uni-hannover.de/Lehre/SS21/V_BSB/doc/vbe3.pdf#page=54)
+
+The broad host run passed 5604 checks with 682 skips and zero failures.
+The dedicated host case also rejected a format 14 linear raster whose
+saved VGA registers selected banked addressing.
+
+All 30 native preservation cases passed, including banked VGA,
+the copied VBE protected-mode entries and keyboard repeat. Doom
+format 6 reproduced its protected CPU, 200-row raster and SB16/OPL
+frontier after hot and fresh-process restore. The private wheel
+confirmed DOSBox-X as the default. CI was skipped.
+
+| Local evidence | SHA-256 |
+| --- | --- |
+| Authored paired COM | `c7d7841f93c12f1df278cda26f35ee9091dda732bd05ca85417f5172665c6bcf` |
+| QEMU producer | `863b36b07648d55f52f8d0bf8df6a592a46f1deed21415527a0f89f912329d25` |
+| QEMU checkpoint tool | `4b60500fd28759b9bec46300b649f3bbeeef1653fafe3f08192c96f5df50afd1` |
+| LFB SeaVGABIOS ROM | `b0e3357a36f07f02cff6e3887ff63c7114781805ca1382032a263cc493d5e714` |
+| DOSBox-X linear framebuffer reference | `6c9068ffca2fa646b5dd998863abef19368551d779228aa4a576152c1136c739` |
+| QEMU format 14 linear framebuffer replay | `c3df1a7acf4b7913c6b14cd3e0992fbf29ed4883de7fba8ca087114e74126ac5` |
+| Paired native suite | `df8b064371bfcf2767b0ffb5155b20d30ada4da6c41886dc02c856e4b0754c02` |
+| Native VGA, protected-mode and keyboard regressions | `f3c30ff54acd3070c6d9c84369b8a3f42ee2bc2a7d7fbe15579573d7aa842b34` |
+| Broader host suite | `c3c063e7ec87e01ccc0c5790cf042bf82d83369d030293879031a47fc5c149e1` |
+| Doom original run and hot restore | `555f1f7b705f90d18e3087ef235e92c1de057f7803f37645e591a984759758bc` |
+| Doom fresh-process restore | `44671e36e8cf565a3584e5df104d31958d9d0615446fdd51c083ffed594f1ece` |
+
+## VBE 101h protected-mode interface and restore (2026-11-23)
+
+The opt-in `vga-640x480-pmi` profile adds a SeaVGABIOS VBE 2.0
+4F0Ah table to the existing banked 101h palette device. Guests can
+discover it before setting mode 101h and copy the three 32-bit near-call
+routines into RAM. They select Window A's bank, program a display start
+in DWORD units, and write primary BGRX palette entries. The table
+declares every I/O port the caller needs.
+[Native firmware and implementation scope](../native/qemu-video-vbe101-pmi/README.md)
+
+The QEMU binary and format 13 device state are shared with the palette
+profile. Guest RAM and CPU state already cover the copied code, caller
+stack and in-flight routine. Restore is bound to the original launch
+profile and exact firmware identity.
+
+The paired COM ran in 32-bit protected mode on QEMU and DOSBox-X.
+Both BIOSes exposed the table at startup, returned success for BL=00h
+through BL=03h and rejected BL=04h. Both engines matched Window A bank
+contents, low-to-high retrace transitions, palette readback, display
+start at byte 41476 and back to zero, and every pixel in five 640 × 480
+rasters. The COM returned to real mode and read back the final zero
+viewport through INT 10h.
+
+QEMU hot and fresh-process restore reproduced the pending palette wait
+after 146 rows and the pending display-start wait after 96 rows. At the
+display cut, the programmed origin was zero and the active origin
+remained 41476 until the saved latch deadline. The replay checks
+compared the copied routine, CPU context, caller stack, VGA state and
+raster continuation. All six QEMU processes in the paired run exited
+cleanly.
+[VESA VBE 2.0 near-call convention](https://www.sra.uni-hannover.de/Lehre/SS21/V_BSB/doc/vbe3.pdf#page=64)
+
+The coordinate-click spatial-policy regression now checks that the
+implemented method still requires explicit INT 33h delivery and retained
+raster identity. The test retains the frozen input and history checks.
+The broader host run passed 5604 cases with 681 skips and no failures.
+
+All 28 local native preservation cases passed, including Mode 13h BIOS
+reapply, timed VGA scanout, VBE bank and viewport changes, DAC and palette
+replay, and keyboard repeat. The Doom format 6 checkpoint preserved the
+same protected CPU continuation, 200-row raster, page origin and
+SB16/OPL frontier in forward, hot and fresh-process runs. The private
+wheel reported DOSBox-X as the default. CI was skipped.
+
+| Local evidence | SHA-256 |
+| --- | --- |
+| Authored paired COM | `7fd9ba69264c9ca2282df59e8cb73800e066ee1286e257198f4544ea3322bb05` |
+| Reused QEMU producer | `ac10d27e18a470ee92f4881dbe586e67356d52d27c4ea5e8b08c9e5e56b94136` |
+| PMI SeaVGABIOS ROM | `f2d9901683a17463ba823f942c55bf92cc3dd107dde543f806e3ddafe3b738eb` |
+| DOSBox-X protected-mode reference | `3e9e19414375d5bbd63dc061245c4adf83aaebd15a7abbdbb23cd6f616b55d4d` |
+| QEMU protected-mode replay | `0bcf77dbb001857575746c14545a6ce6de45eb3bfff9b950b1b1881977e584d0` |
+| Paired native suite | `70642b7e450466b1cfa38cbf98b266e2aa41f2e0c7185d0909f9f25164a1ae9f` |
+| Host suite | `2d7e88bce372df73b490154f024a366b93d0ef2d1c8c620915470b6daa6cceee` |
+| Local native VGA and keyboard suite | `2c7822101b52566704c31b0bde4da2ca586fbb05f51baf3879cf1b1af603d212` |
+| Doom original run and hot restore | `f350844e7121f696b809e510105374aa99d9d6c06a52534ca1c313ff191c43cf` |
+| Doom fresh-process restore | `46395c01ab7214aedb4dc3340e96e806d625873e5cf2b8131cbdbbaea07a7579` |
+
+## Banked VBE 101h stride, DAC width and timed palette restore (2026-11-23)
+
+The opt-in `vga-640x480-palette` profile extends combined X/Y panning with
+VBE 4F06h logical stride, 4F08h DAC width and 4F09h BGRX palette transfers.
+The new SeaVGABIOS ROM performs timed writes through the VGA DAC ports
+after waiting for a fresh leading retrace edge. Format 13 retains the
+guest BIOS continuation, DAC data and source raster.
+[Native patches and firmware](../native/qemu-video-vbe101-palette/README.md)
+
+At 16 MiB of VRAM, the same authored COM matched DOSBox-X for current
+and maximum stride readback, byte and pixel rounding to 648, a one-byte
+request rounded to eight with 65535 available lines, an oversized request
+capped at 8184, and zero rejected with `024Fh`. Both six- and eight-bit DAC
+transfers matched. Readback preserved the reserved byte and an invalid
+palette range returned `014Fh` before waiting or altering the palette.
+
+All RGB bytes matched in six complete or retained rasters. Timed calls
+started during active scanout and during retrace. Both waited for the
+next leading retrace edge, preserved the preceding raster, and exposed
+the new colors in the first following raster. The paired waits differed
+by 10 and 8 PIT ticks respectively in the integrated run. QEMU hot and
+fresh-process restores reproduced both the BIOS wait with 146 old-color
+rows sampled and the post-transfer cut with 96 new-color rows sampled.
+
+The single local native matrix passed all 28 checks, including timed VGA
+scanout, VBE page flips and both pan profiles, keyboard-repeat checkpoints
+and Mode 13h BIOS reapply. On the same build, the Doom format 6 witness
+matched its protected CPU continuation, 200 raster rows, page origin and
+SB16/OPL sample frontier across forward, hot and fresh-process execution
+from the same save. The private wheel exposed the new profile with
+DOSBox-X still the default. No CI ran.
+
+The broader host selection passed 5603 tests with 680 skips and one
+failure. The failing spatial-policy assertion expects `click` to be absent.
+It reproduced on the prior commit `d5dea097`, whose guarded INT 33h
+coordinate click is already present.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Authored paired DOS COM | `2cc2c92b0478a8ca2a74462ba6be1a8817e4c3d54615257d1efd3096eb1d9aaf` |
+| QEMU producer | `ac10d27e18a470ee92f4881dbe586e67356d52d27c4ea5e8b08c9e5e56b94136` |
+| QEMU checkpoint tool | `c9877430d943d8046314111739f24bba28b2f2a70861110b6bd2287aca8ce09f` |
+| Alternate SeaVGABIOS ROM | `430d72e7c60cf79f4b5ec5ffcb3efbb97fb14ad55a2e773212fe1027a1fabf10` |
+| DOSBox-X paired reference | `d1c90155c1feeda210cbdb58e4611f15a26f2d6f6595cf430c755a7cb709b4e8` |
+| QEMU format 13 and paired replay | `10f720543bc044cbb23c222ec0743e6a24dc9372cfb1efdb466eacdef5d98a16` |
+| Combined native suite | `3ea2381c62870ae87d2830f899f80201ce8ec1a14e3eaac1ac9c594ceb88a02c` |
+| Broader host suite | `eca23b2d9a50510eae26886963c17093f55dc212c44dad256bf929f7242ed045` |
+| Doom original run and hot restore | `4c7dab132a50eda4f5d4b70628426790b27c60e1bfb2f936b38c0c8b4b136a89` |
+| Doom fresh-process restore | `fd04c7fe1b810c25ebc7eb327d4fab89a703c675b28a209faec7d8323ff7bb6b` |
+
+## Combined VBE 101h X/Y panning and format 12 restore (2026-11-23)
+
+The opt-in `vga-640x480-xy` profile uses a distinct SeaVGABIOS ROM that
+commits both VBE 4F07h coordinates in one native I/O operation. The
+guest getter reports the committed pair together. The underlying
+coarse origin and fine offset still latch separately at lines 490
+and 492. Format 12 retains both deadlines, active and programmed
+positions, the pitch and the sampled prefix.
+[Native patches, firmware and scope](../native/qemu-video-vbe101-xy/README.md)
+
+QEMU and DOSBox-X ran the same authored DOS COM at a 648-byte pitch,
+using X5/Y64 and the origin. The selected rasters started at effective
+byte offsets 0 → A205h → A204h → 0 → 1 → A205h → 0 → 0.
+Every RGB pixel matched across all 480 rows, including scanlines
+crossing a 64 KiB bank boundary. The intermediate viewports were
+X4/Y64 and X1/Y0, each visible for one frame.
+
+Checkpoints before both latches and between the coarse and fine latches
+both reproduced forward execution on hot and fresh-process restore.
+The checkpoint before both latches retained 146 old-viewport rows.
+The local batch also confirmed that a reversal before retrace canceled
+both pending updates. QEMU returned `014Fh` for an out-of-row X/Y
+request and preserved the valid programmed pair, both pending
+deadlines, VGA generation, and retained raster.
+
+All 26 checks in the combined native run passed. The same build
+preserved format 11 horizontal panning, format 10 page flips, earlier
+timed scanout, keyboard-repeat restore and Mode 13h BIOS reapply.
+Doom format 6 separately matched its protected CPU continuation,
+200 timed rows, page origin and SB16/OPL frontier across forward, hot,
+and fresh-process replay.
+
+The next banked VBE BIOS test batch can share a fixture for logical
+scanline length set and maximum queries (4F06h), 6-bit and 8-bit DAC
+selection (4F08h), and palette transfers with immediate and retrace
+timing (4F09h). A pitch-change case should check retirement of pending
+viewports and the current timed stream.
+[Pinned DOSBox-X VBE dispatch](https://raw.githubusercontent.com/joncampbell123/dosbox-x/029bd65c5dcc7cdc7f2e14e35278620d9707d969/src/ints/int10.cpp)
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Authored paired DOS COM | `f4d593ea95b410273f2eef68622d7ddc89acb453f3ce8b932f74a17608d65b45` |
+| QEMU producer | `3e3ec32664c7a0c8d32f98fa95af9b90907b6bdf894d3ce39582be58d7f84ba5` |
+| Alternate SeaVGABIOS ROM | `a8fb603c666056d1ae84a3a792c7a6b703bac184f58321efbb5c42f7c7194f8c` |
+| DOSBox-X combined viewport, bank seams and reversal | `20741a0a568217dab132ed71a0fc859997a4339d1ec2fac8bc34914acd0451b9` |
+| QEMU combined viewport, atomic rejection and format 12 restore | `7457586b9d08bf45b39fb7c5b4b422d6c11f42a9af0f091a256dc755dc24a1cb` |
+| Combined native suite | `ad9e30a227f6110e708106419b8c53c2fc55894cfd484058e994bab622b9e574` |
+| Doom original run and hot restore | `e7acbab6766bfecc9529cdfca4109599352bfa26673fc32c8ae6c8d25bb5790f` |
+| Doom fresh-process restore | `7305f35dd5c2d442e45a9364149935f5980ac63f127d639ccbb3c4b8965cf89e` |
+
+## VBE 101h horizontal panning and format 11 restore (2026-11-23)
+
+The opt-in `vga-640x480-pan` profile uses banked 640 × 480 × 8 and a
+guest-selected backing pitch. VBE 4F07h programs the coarse start and
+fine offset. The coarse origin latches at line 490 and the fine offset
+at line 492. A request written between these edges can produce a
+one-frame combination of the old coarse start and new fine offset.
+The existing alternate SeaVGABIOS reports the programmed coordinates.
+[Native patches and viewport contract](../native/qemu-video-vbe101-pan/README.md)
+
+The same authored DOS COM ran on QEMU and DOSBox-X with a 648-byte
+pitch. Effective horizontal offsets across the selected frames were
+0 → 5 → 4 → 0 → 1 → 5 → 0. The engines agreed on all 480 rows of RGB in
+each frame. The DOSBox-X timing diagnostic also verified the actual
+backing address for each row. A separate run requested 645 pixels
+with VBE 4F06h. Both BIOSes returned 648 bytes and 648 pixels per row.
+The seven raster comparisons and QEMU restore checks passed again.
+
+The QEMU format 11 checkpoint retained a 146-row prefix with both
+latches pending. Forward execution, hot restore and fresh-process
+restore reproduced the separate deadlines, BIOS status and readback,
+row timestamps and full pixel rasters. A second checkpoint between the
+edges retained the pending fine latch after the coarse start became
+active and reproduced that continuation on hot restore.
+
+Doom format 6 matched the protected CPU continuation, page origin,
+200 timed rows and the SB16/OPL frontier on forward, hot and cold replay.
+The combined run passed all 24 native checks, including format 10 page
+flips, format 8 timed scanout, format 9 guest retrace, keyboard-repeat
+checkpoint stability, and Mode 13h BIOS reapply.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Authored paired DOS COM | `ce492b9d3cccfacd8ac4bec84eb98fa3d9299a45d797ef5e8f506069daca33ab` |
+| QEMU producer | `a2de80f643c87bbc7f35b52101266df1d140bf43d44fd4887f9454df3ea8a2dc` |
+| DOSBox-X panning row diagnostic | `6c1f71ef5d404ca89246eaf7492bcce9ebf4e973a2dcc7ff0016669477775e61` |
+| DOSBox-X split latches and complete rasters | `58fb52b4478d7f4197512ce3a23da97409b40a531e67aff74d6f4d7bc09c0a7a` |
+| QEMU format 11 split latches and restore | `35089484e485d4d6851df5ca1380b28525acdc8af02d808828184d6c7a7e3a51` |
+| Combined native suite | `c3cccceca30f5922ee8ca07ea29a511e599801ada5a9c6f95e136f8feb43ce2b` |
+| Paired 645-pixel pitch requests | `0d612ed501e62fa0823f457fd552395a9c85632120686d8fe114da28f23324a5` |
+| Doom original run and hot restore | `94101d97708c33595a44e3797791db7a706d5c2a226e3a205b432811eb6bd85c` |
+| Doom fresh-process restore | `b764ae60ae71d4804ccb9fb2712739121068ea128a13b092adee894816c523d8` |
+
+## Overdue keyboard-repeat checkpoint stability (2026-11-23)
+
+A stopped checkpoint holds the key and its exact virtual repeat deadline.
+On the previous QEMU build, completing a save could rearm an overdue
+timer while the VM was stopped. A dispatch then moved the saved deadline
+by 128 ns even though the instruction count stayed fixed.
+
+The native fix leaves an overdue timer detached across save and restore.
+A stopped or timer-masked debugger callback preserves its deadline.
+Normal resume rearms the original deadline with the existing FIFO and
+IRQ delivery rules and the original cadence. The existing checkpoint
+formats carry the same state. The synchronous-stop rule still wins
+on a live stop boundary.
+[Native repeat patch](../native/qemu-frame-key-repeat-stability/README.md)
+
+The expanded test also reproduced a second symptom on the previous
+binary. After an overdue save, a timer-masked debugger step advanced
+virtual time by 128 ns and placed a repeat byte in the i8042 FIFO.
+The deadline advanced by a full 62.5 ms repeat interval.
+
+The corrected binary held the same deadline and empty FIFO through
+three overdue masked step-and-save cycles. Normal continuation delivered
+exactly one repeat via the guest's IRQ1 handler, which read `0x1e` from
+port `60h`. The next deadline matched the original expiry plus one
+interval. Forward continuation, hot restore and fresh-process restore
+matched the deadline, controller state and guest scan journal. The
+integrated test also performed a masked step from the saved frontier
+in each of the three replay paths before resuming.
+
+Doom format 6 preserved its protected CPU continuation, page latch,
+200 timed rows and SB16/OPL frontier across forward, hot and cold replay.
+The combined native suite passed all 22 checks, including VBE 101h
+page flips and restore, format 8 timed scanout, format 9 guest retrace,
+live banking and Mode 13h BIOS reapply.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| QEMU producer | `b9642d86d6b2565cf479422ac6d108ad29f7d97dbae859cb9910edf4f1b044a6` |
+| Prior build deadline drift on save | `0aefe7cc3fc5a2b35fa8ac518e02a69c39fbe5f5b3a85e00869fce091b61a56d` |
+| Prior build FIFO change on timer-masked step | `0cc6ac23d90152757825a89e647a1f92349a253d5b43e14ad42963d34827e4dc` |
+| Corrected QEMU deadline, FIFO and IRQ1 restore | `ecf8f991ddd4d18f057f7101b54180a65ed1562b24a91f3dd3e2e05e436b63dd` |
+| Combined local native suite | `a416951ad9750cc193d14aecffcf8418ac1e4cb166d34e8a83a56f5d6f2f53b8` |
+| Doom original run and hot restore | `efed96ce974206346903d941f6d56f8102060129bb138f0cf199384bc276e934` |
+| Doom fresh-process restore | `80fac24c6039ba656709cc7847ead8cf6b644e94cc805c790950755423678d41` |
+
+## Retrace-latched VBE 101h page flips and format 10 restore (2026-11-23)
+
+The opt-in `vga-640x480-flip` profile adds a banked display-start latch
+at the line-490 leading retrace edge. VBE 4F07h BL=00 returns after
+programming the origin. BL=80 programs it, then the alternate SeaVGABIOS
+waits for a fresh leading edge. BL=01 reads the programmed coordinates.
+The active origin still applies to the whole current visible raster.
+Select the alternate ROM only for this profile.
+[Native patches, firmware build and timing](../native/qemu-video-vbe101-flip/README.md)
+
+Format 10 preserves the programmed origin, active origin, pending
+absolute deadline and incomplete BIOS call along with the sampled
+prefix. The completed raster carries its sampled origin independently
+of the live latch. The format 9 profile and original VGA BIOS remain
+available. DOSBox-X stays the default backend.
+
+The same authored COM exercised a real BIOS page change from row 0 to
+row 256 with a 640-byte stride. Both engines returned the programmed
+coordinates and produced identical 480-row RGB images at origins 0
+and 163,840. Both completed the old page before showing the new one.
+BL=80 requests made while retrace was high waited for the next leading
+edge. BL=00 returned with the new page still pending.
+
+The QEMU checkpoint was taken inside the BL=80 BIOS wait, with 146
+rows of the old page sampled. Forward execution, hot restore and a
+fresh-process restore agreed on the pending deadline, the BIOS result,
+both RGB pages and every row timestamp. A separate guest VGA mode
+change retired the pending flip and the old source stream. Returning
+to the admitted layout started a new stream at the programmed origin.
+
+The original Doom format 6 replay also matched its protected CPU
+continuation, page latch, 200 timed rows and SB16/OPL frontier across
+all three paths. The combined native run passed both 480-row format 8
+cases, live VBE banking, format 9 guest status and restore, and Mode 13h
+BIOS reapply and restore.
+
+The combined run also observed an intermittent overdue keyboard-repeat
+checkpoint failure. The same check reproduced on the prior build, where
+the saved repeat deadline advanced by 128 ns during save with a fixed
+instruction count. The new build passed the check in eight isolated
+comparisons.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Authored paired DOS COM | `d9104b681918860b345e430f79cbba408b34fe25862b8054881080a22841f974` |
+| QEMU producer | `93472033a8024dbeffc6a89809c52773e0d22a95d55d7417b91e77a797cf58eb` |
+| Alternate SeaVGABIOS ROM | `74bc5d8ee91880a9139b1662626c4b5949e1be169be98cbeaa74339950f52f28` |
+| DOSBox-X page flip and complete rasters | `b1fc8efdc69fc2477655a6c599143cdbe32092b7dc0147e2d2c9ff2aebbd76c9` |
+| QEMU pending BIOS wait and format 10 restore | `7a19c78231ffa60662af42c05c7630f482c93c7a83b074e1f6d22a26807cdfb8` |
+| QEMU retirement at real VGA mode change | `9952a6d27c3dbeaf0f2124444ef6a00b1716018a5c0a811c3a3f98156ed2fd02` |
+| Doom original run and hot restore | `94a5821d3570910f0d0ed282a2252563c054005104a2636e5a37de0da35b1544` |
+| Doom fresh-process restore | `faea16f3a9d67d0e27fd1dffc56cc17b643dd32b6a25878370d0f93488ec48e2` |
+
+## Guest VBE 101h retrace and format 9 restore (2026-11-23)
+
+Select `vga-640x480-sync` for the standard color 640 × 480 banked 8-bit
+mode. Input Status 1 at port 03DAh, the retrace observer and timed source
+rows share the 27,208 ns line clock and 525-line frame grid. Bit 0 reports
+horizontal blanking or vertical blanking. Bit 3 reports vertical retrace
+from the start of line 490 through the first instant of line 492.
+[Native profile and timing](../native/qemu-video-vbe101-sync/README.md)
+
+Format 9 restores that phase from the saved virtual clock and effective
+VBE timing. It also preserves the retained raster, sampled rows and
+pending callbacks. Format 8 remains available with the `vga-640x480`
+profile. The new timing qualification is bounded to this VBE layout.
+DOSBox-X remains the default backend.
+
+The same authored COM polled port 03DAh and used PIT channel 2 to bracket
+transitions on both engines. The measured vertical periods share the
+interval 17,037–17,049 PIT ticks and the pulse widths share 60–71 ticks.
+The visible horizontal blank transitions follow the expected 80-to-98
+character interval. The complete 480-row RGB frames matched across the
+two engines. The polling intervals describe timing uncertainty, including
+guest reads that can miss a narrow pulse.
+
+The QEMU checkpoint retained a complete raster and 181 sampled rows of
+its successor. Forward execution, hot restore and fresh-process restore
+matched all 2,890 guest PIT records, the stopped status-port observations,
+the subsequent row timestamps and RGB. The original Doom timedemo still
+matched its format 6 protected CPU continuation, page latch, next 200
+timed rows and SB16/OPL frontier across the same three replay paths.
+The same QEMU build passed Mode 13h BIOS reapply overlap and restore,
+format 8 Mode 12h and banked VBE scanout, live bank switching, and
+checkpointed keyboard repeat.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Authored paired DOS COM | `3dd4cbaf8ad2ff81c2bbbbadb7b1ec5f4ee92498f12377eec28eb764e4894347` |
+| QEMU producer | `fc13a497ec4e55c8233f1de48efd0776d11a029088d466aa8a23e32e9cd65730` |
+| QEMU guest status and format 9 restore | `79eae02034bbb345d91fc2015038f8563347d9b9d35d2897cc70fbe52b651df0` |
+| DOSBox-X guest status and timed rows | `fdc97b510fce3b1a76013cc37bdc0abfd047089e0d1f95a4c9f75303d5dd4b38` |
+| Matching 480-row RGB raster | `5a5656922ff09ce0d4292da990de6ea5cd13fd2f17f883be9cf863c574cbef27` |
+| Doom original run and hot restore | `fb4d26ed60e2f1c47707e25a3a2710b597352ceb1ea3c8d79acb8aa7b26db010` |
+| Doom fresh-process restore | `1d2fd02b0f31a670c3578cf76e3eccc90bdee5782e298ca73a15cb8ae16abdfd` |
+
+## Timed Mode 12h and banked VBE 101h with format 8 restore (2026-11-23)
+
+The explicit `vga-640x480` profile samples every visible row from live VGA
+backing memory. Mode 12h reads the four planes, attribute mapping and DAC.
+Banked VBE 101h reads packed indices from backing VRAM while the CPU
+selects its own aperture bank. Both modes retain 480 ordered row timestamps.
+[Native scanout profile](../native/qemu-video-vga480/README.md)
+
+Both engines ran the same authored DOS program and independently observed
+their row clocks. The complete timed RGB rasters matched all 307,200 pixels
+in each mode. The two DOSBox-X clock periods are rounded below. QEMU's
+Mode 12h timing uses its VGA CRTC. Its VBE model uses the observed 29.403 MHz
+S3 BIOS clock with QEMU's integral virtual nanoseconds.
+
+| Layout | QEMU line / frame (ns) | DOSBox-X line / frame (ns) |
+| --- | --- | --- |
+| Mode 12h | 31,700 / 16,642,500 | 31,778 / 16,683,217 |
+| VBE 101h | 27,208 / 14,284,200 | 27,208 / 14,284,257 |
+
+Format 8 saved a complete raster and a partial successor at 240 rows in
+Mode 12h and 445 rows in VBE. Hot restore and restore in a fresh Python
+process reproduced the completed frame, the pending row timer, the sampled
+prefix and both subsequent timed frames. Writes through the VBE aperture
+to rows 420 and 470 at the 445-row cut changed only row 470 in the current
+raster. Both changed in the following raster. A separate BIOS test switched
+banks 4→3→4 during active scanout, retaining the raster identity and prefix.
+It then restored the checkpoint at bank 3 and reproduced the bank 4 future.
+
+The same QEMU producer preserved the original Doom format 6 replay.
+Uninterrupted, hot-restored and separately restored runs agreed on the
+latched page, 200 row times, RGB, protected CPU boundary and SB16/OPL
+audio frontier. The VBE timing comparison qualifies the source sampler's
+own modeled cadence. The format 9 profile above covers guest-visible
+VBE 101h retrace. Additional layouts remain open.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Authored paired DOS COM | `f3cb52889fb82b2f3fdf44af0c85a4d00b4dde3ba71640981945e79d337d9b8e` |
+| QEMU producer | `ab2833ef5fbd4a47372b145e0bfad3ee98da9533e2be01289be5ea0b6fc538b5` |
+| DOSBox-X timed row reference | `d4ca5f85c68473b191a5eba9e5b037886e623eb09f6a147ed681f41c226ede15` |
+| Mode 12h QEMU timing and restore | `1e8d44f9545f26af25649deb5ffe7b186b99124c267249635b2039af6316eecf` |
+| VBE QEMU timing and restore | `10d793b4076580e218b4642118029673268e07fbb96f904e3a4b80aa8c5a00a4` |
+| VBE BIOS bank changes and restore | `13e1b0e080dc919ddca69d2578e5e214dafb135448284c97673f930610d5a557` |
+| Doom original run and hot restore | `dbce3cff17d4547d3645401de3409e312a3be682bef8bfc49ad98696b427c0a2` |
+| Doom separate-process restore | `01a2e7b41b4c159aec6b90bd0971d21e7ac1b91f58df9be4889ba1ba7b19aedf` |
+
+## Mode 13h BIOS reapply and format 7 restore (2026-11-23)
+
+The explicit `dosbox-mode13-overlap` timing profile reproduced the paired
+standard BIOS reapply. The first raster samples the odd physical rows
+one line period apart. The recovery raster uses full even-line spacing
+and the steady raster returns to full odd-line spacing. Format 7 restored
+both pending callback deadlines, the native timer and the sampled pixels
+from zero-row and 65-row cuts in the same host and in fresh hosts.
+[Paired timing and replay evidence](DOS_QEMU_VGA_STEADY_PHASE_DIAGNOSTIC.md#paired-mode-13h-reapply-and-format-7-restore)
+
+The same compiled QEMU producer ran the original Doom protected demo
+through the existing format 6 profile. Uninterrupted execution, hot
+restore and separate-process restore agreed on the selected page, all
+200 row times, the RGB hash, the continuation PC and the stereo frontier.
+The private hot and cold receipt digests are
+`b381531c5268b7b4d45681aa5a10f6472d4b2d050d54a1ce7af4ded0fa36b00a` and
+`56a713dc604ae84fb8da8b5e2a34b0c684055ddbf2aa0ee43dd3fb68ca20569e`.
+
+## Paired native VGA scanout and cold continuation (2026-11-23)
+
+Both engines ran the same 441-byte unchained VGA program. Guest PIT and
+status-port reads bracketed each CRTC write. An early write displayed B in
+the next complete frame. A late write displayed B and then A. Both engines
+matched the full page color oracle. The paired
+[Mode 13h diagnostics](DOS_QEMU_VGA_STEADY_PHASE_DIAGNOSTIC.md) also matched
+all four authored steady-pulse RGB images and separately measured the first
+even-line and subsequent odd-line rasters after a text-to-graphics BIOS edge.
+The measured line periods were 31,700 ns in QEMU and approximately 31,778 ns
+in DOSBox-X.
+
+An equivalent same-mode BIOS reapply exposes a remaining timing difference.
+The first complete DOSBox-X raster after the BIOS return used intervals of
+31,777–31,778 ns between drawn rows. Its next raster returned to full
+spacing in phase 0, then subsequent rasters remained in phase 1. QEMU
+used 63,400 ns between drawn rows from its first post-setup raster.
+The paired diagnostic records both schedules and the unchanged 17-byte
+guest register census. Reproducing the transient requires a row schedule
+that can change during a raster and survive checkpoint restore.
+
+Original Doom E1M5 stock `-timedemo` reached the predeclared demo ordinal 64
+and the same camera, game and render state on both engines. The full 64,000
+original palette indices and all 192,000 timed RGB bytes matched. QEMU
+frame 8 retained page 0 from the preceding retrace. Frame 9 selected page
+`4000h` at the next retrace and matched the DOSBox-X completed frame from
+its page `8000h`. QEMU recorded all 200 row times and the selected page's
+identity.
+
+Ordinary `-playdemo` was sampled separately. A fixed selector recorded the
+first 24 verified source writes in each engine's declared window and read
+zero pixels. Both runs shared demo tics 65, 70, 75 and 80. The sole
+differing field in the predeclared pre/post render state at those shared
+tics was the render-dependent fuzz cursor. The selector found no common
+render state. This leaves ordinary playback raster parity open and
+identifies different preceding render histories in the sampled window.
+Private selector receipt SHA-256
+`ebd006323bad7c5b953003e06b83b94e0b0c972fe1c6a2de2deb5ebfcc5b60c1`.
+
+Doom's CPU read-plane select used to retire the stream during fuzz
+rendering. The [native correction](../native/qemu-vga-unchained-cpu-planes/README.md)
+preserves scanout across the CPU-only change and records the new raw
+configuration generation. A true display shift-mode change still retires it.
+The accepted producer is QEMU `2ac168a830ada1b61c17a6fef87ddb40ae71479be48a2dd3e229247183d6eac0`.
+The private original timedemo receipt SHA-256 is
+`f15a5a2cc0b4d61b05ee9b0db3d7e2de93a5ea8a752ed530c26132d1d11d3283`.
+
+With format 6, a JSON-persisted timeline replay in a fresh Python process
+restored the 65 sampled B rows while page A was programmed. The restored
+owner completed B and then A with identical frame times, pixels and PNGs.
+The stale stream token was refused. Python, JSON and saved-script frame
+steps report the originating profile for completed and interrupted batches.
+An authored IRQ1 handler then used native typematic make codes to change
+the display page. Hot and cold restore reproduced the repeat deadline,
+make/break stream, page choices, raster identity and full RGB digests
+without reinjecting the held key.
+
+The same authored COM also moved both renderers through 720 × 400 Mode 3
+text, 640 × 480 Mode 12h planar graphics, 640 × 480 banked VBE 101h and
+back to text. Both engines matched every RGB byte and the named probe
+points, including the first VBE bank boundary. The QEMU retained renderer
+export reproduced the matched pixels under an owned window and update ID.
+The planar and VBE images reproduced after a format 6 checkpoint restore
+and a new renderer publication. Timed source admission refused these
+wider modes and preserved the live owner. The paired receipt SHA-256 is
+`b8831363be6bdc1dd89a68007d402956ea86ba5302e2a1a941c24bcac3060558`.
+
+## Timed unchained VGA selection and native boot (2026-11-23)
+
+The opt-in QEMU `vga-unchained-latch` source profile selects a page at
+the preceding leading retrace and samples each row from that page. The
+authored native tests confirmed the early-write and late-write frame order.
+Format 6 checkpoints reproduced both a pending latch and a partially
+sampled 65-row frame with a later programmed origin. Each restore recreated
+the exact frame digests and timing. The old chain-4 and Mode 13h profiles
+keep their formats. [Native source and validation](../native/qemu-vga-unchained-latch/README.md)
+
+The DOSBox-X reference guest verified its timing at the CRTC output using
+PIT and status-port observations. The write 176 ticks before retrace
+selected the new page in the next complete frame. The late write followed
+the observed leading edge and kept the old page for another complete
+frame. Both full index rasters matched their declared pages. Private
+receipt SHA-256 `622e68930a35454682e23b7b9ab32738013f0cd309ed161c69f050d5cfabd8cd`.
+
+Original Doom E1M5 saved its native QEMU timed source stream at the
+protected tic 64 stop before the first latch. Same-session and
+separate-process restore reproduced the selected origin, all 200 sample
+times, RGB digest, stopped PC and stereo frontier. The cold run rebound
+the original LE source and matched the original byte identities on
+postflight. The private hot and cold receipts have SHA-256 values
+`81d80ae089328f829a5d330295cd5adb4465c2b71dcb1d0217dc7a5fe283ddc3` and
+`e48a1054caca5e861ad70982c96daf9d2d576f1207e42566b2254d08a323831f`.
+Matched original-game display commits and stricter cross-engine scanline
+timing remain open.
+
+Both native engines booted the same FreeDOS image and registered the
+authored `FDBTEST$` driver with its expected header and INIT marker
+`0xA55A`. With the file still present and the DEVICE directive removed,
+both reported the driver absent. Both read-only media copies and the
+original image verified, and all four guests were reaped. Registration
+and INIT are qualified for this driver. Request I/O remains open.
+Native receipt SHA-256 `78dce7f8eacf8a5fb13246a71968b7ddf1f98c5c9f426ed6dea5e9f2d309b003`.
+
+## Renderer-selected VGA pages and paired DOS completion (2026-11-23)
+
+Both native engines can now identify the original VGA indices and origin
+used by their renderer. The QEMU command performs one exclusive stopped
+render and checks the full resulting surface against the selected page.
+The DOSBox-X diagnostic retains the source-selection time, origin and
+original indices with the completed frame ID. Its timestamp identifies
+renderer selection. Both diagnostics require explicit admission.
+[QEMU proof](../native/qemu-vga-renderer-source/README.md)
+[DOSBox-X proof](../native/dosbox-vga-source-diagnostic/README.md)
+
+Both diagnostic builds rendered identical original indices throughout both
+held pages from one 187-byte COM, SHA-256
+`6f7b2ce64ac547e6933e48f74b0785a8aab6b42d15f8a54b216cb0c73a3ac960`.
+The exact selected origins were `4000h` and `8000h`. The integrated
+native receipt covers this paired witness, ordinary DOS/TSR execution
+and the existing QEMU renderer proofs. Its SHA-256 is
+`5ed65c5388cef8c9bc418b30d3f20415208bd1ada184cc9fb791949b95f2bb36`.
+
+The original Doom demo exposed different render boundaries. The source
+landmark is LE object 1 offset `0x19fdc`, with the normal display caller
+returning to `0x1d4bb`. The live QEMU binding confirmed the write at
+leveltime 70. A stopped render immediately before and after its single
+CRTC I/O instruction selected pages `0000h` and `4000h` with different
+source index digests. DOSBox-X observed normal writes at leveltime 66 and
+71. After the latter requested `8000h`, the first completed frame still
+consumed `4000h` with identical indices. The next completed frame consumed
+`8000h` with new indices. The runs sampled different Doom display
+commits. They establish distinct renderer behavior and keep game
+raster and hardware latch timing parity open.
+
+Private QEMU and DOSBox-X receipt SHA-256 values are
+`688034f4af76031608ce166ee0c06c13732a54eeceb3fd81c621b21303bffc8e` and
+`0af75da8b6c447f6d6be4cd4ed7dd6879a57055261c8b76d81b2be610fe78501`.
+
+The paired authored DOS campaign covered nested child residency via
+INT 21h/AH=31h and INT 27h. Both engines kept the child vector and
+allocated MCB, called its interrupt handler, and returned to the selected
+parent, which exited with code 17. The nonresident control also passed.
+Legacy saved scripts now admit `guest_exit` and `guest_tsr` expectations
+alongside direct QEMU DOS. Both backends executed a JSON-persisted script
+by ID and observed the expected code and residency. The remaining DOS
+campaign still includes actual CONFIG.SYS driver boot behavior.
+
+## Stopped unchained source rows and Doom checkpoint replay (2026-11-23)
+
+The explicit stopped VGA row probe reproduced the expected four-plane
+bytes on two authored pages. It retained the CPU and clock and refused
+wrapping storage. The same QEMU executable passed the existing initial and
+steady Mode 13h raster checkpoint regression.
+
+An original Doom E1M5 run compared logical rows 0, 100 and 199 at the
+protected tic 64 stop against the corresponding doubled 640 × 400 renderer
+rows after converting both DAC representations consistently. Each row
+matched. Format 5 checkpoint restore reproduced the exact renderer bytes,
+the programmed source page and the sampled row bytes in the same process
+and in a fresh host process. Both restores then executed the same protected
+instruction to tic 65 and preserved the SB16/OPL capture frontier. Both
+owners were reaped at exit zero, and postflight matched the original input
+and runtime hashes. The private hot and cold receipt digests are
+`dc3e9c255a9c4caad0ead084ce44d609090bcc18d6306fc5910428b648a08b25` and
+`1c314968691846b16ed48f4fbcf7808cd7287e8f0c7f79b123052487d73e05dc`.
+Timed unchained scanout and the display-start latch across page flips
+remain open. [Native probe and source manifest](../native/qemu-vga-unchained-probe/README.md)
+
+The stopped DOSBox-X and QEMU Doom captures at the same source tic 64
+still differ. All 2 × 2 pixel blocks in QEMU's 640 × 400 capture were
+identical within each block, so the comparison used one logical pixel per
+block against DOSBox-X's 320 × 200 capture. After converting QEMU's DAC
+representation, 25,446 of 64,000 logical pixels differed. The bottom 20
+rows matched exactly. This comparison matches the protected CPU landmark
+while leaving renderer phase independent. Comparison receipt SHA-256
+`21f239a1234122535c350956623c538193bbcf16e76c7cce30a313d34b460fd9`.
+
+## Paired BIOS text and held Shift (2026-11-23)
+
+The same 118-byte COM observed `aA1! ?~z` through BIOS INT 16h on both
+backends, with identical ASCII and scan codes. A subsequent BIOS read
+observed Left Shift held during bounded execution and cleared after
+explicit release. Each program returned DOS code 42 and both owners
+were reaped. The paired receipt SHA-256 is
+`263a2570b5fa13b2efdf3bc65175c359147be9e0c390474dd4e69a9c0ca38f7b`.
+
+## Local installed fallback rehearsal (2026-11-23)
+
+A fresh offline wheel at `751c1c8413ec85f617d9f1b4666740eb316396eb`
+ran the same authored COM through explicit `dosbox`, `dosbox-qemu` and
+`qemu-dos` selection. Every backend restored its own checkpoint, returned
+DOS code 42, and reaped its host process successfully. Reopening the project
+confirmed three finished runs. Missing prerequisites refused before spawn.
+Native QEMU refused the DOSBox checkpoint while retaining its CPU state
+and live owner.
+
+The DOSBox/QEMU lane used a separate offline DOS-only initramfs with the
+same embedded DOSBox executable and broker resources. The explicit
+`memory_mib=1536` selected the observed `-m 1536M` allocation. DOSBox
+remains the default backend, and the bridge uses 4096 MiB when the caller
+omits the new option. Installed wheel SHA-256
+`8d2828ea33895a14528c4b181783135d0d0afe1953f0a477a9161eb54adb3f82`
+and sanitized receipt SHA-256
+`042ce4cd582634eb862f198319617b1d832d1c16fd7e4de08a1eb4a021f1c6ba`.
+[Backend selection](DOS_QEMU_MIGRATION.md)
+
+## Protected Doom display restore and paired input evidence (2026-11-23)
+
+Original Doom's E1M5 demo reaches the protected LE tic 64 boundary using
+unchained 256-color VGA. Stopped configuration readback reported SR4
+`06h`, GR5 `40h`, CRTC start `8000h` and pitch register `28h`. The
+chain-4 source stream refused this layout. The corrected start path verified
+the same native stream, stopped clock and live owner after the refusal.
+
+An instrumented format 5 checkpoint then preserved the stopped 640 × 400
+renderer RGB, live protected LE binding, and stereo frontier of 221,400
+frames at 38,760,241,658 ns with zero drops. Same-process and separate-process
+restore each reproduced the renderer bytes, rebound protected source, and
+stepped the relocated leveltime increment from 64 to 65. Both QEMU owners
+exited successfully and the selected original inputs and native runtime
+hashes matched at postflight. The private hot and cold receipt digests are
+`b7559688917b8bd63b90bf73d165078987a4886b9ee2c40c578c6b0243a0281f` and
+`009e5ffc98a7253d773a613596d4a50e7bc16518ea287ecf2398d1a6501eb97e`.
+This gate covers the stopped QEMU renderer. Unchained timed source-raster
+replay and paired Doom display equivalence remain open.
+
+The paired INT 33h guest confirmed a stationary press and release at
+`(300,80)` with zero new mickeys on both backends. The moving route still
+reports four mickeys on each axis on QEMU and zero on DOSBox-X. Passive
+readback of the pinned CuteMouse resident counters preserves the values
+until the guest reads them. A real Mode 12h transition refused input
+before a click was queued. [Mouse observation and scope](DOS_QEMU_TIMING.md)
+
+The strict VGA oracle accepted both measured QEMU pulse windows and all
+four paired RGB captures matched. DOSBox-X B writes intersected a predicted
+sampling row in each pulse, leaving paired timing unqualified.
+[Paired VGA timing receipts](DOS_QEMU_VGA_STEADY_PHASE_DIAGNOSTIC.md)
+
+## Native Mode 13h checkpoint timing and coordinate routes (2026-11-23)
+
+The opt-in VGA model records effective standard BIOS programming and
+restores the first/steady raster phase, exact pending row deadline and
+sampled prefix. Native cold checks covered before the first draw and
+partial initial and steady rasters. The public DOS process path replays
+the same initial-to-steady future after hot and cold restore. Default
+source timing and format 4 remain available on the same binary.
+[Source timing and receipts](DOS_QEMU_VGA_STEADY_PHASE_DIAGNOSTIC.md#persisted-native-mode-phase)
+
+The QEMU DOS Python and JSON coordinate click routes can explicitly run
+`observed-int33` against a retained frame on the qualified CuteMouse
+Mode 13h profile. They verify each motion packet and the press, hold and
+release, and return the confirmed prefix and actual stop on interruption.
+The original DOSBox-X click and default backend remain available.
+[Coordinate click contract](DOS_QEMU_TIMING.md)
+
+The original Doom E1M5 replay passed hot and separate-process cold restore
+with the standard format 4 and the opt-in format 5. Each recovered its
+own live tic 64 and stereo capture frontier, then executed the same
+relocated increment to tic 65. The Doom checks leave the source-raster
+stream idle. Exact active-raster restore was verified separately with
+the authored VGA fixture.
+
+## Matched Doom timing and positioned input (2026-11-23)
+
+Both native engines reached the same two live Doom `leveltime` landmarks.
+The normal-speed DOSBox-X interval was 1.815 seconds of PIC ticks. The
+current QEMU interval was 1.902188 seconds of virtual time with 58,474
+retained stereo frames and zero reported drops. DOSBox-X fast-forward
+measured a much longer interval under the same controller. At a live tic
+boundary, QEMU also passed its protected LE checkpoint replay in the same
+session and a separate Python process. Both restored the stereo capture
+frontier and advanced the exact next instruction to tic 65. Device timing
+and alignment of the actual sample windows remain open.
+[Matched tic evidence](evidence/qemu-paired-audio-timing-2026-11-22/README.md#matched-live-doom-tics-2026-11-23)
+
+An opt-in Python CuteMouse click can now compose an already-landed press
+and release as two bounded and individually observed guest windows. It
+retains competing stops and explicit input lease recovery. The guarded
+mode 13h profile is the only current scope.
+[Positioned INT 33h input](DOS_QEMU_MIGRATION.md#positioned-int-33h-mouse-input)
+
+The VGA witness now distinguishes BIOS mode entry and same-mode reapply from
+stream attachment. The ordinary final register snapshot can stay equal after
+a full reapply. The first native draw timing and checkpointed phase origin
+remain open.
+[Mode setup witness](DOS_QEMU_VGA_STEADY_PHASE_DIAGNOSTIC.md)
+
+## Paired DOS loader, control and mouse evidence (2026-11-22)
+
+Local tests on QEMU 10.0.13 and the installed DOSBox-X paired COM and MZ
+launch, high-load MZ relocations, nested EXEC and child status, pause/resume,
+and a direct near-call step-over. The high-load MZ witness retains a
+difference in the loader-owned word immediately below the entry stack. Both
+engines reached the same authored program write and exit. The witness retains
+and checks each native loader's word before comparing the rest of the image.
+
+The authored INT 33h witness checks both guest cursor positions, programmed
+limits and buttons. DOSBox-X absolute placement left no relative mickeys for
+INT 33h AX=0Bh to consume. The QEMU relative route delivered (2, 4) and (4, 4)
+mickeys in the paired moves. The Python QEMU DOS process API can now observe
+stopped cursor state for the pinned CuteMouse 2.1b4 floppy setup in real mode
+with BIOS mode 13h and a retained source raster. It verifies the live vector
+and the relevant resident code spans. The paired witness checks native
+position readback and refusal for stale rasters and replaced handler bytes.
+The observation identifies the retained raster alongside the live cursor
+state. The bounded Python position route now queues single calibrated packets
+and refuses a press until stopped readback confirms the landing. The same
+authored guest witnessed pixel (160, 90) with matching press and release
+endpoints. Generic coordinate clicks, wider driver modes and relative mickey
+equivalence remain open.
+
+Native QEMU can also opt in to the DOSBox-X millisecond typematic table. The
+paired authored IRQ1 runs observed overlapping default and guest-programmed
+repeat intervals, one break edge and silence after release. The newer native
+producer replayed its exact programmed deadline and raster future from a
+held-key checkpoint in a fresh Python process. Hardware-default launches refused checkpoints made in the opt-in profile
+on both the new and earlier producers.
+
+The new source-raster and key-repeat formats exposed a legacy assumption in
+the protected LE trace reader. Native machine restore succeeded but durable
+trace lookup required a format 1 instrumentation receipt. It now accepts the
+documented format 1, 3 and 4 receipt tags and still verifies immutable launch
+identity, native clock and receipt epoch. Authored local standard and virtual
+LE trace and history cases, protected/V86/paged restore and real IRQ1
+preemption passed after the change.
+
+A [paired audio receipt](evidence/qemu-paired-audio-timing-2026-11-22/README.md)
+records the shared authored OPL/SB16 frequency and DMA/IRQ results, different
+mixer capture windows and the remaining Doom timing question.
+
 ## Current native stopped-control checkpoint (2026-11-21)
 
 The fresh Native02 stopped-control witness **passed** at exact source
@@ -6626,6 +8403,26 @@ cause. Separately, a strict paired ATTT cold-restore comparison on the older
 correct while the image is black in mode 0 / 40 columns. Its strict oracle is
 retained; the passing fresh paired round is a different workflow.
 
+The installed DOSBox-X producer `df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e`
+also reproduces this callback-checkpoint failure when loaded directly through
+native `state.load` and resumed without input. The saved and immediately
+restored BDA, text VRAM and CPU match at mode 3 / 80 columns. The saved `IRET`
+at `F000:D186` returns to `F000:DAF2`, where the DOSBox-generated `INT 28h`
+thunk calls its native `STOP` handler. The cold instruction trace then repeats
+the `IRET` and fetches at `B221:CD52`. DOSBox-X's nested `CALLBACK_RunRealInt`
+keeps its caller's return CS and IP in C++ locals. The destination process
+lacks that live callback continuation. A separate video breakpoint observes
+`INT 10h` with `AX=0000` before the BDA changes to mode 0 / 40 columns.
+
+The separate `test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text`
+control saves at ATTT's own `CS:0723` immediately before the blocking DOS
+read, with the same four-move board and released input. Fresh DOSBox-X and
+QEMU-DOS processes each restore their saved 80-column text. The next physical
+key produces the win, `WINS` text and a nonblack captured frame on both. For this program, stop before the call to prepare a
+cold save. A general native fix would need to identify and reject unsaved
+callback continuations or represent them in the checkpoint format. The strict
+callback-stop gate and its assertions remain in place.
+
 Next acceptance work is ordinary protected-game startup and observable
 menu-to-gameplay input/display, then public mid-program/cross-session recovery
 and a matched DOSBox-X comparison. Broader legacy scene/frame/mouse,
@@ -7052,3 +8849,379 @@ its actual public/native witness is still being completed. The reconciled
 [work plan](DOS_QEMU_PARITY_WORK.json) distinguishes this source availability
 from pending movement/proof and frame/scene contracts. No migration row,
 campaign, default-switch or DOSBox retirement gate is promoted by these totals.
+
+## Paired Doom E1M1 input and leveltime landmarks (2026-11-25)
+
+On current pinned macOS binaries, a new opt-in private original-Doom test
+launched E1M1 directly on DOSBox-X and QEMU with the same keyboard-only args.
+The pinned WAD's status-number patches decoded each stored HUD sequence as
+50 rounds, 50 after a no-input control, and 49 after physical Ctrl. Both
+emulator owners closed cleanly. The public DOSBox-X debugger now forwards
+bounded `dos_arguments` to its native session; DOSBox-X's own safe-token
+validation remains in force.
+
+A separate sound-enabled test independently located Doom's protected LE
+`leveltime` increment and matched pre-increment ticks 64 and 128 on both
+engines. It recorded QEMU virtual time and complete 32 kHz stereo frames,
+and DOSBox-X PIC guest ticks and live 48 kHz WAV growth. Those frontiers do
+not establish matched audio or gameplay speed. The scoped observations,
+binary/input identities and private-receipt hashes are in the
+[paired-landmark evidence](evidence/qemu-doom-paired-landmarks-2026-11-25/README.md).
+The tests join the [parity work plan](DOS_QEMU_PARITY_WORK.json) as opt-in
+private selections; no surface or campaign is qualified. DOSBox-X remains
+the default and is retained for DotBox. No CI or release was run.
+
+A separate sound-enabled paired E1M1 test checks a no-shot tic 64–84 control,
+one Ctrl shot at tic 84, and the shot-associated WAD `DSPISTOL` correlation
+through tic 114 on each backend. Both ammo sequences decode as 50 before and
+after the control, then 49 after the shot; both correlations pass the bounded
+per-engine threshold. QEMU exports finalized 32 kHz stereo PCM with zero
+dropped frames. DOSBox-X's 48 kHz post-stop payload retains a zero-size RIFF
+placeholder header and unknown capture completeness. Its terminal wait reply
+reports `state=failed`, `stop_reason.kind=fault` at `bp-88`, although its
+owner is reaped with code 0; shutdown lifecycle remains open. The [pistol-SFX
+evidence](evidence/qemu-doom-pistol-sfx-2026-11-25/README.md) gives hashes and
+limits. This is not sound-call attribution, calibrated onset timing, normal
+Doom guest exit, byte-identical PCM, or broad parity.
+
+A separate one-way application route [loads a DOSBox-X-created E1M1 save into
+QEMU and fires one pistol shot](evidence/qemu-doom-crossload-sfx-2026-11-25/README.md).
+QEMU read back the exact 24,702-byte save, restored WAD-derived ammo to 50,
+kept 50 through a no-shot control, then dispatched one Ctrl press and observed
+ammo 49 with a bounded `DSPISTOL` correlation of 0.9703. The QEMU capture
+reported zero dropped frames; both owners were reaped with code 0. The
+reverse-direction combined route, guest exit, mixer/music fidelity, calibrated
+audio timing and broad parity remain open. No commercial save or capture bytes
+are in Git.
+
+## Doom E1M1 cold restore, saves and BDA timing (2026-11-25 UTC)
+
+These host receipts are dated 2026-11-25 UTC; the corresponding client-facing
+date in America/New_York is 2026-11-24. Three opt-in native gates add bounded
+evidence for cold checkpoint continuation, cross-engine game saves, and each
+engine's own timing counters. The [sanitized evidence record](evidence/qemu-doom-cold-save-timing-2026-11-25/README.md)
+links private receipts by hash. Commercial Doom inputs, saves, states, captures
+and byte-containing databases remain outside Git.
+
+The QEMU fresh-process test restores a full workspace snapshot, applies the
+same Ctrl input in the origin and child, then compares at the shared Doom
+`leveltime` pre-increment site at tic 352. Source bytes, exposed CPU/address
+state, bounded stack slice, normalized frame and ammo agree at that landmark.
+The earlier 700 ms timer-stop frontier had CPU differences despite matching
+frame and ammo; matching at a later source landmark bounds that observation,
+but does not prove all-RAM equality or deterministic replay.
+
+The cross-engine save gate loads each engine's E1M1 save in the other engine.
+Both directions restore ammo 49 to 50, and all four emulator owners are
+reaped with return code 0; this gate does not exercise Doom's in-game exit.
+A bounded 2,000 guest-ms settle after the single Enter allowed the
+post-load frame and status-bar crop to stabilize before WAD-based ammo decoding.
+The timing gate starts each engine at Doom tic 70 and advances for its own
+1,800 ms request: DOSBox-X ends at tic 137 after 1,890 ms with BDA +38; QEMU
+ends at tic 134 after 1.8 billion virtual ns with BDA +36. These are separate
+engine-local measurements, not equivalent clocks. The nominal 54,925,493 ns
+BDA tick reference has not been calibrated to the observed deltas; BDA mapping
+and cross-engine timing equivalence remain open.
+
+Four further bounded 1,800 ms windows varied DOSBox-X's threshold poll wait;
+the [sanitized poll-window record](evidence/qemu-doom-bda-poll-2026-11-25/README.md)
+lists all counters and endpoints. Across poll waits of 10, 50, 100 and 10 ms,
+DOSBox-X PIC elapsed was 1,802, 1,843, 1,882 and 1,806 ms, with BDA/Doom
+deltas +36/+57, +37/+59, +38/+60 and +37/+59. QEMU recorded 1.8 billion
+virtual ns in each window, with BDA/Doom deltas +36/+64, +36/+64, +36/+64
+and +36/+63. The first three windows began at tic 65; the fourth began at
+tic 70 after ordinary-speed acquisition. DOSBox polling then pause is
+non-atomic, and its PIC milliseconds and QEMU virtual nanoseconds are separate
+clock domains. These additional observations establish neither timing parity
+nor a failure; BDA endpoint phase and general timing equivalence remain open.
+
+Harness corrections included distinct source-binding export names for the
+origin and cold child, the settled post-load save observation, and removal of
+a stale timing breakpoint. Initial timer-stop CPU divergence remains recorded.
+No CI ran; DOSBox-X remains the default; no 143 surfaces or 7 campaigns are
+qualified by these gates.
+
+## Original Doom pistol endpoint followed by QEMU guest exit (2026-11-25 UTC)
+
+The opt-in [QEMU guest-exit gate](evidence/qemu-doom-guest-exit-2026-11-25/README.md)
+reached the pinned original Doom E1M1 tic 64–84 no-shot control and tic 84–114
+pistol endpoint. WAD-derived ammo changed from 50 to 49 and the 32 kHz stereo
+shot capture matched `DSPISTOL` at correlation 0.9493, with no dropped frames.
+After F10 and Y input dispatch, the public process observation reported a
+normal, nonresident DOS `guest_exit` with code 0. QEMU was still alive at guest
+return; its owner was then reaped with code 0. The two frames around F10 differ
+by 3,002 normalized pixels, without OCR or prompt classification. Input dispatch
+does not establish exclusive causation or guest consumption. The pinned source
+and staged files were unchanged, including `DEFAULT.CFG`.
+
+The independent [DOSBox-X normal-quit gate](evidence/qemu-doom-dosbox-quit-2026-11-25/README.md)
+also reached source-bound tics 64, 84 and 114. It observed ammo 50→49 and a
+`DSPISTOL` correlation of 0.9560 in the shot window. F10 produced a 2,890-pixel
+normalized frame difference; after Y, the public API reported a nonresident
+`DOS_Terminate` guest exit with code 0 after process cleanup. The 48 kHz signed
+16-bit stereo WAV had exact, stable RIFF/data extents of 4,746,668 bytes before
+owner close; the owner was then reaped with code 0. This verifies file
+finalization for that normal-exit route, not completeness of every emulator-side
+audio sample or PCM equivalence across engines. The staged and original pinned
+files were unchanged, including `DEFAULT.CFG`.
+
+Three earlier DOSBox-X attempts remain failed. The first sampled the HUD before
+the stable source-bound start. The second paused at tic 98 and timed out waiting
+for the next source breakpoint. The third reached tic 114, but its 350 ms F10
+window showed only one changed pixel. The fourth run retained per-stop source traces
+and used a 120 ms F10 press with a 500 ms guest-time observation window. The
+earlier paired pistol test's `session.stop` fault and placeholder WAV remain as
+separate forced-stop limitations. Neither independent normal-exit gate proves
+cross-engine quit timing, complete audio equivalence or a campaign. No 143
+surfaces or seven campaigns are promoted; DOSBox-X stays the default. No CI ran.
+
+## QEMU save admitted into DOSBox-X with sound (2026-11-25 UTC)
+
+The [reverse combined E1M1 gate](evidence/qemu-doom-reverse-crossload-sfx-2026-11-25/README.md)
+produced a 24,702-byte original-Doom save in QEMU and read it back by SHA-256.
+In DOSBox-X, the same pinned source first consumed one round at the
+source-bound tic 84–114 pistol endpoint (ammo 50→49). While that guest was
+stopped, the QEMU save was placed in its mounted directory and its SHA-256 was
+read back. Doom's load menu then restored ammo 49→50; another physical Ctrl
+shot reduced it to 49 and produced a bounded WAD `DSPISTOL` correlation of
+0.9664. The post-load no-shot control scored 0.1537, below the 0.55 threshold.
+The QEMU save owner and DOSBox-X owner were reaped with code 0. DOSBox-X's
+`session.stop` wait reported `state=failed`, `stop_reason.kind=fault`; its
+48 kHz stereo post-stop capture remains of unknown completeness. This test
+does not claim a normal guest exit or byte-identical audio.
+
+Three earlier native attempts did not reach the foreign-save load because the
+pre-load Ctrl press left ammo at 50; starting from the accepted source-bound
+tic landmark alone did not resolve that. Admitting the QEMU save only after
+the stopped guest's baseline shot yielded the accepted route. That is a
+bounded host admission procedure and should not be generalized to arbitrary
+save-file presence at startup. Reverse-direction combined save/audio is now
+observed once; timing, mixer/music fidelity, other titles and full parity
+remain open. DOSBox-X stays default, with no CI or campaign promotion.
+
+
+## Original Doom BDA timing window sweep (2026-11-25 UTC)
+
+The [sanitized 300/900 ms timing record](evidence/qemu-doom-bda-window-2026-11-25/README.md) covers two passed guarded native paired cases, both beginning at pre-increment tic 70. At 300 ms DOSBox-X measured 301 PIC guest ms with BDA/Doom deltas +6/+14, while QEMU measured 300 million virtual ns with +6/+12. At 900 ms the measurements were 902 PIC ms with +18/+35 and 900 million virtual ns with +18/+30. Each engine owner returned code 0; the test reported 2 passed in 104.67 seconds.
+
+The DOSBox−QEMU Doom delta is +2 at 300 ms and +5 at 900 ms, versus −4 in the earlier 1800 ms tic-70 observation. This is a sign reversal across window lengths, not a stable fixed offset or timing rate. DOSBox-X polling followed by pause is non-atomic; DOSBox PIC milliseconds and QEMU virtual nanoseconds are distinct clock domains; BDA endpoint phases remain independent and uncalibrated. Input and prepared-state history remain bounded, and no audio was captured. No general parity or failure conclusion follows. Raw JSON receipts and DOSBox endpoint records remain in the private evidence area; sanitized repository evidence contains no media, FDB, VM state, screenshot or audio.
+
+
+## Paired original Doom pistol audio and normal exit (2026-11-25 UTC)
+
+The [sanitized paired capture record](evidence/qemu-doom-paired-exit-audio-2026-11-25/README.md) covers one passed guarded native case (`1 passed in 66.49s`) at source-bound Doom E1M1 tics 64, 84 and 114. Both engines observed ammo 50→49 and a normal nonresident guest return with code 0. QEMU retained 28,987 shot-window PCM frames with no drops; DOSBox-X finalized a 4,473,260-byte RIFF with 1,118,304 frames. Both emulator owners were reaped with return code 0. The two captures independently correlated with the pinned WAD `DSPISTOL` reference.
+
+This qualifies that bounded outcome and finite engine-local capture only. The different capture rates and extents do not provide waveform, onset or cross-engine timing equivalence. Input dispatch before the guest return does not prove exclusive causation. The raw receipts and WAVs remain in a private manifest-backed evidence area; no media, FDB, VM state or WAV was added to Git. DOSBox-X remains the default; no CI or general parity claim follows.
+
+
+## QEMU scene-1 retained-frame wait (2026-11-25 UTC)
+
+The [native authored VGA evidence](evidence/qemu-scene1-frame-wait-2026-11-25/README.md) records one passed guarded case. A saved scene-1 pixel predicate matched QEMU's retained source raster immediately with no guest clock run. A second deliberately mismatching scene waited one measured slice, then preserved the first native dispatch breakpoint without another frame probe. The final test reported `1 passed in 1.23s`; the owner fixture reaped its captured process. Three prior invocations failed during test setup or before the full two-part gate, and remain distinct in the sanitized record and private manifest.
+
+The shared scene evaluator and frame-probe schema have 391 focused host passes, including a simulated outer DOS runtime scope and fixed-input first-slice admission. The first native pass qualified only the authored QEMU VGA predicate and first-stop behavior on the earlier adapter source. A later guarded rerun after fixed-input and failure-cleanup edits was refused for memory pressure before VM launch. A subsequent guarded recheck on `10f09206` passed (`1 passed in 1.62s`), establishing the same bounded predicate/first-stop behavior on the current adapter. This does not compare DOSBox-X frame phase, prove application-frame completion, or qualify scene actions/navigation or broader game parity. DOSBox-X remains default; no CI.
+
+
+## Core diagnostics disposition candidate (2026-12-01)
+
+A review packet proposes treating `debug.output.read` and `debugger.execute_command`
+(HELP/CPU/PIC) as declared backend-specific semantic differences rather than drop-in RPC
+replacements: the supported QEMU diagnostics are the owner-bound process-log cursor and
+structured registers/memory, with no arbitrary human-monitor-command passthrough. Consumers
+that require the ordered DOSBox diagnostic stream keep selecting DOSBox-X. The candidate
+changes no code, inventory row or qualification; see
+[disposition candidate](evidence/core-diagnostics-disposition-candidate-2026-12-01).
+
+## Installed 0.34.1 fallback doctor failure (2026-12-01)
+
+A clean-environment doctor run against the installed `0.34.1-3aaac41` prefix fails its own
+`dosbox-qemu` self-test at launch: the package expects DOS guest `remote/dosbox_rpc.py`
+`b6112a55...` but the runtime shipped through the 0.33.0 backend symlink carries
+`c6f4ebcc...` (the other three resources match). The only QEMU-based fallback the release
+exposes is therefore unusable for the rehearsal, consistent with its mixed provenance. An
+earlier attempt was discarded because `PYTHONPATH` shadowed the installed package with the
+branch source; the retained run reports `0.34.1`. The release's DOSBox backend passes the
+full authored self-test (`1 passed`, 1.31 s). See [fallback doctor failure](evidence/release-dosbox-qemu-doctor-2026-12-01).
+
+## Branch wheel packaging (2026-12-01)
+
+A local no-isolation wheel build at `42b9352b` includes `qemu_dos_process.py`,
+`qemu_dos_checkpoint.py`, `dos_migration.py` and `data/dos-migration.json`. This records wheel contents. The wheel version is `0.33.0`, which collides with
+the existing 0.33.0 identity; the release cut must choose a version. No install, upload or
+publication. See [wheel packaging](evidence/branch-wheel-packaging-2026-12-01).
+
+## Final-kit release provenance root cause (2026-12-01)
+
+The installed `0.34.1-3aaac41` prefix was built from a tree that predates the QEMU-DOS
+modules: its `direct_url.json` points at `/private/tmp/fdisbull-033-final/dist/...`, its
+release commit `3aaac41` lacks `qemu_dos_process`, `qemu_dos_checkpoint`, `dos_migration`
+and the migration inventory, and that commit is not an ancestor of this branch (merge base
+`089c1841`). The installed candidate cannot run the rehearsal. It requires a package that includes these modules. Read-only audit:
+[release provenance](evidence/final-kit-release-provenance-2026-12-01).
+
+## QEMU-DOS doctor on the pinned runtime (2026-12-01)
+
+The current branch's `doctor --backend qemu-dos` passed all 11 checks against the pinned
+native executable (SHA-256 d311...) and reaped its one spawned process. The receipt reports
+version 0.33.0 for this branch. This is operator-visible admission evidence only: the
+installed 0.34.1 candidate still lacks the Python modules, so the fallback rehearsal is
+unchanged, and no campaign is qualified. See
+[doctor receipt summary](evidence/qemu-doctor-pinned-runtime-2026-12-01).
+
+## QEMU DOS history file recheck (2026-12-01)
+
+The complete `tests/test_qemu_dos_history_native.py` file passed 5/5 in 105.49 s on
+current source (166b6881) with the pinned native executable (SHA-256 d311...):
+branch expansion, cold restore into a child process, the python/json/script rewind
+routes, and input refusals that preserve the owned guest and prior history. The cold
+restore case dominates the duration; the three default routes alone were 6.87 s at
+702f5dd5. See [history file recheck](evidence/qemu-history-complete-recheck-2026-12-01).
+The environment's former layers path was missing; the runtime was selected by matching
+the recorded SHA-256, not by trusting the stale path.
+
+## QEMU DOS history route recheck (2026-12-01)
+
+`tests/test_qemu_dos_history_native.py::test_native_history_default_single_step_and_rewind_routes`
+passed all three surfaces at `702f5dd5` (`3 passed in 6.87s`) on the pinned native layers
+runtime: rewind-start, one recorded checkpoint, and a rewind that restored the ready PC and
+reaped the previous VM. Python, JSON `debug-rewind` with an owned run, and a saved
+`fdisbull-script-1` route behaved identically on the authored memory-rules guest.
+See [history route recheck](evidence/qemu-history-route-recheck-2026-12-01). Branches, cold
+restore, input refusals, full/delta retention and trials remain open; no campaign promotion.
+
+## Paired authored COM core control (2026-11-25 UTC)
+
+One guarded paired native test passed (`1 passed in 6.32s`) for identical authored COM input. Both backends reached a source-relative breakpoint, resumed and paused with the selected guest still active, and returned guest exit code 37 from a separate identical exit COM. Their emulator owners were reaped with code 0. The [sanitized core-control record](evidence/qemu-core-control-paired-2026-11-25/README.md) keeps the fixture and runtime identities outside the claim.
+
+DOSBox-X supplied its legacy `execution.wait` and `breakpoints.list` replies. QEMU supplied its public breakpoint alias map and distinct resume/pause surface; it does not implement the legacy `breakpoints.list` RPC. This gate therefore leaves matching reply schema, diagnostics, step-over, MZ/child/TSR and full core-control parity open. DOSBox-X remains the default; no CI.
+
+## QEMU breakpoint listing and paired COM checkpoint input (2026-11-25 UTC)
+
+The next candidate adds a bounded QEMU-DOS `breakpoints.list` route over its
+session-owned alias registry. It checks the live QEMU owner, stopped native
+state, run and epoch before returning aliases. Execution addresses use the
+existing linear address object accepted by the trace consumer; QEMU watchpoint
+access, length and ownership remain explicit. Host checks cover aliases,
+deletion, restored-owner clearing, deadline admission, consumer acceptance,
+and preservation of live history, selected CPU/RAM undo and cooperative
+revision. A poisoned QMP status channel closes the owner. A guarded paired
+native core-control rerun passed (`1 passed in 6.14s`) with
+both DOSBox-X and QEMU listing the authored execution breakpoint. Their
+watchpoint and operation-control reply contracts still differ.
+
+The [bounded checkpoint/input record](evidence/qemu-breakpoint-com-cold-input-2026-11-25/README.md)
+also covers a guarded paired authored COM gate (`1 passed in 9.68s`). Both
+engines saved the no-key BIOS poll, then restored it in the original owner and
+in a fresh Python/backend owner. In each continuation, a physical `k` press
+reached the guest's pre-exit instruction after storing `k` and a marker. Both
+hot restorations and the QEMU fresh-owner restoration reported selected DOS
+exit code 37. The DOSBox-X fresh-owner continuation was stopped at the
+pre-exit instruction: its native bridge only retains selected-PSP guest-exit
+tracking for an exact save identity known to that live owner. A prior attempt
+which required a cold DOSBox-X guest-exit receipt timed out later in BIOS;
+that stop cannot establish whether guest termination occurred. The earlier
+test-harness flags-key failure is recorded separately.
+
+These gates do not qualify full checkpoint, input, debugger or real-game
+parity. The current migration inventory remains unqualified, DOSBox-X stays
+the default, and no CI ran.
+
+## Original Doom cycles timing observations (2026-11-25 UTC)
+
+The [sanitized two-attempt record](evidence/qemu-doom-fixed-cycles-2026-11-25/README.md)
+covers two passed guarded native three-arm intervals per trial, all at
+pre-increment tic 80 with a requested 900 ms budget. Attempt 03 used the bare
+DOSBox-X binary; relabel it **default cycles, not verified auto**. It recorded
+DOSBox default +31 Doom tics/+19 BDA ticks in 908 PIC ms, requested fixed
+157600 +32/+18 in 906 PIC ms, and unchanged QEMU +30/+18 in 900,000,000 virtual
+ns. Attempt 04 explicitly requested `cpu cycles=auto` and `cpu cycles=fixed
+157600`: auto recorded +20/+18 in 904 PIC ms, fixed +32/+18 in 905 PIC ms, and
+unchanged QEMU again +30/+18 in 900,000,000 virtual ns. All owners returned
+code 0.
+
+The fixed DOSBox and QEMU Doom deltas repeated (+32/+30), while attempt 03's
+default-cycle and attempt 04's explicitly requested auto values differed
+(+31/+20). Neither requested profile's effective application was verified, so
+do not attribute the change to the setting or infer a rate or parity. Attempt
+04 also recorded a whole-machine QEMU `query-replay.icount` delta of 7,031,250
+instructions; it is not a Doom-only count, retired-instruction count, or
+hardware cycle count.
+
+DOSBox-X PIC milliseconds and QEMU virtual nanoseconds are independent clock
+domains. DOSBox-X polls the threshold then requests pause, giving a non-atomic
+endpoint; QEMU uses its virtual-clock timer stop. BDA phase/rate are
+uncalibrated. There is one interval per arm per trial, so full parity, causality
+and general replacement remain unqualified. Attempt 02's tic-74 settle beyond
+tic 70 was a setup miss with no measurement and no QEMU launch. DOSBox-X stays
+default; no CI ran.
+
+## DOSBox-X cold selected-PSP candidate (2026-11-25 UTC)
+
+The [sanitized candidate record](evidence/dosbox-cold-psp-candidate-2026-11-25/README.md)
+preserves build history and separates candidate from legacy evidence. A guarded
+four-worker build was denied before compiler launch; single-worker build
+attempt 01 failed at `Session::state_changed`; after a one-line source/regen
+correction, incremental attempt 02 built the arm64 candidate. Candidate native
+test attempt 01 had an integer/hex PSP harness comparison failure; attempt 02
+passed 3 tests and attempt 03 passed 16. The direct native missing-state-file
+failure gate passed at attempt 05 (1 test, 0.78 s); full
+`tests/test_dos_guest_exit.py` attempt 06 passed 17 tests in 5.80 s. Attempt
+03 remains a separate 16-test run. Two native legacy checks passed on the old
+installed binary.
+
+The direct RPC failure moved the stopped session to `Failed`, prevented resume,
+produced no `guest_exit`, and reaped its owner. It covers a missing absolute
+state-file path before load begins; partial or mid-load corruption remains
+untested.
+
+Strict paired authored COM attempt 02 passed hot and cold on both engines:
+cold DOSBox-X and QEMU each observed key 107, marker 165, guest exit 37, and
+owner code 0. This uses each engine's own checkpoint format. Separate legacy
+paired attempt 03 passed, but after cold restore DOSBox-X reached only the
+pre-exit boundary while QEMU observed exit 37. The candidate patch and rebuilt
+binary hashes are recorded in the evidence.
+
+Qualification is limited to the authored COM route. A selected parent PSP with
+a child PSP current at cold restore remains unsupported; metadata is trusted
+only in a compatible fDisBull project artifact and is not cryptographically
+authenticated. No general parity, default backend change, CI, release, or
+installation activation follows. DOSBox-X remains the default.
+
+## Bounded parent/child cold restore and QEMU shrink checkpoint (2026-11-25 UTC)
+
+The [sanitized evidence](evidence/qemu-dos-parent-child-cold-2026-11-25/README.md)
+adds a passed paired authored nested-EXEC cold restore on the separate DOSBox-X
+candidate and QEMU: selected parent preserved while its child was current,
+child returned through the parent's wait, and parent exited 17 under its
+original PSP. The existing paired authored COM fresh-owner checkpoint/input
+regression also passed. QEMU's separate owned-machine slice passed two
+in-place DOS allocation-shrink recoveries, and four COM/MZ source/backing-layer
+checkpoint-hook cases passed. These are bounded authored workloads using each
+engine's own state format, not full parity.
+
+The final candidate executable and source patch hashes are recorded in the
+sanitized evidence. The installed DOSBox-X binary is unchanged and remains the
+default. The final affected host selection was 108 passed, 35 opt-in skips, and
+one expected duplicate ZIP-name warning; skips are not native passes. Native
+state sizes remain bounded at 128 MiB in DOSBox-X and 256 MiB in Python, with
+main-MCB-chain validation and a 32-link parent-ancestry limit. Direct RPC
+artifact metadata is not cryptographically authenticated, partial state-load
+corruption is untested, and no CI, release, merge, or activation occurred.
+
+## Doom cycle-mode readback and rotated window (2026-11-25 UTC)
+
+A separate DOSBox-X [readback candidate](evidence/qemu-doom-cycle-readback-2026-11-25/README.md)
+adds effective CPU cycle fields to the read-only `execution.timing` response.
+An authored COM entry probe passed. Two original Doom E1M1 three-arm native
+trials passed, with the arm order rotated in the second: fixed DOSBox-X was
+157600 at both boundaries and advanced 32 Doom tics in each approximately
+900 ms guest interval; unchanged QEMU advanced 30, with 18 BDA ticks in both
+engines in both trials. The auto request entered adaptive max mode at the
+sampled boundaries and advanced 33 then 34 tics. The readback does not prove
+the mode throughout the running interval; the two clock domains and stop
+mechanisms remain different. These trials isolate a repeatable bounded
+observation, not its cause or full timing parity.
+
+The new candidate also passed 19 native DOS exit/parent-child checkpoint
+regressions. Source/companion and timing host selection reported 22 passed and
+17 opt-in skips; the skips are not native passes. The installed DOSBox-X remains
+default and unchanged. No CI, merge, release, or activation occurred.

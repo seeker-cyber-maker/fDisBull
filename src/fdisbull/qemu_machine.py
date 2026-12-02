@@ -1,5 +1,6 @@
 """One owned offline machine, shared by DOS, PE and boot-debugging profiles."""
 from __future__ import annotations
+from .qemu_ram import low_ram_end
 
 import hashlib
 import json
@@ -15,10 +16,12 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from functools import wraps
 
 from .dosbox_rpc import DebuggerError
 from .qemu_control import QemuControl
+from .qemu_diagnostics import QemuInspectionMixin
 from .qemu_transport import PipeChannel, create_fifo_pair, open_fifo_pair
 from .memory_search_runtime import MemorySearchSessionMixin
 from .memory_rules import MemoryRuleSessionMixin
@@ -41,7 +44,7 @@ from .qemu_mixer import QemuMixerMixin, MIXER_COMMAND
 from .qemu_display import (QemuDisplayMixin, DISPLAY_COMMANDS, DISPLAY_PROBE_COMMANDS,
                            validate_display_probe_parameters)
 from .qemu_video_frame import (QemuVideoFrameMixin, VIDEO_FRAME_COMMANDS,
-                               validate_video_frame_parameters, validate_video_frame_probe,
+                               validate_video_frame_parameters, validate_live_video_frame_probe,
                                validate_video_frame_capture)
 from .qemu_video_frame_state import (QemuVideoFrameStateMixin, VIDEO_FRAME_STATE_COMMANDS,
                                     validate_video_frame_state_parameters,
@@ -85,6 +88,41 @@ def firmware_identity(directory):
     digest=hashlib.sha256(json.dumps(entries,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     return dict(path=str(root),sha256=digest,files=entries,
                 scope='top-level firmware file identities at admission; not guest OS qualification')
+
+
+def _video_source_launch_arguments(profile, firmware, root):
+    from .qemu_video_checkpoint import (VGA480_COMPAT_PROFILE, VGA480_FLIP_PROFILE, VGA480_LFB_PROFILE,
+                                        VGA480_PALETTE_PROFILE,
+                                        VGA480_PAN_PROFILE, VGA480_PMI_PROFILE, VGA480_STATE_PROFILE,
+                                        VGA480_XY_PROFILE,
+                                        VBE101_COMPAT_ROM, VBE101_FLIP_ROM, VBE101_LFB_ROM,
+                                        VBE101_PALETTE_ROM, VBE101_PMI_ROM,
+                                        VBE101_STATE_ROM, VBE101_XY_ROM, VIDEO_SOURCE_PROFILES)
+
+    if profile is None:
+        return []
+    arguments = ['-global', VIDEO_SOURCE_PROFILES[profile][1]]
+    rom_name = {
+        VGA480_FLIP_PROFILE: VBE101_FLIP_ROM,
+        VGA480_PAN_PROFILE: VBE101_FLIP_ROM,
+        VGA480_XY_PROFILE: VBE101_XY_ROM,
+        VGA480_PALETTE_PROFILE: VBE101_PALETTE_ROM,
+        VGA480_PMI_PROFILE: VBE101_PMI_ROM,
+        VGA480_LFB_PROFILE: VBE101_LFB_ROM,
+        VGA480_STATE_PROFILE: VBE101_STATE_ROM,
+        VGA480_COMPAT_PROFILE: VBE101_COMPAT_ROM,
+    }.get(profile)
+    if rom_name is not None:
+        files = firmware['files'] if firmware else ()
+        rom = next((item for item in files if item['name'] == rom_name), None)
+        if not rom or not rom['size']:
+            raise ValueError(f'VBE 101h profile {profile} requires {rom_name} in an explicit QEMU firmware directory')
+        path = root / rom_name
+        shutil.copyfile(Path(firmware['path']) / rom_name, path)
+        if path.stat().st_size != rom['size'] or file_hash(path) != rom['sha256']:
+            raise ValueError('QEMU VBE 101h VGA ROM changed while creating its private runtime copy')
+        arguments += ['-global', f'VGA.romfile={path}']
+    return arguments
 
 
 def _tracking(session, operation, reason):
@@ -241,16 +279,19 @@ class QemuMachine:
                  paused=False, restore=False, memory_mib=4096, cpus=2, timeout_ms=240000,on_spawn=None,
                  cpu_model='max', boot_image_sha256=None, boot_device='ide', transport='unix', firmware=None,
                  clock_profile='standard', audio_profile='off', retrace_profile='standard',
-                 checkpoint_tool=None, _checkpoint_image=None):
+                 checkpoint_tool=None, _checkpoint_image=None, frame_key_repeat_profile=None,
+                 video_source_profile=None, max_ram_below_4g_mib=None):
         self.process=None;self.qmp=None;self.gdb=None;self.machine_stopped=bool(paused)
+        self.inspection_target='x86_64'
         self._qemu_image_proof=None;self._admission_guest=None
         self._admission_guest_pidfd=None
         self.operation_deadline=None;self.close_observer=None
         self.transport=transport;self._channels=[];self._serial_channel=None
         self.lock=threading.RLock()
+        self._diagnostic_id=uuid.uuid4().hex
         self.observation_authority=ObservationAuthority(self)
         self.temporary=tempfile.TemporaryDirectory(prefix='fdisbull-vm-')
-        root=Path(self.temporary.name);self.log_path=root/'boot.log';self.gdb_path=root/'gdb.sock';self.rpc_path=root/'rpc.sock'
+        root=Path(self.temporary.name);self.log_path=root/'boot.log';self.qemu_log_path=root/'qemu.log';self.gdb_path=root/'gdb.sock';self.rpc_path=root/'rpc.sock'
         try:
             if on_spawn is not None and not callable(on_spawn):raise ValueError('Expected an internal process ownership callback')
             if transport not in ('unix','pipe'):raise ValueError('QEMU transport must be unix or pipe')
@@ -263,11 +304,21 @@ class QemuMachine:
                 return value
             if type(memory_mib) is not int or not 16<=memory_mib<=8192 or type(cpus) is not int or not 1<=cpus<=8:
                 raise ValueError('Machine memory must be 16..8192 MiB and CPUs 1..8')
+            if max_ram_below_4g_mib is not None and (type(max_ram_below_4g_mib) is not int or
+                    max_ram_below_4g_mib != 32 or memory_mib != 64 or cpu_model != 'max' or boot_image is None):
+                raise ValueError('Split high RAM requires a PC boot image, max CPU, 64 MiB RAM and 32 MiB below 4 GiB')
             selected_clock=machine_clock_configuration(clock_profile,cpus)
             selected_audio=machine_audio_configuration(audio_profile,clock_profile)
             selected_retrace=machine_retrace_configuration(retrace_profile,clock_profile)
+            from .qemu_video_checkpoint import validate_video_source_profile
+            validate_video_source_profile(video_source_profile, clock_profile, retrace_profile)
             if retrace_profile!='standard' and (boot_image is None or not paused or restore):
                 raise ValueError('Precise retrace observation requires a paused fresh PC boot machine')
+            if frame_key_repeat_profile is not None:
+                from .qemu_frame_keys import DOSBOX_REPEAT_PROFILE
+                if (frame_key_repeat_profile != DOSBOX_REPEAT_PROFILE or clock_profile != 'virtual'
+                        or boot_image is None or not paused or restore):
+                    raise ValueError('DOSBox repeat pacing requires a fresh stopped PC boot machine with a virtual clock')
             if audio_profile!='off' and (boot_image is None or not paused or restore):
                 raise ValueError('Audio capture requires a paused fresh PC boot machine')
             if clock_profile=='virtual' and (not paused or restore):
@@ -302,6 +353,8 @@ class QemuMachine:
             self.inputs={name:dict(path=str(path),sha256=launcher_sha256 if name=='qemu' else file_hash(path)) for name,path in paths.items()}
             self.inputs['qemu']['version']=version
             if firmware is not None:self.inputs['firmware']=firmware_identity(firmware)
+            source_arguments = _video_source_launch_arguments(
+                video_source_profile, self.inputs.get('firmware'), root)
             self.machine_configuration=dict(cpu=cpu_model,memory_mib=memory_mib,cpus=cpus,network='none',accelerator='tcg',
                                             disk='private-verified-copy-and-snapshot' if boot_image else None,
                                             boot_device=boot_device if boot_image else None,control_transport=transport,
@@ -310,6 +363,10 @@ class QemuMachine:
                                             retrace_profile=selected_retrace,
                                             firmware='explicit-directory' if firmware is not None else 'QEMU default search path; not pinned',
                                             hostcalls='not configured; experimental FDB_HOSTCALL_/FDB_LAYER_ selectors removed')
+            if max_ram_below_4g_mib is not None:
+                self.machine_configuration['max_ram_below_4g_mib'] = max_ram_below_4g_mib
+            if video_source_profile is not None:
+                self.machine_configuration['video_source_profile'] = video_source_profile
             selected_boot=paths.get('boot_image')
             if boot_image_sha256 is not None:
                 if self.inputs['boot_image']['sha256']!=boot_image_sha256:
@@ -343,12 +400,16 @@ class QemuMachine:
                     raise ValueError('Checkpoint disk must be standalone qcow2')
                 self.machine_configuration['disk']='private-standalone-qcow2'
             machine='pc' if boot_image else 'q35'
+            if max_ram_below_4g_mib is not None:machine+=',max-ram-below-4g=32M'
             if audio_profile=='pc-speaker':machine+=',pcspk-audiodev=fdisbull-pc'
             command=[str(paths['qemu']),*machine_clock_arguments(clock_profile),'-machine',machine,'-cpu',cpu_model,
                      '-smp',str(cpus),'-m',str(memory_mib)+'M','-nic','none','-display','none','-monitor','none','-no-reboot',
                      '-serial',f'file:{self.log_path}']
             command+=machine_retrace_arguments(retrace_profile)
             command+=machine_audio_arguments(audio_profile)
+            if frame_key_repeat_profile is not None:
+                command += ['-global', 'ps2-kbd.fdisbull-dosbox-typematic=on']
+            command += source_arguments
             if transport=='pipe':
                 self.gdb_path=root/'gdb';self.rpc_path=root/'rpc'
                 create_fifo_pair(self.gdb_path);create_fifo_pair(self.rpc_path)
@@ -383,7 +444,7 @@ class QemuMachine:
             environment={key:value for key,value in os.environ.items()
                          if not key.startswith(('FDB_HOSTCALL_','FDB_LAYER_'))}
             remaining()
-            with (root/'qemu.log').open('wb') as log:
+            with self.qemu_log_path.open('wb') as log:
                 self.process=subprocess.Popen(command,cwd=root,stdin=subprocess.PIPE if transport=='pipe' else subprocess.DEVNULL,
                                               stdout=subprocess.PIPE if transport=='pipe' else log,stderr=log,bufsize=0,env=environment)
             if on_spawn is not None:on_spawn(self.process)
@@ -397,11 +458,25 @@ class QemuMachine:
             self._qemu_image_proof=qemu_image.admit(self,deadline)
             self.inputs['qemu_image']=dict(self._qemu_image_proof.identity)
             self.qmp_commands=frozenset(item['name'] for item in self.qmp.call('query-commands',timeout_ms=max(1,int(remaining()*1000))))
+            if max_ram_below_4g_mib is not None:
+                mtree = self.qmp.call('human-monitor-command', {'command-line':'info mtree'})
+                if not isinstance(mtree, str) or not re.search(
+                        r'(?m)^\s*0000000000000000-0000000001ffffff \(prio 0, ram\): alias ram-below-4g @pc\.ram 0000000000000000-0000000001ffffff\s*$', mtree) or not re.search(
+                        r'(?m)^\s*0000000100000000-0000000101ffffff \(prio 0, ram\): alias ram-above-4g @pc\.ram 0000000002000000-0000000003ffffff\s*$', mtree):
+                    raise DebuggerError('QEMU split high RAM map differs from the admitted topology')
             if checkpoint_tool is not None and clock_profile == 'virtual':
                 from .qemu_instrumented_checkpoint import require_commands
                 require_commands(self)
             if clock_profile=='virtual':
                 self.machine_configuration['native_clock_admission']=admit_virtual_clock(self)
+            if frame_key_repeat_profile is not None:
+                from .qemu_frame_keys import REPEAT_QUERY, validate_frame_key_repeat
+                if REPEAT_QUERY not in self.qmp_commands:
+                    raise ValueError('Selected native QEMU has no repeat-profile proof')
+                repeat = validate_frame_key_repeat(self.qmp.call(REPEAT_QUERY), held=[])
+                if repeat.get('profile') != frame_key_repeat_profile:
+                    raise DebuggerError('Selected native QEMU did not admit the DOSBox repeat profile')
+                self.machine_configuration['frame_key_repeat_profile'] = frame_key_repeat_profile
             if audio_profile in ('pc-speaker', 'sb16', 'sb16-opl'):
                 self.machine_configuration['native_audio_admission']=admit_audio(self)
                 if audio_profile in ('sb16','sb16-opl'):
@@ -410,6 +485,16 @@ class QemuMachine:
                     self.machine_configuration['native_opl_admission']=self.native_opl_admission
             if retrace_profile=='precise':
                 self.machine_configuration['native_retrace_admission']=admit_retrace(self)
+            if video_source_profile is not None:
+                from .qemu_frame_keys import REPEAT_QUERY
+                from .qemu_instrumented_checkpoint import require_commands
+                from .qemu_video_frame import VIDEO_FRAME_COMMANDS, _native_video
+                require_commands(self)
+                if not VIDEO_FRAME_COMMANDS | {REPEAT_QUERY} <= self.qmp_commands:
+                    raise ValueError('Selected native QEMU cannot prove the requested source video timing')
+                clock = self.machine_configuration['native_clock_admission']
+                _native_video(self, self.qmp.call('x-fdisbull-query-video-frame'),
+                    dict(virtual_ns=clock['virtual-ns'], virtual_clock=dict(native=clock)), token=None)
             self.qmp.operation_deadline=None
             self.context=MachineContext(self)
         except BaseException as error:
@@ -577,9 +662,12 @@ def _machine_async_guard(session, name=None, args=(), kwargs=None):
     A named check also admits the nested operation; an unnamed check only
     verifies its original owner, leaving deadline cleanup to the outer call.
     """
+    from .qemu_frame_read import check_frame_read_session
+    check_frame_read_session(session)
     guard = getattr(session, '_dos_async_operation_guard', None)
     if guard is not None:
         guard(name, args, kwargs or {})
+        check_frame_read_session(session)
 
 
 def _machine_registers(vm, remote, *, qmp=None):
@@ -621,6 +709,11 @@ def machine_operation(function,*,script_budget=False):
             raise
         finally:vm.lock.release()
     return invoke
+
+
+def machine_status_operation(function):
+    from .qemu_pending_events import pending_status_operation
+    return pending_status_operation(machine_operation(function))
 
 
 def machine_io_operation(function, *, close_on_timeout=False):
@@ -804,7 +897,7 @@ def machine_run_operation(function):
 
 def machine_trace_operation(function, *, label='Source trace', default_timeout_ms=None,
                             parameter_validator=None, parameter_freezer=None,
-                            required_capability=None):
+                            required_capability=None, validate_with_session=False):
     """Bound traces and composed timing operations from lock admission.
 
     Save each incoming bound separately. The DOS loader's ``_set_deadline``
@@ -824,7 +917,11 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
         arguments=signature.bind(self,*args,**kwargs)
         arguments.apply_defaults()
         if parameter_validator is not None:
-            parameter_validator(**{key:value for key,value in arguments.arguments.items() if key!='self'})
+            params = {key:value for key,value in arguments.arguments.items() if key!='self'}
+            if validate_with_session:
+                parameter_validator(self, **params)
+            else:
+                parameter_validator(**params)
         if parameter_freezer is not None:
             # Own declarative projections before lock admission. A caller may
             # mutate its original container while this operation is waiting.
@@ -855,7 +952,10 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
                     *[getattr(channel,'operation_deadline',None) for channel in
                       (getattr(vm,'qmp',None),getattr(vm,'gdb',None)) if channel is not None]]
         bound=min(value for value in limits() if value is not None)
-        frame_read=capture_frame_read(self,vm,function.__name__,bound)
+        captured_status=getattr(self,'_frame_read_session_owner',None)
+        borrowed_status=(function.__name__=='status'
+                         and getattr(captured_status,'status_scope',False))
+        frame_read=captured_status if borrowed_status else capture_frame_read(self,vm,function.__name__,bound)
         wait=min(10,bound-time.monotonic())
         if wait<=0:raise TimeoutError(label+' host deadline expired before admission')
         lock=vm.lock
@@ -866,7 +966,7 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
         installed=False
         result=None
         try:
-            if frame_read is not None and not frame_read.install():
+            if frame_read is not None and not borrowed_status and not frame_read.install():
                 frame_read=None
             if native_token is not None:
                 preflight_stopped_control_binding(self,native_token)
@@ -934,7 +1034,8 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
                 # Admission callbacks can fail after replacing the owner.
                 # Keep the captured binding ahead of any replacement cleanup.
                 preflight_stopped_control_binding(self,native_token)
-            channels=(getattr(vm,'qmp',None),getattr(vm,'gdb',None))
+            channels=(tuple(client for _,client,_ in frame_read.clients) if frame_read is not None
+                      else (getattr(vm,'qmp',None),getattr(vm,'gdb',None)))
             if not getattr(vm,'_fdisbull_control_quarantine',None) and any(channel is not None and hasattr(channel,'socket') and channel.socket is None
                    for channel in channels):
                 if not native_cleanup(error):vm.close()
@@ -972,7 +1073,11 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
                     active=primary if primary is not None else completion
                     if active is None:completion=error
                     else:active.frame_read_release_error=type(error).__name__
-                frame_read.finish(primary if primary is not None else completion,result)
+                if borrowed_status:
+                    if primary is None and completion is None:
+                        frame_read.check_owner()
+                else:
+                    frame_read.finish(primary if primary is not None else completion,result)
                 if primary is None and completion is not None:raise completion
     return invoke
 
@@ -1056,7 +1161,7 @@ def machine_step_operation(function):
     return invoke
 
 
-class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClockMixin, QemuClockSyncMixin,
+class MachineContext(QemuInspectionMixin, QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClockMixin, QemuClockSyncMixin,
                      QemuSurfaceMixin, QemuAudioMixin, QemuMixerMixin, QemuDisplayMixin, QemuVideoControlMixin, QemuFrameStepMixin, QemuFrameContractMixin, QemuVideoFrameMixin, QemuVideoFrameStateMixin, QemuRetraceMixin, QemuVgaConfigurationMixin,
                      QemuWaitMixin, DesqviewSessionMixin, MemoryRuleSessionMixin, MemorySearchSessionMixin):
     """A machine CPU context, never confused with a process or DOSBox CPU."""
@@ -1092,12 +1197,13 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
     video_frame_stop=machine_trace_operation(QemuVideoFrameMixin.video_frame_stop,
         label='Video frame stream stop',parameter_validator=validate_video_frame_parameters)
     video_frame_probe=machine_trace_operation(QemuVideoFrameMixin.video_frame_probe,
-        label='Video frame pixel probe',parameter_validator=validate_video_frame_probe)
+        label='Video frame pixel probe',parameter_validator=validate_live_video_frame_probe,
+        validate_with_session=True)
     video_frame_rgba=machine_trace_operation(QemuVideoFrameMixin.video_frame_rgba,
         label='Video frame RGBA',parameter_validator=validate_video_frame_parameters)
     frame_probe=machine_trace_operation(QemuFrameContractMixin.frame_probe,
-        label='Retained frame pixel probe',parameter_validator=validate_video_frame_probe,
-        required_capability='frame_contract')
+        label='Retained frame pixel probe',parameter_validator=validate_live_video_frame_probe,
+        required_capability='frame_contract',validate_with_session=True)
     frame_rgba=machine_trace_operation(QemuFrameContractMixin.frame_rgba,
         label='Retained frame RGBA',parameter_validator=validate_frame_rgba_parameters,
         required_capability='frame_contract')
@@ -1153,6 +1259,8 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         session_revision(vm)
         virtual=getattr(vm,'machine_configuration',{}).get('clock_profile',{}).get('profile')=='virtual'
         self.capabilities=dict(context='machine',address_spaces=['physical','virtual'],
+            qemu_diagnostics=True,
+            native_cpu_inventory=None,
             execution_breakpoints=True,data_watchpoints=True,register_edit=True,save_states=False,
             call_step_over=True,call_step_over_scope='real16-direct-near-call-v1; mode=over,count=1',
             code_layers=(isinstance(self,QemuLayerSessionMixin)
@@ -1231,14 +1339,24 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
     def session_id(self):
         return session_revision(self.vm).session_id
 
-    @machine_operation
+    @machine_status_operation
     def status(self):
         from .debug_semantics import contract
-        state=self.vm.qmp.call('query-status')
+        self._refresh_inspection_capability()
+        retained=getattr(self,'_frame_read_session_owner',None)
+        if retained is not None:retained.check_owner()
+        vm=retained.vm if retained is not None else self.vm
+        revision=retained.revision if retained is not None else session_revision(vm)
+        state=vm.qmp.call('query-status')
+        if retained is not None:
+            retained.check_owner()
+            if getattr(retained,'status_scope',False):retained.observe_native(state)
         result=dict(context='machine',state='running' if state['running'] else 'stopped',native_state=state,capabilities=self.capabilities,
-                    semantics=contract('qemu-machine'),**session_revision(self.vm).snapshot())
+                    semantics=contract('qemu-machine'),**revision.snapshot())
+        if retained is not None:retained.check_owner()
         tracker=getattr(self,'_automatic_runtime_tracker',None)
         if tracker is not None:result['automatic_runtime_tracking']=tracker.status()
+        if retained is not None:retained.check_owner()
         return result
 
     @machine_operation
@@ -1327,7 +1445,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         remote=self._stopped()
         registers=self.registers()
         if length is not None:
-            ram_end=min(self.vm.machine_configuration['memory_mib']<<20,0xc0000000)
+            ram_end=low_ram_end(self.vm.machine_configuration)
         def read_table(location,count):
             if length is not None and not (location+count<=0xa0000 or 0x100000<=location<=ram_end-count):
                 raise ValueError('Page table is outside the qualified RAM range')
@@ -1956,6 +2074,8 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
             self.guest_profile = self._admit_guest_profile(guest_profile,image)
             if self.guest_profile['boot_image']['sha256']!=source_hash:
                 raise ValueError('Guest profile boot image differs from the admitted project source')
+            if 'max_ram_below_4g_mib' in self.guest_profile['machine']:
+                options['max_ram_below_4g_mib'] = self.guest_profile['machine']['max_ram_below_4g_mib']
             options.update(cpu_model=self.guest_profile['machine']['cpu'],
                            boot_device=self.guest_profile['machine']['boot_device'])
         memory_mib=self.guest_profile['machine']['memory_mib'] if self.guest_profile else 128
@@ -1998,7 +2118,9 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
         # DOS process owners retain their separate _on_machine_closed observer.
         with self.vm.lock:
             _tracking(self,'close','native-machine-owner-closed')
-    def contexts(self):return dict(run=self.run_id,selected='machine',contexts=[dict(id='machine',kind='machine',capabilities=self.capabilities)])
+    def contexts(self):
+        self._refresh_inspection_capability()
+        return dict(run=self.run_id,selected='machine',contexts=[dict(id='machine',kind='machine',capabilities=self.capabilities)])
     def context(self,name):
         if name!='machine':raise ValueError('This session owns only the machine context')
         return self

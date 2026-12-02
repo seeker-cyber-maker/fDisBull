@@ -6,6 +6,8 @@ from copy import deepcopy
 import base64
 import hashlib
 import io
+import time
+from contextlib import contextmanager
 
 from PIL import Image
 import pytest
@@ -24,6 +26,55 @@ def prepared(o):
     o.session.video_frame_start()
     o.wire.publish()
     return o.session.video_frame_observe()
+
+
+def test_scene_wait_shared_pixel_evaluator_uses_owned_probe(video, monkeypatch):
+    from PIL import Image
+    from fdisbull import qemu_scene_wait, qemu_scenes
+    from test_scene_domain_integration import scene as frame_definition
+    o = video
+    o.wire.rgb = bytes(320 * 200 * 3)
+    prepared(o)
+    frame = o.session.frame_probe([])
+    output = io.BytesIO()
+    Image.new('RGB', (320, 200), 'black').save(output, format='PNG')
+    artifact = o.project._debug_artifact(o.session.run_id, 'qemu-frame-reference.png',
+        'screenshot', output.getvalue(), frame)
+    definition = frame_definition(o.project)
+    definition.update(width=frame['width'], height=frame['height'], mode_id=frame['mode_id'],
+        reference=artifact['artifact'],
+        match={'pixels': {'samples': [dict(x=0, y=0, rgb=[4, 85, 170])]}})
+    saved = o.project.debug_save_scene('qemu-frame-wait', definition)
+
+    # Isolate only the outer DOS runtime scope. SceneHandle._observe and the
+    # QEMU frame_probe/schema/ObservationAuthority path remain real.
+    o.session._runtime_epoch = 'host-scene-epoch'
+    o.session._runtime_lifetime = lambda: dict(epoch=o.session._runtime_epoch)
+    monkeypatch.setattr(qemu_scenes, '_identity', lambda session: ('stable-owner',))
+    monkeypatch.setattr(qemu_scenes, 'preflight', lambda *a, **k: None)
+    @contextmanager
+    def scope(session, owner, seed, deadline, *args, **kwargs):
+        yield deadline
+    monkeypatch.setattr(qemu_scene_wait, '_scope', scope)
+    o.session.clock_observe = lambda: dict(epoch='frame-clock', virtual_ns=o.wire.receipt['virtual-ns'],
+                                            virtual_clock=dict(native={}))
+    def advance(delta, *, timeout_ms):
+        start = o.wire.receipt['virtual-ns']
+        o.wire.rgb = bytes([4, 85, 170]) * (320 * 200)
+        o.wire.receipt['virtual-ns'] += delta
+        o.wire.publish()
+        return dict(outcome='stopped', timed_out=False, hook_hits=[],
+            clock_budget=dict(epoch='frame-clock', start_ns=start,
+                stopped_ns=start+delta, deadline_reached=True),
+            session=dict(state='stopped', stop_reason=dict(kind='stopped',
+                breakpoint_ids=[], native_reply='T02thread:1;')))
+    o.session._clock_advance_with_hooks = advance
+    result = qemu_scene_wait._wait_frame_scene(o.session, saved['id'], None, 10, 3000,
+        1, False, time.monotonic(), time.monotonic()+3, o.vm, ('stable-owner',), o.project)
+    assert result['status'] == 'matched'
+    assert result['wait']['polls'] == [dict(frame_id=1, status='mismatch'),
+                                       dict(frame_id=2, status='matched')]
+    assert [call[0] for call in o.wire.calls].count('x-fdisbull-probe-video-frame') == 2
 
 
 def test_public_frame_consumers_keep_one_session_revision_and_true_source(video):
@@ -65,6 +116,68 @@ def test_public_frame_consumers_keep_one_session_revision_and_true_source(video)
     assert operations.count('machine-video-frame-probe') == 0
     assert all(command not in ('cont', 'screendump', 'x-fdisbull-query-input')
                for command, _ in o.wire.calls)
+
+
+@pytest.mark.parametrize('layout', ['vga-mode12', 'vbe-banked-101'])
+@pytest.mark.parametrize('variant', ['scanline', 'sync', 'flip', 'pan', 'xy'])
+def test_wide_native_public_consumers_own_exact_pixels_and_layout(video, layout, variant):
+    from fdisbull.debug_script import execute_script, validate_script
+    from fdisbull.frame_coherence import _source_issue
+    from fdisbull.qemu_source_timeline import source_raster_record, validate_source_raster
+    from fdisbull.qemu_video_checkpoint import (VGA480_FLIP_MODEL, VGA480_FLIP_PROFILE,
+        VGA480_MODEL, VGA480_PAN_MODEL, VGA480_PAN_PROFILE, VGA480_PROFILE,
+        VGA480_SYNC_MODEL, VGA480_SYNC_PROFILE, VGA480_XY_MODEL, VGA480_XY_PROFILE)
+
+    model, profile = {'scanline': (VGA480_MODEL, VGA480_PROFILE),
+                      'sync': (VGA480_SYNC_MODEL, VGA480_SYNC_PROFILE),
+                      'flip': (VGA480_FLIP_MODEL, VGA480_FLIP_PROFILE),
+                      'pan': (VGA480_PAN_MODEL, VGA480_PAN_PROFILE),
+                      'xy': (VGA480_XY_MODEL, VGA480_XY_PROFILE)}[variant]
+    o = video
+    o.vm.machine_configuration['video_source_profile'] = profile
+    o.wire.video['model'] = model
+    o.wire.scanout_layout = layout
+    o.wire.size = (640, 480)
+    o.wire.rgb = bytes((4, 85, 170)) * (640 * 480 - 1) + bytes((26, 37, 48))
+    fields = {}
+    if layout == 'vbe-banked-101':
+        if variant == 'flip':
+            fields['vbe101-origin-bytes'] = 640 * 480
+        elif variant in ('pan', 'xy'):
+            fields = {'vbe101-origin-bytes': 704 * 480 + 12, 'vbe101-pitch-bytes': 704, 'vbe101-pel': 1}
+    if fields:
+        def reveal_page(value):
+            if 'frame' in value:
+                value['frame'].update(fields)
+            return value
+        o.wire.change_video = reveal_page
+    seen = prepared(o)
+    point = [639, 479]
+    before = o.session.status()['state_revision']
+    result = o.session.frame_probe([point])
+    frame = o.session.frame_rgba(encoding='png')
+    assert result['samples'] == [dict(x=639, y=479, rgb=[26, 37, 48])]
+    assert result['state_revision'] == frame.metadata['state_revision'] == before
+    assert _source_issue(frame.metadata) is None
+    assert frame.pixel(*point) == (26, 37, 48, 255)
+    assert (frame.width, frame.height, frame.stride) == (640, 480, 2560)
+    assert frame.metadata['scanout_layout'] == result['scanout_layout'] == seen['scanout_layout'] == layout
+    assert frame.metadata['frame_profile'] == result['frame_profile'] == model
+    assert o.session.video_frame_probe([point])['samples'] == result['samples']
+    script = {'format': 'fdisbull-script-1', 'backend': 'qemu-machine',
+              'video_source_profile': profile,
+              'steps': [{'op': 'video-frame-probe', 'points': [point]}]}
+    assert validate_script(script) == script['steps']
+    assert execute_script(o.session, script)['steps'][0]['result']['samples'] == result['samples']
+    persisted = source_raster_record(seen['native'])
+    validate_source_raster(persisted)
+    assert persisted['scanout_layout'] == layout and persisted['width'] == 640
+    assert persisted['frame_profile'] == model
+    for receipt in (persisted, result, frame.metadata, seen):
+        expected = {key.replace('-', '_'): value for key, value in fields.items()}
+        assert {key: value for key, value in receipt.items() if key.startswith('vbe101_')} == expected
+    with pytest.raises(ValueError, match='within 640x480'):
+        o.session.frame_probe([[640, 479]])
 
 
 @pytest.mark.parametrize('encoding', ['png', 'png-indexed', 'rgba-zstd'])
