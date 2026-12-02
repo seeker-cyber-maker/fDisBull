@@ -9374,3 +9374,17 @@ refusal assertion runs. The pair the test was authored against (and its expected
 old/new image hashes) is not recorded in the tree or evidence, so the gate stays
 unrun and unqualified. See
 [image-identity probe](evidence/qemu-image-identity-probe-2026-12-02).
+
+## Fallback rehearsal from the installed wheel (2026-12-02 UTC)
+
+The opt-in fallback rehearsal also passes when `fdisbull` comes from an
+installed wheel instead of the source tree. Wheel `1b8f973a…` was installed in
+the isolated venv; the test file and `tests/support` were copied to
+`/tmp/fdisbull-installed-rehearsal`, and `PYTHONPATH` pointed only at the copied
+tests, so the package imported from site-packages. With the pinned
+`d31111a8`/`df2080bc` runtimes and both gate flags, the rehearsal passed 1/1 in
+17.59 s, including the retained uncertain-dispatch receipt.
+
+This is not the installed 0.34.1 release (it still omits the native DOS modules)
+and not a packaged test suite; see
+[installed-wheel rehearsal](evidence/qemu-fallback-installed-wheel-2026-12-02).
