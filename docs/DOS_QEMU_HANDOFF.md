@@ -9388,3 +9388,16 @@ tests, so the package imported from site-packages. With the pinned
 This is not the installed 0.34.1 release (it still omits the native DOS modules)
 and not a packaged test suite; see
 [installed-wheel rehearsal](evidence/qemu-fallback-installed-wheel-2026-12-02).
+
+## Quarantine allowlist host test (2026-12-02 UTC)
+
+The native rehearsal proves the retained receipt is readable through a real
+closed owner, but the guard boundary itself had no direct test. The new
+`tests/test_qemu_quarantine_allowlist.py` pins it at the public guard:
+`input_state` is admitted after quarantine, while `run`, `step`, `resume`,
+`pause`, `trace`, `execute_step_over`, `input_schedule`, `input_cancel_pending`,
+`keyboard_key_down`, `mouse_button_down`, `breakpoint`, `save_state`,
+`load_state` and `status` still raise the quarantine error. 15 passed in 0.38 s;
+the adjacent `test_late_tracking_stop.py` suite passed 41/41. A future widening
+of the allowlist fails here. See
+[allowlist test](evidence/qemu-quarantine-allowlist-test-2026-12-02).
