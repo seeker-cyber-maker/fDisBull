@@ -1,0 +1,69 @@
+{
+  "format": "fdisbull-qemu-restore-video-candidate-evidence-1",
+  "date": "2026-12-02",
+  "status": "host invalidation wiring validated on candidate runtime 54434b72; the pinned d31111a8 still fails the named test",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "head_at_run": "39c9ddfb",
+    "hashes": {
+      "src/fdisbull/qemu_instrumented_checkpoint.py": "245398fd",
+      "tests/test_qemu_video_frame_native.py": "b409a123"
+    }
+  },
+  "runtime": {
+    "candidate": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-fix-build/qemu-system-x86_64",
+      "sha256": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+      "version": "QEMU emulator version 10.0.13",
+      "qmp_command": "x-fdisbull-invalidate-video-frame",
+      "qualified": false
+    },
+    "pin": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate",
+      "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+      "qmp_command": "absent"
+    },
+    "patch_source": {
+      "dir": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-patches",
+      "json_patch_sha256": "6a1c84ae1dc92a85f7b9e7e8535d4711d0136f0055baf1385d96b7ceed303a32",
+      "readme_sha256": "47737caf",
+      "note": "README records the host side on MR !139 (eb6b5721); the same host call is present on this branch tree at 39c9ddfb."
+    },
+    "firmware": "/opt/homebrew/share/qemu",
+    "boot_image": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img",
+      "sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"
+    }
+  },
+  "runs": [
+    {
+      "runtime": "pin d31111a8",
+      "test": "tests/test_qemu_video_frame_native.py::test_native_machine_restore_invalidates_old_live_stream",
+      "result": "1 failed in 5.05 s",
+      "error": "DebuggerError: Restored machine requires native source-video invalidation",
+      "site": "src/fdisbull/qemu_instrumented_checkpoint.py:379"
+    },
+    {
+      "runtime": "candidate 54434b72",
+      "test": "tests/test_qemu_video_frame_native.py::test_native_machine_restore_invalidates_old_live_stream",
+      "result": "1 passed in 7.76 s"
+    },
+    {
+      "runtime": "candidate 54434b72",
+      "test": "tests/test_qemu_video_frame_native.py (full file)",
+      "result": "8 passed in 17.67 s"
+    }
+  ],
+  "decision": "The host-side invalidation call is already present on this branch and, with a runtime that exposes x-fdisbull-invalidate-video-frame, the owned machine restore drops the adopted pre-save video owner and the full video-frame file passes. The pinned runtime cannot pass because the command is absent; adopting the candidate as the pin is a separate reviewed runtime decision.",
+  "limits": [
+    "Candidate runtime 54434b72 is not pin-qualified; it was built against current Homebrew glib after the pinned build tree lost its recorded glib 2.90.1 inputs.",
+    "This slice changes no code and no pin; the default and the qualification inventory are unchanged.",
+    "Passes are authored-fixture acceptance for the video-frame file only, not DOS/game/campaign or timing-parity qualification.",
+    "The pinned runtime remains d31111a8 for every other gate and receipt."
+  ],
+  "publication": {
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "note": "Committed as its own slice; hub and GitLab fast-forward only."
+  }
+}

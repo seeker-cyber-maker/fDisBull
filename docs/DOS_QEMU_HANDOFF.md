@@ -9326,3 +9326,22 @@ an owner whose execution publication failed, so these confirm the ordinary
 paths did not regress; the quarantine refusal itself is covered by the
 fallback rehearsal. See
 [post-fix native regression](evidence/qemu-post-fix-native-regression-2026-12-02).
+
+## Restore-video invalidation on the candidate runtime (2026-12-02 UTC)
+
+The host-side call is already on this branch: `invalidate_restored_video`
+(`qemu_instrumented_checkpoint.py`) requires `x-fdisbull-invalidate-video-frame`
+after an owned machine restore. Behavior depends entirely on the runtime:
+
+- Pinned `d31111a8`: the restore-video test fails deterministically (5.05 s) with
+  `Restored machine requires native source-video invalidation` because the command
+  is absent.
+- Candidate `54434b72` (same QEMU 10.0.13; current glib; patch
+  `6a1c84ae…`): the restore-video test passes (7.76 s) and the full
+  `tests/test_qemu_video_frame_native.py` file passes 8/8 in 17.67 s.
+
+Candidate `54434b72` is not pin-qualified, and the pinned build tree cannot
+relink because its recorded glib 2.90.1 inputs are gone. No code, pin or default
+changed here; adopting the candidate as the pin remains a reviewed runtime
+decision. See
+[restore-video candidate](evidence/qemu-restore-video-candidate-2026-12-02).
