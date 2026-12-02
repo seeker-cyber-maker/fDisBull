@@ -624,7 +624,12 @@ def _machine_operation_guard(vm, name, args=(), kwargs=None):
     if name in ('step', 'run', 'resume', 'pause', 'trace', 'trace_until', 'execute_step_over'):
         require_no_step_over(vm, 'another execution operation')
         check_read_owner()
-    if name not in ('close','dos_process_info','tracking_status','dos_source_binding','dos_source_unbind') and getattr(vm,'_fdisbull_control_quarantine',None):
+    if name not in ('close','dos_process_info','tracking_status','dos_source_binding','dos_source_unbind',
+                    'input_state') and getattr(vm,'_fdisbull_control_quarantine',None):
+        # input_state copies retained host queue/lease/dispatch receipts only
+        # (no QMP, device or guest write). After an uncertain input dispatch the
+        # VM is closed and quarantined, but its delivery_unknown receipt must
+        # remain readable for diagnosis; execution and mutation stay refused.
         raise DebuggerError('Machine controls are quarantined after '+vm._fdisbull_control_quarantine)
     context=frame_read.context if frame_read is not None else getattr(vm,'context',None)
     asynchronous = getattr(context, '_dos_async_operation_guard', None)
