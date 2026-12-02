@@ -45,6 +45,12 @@
       "site": "src/fdisbull/qemu_instrumented_checkpoint.py:379"
     },
     {
+      "runtime": "pin d31111a8",
+      "test": "tests/test_qemu_video_frame_native.py (full file)",
+      "result": "1 failed, 7 passed in 16.36 s",
+      "failure": "test_native_machine_restore_invalidates_old_live_stream only"
+    },
+    {
       "runtime": "candidate 54434b72",
       "test": "tests/test_qemu_video_frame_native.py::test_native_machine_restore_invalidates_old_live_stream",
       "result": "1 passed in 7.76 s"
