@@ -9261,3 +9261,34 @@ The new candidate also passed 19 native DOS exit/parent-child checkpoint
 regressions. Source/companion and timing host selection reported 22 passed and
 17 opt-in skips; the skips are not native passes. The installed DOSBox-X remains
 default and unchanged. No CI, merge, release, or activation occurred.
+
+## Review response: uncertain-input receipt and revised Doom endpoint clock (2026-12-02 UTC)
+
+The review of `!136` at `bba0b787` found the opt-in DOSBox↔QEMU fallback
+rehearsal failing after its deliberately lost input acknowledgement, and the
+revised Doom endpoint-clock replay unrun. Both are addressed without changing
+the default or claiming parity.
+
+`_machine_operation_guard` now allowlists the read-only `input_state` operation
+after a quarantine. It copies retained host queue, lease and dispatch receipts
+through `_input_storage`/`deepcopy` and performs no QMP, device or guest
+operation; execution, input mutation, checkpoint, breakpoint and control
+operations stay refused. The rehearsal reached its retained
+`delivery_unknown` receipt: one `input-send-event`, owner return code 0,
+`guest_consumed` unset, the QEMU owner closed, no new `debug_runs`, and the
+explicit DOSBox fallback exited 37. The full opt-in rehearsal passed 1/1 in
+12.03 s on pinned QEMU `d31111a8` and DOSBox-X `df2080bc`; a 220-test host
+regression selection passed in 21.11 s. Evidence:
+`docs/evidence/qemu-fallback-uncertain-input-receipt-2026-12-02`.
+
+The revised paired Doom endpoint-clock replay passed on the pinned runtimes with
+the private pinned Doom source (`DOOM.EXE` `4970b0d1`). The measured 120→184
+pre-increment span excludes the stopped-clock drift probe and the final source
+lookup: QEMU `1757.20 ms` (`27.456 ms/tic`, −1.115 from nominal), DOSBox-X
+`1833.0 ms` (`28.641 ms/tic`, +0.069). The strict ±1 ms classification remains
+`inconclusive` because the clocks are engine-local and the span includes
+debugger stops; the drift probe advanced 0 ms while stopped. Evidence:
+`docs/evidence/qemu-doom-endpoint-clock-2026-12-02`.
+
+These are bounded authored observations. DOSBox-X remains the default; no CI,
+merge, release, activation or campaign qualification occurred.

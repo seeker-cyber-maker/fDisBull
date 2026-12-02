@@ -2512,10 +2512,11 @@
       ],
       "historical_records": [
         "docs/DOS_QEMU_HANDOFF.md#paired-dos-lifecycle-and-fallback-rehearsal-2026-11-23",
-          "docs/evidence/dosbox-fallback-rehearsal-2026-12-01"
+          "docs/evidence/dosbox-fallback-rehearsal-2026-12-01",
+          "docs/evidence/qemu-fallback-uncertain-input-receipt-2026-12-02"
       ],
       "missing_checks": [
-        "On the authored COM, both engines refused the other checkpoint format and the explicitly selected DOSBox fallback exited 37. Scheduled input was cancelled before dispatch and resolved explicitly (docs/evidence/dosbox-fallback-rehearsal-2026-12-01). Qualifying the fallback after unknown delivery and on a final kit remains open. The installed 0.34.1 candidate omits the native DOS modules (docs/evidence/final-kit-qemu-dos-absence-2026-12-01)."
+        "On the authored COM, both engines refused the other checkpoint format and the explicitly selected DOSBox fallback exited 37. Scheduled input was cancelled before dispatch and resolved explicitly (docs/evidence/dosbox-fallback-rehearsal-2026-12-01). A deliberately lost input acknowledgement now leaves the closed, quarantined owner's retained delivery_unknown receipt readable through input_state; the rehearsal proves one send, no replay, no automatic fallback and no new debug_runs (docs/evidence/qemu-fallback-uncertain-input-receipt-2026-12-02). Qualifying the fallback after unknown delivery on a final kit remains open; the installed 0.34.1 candidate omits the native DOS modules (docs/evidence/final-kit-qemu-dos-absence-2026-12-01)."
       ],
       "accept": [
         "Both retained selectors remain usable; no automatic retry/fallback after an uncertain action.",
