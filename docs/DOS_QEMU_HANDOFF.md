@@ -9345,3 +9345,20 @@ relink because its recorded glib 2.90.1 inputs are gone. No code, pin or default
 changed here; adopting the candidate as the pin remains a reviewed runtime
 decision. See
 [restore-video candidate](evidence/qemu-restore-video-candidate-2026-12-02).
+
+## Runtime QMP command coverage diff (2026-12-02 UTC)
+
+A static inventory of the host's 93 `x-fdisbull-*` literals against each
+binary shows the candidate differs from the pin by exactly one real command:
+
+| Runtime | Host literals present |
+|---|---|
+| pin `d31111a8` | 91 |
+| candidate `54434b72` | 92 |
+
+The pin lacks `x-fdisbull-invalidate-video-frame`; both runtimes expose the five
+`x-fdisbull-instrumented-*` commands, and the shared `x-fdisbull-instrumented-`
+prefix literal is not a command. The candidate's functional corroboration is the
+8/8 video-frame file and the pin's declared failure on the same test. This is a
+static inventory signal, not schema proof; no pin, code or default changed. See
+[runtime command coverage](evidence/qemu-runtime-command-coverage-2026-12-02).
