@@ -9415,3 +9415,29 @@ unchanged. After the fix the set passes **18/18 in 117.75 s**, and
 `d31111a8`. Test-support only; no product, pin, default or campaign
 qualification. See
 [fixture evidence](evidence/qemu-authored-task-fixture-match-2026-12-02).
+
+## Spatial-surface test match (2026-12-02 UTC)
+
+`test_qemu_spatial_policy_native.py` failed 2/21 at `8d2c01e2` on both owner
+variants: its surface check, written 2026-11-19, expected no `frame_probe`
+attribute, but retained-frame probing landed on the QEMU machine context on
+2026-11-20/21 and the host spatial test already expects `frame_probe` callable.
+The check now mirrors the host contract: `assisted_travel` and `spatial_action`
+remain absent; `frame_probe` is callable. Fair-play latch assertions are
+unchanged. The spatial/movement/scenes group passes **21/21 in 28.48 s**.
+
+Same wave, with the recovered private FreeDOS component
+(`…/QEMU-DOSBox-Parity-20261110/freedos-runtime/component-02`, format
+`fdisbull-freedos-runtime-1`):
+
+- `workspace-native`: 10 passed, 42 failed — every failure is an environment
+  gate (`FDISBULL_QEMU_PROVENANCE`, `_SAVE_OPERATIONS`, `_SAVE_STOP` unset;
+  "Output capture runtime image has not been qualified").
+- `real-game-paired`: 7 passed, 1 failed — the documented strict DOSBox-X ATTT
+  cold-restore display gap (mode 0 / 40 columns with correct scalar state).
+- `fallback-dosbox-qemu` + `core-legacy` host: 26 passed, 5 skipped.
+- The five legacy witness probes stay unrun: every retained top-level QEMU build
+  advertises the newer arm/query commands, so the older five/six/seven/eight/
+  nine-patch binaries are absent on this host.
+
+See [spatial evidence](evidence/qemu-spatial-surface-match-2026-12-02).

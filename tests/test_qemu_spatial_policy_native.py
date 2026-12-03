@@ -38,7 +38,8 @@ def test_native_older_checkpoint_preserves_newer_fair_play_policy(tmp_path, proc
             with pytest.raises(ValueError, match='Fair play'):
                 debug.spatial_policy('assisted', fair_play=False)
             assert debug.spatial_policy() == locked
-            assert not hasattr(debug, 'assisted_travel') and not hasattr(debug, 'frame_probe')
+            assert not hasattr(debug, 'assisted_travel') and not hasattr(debug, 'spatial_action')
+            assert callable(debug.frame_probe)
             evidence = [dict(row) for row in project.db.execute(
                 "SELECT operation,evidence FROM debug_events WHERE run=? AND operation='spatial-policy' ORDER BY sequence",
                 (debug.run_id,))]
