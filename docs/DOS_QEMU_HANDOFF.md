@@ -9401,3 +9401,17 @@ closed owner, but the guard boundary itself had no direct test. The new
 the adjacent `test_late_tracking_stop.py` suite passed 41/41. A future widening
 of the allowlist fails here. See
 [allowlist test](evidence/qemu-quarantine-allowlist-test-2026-12-02).
+
+## Cascade task fixture match (2026-12-02 UTC)
+
+The declared `authored-task-native` set failed 4/18 with `RuntimeError: DOS mode
+fixture changed; cascade fixture needs review`. Commit `0df1d46f` had repaired
+the alias, task and scheduler fixtures for the `7c094888` mode-source rewrite but
+missed the fourth consumer: `tests/support/qemu_dos_cascade_fixture.py` still
+patched `inc word [cs:scratch]`, while the current source emits
+`inc word [scratch]`. The one-line text match is restored; emitted guest code is
+unchanged. After the fix the set passes **18/18 in 117.75 s**, and
+`protected-source-native` passed **18/18 in 104.63 s** in the same wave on pin
+`d31111a8`. Test-support only; no product, pin, default or campaign
+qualification. See
+[fixture evidence](evidence/qemu-authored-task-fixture-match-2026-12-02).
