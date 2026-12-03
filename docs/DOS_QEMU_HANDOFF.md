@@ -9441,3 +9441,27 @@ Same wave, with the recovered private FreeDOS component
   nine-patch binaries are absent on this host.
 
 See [spatial evidence](evidence/qemu-spatial-surface-match-2026-12-02).
+
+## Workspace-native fully unblocked (2026-12-02 UTC)
+
+The declared `workspace-native` group had been run with unqualified inputs:
+component-02 (system.img `6e084db1`) is not the image
+`qemu_workspace_output.QUALIFIED_IMAGE_SHA256` admits, and the session's
+`FDISBULL_QEMU_IMG` pointed at `/opt/homebrew/Cellar/qemu/11.1.3/bin/qemu-img`,
+removed when Homebrew upgraded QEMU to 11.1.4 on 2026-12-03 08:57 local. With:
+
+- `FDISBULL_FREEDOS_RUNTIME` = `freedos-runtime/component-04`
+  (system.img `badc7122…dadf2`, the qualified image),
+- `FDISBULL_QEMU_IMG` = `/opt/homebrew/bin/qemu-img` (11.1.4),
+- `FDISBULL_QEMU_PROVENANCE`, `FDISBULL_QEMU_SAVE_OPERATIONS` and
+  `FDISBULL_QEMU_SAVE_STOP` = the pinned candidate (`d31111a8…7a1c`, which
+  advertises `x-fdisbull-arm-dos-save-witness`, `x-fdisbull-query-dos-save-witness`
+  and the provenance commands),
+
+the full six-file group passes **52/52 in 126.45 s**
+(`test_qemu_dos_workspace_native`, `…workspace_refresh`, `…workspace_output`,
+`…dos_provenance`, `…dos_save_operations`, `…dos_save_stop`). The earlier
+10 passed / 42 failed result used different inputs and is not a controlled
+before/after. No leftover QEMU processes remained.
+
+See [workspace evidence](evidence/qemu-workspace-component04-feature-runtime-2026-12-02).
