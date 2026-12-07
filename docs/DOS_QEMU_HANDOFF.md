@@ -9522,3 +9522,22 @@ Reproducing the older layer counts would require rebuilding the historic patch
 series.
 
 See [evidence](evidence/qemu-mapped-mouse-set-2026-12-06).
+
+## DOSBox-X legacy sets at `1f8d5a4b` (2026-12-06 UTC)
+
+All nine declared legacy sets pass against the retained DOSBox-X engine
+(`0.33.0-bdd096f` `dosbox-layers`, also used for `FDISBULL_FRAME_DOSBOX`),
+with `--require-native`:
+
+trace-legacy 57; clock-input-legacy 43; renderer-frame-legacy 112;
+checkpoint-legacy 7; layers-legacy 40; histories-legacy 81; workflow-legacy 92;
+core-legacy 22; window-legacy 33 with one Linux display-guard skip —
+**487 passed, 1 platform skip, 0 failed**.
+
+Prerequisites discovered: `FDISBULL_AS`/`FDISBULL_LD` must point at GNU x86
+binutils (`i686-elf-as`/`i686-elf-ld`), and the two frame tests that resolve
+`as`/`ld` via `shutil.which` need those binaries first on `PATH` because Apple
+`/usr/bin/as` rejects `--32`. Without them the first attempts failed 2/102/8-skip
+and 1/42; the failures were input selection, not product behavior.
+
+See [evidence](evidence/qemu-dosbox-legacy-sets-2026-12-06).
