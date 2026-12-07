@@ -6,7 +6,7 @@
   "base_head": "d0bbd456",
   "inputs": {
     "doom_source": "private doom-le-offline-20261124.rZJKdb/qemu1/game",
-    "doom_pins": "DOOM.EXE 4970b0d1…, DOOM.WAD 6fdf3618…, AUD512.LMP 47978643…, DEFAULT.CFG a5fb4d67… (all four verified locally)",
+    "doom_pins": "DOOM.EXE 4970b0d1\u2026, DOOM.WAD 6fdf3618\u2026, AUD512.LMP 47978643\u2026, DEFAULT.CFG a5fb4d67\u2026 (all four verified locally)",
     "dosbox": "/opt/homebrew/bin/fdisbull-dosbox",
     "qemu_runtime": "private qemu-segment-rights-20261125-candidate",
     "boot_image": "private qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img",
@@ -34,8 +34,22 @@
     "phase": "post-shot-source-site-wait",
     "reason": "one-shot source-site breakpoint exceeded the 2s wait",
     "diagnostic_runs": [
-      {"operation_id": "op-106", "expected_breakpoint_id": "bp-94", "tic": 110, "guest_ticks": 23257, "cs": "0x0170", "ip": "0x001D7A2E"},
-      {"operation_id": "op-110", "expected_breakpoint_id": "bp-94", "tic": 98, "guest_ticks": 24153, "cs": "0x0170", "ip": "0x001D735F"}
+      {
+        "operation_id": "op-106",
+        "expected_breakpoint_id": "bp-94",
+        "tic": 110,
+        "guest_ticks": 23257,
+        "cs": "0x0170",
+        "ip": "0x001D7A2E"
+      },
+      {
+        "operation_id": "op-110",
+        "expected_breakpoint_id": "bp-94",
+        "tic": 98,
+        "guest_ticks": 24153,
+        "cs": "0x0170",
+        "ip": "0x001D735F"
+      }
     ],
     "classification": "consistent harness/runtime mismatch at a one-shot source-site breakpoint during the pistol-audio phase; the guest returns to the Doom loop at 0x0170:0x1D73xx without hitting the armed site inside 2 s. Not transient."
   },
@@ -49,7 +63,13 @@
     "set": "real-game-paired",
     "test": "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_complete_round_cold_restore_replay_reset_and_exit_are_paired",
     "phase": "dosbox-round/win",
-    "observation": {"bda_0449_hex": "00280000080000", "mode": 0, "columns": 40, "rows": 25, "page_offset": 0},
+    "observation": {
+      "bda_0449_hex": "00280000080000",
+      "mode": 0,
+      "columns": 40,
+      "rows": 25,
+      "page_offset": 0
+    },
     "expected": "mode 3, 80 columns, 25 rows",
     "classification": "DOSBox-X side only: its session starts in 40-column text mode 0, while the pinned FreeDOS QEMU image starts in mode 3/80 and satisfies the oracle. ATTT prints with INT21h and never sets a video mode, so the paired observation inherits each backend's boot default. Retiring-lane artifact, not a native-capability defect."
   },
@@ -61,5 +81,15 @@
     "one QEMU-side deterministic failure and one DOSBox-side environment mismatch remain; both are reported, not patched",
     "doom results depend on the pinned private payload and fdisbull-dosbox; no new media was added",
     "no product code, allowlist, pin, or publication change"
-  ]
+  ],
+  "counts": {
+    "declared_doom_sets": 13,
+    "declared_doom_sets_passing": 12,
+    "declared_doom_sets_failing": [
+      "doom-paired-exit-audio-native"
+    ],
+    "protected_doom_code_paired": "pass",
+    "evidence_entry_count": 14,
+    "note": "the doom_sets object holds the 13 declared doom-* sets plus protected-doom-code-paired; this corrects an earlier 14/15 statement that double-counted protected-doom and implied a phantom fifteenth set"
+  }
 }

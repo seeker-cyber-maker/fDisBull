@@ -9693,8 +9693,8 @@ The pinned private Doom payload exists locally and all four hashes match
 (`DOOM.EXE`, `DOOM.WAD`, `AUD512.LMP`, `DEFAULT.CFG`); `fdisbull-dosbox` is
 present. Doom sets now run for real.
 
-- **13 of 14 Doom sets pass**, plus `protected-doom-code-paired` (LE require
-  variant): bda-tight-poll 53 s, bda-timing-paired 53 s, bda-window-sweep 2×,
+- **12 of the 13 declared `doom-*` sets pass**, and `protected-doom-code-paired`
+  (LE require variant) passes separately: bda-tight-poll 53 s, bda-timing-paired 53 s, bda-window-sweep 2×,
   crossload-sfx 72 s, dosbox-quit-capture 22 s, fresh-process-checkpoint 54 s,
   gameplay-paired 70 s, leveltime-paired 76 s, pistol-sfx-paired 78 s,
   qemu-pistol-guest-exit 47 s, reverse-crossload-sfx 64 s,

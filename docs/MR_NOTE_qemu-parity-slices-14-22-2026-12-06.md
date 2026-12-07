@@ -26,7 +26,10 @@ QEMU/DOSBox parity matrix before DOSBox-X sunset:
 The only non-receipt change is (4)/(5): the PAE remap gate is narrowed to the
 TCG image allowlist, with the cause wording tightened to match the evidence.
 
-## Verification at head `cc3827f994`
+## Evidence at head `cc3827f994`
+
+The receipts below were taken at `cc3827f994`. This note is the later
+`docs`-only commit `f0e70b9c`; no test evidence changed between them.
 
 - Declared sets: **79 of 79 have an evidence receipt.**
 - Native-heavy receipts: core 95, layers 27, histories 31, protected-source 18,
@@ -36,9 +39,11 @@ TCG image allowlist, with the cause wording tightened to match the evidence.
   screenshot sets.
 - Host receipts: consumers 954, runtime-scene-act 1114, clock-input 295,
   checkpoint 218, renderer-frame 151, histories 143, and the rest.
-- Doom: **14 of 15 sets pass** with the pinned private payload (all four
-  hashes verified locally). `protected-doom-code-paired` passes with
-  `FDISBULL_REQUIRE_DOOM_LE_PAIRED=1`.
+- Doom: the matrix declares **13 `doom-*` sets**; **12 pass and 1 fails**
+  (`doom-paired-exit-audio-native`, below) with the pinned private payload (all
+  four hashes verified locally). `protected-doom-code-paired` is a separate
+  declared set and passes with `FDISBULL_REQUIRE_DOOM_LE_PAIRED=1`. The
+  evidence file's 14 entries are those 13 Doom sets plus protected-doom.
 - Comparison: `core-paired` 16, `real-mode-code-paired` 2,
   `fallback-dosbox-qemu` 4 passed + 5 opt-in skips.
 
