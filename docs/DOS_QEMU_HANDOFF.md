@@ -9557,8 +9557,9 @@ QEMU TCG sets bit 5 (accessed) in the PAE PDPTE;
 `qemu_le_translation._extended_walk` admits that bit only for images in
 `QEMU_TCG_QUALIFIED_IMAGES`, and the candidate is not a member. The same
 `-k pae` selection passes **4/4 in 61.42 s** with the allowlisted
-`dirty-overlay-native` build (`71bdaef6…`), so the difference is image
-admission, not translation logic.
+`dirty-overlay-native` build (`71bdaef6…`), which supports image admission as
+the cause; because that comparison also changes the binary, other behavior
+differences are not excluded.
 
 The one skip is `test_dosbox_large_page_candidate_paired_unassisted`
 (specialized DOSBox large-page candidate not selected).
