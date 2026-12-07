@@ -9702,7 +9702,11 @@ present. Doom sets now run for real.
 - **Deterministic failure**: `doom-paired-exit-audio-native` — three runs, all
   at `post-shot-source-site-wait`: "one-shot source-site breakpoint exceeded
   the 2s wait"; guest observed at `0x0170:0x1D73xx`/`0x1D7A2E` inside the Doom
-  loop with the armed site never reached. Not transient.
+  loop with the armed site never reached. Not transient. **Side:** DOSBox-X.
+  The phase is raised inside `_wait_to_tic_traced(call, view: _DOSBoxView, …)`
+  in `_run_dosbox` (`test_doom_dosbox_quit_capture_native.py:230`), after the
+  same test's QEMU witness has already passed its receipt assertions; the
+  standalone QEMU set also passes. Not a QEMU native blocker.
 - Transient-only failures (all passed on immediate re-run): dosbox-quit-capture
   F10 prompt once, reverse-crossload hash once, save-cross-engine
   `PermissionError` once. Those coincide with an intermittent worktree-volume

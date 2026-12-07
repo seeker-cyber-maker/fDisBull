@@ -73,10 +73,14 @@ is a reviewer admission decision.
 
 ### Known failures (recorded as-is, not patched)
 
-1. `doom-paired-exit-audio-native` — deterministic, 3/3 runs. Phase
-   `post-shot-source-site-wait`: "one-shot source-site breakpoint exceeded the
-   2s wait"; guest observed in the Doom loop at `0x0170:0x1D73xx` /
-   `0x1D7A2E`, armed site never reached.
+1. `doom-paired-exit-audio-native` — deterministic, 3/3 runs, **DOSBox-X
+   side**. Phase `post-shot-source-site-wait` is raised inside
+   `_wait_to_tic_traced(call, view: _DOSBoxView, ...)` in `_run_dosbox`:
+   "one-shot source-site breakpoint exceeded the 2s wait"; guest observed in
+   the Doom loop at `0x0170:0x1D73xx` / `0x1D7A2E`, armed site never reached.
+   The QEMU witness runs first in the same test and passes (endpoint 64/84/114,
+   ammo 50→49, audio frames > 0, normal exit), so this is not a QEMU native
+   blocker.
 2. `trace-host` — pre-existing, runtime-specific: 208 passed, 1 failed
    (`test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process`;
    the candidate's GDB-style step injection is not observed). Unchanged.

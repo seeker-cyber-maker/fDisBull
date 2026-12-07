@@ -51,7 +51,9 @@
         "ip": "0x001D735F"
       }
     ],
-    "classification": "consistent harness/runtime mismatch at a one-shot source-site breakpoint during the pistol-audio phase; the guest returns to the Doom loop at 0x0170:0x1D73xx without hitting the armed site inside 2 s. Not transient."
+    "classification": "DOSBox-X-side paired-harness behavior: the one-shot source-site breakpoint is not reached inside the 2 s wait in the DOSBox debugger path. Not a QEMU native blocker; no patch.",
+    "side": "DOSBox-X (retiring lane)",
+    "side_evidence": "raised in _wait_to_tic_traced(call, view: _DOSBoxView, ...) inside _run_dosbox at tests/test_doom_dosbox_quit_capture_native.py:230; registers and guest_ticks came from the DOSBox debugger view. The paired test first runs the QEMU witness and asserts its receipt (endpoint tics 64/84/114, ammo 50->49, audio frames, normal exit) before _run_dosbox, so the QEMU half passed in the same run; the standalone QEMU set also passes on its own."
   },
   "comparison_sets": {
     "core-paired": "16 passed 74.16 s",
@@ -80,7 +82,8 @@
   "limits": [
     "one QEMU-side deterministic failure and one DOSBox-side environment mismatch remain; both are reported, not patched",
     "doom results depend on the pinned private payload and fdisbull-dosbox; no new media was added",
-    "no product code, allowlist, pin, or publication change"
+    "no product code, allowlist, pin, or publication change",
+    "the remaining Doom failure is DOSBox-X-side; the QEMU native half passes in the same run"
   ],
   "counts": {
     "declared_doom_sets": 13,
