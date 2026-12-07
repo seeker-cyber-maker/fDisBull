@@ -9482,3 +9482,22 @@ candidate runtime as the clock/layers/paired owner. It adds no product
 behavior; scope remains the asserted cases of these files.
 
 See [evidence](evidence/qemu-frame-consumer-sets-2026-12-06).
+
+## Audio sets at `1f8d5a4b` (2026-12-06 UTC)
+
+All three declared audio sets pass with the candidate as the SB16/OPL/MIXER
+owner and DOSBox-X layers 0.33.0 as the paired engine:
+
+- `audio-host`: **151 passed in 5.60 s**.
+- `audio-native` (native-audio, all REQUIRE flags set): **20 passed in
+  100.90 s**, no skips.
+- `audio-paired` (`test_qemu_paired_tone_native.py`, both engines):
+  **3 passed in 5.10 s**.
+
+The candidate advertises the five audio commands
+(`x-fdisbull-query-audio/-query-mixer/-query-opl/-query-sb16/-stop-audio`), and
+the qemu-sb16-count, qemu-sb16-s16 and qemu-stereo builds do as well. Waveform,
+gain, timing and hardware-fidelity identity remain unqualified. DOSBox-X is
+unchanged as the retained default.
+
+See [audio evidence](evidence/qemu-audio-sets-2026-12-06).

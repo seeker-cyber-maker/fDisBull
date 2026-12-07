@@ -1,0 +1,33 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass",
+  "scope": "Run the three declared audio sets at 1f8d5a4b with the candidate runtime as SB16/OPL/MIXER owner and DOSBox-X layers 0.33.0 as the paired engine",
+  "base_head": "1f8d5a4b",
+  "inputs": {
+    "candidate": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate", "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c", "roles": ["FDISBULL_QEMU_LAYERS", "FDISBULL_QEMU_CLOCK", "FDISBULL_QEMU_SB16", "FDISBULL_QEMU_OPL", "FDISBULL_QEMU_MIXER", "FDISBULL_QEMU_DOS"]},
+    "firmware": "/opt/homebrew/Cellar/qemu/11.1.4/share/qemu",
+    "boot_image": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img"},
+    "mcopy": "/opt/homebrew/bin/mcopy",
+    "nasm": "/opt/homebrew/bin/nasm",
+    "qemu_img": "/opt/homebrew/bin/qemu-img",
+    "dosbox": "/Users/Shared/fDisBull/releases/0.33.0-bdd096f/backend/native-macos-arm64/dosbox-layers",
+    "dosbox_game_parity": "/Users/Shared/fDisBull/releases/0.33.0-bdd096f/backend/native-macos-arm64/dosbox-layers",
+    "capability_precheck": "candidate contains x-fdisbull-query-audio, -query-mixer, -query-opl, -query-sb16 and -stop-audio (5/5); the qemu-sb16-count, qemu-sb16-s16 and qemu-stereo builds also contain all five"
+  },
+  "runs": [
+    {"set": "audio-host", "argv": "python -m pytest -q -rs tests/test_qemu_audio.py tests/test_qemu_audio_formats.py tests/test_qemu_mixer.py tests/test_qemu_paired_tone_fixture.py tests/test_qemu_opl_capture_fixture.py", "result": "151 passed in 5.60 s"},
+    {"set": "audio-native", "profile": "native-audio (REQUIRE_QEMU_LAYERS/CLOCK/SB16/OPL/MIXER/DOS/DOS_OS/MACHINE=1)", "argv": "python -m pytest -q -rs tests/test_qemu_audio_native.py tests/test_qemu_sb16_native.py tests/test_qemu_sb16_initial_native.py tests/test_qemu_sb16_draining_native.py tests/test_qemu_sb16_ring_native.py tests/test_qemu_opl_native.py tests/test_qemu_opl_initial_native.py", "result": "20 passed in 100.90 s"},
+    {"set": "audio-paired", "profile": "paired-audio (REQUIRE_QEMU_MIXER=1, REQUIRE_QEMU_PAIRED_TONE=1, --require-native)", "argv": "python -m pytest -q -rs --require-native tests/test_qemu_paired_tone_native.py", "result": "3 passed in 5.10 s"}
+  ],
+  "notes": [
+    "No skips in any of the three invocations; every gate flag was set explicitly.",
+    "The paired tone case ran both engines (QEMU capture and DOSBox-X capture) and passed without an owner leak.",
+    "The candidate passed the audio command precheck and the tests themselves; the precheck alone is not acceptance."
+  ],
+  "limits": [
+    "declared audio sets only; waveform/gain/timing identity and hardware fidelity remain unqualified",
+    "DOSBox-X remains the retained engine and the default",
+    "no campaign or surface qualification"
+  ]
+}
