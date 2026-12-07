@@ -9623,3 +9623,31 @@ substitutes is a reviewer admission decision. `FDISBULL_QEMU_AGI_LEGACY` is
 untouched. Build root: `fDisBull-private/witness-rebuild-20261207`.
 
 See [evidence](evidence/qemu-witness-rebuild-2026-12-06).
+
+## AGI pre-checkpoint witness closed (2026-12-06 UTC)
+
+The optional `FDISBULL_QEMU_AGI_LEGACY` selector now names a locally built,
+identity-checked pre-checkpoint candidate instead of being left unset:
+
+- QEMU `10.0.13` (`4a59b74d…`), AGI overlay `63d233502b04e5…` taken from local
+  git history via `native/qemu-agi/apply_overlay.py` (36 files, no network).
+- The checkpoint patch was **not** applied. Identity evidence:
+  `target/agi/cpu.c = 02d9925682f8dca9…` and
+  `target/agi/runtime.c = 4fb1028e95eb92eb…`, exactly the manifest
+  `before_sha256` pair, and `agi-debug-checkpoint-hex` is absent.
+- Binary `ae9da691eca88e62` (`qemu-system-agi`, 6 391 304 bytes).
+
+Results:
+
+- `test_frozen_candidate_without_checkpoint_support_remains_usable`:
+  **1 passed in 0.95 s**
+- Whole AGI file with all four selectors (`CHECKPOINT`, `CHECKPOINT_STOPS`,
+  `CHECKPOINT_V1`, `LEGACY`): **24 passed in 57.16 s**
+
+No declared QEMU test set references the AGI checkpoint file; this closes the
+optional legacy selector noted as untouched above. Retained checkpoint builds
+classify as: `…/qemu-agi-checkpoint-20261123.OYErrp/build` = checkpoint, no
+stop support; `…/qemu-agi-stops-20261124.s67Y3o/candidate-build` = checkpoint +
+stop support.
+
+See [evidence](evidence/qemu-agi-legacy-witness-2026-12-06).
