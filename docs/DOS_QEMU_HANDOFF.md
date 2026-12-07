@@ -9591,3 +9591,35 @@ runtime-specific; not changed here.
 (native 52/52, host 107/107).
 
 See [evidence](evidence/qemu-host-matrix-2026-12-06).
+
+## Legacy witness runtimes rebuilt (2026-12-06 UTC)
+
+The seven legacy-witness cases that needed retired QEMU binaries now pass with
+capability-equivalent rebuilds from the retained chain. Provenance: pinned
+source `qemu-10.0.13.tar.xz` (`4a59b74d…6fa`), every patch checked by
+`patch_sha256`, every file checked by `base_sha256` before and
+`patched_sha256` after; b8/b9 were first built one patch too far and were
+reverted against the manifests and rebuilt.
+
+| Build | Patches | sha256 (16) | Purpose |
+|---|---|---|---|
+| b4 | 4 | `03936ede3c4cb2fe` | retrace witness (no `arm-input-retrace`) |
+| b5 | 5 | `a908b1a6520e33a6` | press witness |
+| b6 | 6 | `6f88caa02cbb2d9f` | type witness |
+| w6 | 7 | `948619bba5782219` | mouse-click witness |
+| b8 | 8 | `9072a73e9bfa3672` | display-probe witness |
+| b9 | 9 | `45ab770ac914a8ca` | vga-configuration witness |
+| w9 | 10 | `1bbfc1bc3dbb4942` | mapped-mouse witness |
+
+Declared sets, all green with the legacy selectors set:
+
+- `clock-input-native`: **109 passed in 93.24 s**
+- `renderer-frame-native`: **48 passed in 75.13 s**
+- `mapped-mouse-native`: **31 passed in 26.49 s**
+
+These are *new identities*; the historical witness hashes are not reproduced
+and no image-hash assertion exists in the tests. Treating them as witness
+substitutes is a reviewer admission decision. `FDISBULL_QEMU_AGI_LEGACY` is
+untouched. Build root: `fDisBull-private/witness-rebuild-20261207`.
+
+See [evidence](evidence/qemu-witness-rebuild-2026-12-06).
