@@ -1,0 +1,36 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass_with_environment_limits",
+  "scope": "Run the declared mapped-mouse-native set at 1f8d5a4b and classify its two legacy-witness cases",
+  "base_head": "1f8d5a4b",
+  "inputs": {
+    "candidate": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate", "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c", "roles": ["FDISBULL_QEMU_CLOCK", "FDISBULL_QEMU_LAYERS", "FDISBULL_QEMU_DOS"]},
+    "firmware": "/opt/homebrew/Cellar/qemu/11.1.4/share/qemu",
+    "boot_image": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img",
+    "mcopy": "/opt/homebrew/bin/mcopy",
+    "nasm": "/opt/homebrew/bin/nasm",
+    "qemu_img": "/opt/homebrew/bin/qemu-img",
+    "machine_qemu": "/opt/homebrew/bin/qemu-system-x86_64"
+  },
+  "run": {
+    "set": "mapped-mouse-native",
+    "profile": "native-clock (FDISBULL_REQUIRE_QEMU_LAYERS=1, FDISBULL_REQUIRE_QEMU_CLOCK=1)",
+    "argv": "python -m pytest -q -rs tests/test_qemu_mapped_mouse_native.py tests/test_qemu_mouse_click_native.py",
+    "result": "29 passed, 2 failed in 25.25 s (26.94 s on the first pass)"
+  },
+  "failures": [
+    {"test": "test_native_ten_layer_runtime_refuses_only_new_mapping_and_retains_relative_input", "reason": "FDISBULL_QEMU_MAPPED_MOUSE_LEGACY unset; the witness needs a build WITHOUT x-fdisbull-arm-display-motion but WITH virtual input schedule and vga configuration"},
+    {"test": "test_native_mouse_click_old_seven_patch_binary_refuses_without_losing_existing_input", "reason": "FDISBULL_QEMU_MOUSE_CLICK_LEGACY unset; the witness needs a build WITHOUT x-fdisbull-arm-mouse-click but WITH keyboard press/type and WITHOUT timed input"}
+  ],
+  "witness_search": {
+    "method": "scanned every qemu-system-x86_64 under fDisBull-private to depth 6 and evaluated the two capability preconditions by command-string presence",
+    "result": "no retained binary satisfies either precondition; the current and all listed candidate builds advertise x-fdisbull-arm-display-motion and x-fdisbull-arm-mouse-click",
+    "conclusion": "the two cases are environment-limited, consistent with the earlier classification of the five clock/renderer witness cases; reproducing the older layer counts would require rebuilding the historic patch series and is not a quick qualification step"
+  },
+  "limits": [
+    "declared set only; a pass covers the asserted cases of these two files",
+    "the two legacy-witness cases cannot run on this host",
+    "no product behavior changed"
+  ]
+}

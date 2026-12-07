@@ -9501,3 +9501,24 @@ gain, timing and hardware-fidelity identity remain unqualified. DOSBox-X is
 unchanged as the retained default.
 
 See [audio evidence](evidence/qemu-audio-sets-2026-12-06).
+
+## Mapped-mouse set at `1f8d5a4b` (2026-12-06 UTC)
+
+`mapped-mouse-native` (native-clock, candidate as clock/layers/DOS owner):
+**29 passed, 2 failed in 25.25 s**. Both failures are the legacy-witness
+environment class, with exact messages:
+
+- `FDISBULL_QEMU_MAPPED_MOUSE_LEGACY` needs a build without
+  `x-fdisbull-arm-display-motion` but with virtual input schedule and vga
+  configuration.
+- `FDISBULL_QEMU_MOUSE_CLICK_LEGACY` needs a build without
+  `x-fdisbull-arm-mouse-click` but with keyboard press/type and without timed
+  input.
+
+Scanning every `qemu-system-x86_64` under `fDisBull-private` to depth 6 found no
+binary satisfying either precondition; all advertise both newer commands. This
+matches the earlier classification of the five clock/renderer witness cases.
+Reproducing the older layer counts would require rebuilding the historic patch
+series.
+
+See [evidence](evidence/qemu-mapped-mouse-set-2026-12-06).
