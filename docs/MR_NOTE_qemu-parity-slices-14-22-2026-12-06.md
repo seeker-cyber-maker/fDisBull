@@ -1,15 +1,17 @@
 # QEMU/DOSBox parity batch — slices 14–22 (2026-12-06)
 
-**Do not merge until the owner explicitly approves publication.** This note is
-prepared locally; the branch has not been pushed and remotes still point at
-`1f8d5a4b`. No product code, allowlist, pin, or CI configuration changed in
-this batch: every commit is a test/documentation receipt plus the PAE gate
-change described below.
+**Publication approved by the owner; do not merge as part of publishing.**
+This note is pushed with the branch. No product code, allowlist, pin, or CI
+configuration changed in this batch: every commit is a test/documentation
+receipt plus the PAE gate change described below.
 
 ## What the batch does
 
-Eleven commits on `codex/qemu-atomic-batch-20261124` closing the declared
-QEMU/DOSBox parity matrix before DOSBox-X sunset:
+Thirteen commits on `codex/qemu-atomic-batch-20261124` closing the declared
+QEMU/DOSBox parity matrix before DOSBox-X sunset; the first eleven carry the
+evidence and the last two are docs-only (`f0e70b9c` this note, `dc2ab1e9` its
+tally correction). The pushed head is the branch tip after this reconciliation
+commit and is reported in the MR note:
 
 1. `138505a5` declared audio sets at the current head
 2. `e23c6501` mapped-mouse set and witness classification
