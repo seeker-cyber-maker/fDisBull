@@ -57,22 +57,32 @@
     "screenshot-hooks-host": "38 passed",
     "spatial-policy-host": "61 passed",
     "trace-host": "208 passed, 1 failed (test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process; matches the pre-existing runtime-specific trace-contract failure recorded in the handoff: the candidate's GDB-style step injection is not observed; 1-2 flaky count across runs)",
-    "layers-host": "89 passed"
+    "layers-host": "89 passed",
+    "runtime-memory-host": "64 passed in 2.62 s"
   },
   "counts": {
     "declared_sets": 79,
-    "with_evidence_after_this_slice": 64,
-    "newly_run_this_slice": 43,
-    "skipped_dependencies": 2,
-    "known_failure_sets": 1
+    "with_evidence_receipt": 79,
+    "newly_run_this_slice": 44,
+    "skipped_dependencies": 3,
+    "known_failure_sets": 2,
+    "note": "final coverage re-derived from docs/evidence receipts after the Doom/comparison sweep; runtime-memory-host added post-sweep"
   },
-  "remaining_uncovered": [
-    "doom-bda-tight-poll-native", "doom-bda-timing-paired-native", "doom-bda-window-sweep-native", "doom-crossload-sfx-native", "doom-dosbox-quit-capture-native", "doom-fresh-process-checkpoint-native", "doom-gameplay-paired", "doom-leveltime-paired", "doom-paired-exit-audio-native", "doom-pistol-sfx-paired-native", "doom-qemu-pistol-guest-exit-native", "doom-reverse-crossload-sfx-native", "doom-save-cross-engine-native", "protected-doom-code-paired", "fallback-dosbox-qemu", "core-paired", "real-game-paired", "real-mode-code-paired"
-  ],
+  "remaining_uncovered": [],
   "remaining_classification": {
-    "doom_media": "Doom sets need the original Doom shareware payload; no retained copy in the checked private trees, so they stay media-blocked (17-19 sets above depend on it, directly or through paired comparisons).",
-    "dosbox_x_lane": "fallback-dosbox-qemu, core-paired, real-game-paired, real-mode-code-paired require FDISBULL_DOSBOX (the DOSBox-X lane); they are the comparison side of the sunset, not native-capability coverage.",
-    "note": "Counts above are as printed by pytest per set; parametrized counts differ from earlier receipts because several files collect differently once their runtime selectors are present."
+    "status": "none uncovered; every declared set has a receipt",
+    "known_failures": [
+      "trace-host: test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process (pre-existing runtime-specific)",
+      "doom-paired-exit-audio-native: post-shot source-site breakpoint wait (deterministic)"
+    ],
+    "dosbox_side_mismatches": [
+      "real-game-paired dosbox-round/win: BDA 0x449 mode 0 / 40 columns vs FreeDOS mode 3 / 80"
+    ],
+    "optional_skips": [
+      "runtime-scene1-frame-wait-native (optional media)",
+      "windows-pe32 (PE sample)",
+      "fallback-dosbox-qemu 5 opt-in rehearsals"
+    ]
   },
   "limits": [
     "declared sets only; no campaign or surface qualification",

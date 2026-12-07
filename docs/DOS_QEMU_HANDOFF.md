@@ -9717,3 +9717,11 @@ mode, so the pair inherits each backend's boot default — a retiring-lane
 artifact, not a native-capability defect.
 
 See [evidence](evidence/qemu-doom-and-comparison-sweep-2026-12-06).
+
+Final coverage: every one of the 79 declared sets now has an evidence receipt
+(`runtime-memory-host` 64 passed completes the matrix). Known failures are
+`doom-paired-exit-audio-native` (deterministic breakpoint wait) and the
+pre-existing `trace-host` lost-step-reply case; `real-game-paired` fails only
+on the DOSBox side (40-column boot default vs mode 3/80). Optional skips:
+`runtime-scene1-frame-wait-native` (media), `windows-pe32` (PE sample),
+`fallback-dosbox-qemu` 5 opt-in rehearsals.
