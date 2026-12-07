@@ -9568,3 +9568,26 @@ Decision for the reviewer: admitting `d31111a8` needs its own TCG accessed-bit
 qualification receipt; no allowlist or product code changed here.
 
 See [evidence](evidence/qemu-protected-code-sets-2026-12-06).
+
+## Host matrix at `d1e91e36` (2026-12-06 UTC)
+
+- `workspace-host` (declared): **107 passed in 11.39 s**.
+- Full 110-file host matrix, pure host environment (all `FDISBULL_QEMU_*`,
+  `FDISBULL_DOSBOX*` and REQUIRE vars unset): **3931 passed, 28 skipped in
+  158.74 s**. The skips are missing-input gates for native sets.
+- Same matrix with the session's candidate native inputs present:
+  **3958 passed, 1 failed in 188.34 s**.
+
+The single failure is
+`test_qemu_dos_trace_contract.py::test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process`
+(outcome `predicate` instead of `error`/`OSError`). No source or test file in
+`src/fdisbull` or that module changed between `1f8d5a4b` and `d1e91e36`, so the
+behavior is identical at the published head; the case only executes in the
+mixed environment because the session selects the candidate runtime, and its
+GDB-style step injection is not observed there. Reported as pre-existing and
+runtime-specific; not changed here.
+
+`workspace-files` is now covered by both declared sets at the current head
+(native 52/52, host 107/107).
+
+See [evidence](evidence/qemu-host-matrix-2026-12-06).
