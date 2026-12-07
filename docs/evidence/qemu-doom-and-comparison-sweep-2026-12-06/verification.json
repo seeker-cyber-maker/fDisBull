@@ -1,0 +1,65 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass-with-failures",
+  "scope": "Run the Doom sets and the remaining DOSBox-X comparison sets with pinned private inputs",
+  "base_head": "d0bbd456",
+  "inputs": {
+    "doom_source": "private doom-le-offline-20261124.rZJKdb/qemu1/game",
+    "doom_pins": "DOOM.EXE 4970b0d1…, DOOM.WAD 6fdf3618…, AUD512.LMP 47978643…, DEFAULT.CFG a5fb4d67… (all four verified locally)",
+    "dosbox": "/opt/homebrew/bin/fdisbull-dosbox",
+    "qemu_runtime": "private qemu-segment-rights-20261125-candidate",
+    "boot_image": "private qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img",
+    "firmware": "/opt/homebrew/Cellar/qemu/11.1.4/share/qemu"
+  },
+  "doom_sets": {
+    "doom-bda-tight-poll-native": "1 passed 53.08 s",
+    "doom-bda-timing-paired-native": "1 passed 52.72 s",
+    "doom-bda-window-sweep-native": "2 passed 102.20 s",
+    "doom-crossload-sfx-native": "1 passed 71.78 s",
+    "doom-dosbox-quit-capture-native": "1 passed 21.74 s after one transient F10-prompt failure (4) on the first attempt",
+    "doom-fresh-process-checkpoint-native": "1 passed 54.26 s",
+    "doom-gameplay-paired": "1 passed 69.83 s",
+    "doom-leveltime-paired": "1 passed 75.77 s",
+    "doom-paired-exit-audio-native": "1 FAILED (deterministic, 3 runs) 65.79 s",
+    "doom-pistol-sfx-paired-native": "1 passed 78.06 s",
+    "doom-qemu-pistol-guest-exit-native": "1 passed 46.60 s",
+    "doom-reverse-crossload-sfx-native": "1 passed 63.72 s after one transient preload-shot hash-equality failure",
+    "doom-save-cross-engine-native": "1 passed 143.79 s after one transient PermissionError during a volume stall",
+    "protected-doom-code-paired": "1 passed 65.61 s with FDISBULL_REQUIRE_DOOM_LE_PAIRED=1"
+  },
+  "doom_failure": {
+    "set": "doom-paired-exit-audio-native",
+    "test": "tests/test_doom_paired_exit_audio_native.py::test_paired_doom_pistol_audio_then_normal_guest_exit",
+    "phase": "post-shot-source-site-wait",
+    "reason": "one-shot source-site breakpoint exceeded the 2s wait",
+    "diagnostic_runs": [
+      {"operation_id": "op-106", "expected_breakpoint_id": "bp-94", "tic": 110, "guest_ticks": 23257, "cs": "0x0170", "ip": "0x001D7A2E"},
+      {"operation_id": "op-110", "expected_breakpoint_id": "bp-94", "tic": 98, "guest_ticks": 24153, "cs": "0x0170", "ip": "0x001D735F"}
+    ],
+    "classification": "consistent harness/runtime mismatch at a one-shot source-site breakpoint during the pistol-audio phase; the guest returns to the Doom loop at 0x0170:0x1D73xx without hitting the armed site inside 2 s. Not transient."
+  },
+  "comparison_sets": {
+    "core-paired": "16 passed 74.16 s",
+    "real-mode-code-paired": "2 passed 6.26 s",
+    "fallback-dosbox-qemu": "4 passed, 5 skipped (opt-in rehearsals) 1.57 s",
+    "real-game-paired": "7 passed, 1 failed 29.81 s"
+  },
+  "comparison_failure": {
+    "set": "real-game-paired",
+    "test": "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_complete_round_cold_restore_replay_reset_and_exit_are_paired",
+    "phase": "dosbox-round/win",
+    "observation": {"bda_0449_hex": "00280000080000", "mode": 0, "columns": 40, "rows": 25, "page_offset": 0},
+    "expected": "mode 3, 80 columns, 25 rows",
+    "classification": "DOSBox-X side only: its session starts in 40-column text mode 0, while the pinned FreeDOS QEMU image starts in mode 3/80 and satisfies the oracle. ATTT prints with INT21h and never sets a video mode, so the paired observation inherits each backend's boot default. Retiring-lane artifact, not a native-capability defect."
+  },
+  "incident": {
+    "volume_stall": "During the batch the worktree volume intermittently refused I/O (jq and pytest cache writes returned Operation not permitted; directory listings denied) and recovered after ~5 s. Three failures from that window passed on immediate re-run: dosbox-quit-capture F10 prompt, reverse-crossload hash equality, save-cross-engine PermissionError.",
+    "method": "failures inside the stall window were re-run individually before classification; only deterministic failures are reported as defects"
+  },
+  "limits": [
+    "one QEMU-side deterministic failure and one DOSBox-side environment mismatch remain; both are reported, not patched",
+    "doom results depend on the pinned private payload and fdisbull-dosbox; no new media was added",
+    "no product code, allowlist, pin, or publication change"
+  ]
+}

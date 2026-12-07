@@ -9686,3 +9686,34 @@ shareware payload; no retained copy found), and the DOSBox-X comparison sets
 capability.
 
 See [evidence](evidence/qemu-set-coverage-sweep-2026-12-06).
+
+## Doom and comparison-set sweep (2026-12-06 UTC)
+
+The pinned private Doom payload exists locally and all four hashes match
+(`DOOM.EXE`, `DOOM.WAD`, `AUD512.LMP`, `DEFAULT.CFG`); `fdisbull-dosbox` is
+present. Doom sets now run for real.
+
+- **13 of 14 Doom sets pass**, plus `protected-doom-code-paired` (LE require
+  variant): bda-tight-poll 53 s, bda-timing-paired 53 s, bda-window-sweep 2×,
+  crossload-sfx 72 s, dosbox-quit-capture 22 s, fresh-process-checkpoint 54 s,
+  gameplay-paired 70 s, leveltime-paired 76 s, pistol-sfx-paired 78 s,
+  qemu-pistol-guest-exit 47 s, reverse-crossload-sfx 64 s,
+  save-cross-engine 144 s, protected-doom 66 s.
+- **Deterministic failure**: `doom-paired-exit-audio-native` — three runs, all
+  at `post-shot-source-site-wait`: "one-shot source-site breakpoint exceeded
+  the 2s wait"; guest observed at `0x0170:0x1D73xx`/`0x1D7A2E` inside the Doom
+  loop with the armed site never reached. Not transient.
+- Transient-only failures (all passed on immediate re-run): dosbox-quit-capture
+  F10 prompt once, reverse-crossload hash once, save-cross-engine
+  `PermissionError` once. Those coincide with an intermittent worktree-volume
+  I/O stall (listings denied, then recovered); recorded, not counted as defects.
+
+Comparison sets: `core-paired` 16 passed, `real-mode-code-paired` 2 passed,
+`fallback-dosbox-qemu` 4 passed + 5 opt-in skips, `real-game-paired` 7 passed +
+1 failed. That failure is DOSBox-side only: at `dosbox-round/win` the BDA
+`0x449` reads `mode 0, 40 columns` while the pinned FreeDOS QEMU image reads
+mode 3/80 and satisfies the oracle. ATTT prints via INT21h and sets no video
+mode, so the pair inherits each backend's boot default — a retiring-lane
+artifact, not a native-capability defect.
+
+See [evidence](evidence/qemu-doom-and-comparison-sweep-2026-12-06).
