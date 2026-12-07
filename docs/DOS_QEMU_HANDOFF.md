@@ -9465,3 +9465,20 @@ the full six-file group passes **52/52 in 126.45 s**
 before/after. No leftover QEMU processes remained.
 
 See [workspace evidence](evidence/qemu-workspace-component04-feature-runtime-2026-12-02).
+
+## Frame-consumer and paired-control re-qualification (2026-12-06 UTC)
+
+Three declared invocations at `fcdc75b7`, with the candidate
+(`d31111a8…7a1c`) as the clock/layers/DOS owner and firmware 11.1.4:
+
+- `screenshot-hooks-native` + `raster-proof-native` (native-clock):
+  **5 passed in 10.59 s**, no skips.
+- `core-control-paired-native` (paired-dos, DOSBox-X layers 0.33.0 + QEMU):
+  **1 passed in 7.05 s**, both owners reaped.
+- `screenshot-hooks-host` + `raster-proof-host`: **47 passed in 2.57 s**.
+
+This re-qualifies the sets at the current head and is consistent with the
+candidate runtime as the clock/layers/paired owner. It adds no product
+behavior; scope remains the asserted cases of these files.
+
+See [evidence](evidence/qemu-frame-consumer-sets-2026-12-06).
