@@ -1,0 +1,38 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass_with_admission_gate",
+  "scope": "Run the three paired protected-code sets at 1f8d5a4b and isolate the PAE remap failure to the TCG image allowlist",
+  "base_head": "1f8d5a4b",
+  "inputs": {
+    "candidate": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate", "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c", "roles": ["FDISBULL_QEMU_DOS", "FDISBULL_QEMU_LAYERS"]},
+    "allowlisted_probe": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/dirty-overlay-native-20261124/build/qemu-system-x86_64", "sha256": "71bdaef65a9241d2d4ff451fbd3e44a9a5cc93cb437b4adc51026ad211db8bd1", "qualification": "member of QEMU_TCG_QUALIFIED_IMAGES"},
+    "firmware": "/opt/homebrew/Cellar/qemu/11.1.4/share/qemu",
+    "boot_image": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img",
+    "mcopy": "/opt/homebrew/bin/mcopy",
+    "qemu_img": "/opt/homebrew/bin/qemu-img",
+    "nasm": "/opt/homebrew/bin/nasm",
+    "dosbox": "/Users/Shared/fDisBull/releases/0.33.0-bdd096f/backend/native-macos-arm64/dosbox-layers"
+  },
+  "runs": [
+    {"sets": ["real-mode-code-paired", "protected-paged-le-code-paired", "protected-remap-tracking-paired"], "argv": "python -m pytest -q -rs --require-native tests/test_qemu_dos_code_views_native.py tests/test_qemu_dos_code_relocation_native.py tests/test_qemu_le_translation_paired_native.py tests/test_qemu_le_remap_tracking_native.py", "result": "8 passed, 3 failed, 1 skipped in 107.18 s (105.67 s on the repeat)"},
+    {"probe": "PAE isolation with an allowlisted image", "argv": "same four files plus -k pae with FDISBULL_QEMU_DOS/LAYERS=dirty-overlay-native", "result": "4 passed, 3 deselected in 61.42 s"}
+  ],
+  "failures": {
+    "tests": [
+      "test_qemu_le_remap_tracking_native.py::test_native_large_and_pae_remap_cold_restore[pae-4k]",
+      "test_qemu_le_remap_tracking_native.py::test_native_large_and_pae_remap_cold_restore[pae-2m]",
+      "test_qemu_le_remap_tracking_native.py::test_pae_semantics_against_restored_legacy_reference"
+    ],
+    "error": "ValueError: Paged LE tracking requires a qualified current instruction: Unsupported PAE PDPTE reserved bits",
+    "cause": "QEMU TCG sets bit 5 (accessed) in the PAE PDPTE. qemu_le_translation._extended_walk admits that bit only when qemu_image_sha256 is in QEMU_TCG_QUALIFIED_IMAGES. The candidate d31111a8 is not in the allowlist, so the walk treats the accessed bit as reserved and the paged binding refuses.",
+    "proof": "The same -k pae selection passes 4/4 with the allowlisted 71bdaef6 build, which differs only by admission."
+  },
+  "skip": {"test": "test_dosbox_large_page_candidate_paired_unassisted", "reason": "Select DOSBox-X large-page restore candidate (specialized DOSBox input not selected)"},
+  "decision_needed": "Adding d31111a8 to QEMU_TCG_QUALIFIED_IMAGES would require its own TCG accessed-bit qualification receipt (the allowlist admits rebuilt images only with their own evidence). This is a pin/admission decision, not a code defect. Until decided, the PAE remap cases need an allowlisted image.",
+  "limits": [
+    "declared sets except protected-doom-code-paired (needs FDISBULL_DOOM_LE_SOURCE and the paired Doom campaign); not run in this slice",
+    "no product behavior changed; no allowlist edited",
+    "the 4-pass probe establishes cause only, not a pin recommendation"
+  ]
+}

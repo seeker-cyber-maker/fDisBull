@@ -9541,3 +9541,29 @@ binutils (`i686-elf-as`/`i686-elf-ld`), and the two frame tests that resolve
 and 1/42; the failures were input selection, not product behavior.
 
 See [evidence](evidence/qemu-dosbox-legacy-sets-2026-12-06).
+
+## Paired protected-code sets at `1f8d5a4b` (2026-12-06 UTC)
+
+`real-mode-code-paired`, `protected-paged-le-code-paired` and
+`protected-remap-tracking-paired` (four files, `--require-native`, candidate
+`d31111a8…7a1c` for both QEMU selectors): **8 passed, 3 failed, 1 skipped**.
+
+All three failures are the same PAE admission gate:
+
+`ValueError: Paged LE tracking requires a qualified current instruction:
+Unsupported PAE PDPTE reserved bits`.
+
+QEMU TCG sets bit 5 (accessed) in the PAE PDPTE;
+`qemu_le_translation._extended_walk` admits that bit only for images in
+`QEMU_TCG_QUALIFIED_IMAGES`, and the candidate is not a member. The same
+`-k pae` selection passes **4/4 in 61.42 s** with the allowlisted
+`dirty-overlay-native` build (`71bdaef6…`), so the difference is image
+admission, not translation logic.
+
+The one skip is `test_dosbox_large_page_candidate_paired_unassisted`
+(specialized DOSBox large-page candidate not selected).
+
+Decision for the reviewer: admitting `d31111a8` needs its own TCG accessed-bit
+qualification receipt; no allowlist or product code changed here.
+
+See [evidence](evidence/qemu-protected-code-sets-2026-12-06).
