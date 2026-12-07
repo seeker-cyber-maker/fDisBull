@@ -1,0 +1,82 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass-with-exceptions",
+  "scope": "Run the declared sets that had no evidence receipt yet (43 of 79) and close the workspace-native provenance gap",
+  "base_head": "25ccb9e6",
+  "environment": {
+    "candidate": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate",
+    "dos_firmware": "/opt/homebrew/Cellar/qemu/11.1.4/share/qemu",
+    "boot_image": "private qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img",
+    "provenance_runtime": {
+      "path": "fDisBull-local-studies/QEMU-DOSBox-Parity-20261110/native-runtime/guest-provenance-runtime/build-n22/qemu-system-x86_64",
+      "sha256_16": "0665e6d87e5c7fd2",
+      "identity": "source tree matches 8/8 patched after_sha256 in native/qemu-dos-provenance/source-manifest.json; arm/query witness commands present"
+    }
+  },
+  "native_sets": {
+    "authored-task-native": "7 passed",
+    "checkpoint-native": "8 passed",
+    "histories-native": "31 passed",
+    "macro-native": "2 passed",
+    "core-native": "95 passed",
+    "runtime-memory-native": "2 passed",
+    "movement-native": "4 passed",
+    "trace-native": "23 passed",
+    "raster-proof-native": "4 passed",
+    "screenshot-hooks-native": "1 passed",
+    "runtime-scenes-native": "2 passed",
+    "spatial-policy-native": "2 passed",
+    "layers-native": "27 passed",
+    "runtime-scene-act-native": "2 passed",
+    "runtime-scene-wait-native": "10 passed",
+    "runtime-scene1-frame-wait-native": "1 skipped (optional media)",
+    "workspace-native": "25 passed with FDISBULL_QEMU_PROVENANCE and FDISBULL_REQUIRE_QEMU_DOS_OS=1 (40 failed without the provenance runtime; the 13 provenance cases fail loudly under REQUIRE)",
+    "windows-pe32": "1 skipped (needs a PE sample)",
+    "windows-win16": "20 passed, 1 skipped",
+    "block-services-lab": "31 passed",
+    "checkpoint-script-native": "2 passed",
+    "protected-source-native": "18 passed"
+  },
+  "host_sets": {
+    "clock-input-host": "295 passed",
+    "consumers-host": "954 passed",
+    "proof-host": "57 passed",
+    "source-host": "108 passed",
+    "inventory-and-public-host": "188 passed",
+    "vendor-observation-host": "124 passed",
+    "checkpoint-host": "218 passed",
+    "histories-host": "143 passed",
+    "macro-host": "106 passed",
+    "movement-host": "33 passed",
+    "raster-proof-host": "9 passed",
+    "renderer-frame-host": "151 passed",
+    "runtime-scene-act-host": "1114 passed",
+    "runtime-scene-wait-host": "92 passed",
+    "runtime-scenes-host": "55 passed",
+    "screenshot-hooks-host": "38 passed",
+    "spatial-policy-host": "61 passed",
+    "trace-host": "208 passed, 1 failed (test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process; matches the pre-existing runtime-specific trace-contract failure recorded in the handoff: the candidate's GDB-style step injection is not observed; 1-2 flaky count across runs)",
+    "layers-host": "89 passed"
+  },
+  "counts": {
+    "declared_sets": 79,
+    "with_evidence_after_this_slice": 64,
+    "newly_run_this_slice": 43,
+    "skipped_dependencies": 2,
+    "known_failure_sets": 1
+  },
+  "remaining_uncovered": [
+    "doom-bda-tight-poll-native", "doom-bda-timing-paired-native", "doom-bda-window-sweep-native", "doom-crossload-sfx-native", "doom-dosbox-quit-capture-native", "doom-fresh-process-checkpoint-native", "doom-gameplay-paired", "doom-leveltime-paired", "doom-paired-exit-audio-native", "doom-pistol-sfx-paired-native", "doom-qemu-pistol-guest-exit-native", "doom-reverse-crossload-sfx-native", "doom-save-cross-engine-native", "protected-doom-code-paired", "fallback-dosbox-qemu", "core-paired", "real-game-paired", "real-mode-code-paired"
+  ],
+  "remaining_classification": {
+    "doom_media": "Doom sets need the original Doom shareware payload; no retained copy in the checked private trees, so they stay media-blocked (17-19 sets above depend on it, directly or through paired comparisons).",
+    "dosbox_x_lane": "fallback-dosbox-qemu, core-paired, real-game-paired, real-mode-code-paired require FDISBULL_DOSBOX (the DOSBox-X lane); they are the comparison side of the sunset, not native-capability coverage.",
+    "note": "Counts above are as printed by pytest per set; parametrized counts differ from earlier receipts because several files collect differently once their runtime selectors are present."
+  },
+  "limits": [
+    "declared sets only; no campaign or surface qualification",
+    "trace-host failure is pre-existing and runtime-specific; unchanged",
+    "no product code, allowlist, pin, or CI decision changed"
+  ]
+}

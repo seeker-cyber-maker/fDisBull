@@ -9651,3 +9651,38 @@ stop support; `…/qemu-agi-stops-20261124.s67Y3o/candidate-build` = checkpoint 
 stop support.
 
 See [evidence](evidence/qemu-agi-legacy-witness-2026-12-06).
+
+## Declared-set coverage sweep (2026-12-06 UTC)
+
+43 of the 79 declared sets had no evidence receipt; all were run at this head
+with the candidate, the witness selectors, and a manifest-verified provenance
+runtime (`build-n22`, `0665e6d8…`, 8/8 patched file hashes).
+
+- **Native**: authored-task 7, checkpoint 8, histories 31, macro 2, core 95,
+  runtime-memory 2, movement 4, trace 23, raster-proof 4, screenshot-hooks 1,
+  runtime-scenes 2, spatial-policy 2, layers 27, scene-act 2, scene-wait 10,
+  workspace 25 (provenance), block-services 31, checkpoint-script 2,
+  protected-source 18; `runtime-scene1-frame-wait` 1 skip (optional media),
+  `windows-pe32` 1 skip (PE sample).
+- **Host**: clock-input 295, consumers 954, proof 57, source 108,
+  inventory-and-public 188, vendor-observation 124, checkpoint 218,
+  histories 143, macro 106, movement 33, raster-proof 9, renderer-frame 151,
+  runtime-scene-act 1114, runtime-scene-wait 92, runtime-scenes 55,
+  screenshot-hooks 38, spatial-policy 61, layers 89, `windows-win16` 20 + 1 skip.
+- **Known failure**: `trace-host` 208 passed, 1 failed
+  (`test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process`),
+  matching the pre-existing runtime-specific trace-contract failure already in
+  this handoff. Unchanged.
+
+`workspace-native` needs `FDISBULL_QEMU_PROVENANCE`; without it the 13
+provenance cases fail loudly under `FDISBULL_REQUIRE_QEMU_DOS_OS=1`. The
+runtime is the declared `guest-provenance-runtime/build-n22` and its source
+matches the patch manifest.
+
+Still uncovered and classified: the Doom sets (17–19, need the original Doom
+shareware payload; no retained copy found), and the DOSBox-X comparison sets
+(`fallback-dosbox-qemu`, `core-paired`, `real-game-paired`,
+`real-mode-code-paired`), which belong to the retiring lane rather than native
+capability.
+
+See [evidence](evidence/qemu-set-coverage-sweep-2026-12-06).
