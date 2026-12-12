@@ -96,8 +96,10 @@ back mounted host files or external services.
   use `debug-breakpoint` with `view: "instruction"` and `access: "w"`, `"r"`
   or `"rw"`. Add `"x"` in the same view for an analyzed PC. Remove native
   controls and layers first. Each bounded run or step checks up to 128
-  transitions. These include direct local branches, near calls and returns,
-  word stack operations and selected scalar and string operations. REP
+  transitions. These include direct branches, near calls and returns,
+  indirect near calls and jumps within the image, LEA, LEAVE, word stack
+  operations and selected scalar and string operations. Check both the
+  operand and stack slot for memory PUSH, POP and CALL. REP
   copies, loads, fills and comparisons cover up to 256 bytes per operand.
   The instruction view stops after the native instruction. For partial REP
   stops use `view: "dosbox-rep"` for the usual four-element groups or

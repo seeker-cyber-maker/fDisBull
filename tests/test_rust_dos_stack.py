@@ -101,7 +101,7 @@ def test_reject_stack_wrap_before_read(code, sp):
 
 @pytest.mark.parametrize("code", ["54", "5c", "6650", "2e58", "f3c3", "ff16f000",
                                   "2e60", "6761", "f39c", "9a00000000", "ff36f000", "8f06f000", "0e", "17"])
-def test_reject_unsupported_forms_before_read(code):
+def test_single_stack_operand_planner_rejects_other_forms(code):
     data = bytes.fromhex(code)
     with pytest.raises(UnqualifiedBoundary, match="aliases|Unsupported"):
         stack_plan(None, ix.Decoder(16, data).decode(), data, dict(esp=0x180, ss=0x1000), _raw())
@@ -188,3 +188,44 @@ def test_refuse_frame_straddling_video_memory(code, sp):
     data = bytes.fromhex(code)
     with pytest.raises(UnqualifiedBoundary, match="conventional RAM"):
         stack_plan(None, ix.Decoder(16, data).decode(), data, dict(esp=sp, ss=0x9fff), raw)
+
+
+@pytest.mark.parametrize("machine", [
+    bytes.fromhex("bc8001 " + code + " ebfe").ljust(0x80, b"\0") for code in (
+        "ff167d01",  # target pointer and return slot overlap by a byte
+        "ff367e01",  # stack word aliases source
+        "ff267001",  # target offset 0000h leaves the original image
+        "ff16ffff",  # crosses a segment boundary
+        "ff1e7001",  # far call
+        "ff2e7001",  # far jump
+        "ffd4",      # CALL SP
+        "ffe4",      # JMP SP
+        "fff4",      # PUSH SP, alternative encoding
+        "8fc4",      # POP SP, alternative encoding
+        "2eff367001", "668f067001", "67ff10",
+    )
+] + [bytes.fromhex("bc7e01 8f067f01 ebfe").ljust(0x82, b"\0")], indirect=True)
+def test_unsafe_word_transfer_keeps_the_stopped_state(machine):
+    machine.step()
+    machine.breakpoint("1000:0170", access="rw", length=16, view="instruction")
+    before = machine.status()
+    data = machine.memory("1000:0170", length=16)["hex"]
+    with pytest.raises(UnqualifiedBoundary):
+        machine.run(timeout_ms=5000)
+    after = machine.status()
+    assert after["paused"] and machine.memory("1000:0170", length=16)["hex"] == data
+    for field in ("icount", "state_seq", "stop_seq", "cs_ip"):
+        assert before[field] == after[field]
+
+
+@pytest.mark.parametrize("machine", [
+    bytes.fromhex("bc8001 66b812342143 fff0 8fc3 ebfe").ljust(0x80, b"\0")
+], indirect=True)
+def test_modrm_register_stack_encodings_preserve_word_and_stack(machine):
+    machine.breakpoint("1000:017e", access="rw", length=2)
+    for mnemonic, mode, sp in [("PUSH", "w", "017E"), ("POP", "r", "0180")]:
+        hit = machine.run(timeout_ms=5000)
+        event = hit["stop_reason"]["data_access"]
+        assert (event["mnemonic"], event["access"], event["after_hex"]) == (mnemonic, mode, "1234")
+        assert machine.registers()["sp"] == sp
+    assert machine.registers()["bx"] == "3412"

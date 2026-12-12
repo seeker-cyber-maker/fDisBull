@@ -77,7 +77,11 @@ def _operand(instruction, regs, raw):
         raise UnqualifiedBoundary("Unsupported memory instruction")
     if len(memories) != 1:
         raise UnqualifiedBoundary("Expected exactly one memory operand")
-    memory = memories[0]
+    return _memory_operand(memories[0], modes, regs, raw)
+
+
+def _memory_operand(memory, modes, regs, raw):
+    """Resolve one explicit operand using the stopped 16-bit segment cache."""
     size = ix.MemorySizeExt.size(memory.memory_size)
     segment = _NAMES[memory.segment]
     if (memory.access not in modes or size not in (1, 2, 4)
@@ -213,7 +217,7 @@ def _near_transfer(ins, data, regs):
     if ins.flow_control == ix.FlowControl.NEXT:
         return None
     if ins.op_count != 1 or ins.op0_kind != ix.OpKind.NEAR_BRANCH16:
-        raise UnqualifiedBoundary("Instruction access cannot cross calls, returns or indirect jumps")
+        raise UnqualifiedBoundary("Unsupported control transfer for instruction access")
     op = data[0]
     expected = regs.copy()
     if op in (0xeb, 0xe9):
@@ -243,6 +247,12 @@ def _carry_flags(data, flags):
 
 
 def _implicit_plan(session, ins, data, regs, raw):
+    if ins.mnemonic in (ix.Mnemonic.LEA, ix.Mnemonic.LEAVE):
+        from .rust_dos_frame import frame_plan
+        return frame_plan(session, ins, data, regs, raw)
+    if ins.code in (ix.Code.CALL_RM16, ix.Code.JMP_RM16, ix.Code.PUSH_RM16, ix.Code.POP_RM16):
+        from .rust_dos_stack import word_transfer_plan
+        return word_transfer_plan(session, ins, data, regs, raw)
     flags = _carry_flags(data, regs["eflags"])
     if flags is not None:
         return [], dict(regs, eip=ins.next_ip16, eflags=flags)

@@ -2,7 +2,7 @@
 
 import iced_x86 as ix
 
-from .rust_dos_access import _field, _segment
+from .rust_dos_access import _field, _memory_operand, _segment
 from .rust_dos_boundary import UnqualifiedBoundary
 from .rust_dos_trace import _native_hex
 
@@ -40,21 +40,7 @@ def check_stack_segment(raw, ss):
         raise UnqualifiedBoundary("Expected an ordinary 16-bit DOS stack segment")
 
 
-def stack_plan(session, ins, data, regs, raw):
-    """Derive the operand and complete expected register file before dispatch."""
-    if ins.mnemonic not in (ix.Mnemonic.PUSH, ix.Mnemonic.POP, ix.Mnemonic.CALL,
-                            ix.Mnemonic.RET, ix.Mnemonic.RETF, ix.Mnemonic.PUSHF,
-                            ix.Mnemonic.PUSHA, ix.Mnemonic.POPA):
-        return None
-    form = _FORMS.get(ins.code)
-    if not form or len(data) != form[1] or ins.len != form[1]:
-        raise UnqualifiedBoundary("Unsupported or prefixed stack instruction")
-    mnemonic = form[0]
-    if ins.code in (ix.Code.PUSH_R16, ix.Code.POP_R16):
-        name, _, _ = _field(ins.op0_register)
-        if name == "esp":
-            raise UnqualifiedBoundary("Stack pointer aliases the explicit operand")
-
+def _stack_operand(session, ins, mnemonic, regs, raw):
     check_stack_segment(raw, regs["ss"])
     sp = regs["esp"] & 0xffff
     next_sp = sp + ins.stack_pointer_increment
@@ -74,6 +60,26 @@ def stack_plan(session, ins, data, regs, raw):
     expected = dict(regs, eip=ins.next_ip16, esp=(regs["esp"] & 0xffff0000) | next_sp)
     operand = dict(mnemonic=mnemonic, segment="ss", offset=offset, linear=linear,
                    length=length, access="w" if write else "r", before_hex=old.hex())
+    return operand, expected, old
+
+
+def stack_plan(session, ins, data, regs, raw):
+    """Derive the operand and complete expected register file before dispatch."""
+    if ins.mnemonic not in (ix.Mnemonic.PUSH, ix.Mnemonic.POP, ix.Mnemonic.CALL,
+                            ix.Mnemonic.RET, ix.Mnemonic.RETF, ix.Mnemonic.PUSHF,
+                            ix.Mnemonic.PUSHA, ix.Mnemonic.POPA):
+        return None
+    form = _FORMS.get(ins.code)
+    if not form or len(data) != form[1] or ins.len != form[1]:
+        raise UnqualifiedBoundary("Unsupported or prefixed stack instruction")
+    mnemonic = form[0]
+    if ins.code in (ix.Code.PUSH_R16, ix.Code.POP_R16):
+        name, _, _ = _field(ins.op0_register)
+        if name == "esp":
+            raise UnqualifiedBoundary("Stack pointer aliases the explicit operand")
+
+    operand, expected, old = _stack_operand(session, ins, mnemonic, regs, raw)
+    offset, linear = operand["offset"], operand["linear"]
     if mnemonic == "PUSHA":
         operand["after_hex"] = b"".join((regs[key] & 0xffff).to_bytes(2, "little")
                                          for key in _FRAME).hex()
@@ -107,3 +113,62 @@ def stack_plan(session, ins, data, regs, raw):
         word = ins.immediate(0) & 0xffff
     operand["after_hex"] = word.to_bytes(2, "little").hex()
     return operand, expected
+
+
+_WORD_TRANSFERS = {
+    ix.Code.CALL_RM16: "CALL", ix.Code.JMP_RM16: "JMP",
+    ix.Code.PUSH_RM16: "PUSH", ix.Code.POP_RM16: "POP",
+}
+
+
+def word_transfer_plan(session, ins, data, regs, raw):
+    """Resolve the explicit r/m16 operand separately from any stack access."""
+    mnemonic = _WORD_TRANSFERS.get(ins.code)
+    if not mnemonic or data[0] not in (0xff, 0x8f) or len(data) != ins.len:
+        raise UnqualifiedBoundary("Unsupported or prefixed word transfer")
+    pop = mnemonic == "POP"
+    explicit = None
+    if ins.op0_kind == ix.OpKind.REGISTER:
+        name, _, width = _field(ins.op0_register)
+        if name == "esp" or width != 2:
+            raise UnqualifiedBoundary("Unsupported word transfer register")
+        value = regs[name] & 0xffff
+    elif ins.op0_kind == ix.OpKind.MEMORY:
+        # Iced lists the explicit operand before the implicit stack slot,
+        # including for POP where the CPU consumes the stack word first.
+        memories = list(ix.InstructionInfoFactory().info(ins).used_memory())
+        modes = {ix.OpAccess.WRITE: "w"} if pop else {ix.OpAccess.READ: "r"}
+        if len(memories) != (1 if mnemonic == "JMP" else 2):
+            raise UnqualifiedBoundary("Unexpected word transfer operands")
+        explicit = _memory_operand(memories[0], modes, regs, raw)
+        if explicit["length"] != 2:
+            raise UnqualifiedBoundary("Expected a word operand")
+        if explicit["segment"] == "ss":
+            check_stack_segment(raw, regs["ss"])
+        location = {"space": "linear", "offset": explicit["linear"]}
+        old = bytes.fromhex(session.memory(location, length=2)["hex"])
+        if len(old) != 2:
+            raise UnqualifiedBoundary("Incomplete word transfer operand")
+        explicit.update(mnemonic=mnemonic, before_hex=old.hex(), after_hex=old.hex())
+        value = int.from_bytes(old, "little")
+    else:
+        raise UnqualifiedBoundary("Unsupported word transfer operand")
+
+    operands = [explicit] if explicit else []
+    if mnemonic == "JMP":
+        return operands, dict(regs, eip=value)
+    stack, expected, old = _stack_operand(session, ins, mnemonic, regs, raw)
+    if explicit and abs(explicit["linear"] - stack["linear"]) < 2:
+        raise UnqualifiedBoundary("Overlapping stack and explicit word operands")
+    if pop:
+        stack["after_hex"] = old.hex()
+        if explicit:
+            explicit["after_hex"] = old.hex()
+        else:
+            expected[name] = (regs[name] & 0xffff0000) | int.from_bytes(old, "little")
+        return [stack, *operands], expected
+    if mnemonic == "CALL":
+        expected["eip"] = value
+        value = ins.next_ip16
+    stack["after_hex"] = value.to_bytes(2, "little").hex()
+    return [*operands, stack], expected

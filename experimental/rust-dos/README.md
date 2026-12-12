@@ -220,11 +220,23 @@ addressing through DS, CS, ES or SS. The collector checks the actual fetch,
 final PC, value readback and defined arithmetic flags. It can follow
 unprefixed 16-bit near jumps, Jcc, JCXZ and LOOP variants with verified
 destinations and carry changes from CLC, STC or CMC.
-For [stack access](../../tests/test_rust_dos_stack.py),
-it checks direct near CALL, near RET with optional cleanup, word register or
-immediate PUSH, word register POP, PUSHF, PUSHA and POPA. POPA reports
-two ranges consumed by registers and omits the discarded SP slot.
-Explicit SP operands and stack wrap are refused.
+For [stack access](../../tests/test_rust_dos_stack.py), it checks direct
+near CALL, near RET with optional cleanup, word register or immediate PUSH,
+word register POP, PUSHF, PUSHA and POPA. POPA reports two ranges consumed
+by registers and omits the discarded SP slot.
+
+[Indirect near CALL and JMP](../../tests/test_rust_dos_near_access.py)
+accept a 16-bit register or word in memory. The destination must stay in
+the mapped image. A memory CALL reads the target before writing its return
+address. Word PUSH and POP also support memory, including indexed operands.
+Inspect `stop_reason.data_accesses` for both transfers in execution order.
+The checked word transfers reject explicit SP, stack wrap, prefixes and
+overlap between the explicit word and the stack slot.
+
+An unprefixed [16-bit LEA](../../tests/test_rust_dos_frame.py) calculates
+the effective offset without triggering a data stop. LEAVE reads the saved
+BP at SS:BP, then advances SP past the saved word. The adapter checks the
+full register file including the unchanged upper halves.
 
 The [string checks](../../tests/test_rust_dos_strings.py) cover CLD, STD
 and byte or word MOVS, LODS, STOS, CMPS and SCAS. Supported prefixes are
@@ -262,7 +274,7 @@ ID to its matching entries. `data_access` selects the first operand matched
 by the earliest registered point that fired. Ranges are in ascending memory
 order even when the direction flag is set. There is no hardware bus trace.
 
-A locked, indirect or otherwise unsupported operation ends the search
+An unsupported operation such as a locked or far transfer ends the search
 without stepping that instruction. `instruction_budget` means no match
 within the checked interval. Use `debug-run` or `debug-step` while these
 points are installed. Remove checked points before unrestricted resume,
@@ -423,7 +435,9 @@ an immediate substitution, a read, a same-value write and a rewind branch.
 The native value-change watch misses the unchanged write. Instruction mode
 matches the DOSBox-X stop for this program. A [second paired program](../../tests/test_rust_dos_branches.py)
 follows a counted loop and local jumps. It compares five successive stops
-through a store, compare, add, unchanged AND and increment. Additional
+through a store, compare, add, unchanged AND and increment. The indirect
+transfer program checks ten successive stops including unchanged stores,
+memory and register calls, returns and a jump through a table. Additional
 paired programs compare seven stack stops, forward and backward copies,
 fills and conditional scans. The
 [route checks](../../tests/test_rust_dos_interfaces.py) verify shared
