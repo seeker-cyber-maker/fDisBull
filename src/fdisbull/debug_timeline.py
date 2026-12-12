@@ -62,13 +62,13 @@ def _address(value):
     raise ValueError('Timeline preservation requires explicit conventional runtime linear RAM addresses')
 
 
-def validate_edges(edges, *, allow_references=False):
+def validate_edges(edges, *, allow_references=False, allow_taps=False):
     from .keyboard_input import KEYS
     if _reference(edges, allow_references):
         return
     if not isinstance(edges, list) or len(edges) > 32:
         raise ValueError('Frame input requires at most 32 explicit key edges')
-    seen = set()
+    seen = {}
     for edge in edges:
         if _reference(edge, allow_references):
             continue
@@ -80,13 +80,14 @@ def validate_edges(edges, *, allow_references=False):
                 raise ValueError('Unknown frame input key')
             key = 'escape' if key == 'esc' else key
             if key in seen:
-                raise ValueError('Duplicate frame input key')
-            seen.add(key)
+                if not (allow_taps and seen[key] is True and edge['pressed'] is False):
+                    raise ValueError('Duplicate frame input key')
+            seen[key] = edge['pressed']
         if not _reference(edge['pressed'], allow_references) and type(edge['pressed']) is not bool:
             raise ValueError('Frame edge pressed must be boolean')
 
 
-def validate_schedule(inputs, frames, *, allow_references=False):
+def validate_schedule(inputs, frames, *, allow_references=False, allow_taps=False):
     if inputs is None or _reference(inputs, allow_references):
         return
     if not isinstance(inputs, list) or len(inputs) > 128:
@@ -105,7 +106,7 @@ def validate_schedule(inputs, frames, *, allow_references=False):
             if frame in seen:
                 raise ValueError('Duplicate scheduled frame')
             seen.add(frame)
-        validate_edges(item['edges'], allow_references=allow_references)
+        validate_edges(item['edges'], allow_references=allow_references, allow_taps=allow_taps)
 
 
 def validate_timeline_policy(policy, *, allow_references=False):
@@ -163,6 +164,19 @@ def timeline_locked(function):
 
 
 class FrameTimelineSessionMixin:
+    _timeline_taps = False
+    _timeline_unit = 'completed renderer frame followed by the next safe CPU boundary'
+    _timeline_kind = 'completed-frame'
+
+    def _timeline_checkpoint(self, history):
+        return self._capture_native_checkpoint(max_bytes=history['max_state_bytes'])
+
+    def _timeline_screenshot(self):
+        return self.call('video.screenshot')
+
+    def _timeline_restore(self, checkpoint):
+        return self._restore_native_checkpoint(checkpoint)
+
     def _timeline_gate(self):
         # Borrowed DOS helpers also serve Wine/QEMU. Reuse that backend's
         # stable reentrant lock rather than introducing a second lock order.
@@ -407,7 +421,7 @@ class FrameTimelineSessionMixin:
             raise ValueError('Frame timeline cached checkpoint/image envelope hash mismatch')
 
     def _timeline_capture(self, history, *, boundary=None):
-        checkpoint = deepcopy(self._capture_native_checkpoint(max_bytes=history['max_state_bytes']))
+        checkpoint = deepcopy(self._timeline_checkpoint(history))
         data = checkpoint.get('data')
         if not isinstance(data, bytes) or not data or _sha(data) != checkpoint.get('sha256'):
             raise ValueError('Frame timeline native checkpoint receipt hash mismatch')
@@ -417,7 +431,7 @@ class FrameTimelineSessionMixin:
             raise ValueError('Frame timeline checkpoint mounted-file identity mismatch')
         image, image_metadata = None, {}
         try:
-            result = self.call('video.screenshot')
+            result = self._timeline_screenshot()
         except ValueError as error:
             if boundary is not None or not ('No complete framebuffer' in str(error) or 'FRAMEBUFFER_UNAVAILABLE' in str(error)):
                 raise
@@ -443,7 +457,7 @@ class FrameTimelineSessionMixin:
         if boundary is None and type(image_metadata.get('frame_id')) is int:
             history['last_native_frame_id'] = image_metadata['frame_id']
         point = dict(id=uuid.uuid4().hex, frame=history['next_frame'],
-                     kind='initial-paused' if boundary is None else 'completed-frame',
+                     kind='initial-paused' if boundary is None else self._timeline_kind,
                      checkpoint=checkpoint, image=image, image_metadata=image_metadata)
         point['envelope_sha256'] = _sha(_encoded(self._timeline_envelope(point)))
         if history['storage_mode'] == 'delta' and history['points']:
@@ -505,7 +519,7 @@ class FrameTimelineSessionMixin:
         history = getattr(self, '_frame_timeline', None)
         result = dict(format=FORMAT, run=self.run_id, survives_live_session=False,
                       storage='bounded live RAM cache; no per-frame durable state artifacts',
-                      unit='completed renderer frame followed by the next safe CPU boundary')
+                      unit=self._timeline_unit)
         if history is None:
             return dict(result, active=False, valid=False, cursor=None, retained_points=0, bytes_used=0,
                         current_dirty=False, current_cached=False, available_back=0)
@@ -599,7 +613,7 @@ class FrameTimelineSessionMixin:
 
     @timeline_locked
     def frame_inputs(self, edges):
-        validate_edges(edges)
+        validate_edges(edges, allow_taps=self._timeline_taps)
         self._timeline_native()
         history = getattr(self, '_frame_timeline', None)
         if history is not None and history['mixed_frozen']:
@@ -665,7 +679,7 @@ class FrameTimelineSessionMixin:
     @rpc_budget
     def timeline_advance(self, frames=1, inputs=None, timeout_ms=10000):
         _bounded(frames, 'frames', 1, 128)
-        validate_schedule(inputs, frames)
+        validate_schedule(inputs, frames, allow_taps=self._timeline_taps)
         history = self._timeline_require()
         if history['mixed_frozen']:
             raise ValueError('Timeline preservation policy requires explicit partial resume approval')
@@ -751,7 +765,7 @@ class FrameTimelineSessionMixin:
                     address = _address(item['address'])
                     preserved.append((address, self._timeline_runtime_read(address, item['length'])))
                 attempted = True
-                restored = self._restore_native_checkpoint(checkpoint)
+                restored = self._timeline_restore(checkpoint)
                 plans = [(address, self._timeline_runtime_read(address, len(data)), data) for address, data in preserved]
                 for address, old, new in plans:
                     if old != new:

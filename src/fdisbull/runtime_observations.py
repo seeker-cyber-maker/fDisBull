@@ -17,6 +17,8 @@ def _int(value, low, high, label):
 
 def _paused(session):
     backend=getattr(session,'backend_name',None)
+    if backend == 'rust-dos':
+        return session._runtime_observation()
     windows=backend in ('wine-qemu','wine-ne-qemu','ida-wine-qemu')
     status = session.status() if windows else session.call('session.status')
     if status.get('state') != 'stopped': raise ValueError('Runtime observation requires a paused guest')
@@ -36,6 +38,10 @@ def _memory_context(status,space):
     Keep that case explicit instead of guessing a process/selector identity.
     """
     if space not in ('linear','physical'):raise ValueError('Runtime address space must be linear or physical')
+    if status.get('backend') == 'rust-dos':
+        if space != 'linear':
+            raise ValueError('Rust-DOS bindings require conventional linear RAM')
+        return dict(space=space, **status['observation_address_context'])
     if space=='physical':return {'space':'physical','translation':'physical RAM; no DOS paragraph or CPU paging translation'}
     mode=status['observation_cpu_mode'];context=status.get('observation_address_context')
     if mode=='real' and context is None:return {'space':'linear','cpu_mode':'real','context':'legacy real-mode backend'}
@@ -64,6 +70,8 @@ def _same_stop(before,after):
 
 
 def _read(session, address, length, space='linear'):
+    if getattr(session, 'backend_name', None) == 'rust-dos':
+        return session._search_read(address, length, space)
     result=session.call('memory.read', {'address':{'space':space,'offset':f'0x{address:08X}'},'length':length})
     data=base64.b64decode(result['data_base64'],validate=True)
     if len(data)!=length: raise ValueError('Incomplete runtime memory capture')
@@ -106,6 +114,8 @@ class RuntimeObservationMixin:
         domain=_memory_context(before,space)
         if space=='linear' and before['observation_cpu_mode']=='real' and address+length>0x100000:
             raise ValueError('Runtime binding crosses real-mode linear limit')
+        if before.get('backend') == 'rust-dos':
+            self._search_mapping(address, length, space, before['observation_address_context'])
         actual=_read(self,address,len(expected),space)
         _same_stop(before,_paused(self))
         if any((a&m)!=(b&m) for a,b,m in zip(actual,expected,mask,strict=True)):raise ValueError('Runtime identity witness mismatch')
@@ -149,6 +159,7 @@ class RuntimeObservationMixin:
         from .debug_state import byte_string
         data=byte_string(data_hex);expected=byte_string(expected_hex)
         if len(data)!=len(expected):raise ValueError('Runtime RAM edits cannot resize a binding')
+        native_stop = _paused(self) if getattr(self, 'backend_name', None) == 'rust-dos' else None
         observed=self.runtime_memory(binding,offset=offset,length=len(data))
         if observed['hex']!=expected.hex():raise ValueError('Runtime RAM edit expected bytes mismatch; write refused')
         layers=getattr(self,'_layer_state',None)
@@ -157,6 +168,8 @@ class RuntimeObservationMixin:
         item=self._runtime_bindings[observed['binding']]
         address={'space':item.get('space','linear'),'offset':f'0x{item["address"]+offset:08X}'}
         before=_paused(self)
+        if native_stop is not None:
+            _same_stop(native_stop, before)
         if _memory_context(before,address['space'])!=item['identity']['memory_context']:
             raise ValueError('Runtime RAM edit address context changed; write refused')
         receipt={'kind':'live-runtime-ram-edit','run':self.run_id,'binding':item['id'],
@@ -164,8 +177,12 @@ class RuntimeObservationMixin:
                  'before_hex':expected.hex(),'after_hex':None,'verified':False,'dispatch_outcome':'unknown'}
         self._event('runtime-memory-write-attempt',receipt)
         try:
-            self.call('memory.write',{'address':address,'expected_sha256':hashlib.sha256(expected).hexdigest(),
-                                      'data_base64':base64.b64encode(data).decode()})
+            if native_stop is not None:
+                self._write_memory_checked(address, data.hex(), expected_hex=expected.hex(),
+                                           capture_seq=before['state_revision'])
+            else:
+                self.call('memory.write',{'address':address,'expected_sha256':hashlib.sha256(expected).hexdigest(),
+                                          'data_base64':base64.b64encode(data).decode()})
             actual=_read(self,item['address']+offset,len(data),address['space'])
             after=_paused(self)
             if (_memory_context(after,address['space'])!=item['identity']['memory_context']

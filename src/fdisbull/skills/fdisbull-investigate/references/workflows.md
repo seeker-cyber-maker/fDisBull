@@ -74,13 +74,45 @@ bytecode VM or cross-file loader edge, read [methodology.md](methodology.md).
 ## Native investigation, rewind and macOS capture
 
 Launch only with the user's actual executable, game directory, byte version and
-compatible backend. DOS (`dosbox` or QEMU), PE64 (`wine`/QEMU) and macOS probes
+compatible backend. DOS (`dosbox`, `rust-dos` or QEMU), PE64 (`wine`/QEMU) and macOS probes
 have distinct capabilities; live JSON debugging requires a retained session
 (`serve` or `debug`), never a one-shot `request`. Prefer ordinary guest input
 with explicit guest-time and wall-time ceilings, and verify input consumption
 before interpreting display or memory changes. Checkpoint restore never rolls
 back mounted host files or external services.
 
+- **Experimental Rust-DOS for original COM and MZ images.** Supply the
+  installed executable to `doctor --backend rust-dos --executable PATH` for a
+  disposable native check. Launch a private copy with `debug PROJECT --backend
+  rust-dos --executable PATH --game-dir DIRECTORY`. Keep the database outside
+  the mount. `--dot-mode` mirrors paused frames through an optional local Tk
+  viewer. `--deterministic` enables guest millisecond stops and draw history.
+  Inspect the measured elapsed time. Stock 1.10.0 lacks debug-server acceleration.
+  Add `--real-mode` to disable EMS and verify real-mode entry. Match both
+  launch options when restoring a checkpoint. Real-mode traces collect a
+  separate CPU sample per fetch, so start with a short count.
+- **Rust-DOS control limits.** Native watches stop on changed values. To
+  include unchanged writes or reads, start near the target instruction and
+  use `debug-breakpoint` with `view: "instruction"` and `access: "w"`, `"r"`
+  or `"rw"`. Add `"x"` in the same view for an analyzed PC. Remove native
+  controls and layers first. Each bounded run or step checks up to 128
+  transitions. These include direct branches, near calls and returns,
+  indirect near calls and jumps within the image, LEA, LEAVE, word stack
+  operations and selected scalar and string operations. Check both the
+  operand and stack slot for memory PUSH, POP and CALL. REP
+  copies, loads, fills and comparisons cover up to 256 bytes per operand.
+  The instruction view stops after the native instruction. For partial REP
+  stops use `view: "dosbox-rep"` for the usual four-element groups or
+  `"rep-element"` to expose each visit. Both modes change CX and IP while
+  paused. Check `rep_restarts` for those edits. DOSBox-X CPU slices can
+  end a group early. Use `stop_reason.data_accesses` for both sides of a copy
+  and `matched_operand_indices` for the ranges that fired. A register substitution
+  under an execute layer is a debugger action with zero guest cycles. It
+  cannot establish that the CPU fetched patched bytes. Use a RAM layer for a
+  guest-visible patch. A full restore clears controls. Restoring an experiment
+  also rebuilds its captured controls and hook counts. For checked points,
+  use fresh bindings from `$controls.breakpoints.OLD_ID.breakpoint_id` and
+  compare with an empty layer stack.
 - **Anchor Stones:** full native saved states use `debug-save-anchor-stone`,
   `debug-load-anchor-stone` and offline `debug-anchor-stone-info` (legacy state
   method names remain compatible; see `docs/ANCHOR_STONES.md`).
@@ -92,11 +124,15 @@ back mounted host files or external services.
   bounded keyframes; full native capture still happens each frame
   (`docs/FRAME_INPUT_TIMELINE.md`, `docs/FRAME_STATE_DELTAS.md`). Unrecorded
   input or execution invalidates the cursor; frame cadence depends on the guest
-  video mode rather than an assumed 60 Hz.
+  video mode rather than an assumed 60 Hz. Rust-DOS instead records observed
+  draw increments (`exact_renderer_boundary: false`) at later CPU stops.
+  Inspect `draw_observation` for the time interval. Schedule at most one
+  paired key tap per draw. A pending receipt can complete on a later draw.
+  Check `delivered_ns` before attributing effects and restore complete states.
 - **Bounded next-fetch DOS rewind:** `debug-rewind-start`, `debug-rewind-record`,
   `debug-rewind-status` and `debug-rewind` step across recorded next-fetch
   states without instruction-retirement claims (`docs/DEBUGGER_REWIND.md`).
-- **CPU and RAM delta rewind (DOSBox & Wine/QEMU x86-64):** `debug-delta-*`
+- **CPU and RAM delta rewind (DOSBox, Rust-DOS and Wine/QEMU x86-64):** `debug-delta-*`
   records net exposed-register and declared writable RAM changes anchored to one
   full recovery stone (`docs/CPU_RAM_DELTAS.md`, `docs/WINE_CPU_RAM_DELTAS.md`).
   Default undo blocks execution, capture and snapshots until full native
@@ -105,7 +141,7 @@ back mounted host files or external services.
   RNG bytes) ends the chain and permits experimental continuation with
   `partial_restored: true` and `resume_safe: false`—never report such a run as
   deterministic TAS replay or machine parity.
-- **DOS watchpoints and guest exit:** normalized DOS data watches report
+- **DOSBox watchpoints and guest exit:** normalized DOSBox data watches report
   `instruction_completed=null` and `registers_stage="after-access"` (check
   remaining `CX` on `REP` operations before claiming completion). Backends
   advertising `lifecycle.dos_guest_exit` distinguish selected-PSP `guest_exit`

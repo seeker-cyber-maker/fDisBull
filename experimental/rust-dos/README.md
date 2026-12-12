@@ -1,32 +1,449 @@
-# Rust-DOS probe (experimental)
+# Rust-DOS debugger (experimental)
 
-This experiment uses the local Rust-DOS debug server to evaluate text-mode
-DOS automation. The Python probe ships in the fDisBull package and requires
-an explicitly supplied Rust-DOS executable. DOSBox-X remains the default
-backend. The upstream emulator is GPL-2.0-or-later and is distributed
+Use `debug --backend rust-dos` with a separately installed Rust-DOS
+executable. DOSBox-X remains the default. The adapter starts one hidden,
+muted process with a loopback debug server and stops at the DOS program's
+entry point. This path has been exercised with stock Rust-DOS 1.10.0 on
+macOS arm64. The upstream emulator is GPL-2.0-or-later and distributed
 separately.
 
-## Running the experiment
+## Check the local installation
 
-Build the upstream binary with `cargo build --release --bin rust-dos` in
-a Rust-DOS checkout. In the fDisBull checkout, run the probe tests with
-the path to that executable.
+Run the built-in doctor with a fresh output directory. It creates a disposable
+MZ program, stops on an instruction, verifies two mapped fetches, edits and
+restores a word, advances deterministic guest time and checks a click through
+the guest mouse driver. The output contains the receipt, trace and two PNGs.
 
 ```sh
-RUST_DOS_BIN=/path/to/rust-dos/target/release/rust-dos \
-  python3 -m pytest tests/test_rust_dos_probe.py -q
+fdisbull doctor --backend rust-dos --executable /path/to/rust-dos --output ./rust-dos-check
 ```
 
-The native test creates a fixture directory and starts Rust-DOS with
-`--hidden --mute --no-config --debug-server 127.0.0.1:0`. It waits for
-the DOS prompt, types `PROBE.BAT`, reads the resulting marker and checks
-the dimensions of the text-mode PNG. Shutdown succeeds when the debug
-server acknowledges `/api/control/quit` and the emulator exits with code
-zero. Early exit, forced cleanup and a missing acknowledgement fail the test.
+## Start a session
 
-With `RUST_DOS_BIN` unset, pytest runs the parser, validation and local
-HTTP fixture checks and skips the native test. The fixture exercises
-direct loopback communication, deadlines, redirects and shutdown failures.
+Use a private, writable copy of the program directory. The original COM
+or MZ executable must be directly inside it and match the imported file's
+SHA-256. The emulator can change files in that directory. Keep the project
+database outside the mount. Changing SQLite files can otherwise invalidate
+a restore. To inspect dependency paths without starting an emulator, run
+`fdisbull capabilities --rust-dos /path/to/rust-dos`. Look for
+`debug.rust-dos`. Executable detection leaves runtime validation pending.
+
+```sh
+fdisbull import /path/to/game/GAME.COM analysis.fdb --image com
+fdisbull analyze analysis.fdb --start 1000:0100 --max-instructions 12
+fdisbull debug analysis.fdb --backend rust-dos \
+  --executable /path/to/rust-dos --game-dir /path/to/game
+```
+
+Read the first JSON line and replace `RUN` below with `result.run`. Send
+one request per line. This example requests 100 ms of guest time
+unless a stop arrives first, then captures the screen and shuts down.
+
+```jsonl
+{"id":1,"method":"debug-registers","params":{"run":"RUN"}}
+{"id":2,"method":"debug-run","params":{"run":"RUN","guest_ms":100,"timeout_ms":3000}}
+{"id":3,"method":"debug-screen-text","params":{"run":"RUN"}}
+{"id":4,"method":"debug-screenshot","params":{"run":"RUN","name":"frame.png"}}
+{"id":5,"method":"debug-stop","params":{"run":"RUN"}}
+```
+
+For graphics use the PNG. The text view reads the text-mode screen.
+The project retains the run, events and artifacts after the process exits.
+Use `debug-stop` even after a DOS `guest_exit` to reap the emulator.
+
+Add `--dot-mode` (alias `--window`) to display a watch-only copy of the
+paused RGB image at launch and after debugger operations. The hidden
+emulator still owns the session. A separate local Tk process receives image
+bytes over a pipe and cannot send guest input. It requires Tk and a local
+macOS or X11 display. Inspect `viewer` and `viewer_error` on `debug-status`.
+The viewer checks its mapped image against the guest frame hash. This
+does not imply a continuous video stream or confirm that a person saw it.
+
+## Select the DOS CPU environment
+
+The default launch uses the emulator's built-in configuration and starts
+the tested programs in V86 on stock 1.10.0. For a [real-mode session](../../tests/test_rust_dos_realmode.py)
+add `--real-mode`, pass `real_mode: true` on `debug-launch` or use
+`real_mode=True` with the Python debugger. This disables EMS in a private
+configuration outside the guest mount. Programs that need EMS may behave
+differently. The debugger requires both the status and the stopped CPU to
+report real mode at entry. Later mode changes remain possible.
+
+Both CPU environments support both clocks. Use the same environment and
+clock when reopening a checkpoint. A fork selects the recorded environment
+automatically. Neither a saved state nor a launch flag establishes the
+mode of every subsequent instruction.
+
+## Choose a clock
+
+By default the adapter polls the guest clock and pauses on reaching the
+requested duration. Polling can overshoot. Add `--deterministic` to the
+debug command, set `deterministic: true` on `debug-launch`, or call
+`project.debugger(executable, game_dir, backend="rust-dos", deterministic=True)`
+to use native timed stops. The profile fixes the startup clock at
+1995-04-11 12:34:56, cycles per millisecond at 10,000 and input ticks at
+10 ms. The adapter checks these timing settings at startup.
+
+In this mode a run with `guest_ms` targets the current whole guest
+millisecond plus the request. A fractional start can shorten the elapsed
+interval. Inspect `guest_elapsed_ms` and the signed `guest_boundary_delta_ns`.
+Breakpoints, watches and program exits can stop execution earlier. A host
+timeout can interrupt a run at a different point on each attempt.
+`program_exit` can return control to a DOS parent. After `guest_exit`
+you can still inspect the final screen or restore a live checkpoint.
+
+## Repeat a route
+
+Before the first run of the COM example, use `debug-script` to check the
+entry address and capture the text in one request. The route and its
+result become project artifacts.
+
+```jsonl
+{"id":6,"method":"debug-script","params":{"run":"RUN","timeout_ms":3000,"script":{"format":"fdisbull-script-1","backend":"rust-dos","steps":[{"op":"registers","as":"entry"},{"op":"assert","value":"$entry.project_address","equals":"0x10100"},{"op":"screen-text"}]}}}
+```
+
+To reuse a script after reopening a project, store its `script` object
+with `debug-save-script` and pass the returned `script_id` to
+`debug-script`. For a run expected to return to the DOS shell, use
+`{"op":"run","expect":"guest_exit","timeout_ms":3000}`. A failed
+script that sent keyboard input closes the emulator to avoid leaving
+keys held. See the [saved script test](../../tests/test_rust_dos_script.py)
+for an end-to-end example.
+
+## Observe input and frames
+
+`debug-frame-probe` accepts up to 4,096 screenshot pixel coordinates on a
+paused guest. The adapter checks the native RGB24 frame dimensions, length
+and state sequence. Here is a probe for the [drawing test](../../tests/test_rust_dos_workspace.py).
+
+```jsonl
+{"id":7,"method":"debug-frame-probe","params":{"run":"RUN","points":[[74,40],[75,41]]}}
+```
+
+Pass the returned numeric `mode_id` and `frame_id` with `x` and `y` to
+`debug-click` to reject a stale target. `debug-click-frame` saves a labeled
+image of the chosen point before submitting the click. For a drag, use
+`debug-mouse-down`, `debug-mouse-move` and `debug-mouse-up` with the original
+button lease. The [scene test](../../tests/test_rust_dos_video.py) combines
+pixel and RAM observations with a named action and a checked outcome.
+
+A deterministic input can return `held: true` while queued. Pass its numeric
+`op` as `operation` to `debug-input-result` after advancing the guest.
+The live session tracks up to 4,096 recent operations. Verify the program's
+response separately with a pixel, register or memory observation. Release
+owned keys before typing text. A press cannot release a leased modifier.
+
+## Debugging and limits
+
+- For an analyzed COM instruction at the default entry, pass
+  `"address":"1000:0100"` or `"address":"0x10100"` to `debug-breakpoint`.
+  Both are project addresses. The adapter maps the address into the loaded
+  program and checks the instruction bytes, accounting for MZ relocations.
+  For an explicit guest address use an object such as
+  `{"space":"segmented","segment":"1234","offset":"0100"}`. This bypasses
+  static byte verification. Address fields supplied as strings are hexadecimal.
+  JSON integers keep their numeric value. At launch, `verified_entry_bytes`
+  records how many entry bytes matched the relocated image (up to 16,
+  zero for an entry outside the file-backed module). Write watches detect changed values of 1, 2
+  or 4 bytes. A write of the same value can go unnoticed.
+- Use `debug-run` and `debug-wait` with bounded guest time and a host
+  timeout. The clock comes from the emulator. Stock 1.10.0 runs at normal
+  speed and reports `fast_forward_effective: false` even when acceleration
+  is requested. Use bounded runs to dispatch paused debugger hooks.
+- Paused 16-bit real-mode and V86 sessions support transient edits.
+  `debug-write-memory` requires `address`, `data_hex` and matching
+  `expected_hex` for conventional memory from 0x500 through 0x9FFFF.
+  For `debug-write-registers`, pass e.g.
+  `"registers":{"ax":{"expected":"0000","value":"1234"}}`.
+  AX, BX, CX, DX, SI and DI accept legacy hexadecimal words. DOSBox fork
+  names (EAX through EDI, EBP, ESP, 16-bit EIP, segments and FLAGS) take
+  unsigned integers or explicit `0x` values with lowercase register names.
+  Combining a word and its full register in one request is invalid. Both
+  operations check the paused state sequence, read back changes and leave
+  the static version intact.
+- `debug-trace` records up to 10,000 instruction fetches. Use
+  `event-trace-query` or `event-search-start` on the trace artifact after
+  reopening the project. A verified site needs a qualified address and
+  matching relocated instruction bytes. Modified or unmapped bytes cannot
+  establish a static site. An observed next fetch can show a branch target
+  or fallthrough. Instruction completion remains unknown.
+  Stock trace records omit the processor control registers. With
+  `--real-mode` each native fetch therefore gets a separate stopped CPU
+  sample. The adapter checks the registers, instruction counter, CR0 and
+  code segment before mapping a real-mode site. The extra requests share
+  one deadline. Start with a small count such as 16. The default profile
+  uses a bulk trace and projects only qualified V86 sites.
+- To [search live RAM](../../tests/test_rust_dos_search.py), pass a linear
+  range and explicit `task_id` to `debug-memory-snapshot` on an unpaged
+  guest in conventional RAM. Use `memory-search-start`, take another
+  snapshot, then `memory-search-refine` and `memory-search-results`.
+  A selected candidate can supply a one-shot edit plan or a finite rule.
+  `debug-memory-rule-tick` checks it once at a stop. In deterministic mode,
+  `debug-memory-rule-run` starts immediately, rounds subsequent intervals
+  up to meet the requested duration and checks the elapsed guest time
+  before each new tick. An intervening exit or other stop ends the run.
+
+## Choose a data stop
+
+For broad runs use `debug-watchpoint` or `debug-breakpoint` with
+`access: "w"`. Both use the native value-change watch. Its result keeps
+`outcome: "watchpoint"`. A breakpoint request also reports
+`stop_reason.kind: "breakpoint"` so a DOS script can retain its default
+expectation. Inspect `stop_reason.observation` before interpreting the stop.
+
+For a short sequence where a read or an unchanged write matters, use the
+instruction view. This example stops after a supported access overlapping
+a two-byte range at project address 1000:0140. Start near the instruction
+of interest and delete all native points and layers first.
+
+```jsonl
+{"id":9,"method":"debug-breakpoint","params":{"run":"RUN","address":"1000:0140","length":2,"access":"rw","view":"instruction"}}
+{"id":10,"method":"debug-run","params":{"run":"RUN","timeout_ms":10000}}
+{"id":11,"method":"debug-delete-breakpoint","params":{"run":"RUN","breakpoint_id":"ACCESS_ID"}}
+```
+
+Replace `ACCESS_ID` with the ID from the first reply. A hit includes
+`stop_reason.data_access` with original and final bytes and the causing
+instruction. Reads and combined requests select this mode automatically.
+Each run or step request checks at most 128 transitions in the mapped
+original image. To stop at an analyzed instruction as well, register an
+`access: "x"` point with the same explicit view. A resume checks the next
+PC after a transition. A data hit and an execution target at that PC
+share one stop, with IDs in registration order. Inspect
+`stop_reason.execution_boundary` for the paused instruction before it
+runs. A multi-step request stops early on a hit and reports `completed`
+only if it reached the requested count.
+
+Supported memory operations are MOV, INC, DEC, CMP, TEST, ADD, ADC, SUB,
+SBB, AND, OR and XOR with one explicit 8-, 16- or 32-bit operand and 16-bit
+addressing through DS, CS, ES or SS. The collector checks the actual fetch,
+final PC, value readback and defined arithmetic flags. It can follow
+unprefixed 16-bit near jumps, Jcc, JCXZ and LOOP variants with verified
+destinations and carry changes from CLC, STC or CMC.
+For [stack access](../../tests/test_rust_dos_stack.py), it checks direct
+near CALL, near RET with optional cleanup, word register or immediate PUSH,
+word register POP, PUSHF, PUSHA and POPA. POPA reports two ranges consumed
+by registers and omits the discarded SP slot.
+
+[Indirect near CALL and JMP](../../tests/test_rust_dos_near_access.py)
+accept a 16-bit register or word in memory. The destination must stay in
+the mapped image. A memory CALL reads the target before writing its return
+address. Word PUSH and POP also support memory, including indexed operands.
+Inspect `stop_reason.data_accesses` for both transfers in execution order.
+The checked word transfers reject explicit SP, stack wrap, prefixes and
+overlap between the explicit word and the stack slot.
+
+An unprefixed [16-bit LEA](../../tests/test_rust_dos_frame.py) calculates
+the effective offset without triggering a data stop. LEAVE reads the saved
+BP at SS:BP, then advances SP past the saved word. The adapter checks the
+full register file including the unchanged upper halves.
+
+The [string checks](../../tests/test_rust_dos_strings.py) cover CLD, STD
+and byte or word MOVS, LODS, STOS, CMPS and SCAS. Supported prefixes are
+REP on MOVS, LODS and STOS and REPE or REPNE on CMPS and SCAS. A zero
+count advances IP without matching any data. Each instruction requires
+at most 256 bytes per operand, no index wrap and no overlapping copy. The adapter reads the candidate
+ranges while paused. For comparisons it predicts the first terminating
+element and checks the final count, flags and indices. Only the traversed
+range can match. Select one view for all checked points in the session.
+
+| View | Where a repeated instruction can stop |
+| --- | --- |
+| `instruction` | After the [complete native instruction](../../tests/test_rust_dos_repeated.py). No register edits. |
+| `dosbox-rep` | After groups of four elements, with a final STOSB group of up to five. This models the tested normal core's usual limit. DOSBox-X can also stop earlier when its CPU slice ends. |
+| `rep-element` | After each visited byte or word. Use this for a narrower watch or to compare a variable DOSBox-X sequence. |
+
+Both [partial views](../../tests/test_rust_dos_rep_restart.py) predict
+the full access first. When another group is needed, the adapter limits
+CX while paused, checks the native fetch and the resulting bytes, flags
+and registers, then restores the remaining count and original IP. It
+refuses to overwrite the restart instruction and closes the guest if a
+temporary edit is uncertain. Inspect `rep_restarts` for all such edits,
+including groups that did not hit a point. A restart consumes one
+native step and changes the timing of execution. It does not reproduce
+interrupt scheduling. A final group with no restart runs normally.
+
+The mixed COM test compares IP, AX, BX, CX, DX, SI, DI, SP and 64 bytes of
+RAM. The four-element view exposes 14 stops in both Rust-DOS environments.
+The single-element view exposes 20. The test requires every reference
+stop to match a state in order, including any shorter CPU slices.
+
+For a copy, `stop_reason.data_accesses` contains both the read and the
+write in instruction order. `matched_operand_indices` maps each breakpoint
+ID to its matching entries. `data_access` selects the first operand matched
+by the earliest registered point that fired. Ranges are in ascending memory
+order even when the direction flag is set. There is no hardware bus trace.
+
+An unsupported operation such as a locked or far transfer ends the search
+without stepping that instruction. `instruction_budget` means no match
+within the checked interval. Use `debug-run` or `debug-step` while these
+points are installed. Remove checked points before unrestricted resume,
+native controls, tracing or layer changes.
+
+## Layers, hooks and experiments
+
+- `debug-layer-patch` and `debug-layer-stack` guard the expected RAM image
+  and preserve stack order. Each physical range uses compare-and-replace.
+  A transition across multiple ranges is not atomic. Uncertain writes cause
+  teardown. If a guest overwrites an active layer, capture the changed bytes
+  before clearing with `active: []` and `conflict: "keep_changed"`.
+- `debug-code` and `debug-capture-code` distinguish the RAM and execute
+  views. With an execute layer, Rust-DOS uses **paused register substitution**
+  for NOP, direct 16-bit jumps, Jcc, JCXZ, LOOP variants, CLC, STC and CMC.
+  General registers support MOV, ADD, ADC, SUB, SBB, AND, OR, XOR, CMP, TEST,
+  INC and DEC with register or immediate sources where applicable.
+  Logical operations preserve the old undefined AF bit and report its mask.
+  This supports `debug-branch` and small `debug-cave` bodies.
+  The adapter checks the underlying bytes and updates registers without
+  writing the replacement to guest RAM. A substituted instruction consumes
+  no native cycles or instruction count. Check `substitutions`, `native_steps`
+  and `native_fetch_overlay: false` in the result.
+- While execute layers are active, use bounded runs or steps. Each call
+  processes at most 128 transitions per uninterrupted interval. An unknown
+  replacement is refused. Changed underlying bytes produce `layer_conflict`.
+  Clear execute layers before native tracing, unrestricted resume or rewind.
+- `debug-hook` handles execution breakpoints and value-change watches through
+  paused RPC calls. Actions switch layers, redirect the PC or make checked
+  register edits. Use `stop_on_hook: true` to inspect the result before
+  resuming. A hook cannot claim an existing operator point. Screenshot
+  hooks can temporarily suspend selected layers and require a fresh draw.
+- `debug-save-experiment`, `debug-restore-experiment` and
+  `debug-compare-experiment` combine a checkpoint with native controls,
+  hook hit counts, an optional script and aligned observations. The
+  [experiment tests](../../tests/test_rust_dos_experiments.py) include
+  control reconstruction, stale-layer refusal and recovery after failure.
+  A checkpoint alone clears checked points. Experiments can rebuild an
+  isolated set with new IDs. Use `$controls.breakpoints.OLD_ID.breakpoint_id`
+  in a saved script and compare with `layers: []`. Comparisons include
+  the checked target, operands and restart counts. A changed registration
+  ID or transport sequence alone does not count as a guest difference.
+
+## Checkpoints and branches
+
+Release held keys and buttons and drain pending input before
+`debug-save-anchor-stone` or `debug-save-state`. Use `debug-load-anchor-stone`
+or `debug-load-state` with the same project version, executable, runtime
+profile and game directory. Restore clears breakpoints, watches, input
+leases, outstanding operation IDs and previous RAM capture identities.
+The adapter re-arms DOS exit tracking. Reinstall other stops.
+
+Rust-DOS checks recorded mounted files during restore. A changed, missing
+or added regular file can invalidate a checkpoint. Older unchecked saves
+are refused. Native file enumeration can omit unreadable entries and
+symlinked directories. Keep a separate copy of writable data. Machine
+restore leaves all mounted files in place (`disk_restore: false`).
+
+`debug-state-info` checks the stored hash and reads the native v1 slot
+header offline. Only a live restore verifies compatibility.
+`debug-fork-state` inherits the parent's timing profile, checks all expected
+values and overlapping RAM ranges in an isolated stopped session, then
+saves a derived checkpoint with its parent hash and verified edit receipts.
+See the [fork test](../../tests/test_rust_dos_forks.py) for an example
+changing AX and two bytes while preserving the parent.
+
+## Stop at an instruction or return to an earlier one
+
+For a short search, `debug-trace-until` compares the current stopped
+instruction before advancing. This example looks for the next `jmp` within
+16 checked steps. Set `max_steps` to zero to test only the current stop.
+
+```jsonl
+{"id":8,"method":"debug-trace-until","params":{"run":"RUN","until":{"kind":"mnemonic","equals":"jmp"},"max_steps":16,"timeout_ms":5000}}
+```
+
+Require `matched` and `exact_stop` before acting. Release armed breakpoints
+and watches. An optional `action` can queue one `keyboard.press` or `click`
+after an initial miss. The collector records dispatch separately from guest
+consumption. An initial match or zero budget sends nothing. An interrupt
+can invalidate the predicted fetch and end the interval early.
+The stored `trace-until` artifact describes observed stops. Use a separate
+`debug-trace` for offline fetch searches.
+
+For [live rewind](../../tests/test_rust_dos_rewind.py), release input and
+pause on an instruction in the original DOS module. Start a fresh history
+with `debug-rewind-start`. Pass `count` to `debug-rewind-record` to save a
+checkpoint before each native step. Then `debug-rewind` with `count` restores
+an earlier checkpoint and checks registers, clock, code bytes and instruction
+count. Inspect the remaining step and byte budgets with `debug-rewind-status`.
+The default is 16 captures and 64 MiB. Branches keep old artifacts and their
+cost. An unrelated mutation or session close invalidates the live cursor.
+
+Both operations require verified original instruction bytes and unpaged
+16-bit real or V86 execution. Each step checks the observed CPU fetch.
+Instructions outside that range, including transitions into system code,
+can end a search or invalidate a recording. The [saved route test](../../tests/test_rust_dos_script.py)
+combines recording, rewind and a new search starting at the restored PC.
+
+## CPU deltas, draws and actions
+
+- `debug-delta-start` takes one recovery checkpoint and a set of explicit
+  RAM ranges. Recording observes registers and those bytes between native
+  steps. A partial rewind leaves devices and disk outside its scope and
+  freezes execution by default. Use `debug-delta-recover` or a verified
+  full checkpoint load before resuming. An explicit experimental policy
+  can permit a mixed-state branch. See [the recovery tests](../../tests/test_rust_dos_deltas.py).
+- In deterministic mode `debug-frame-advance` requests 1 guest ms per
+  sample, up to 640 samples per draw. A successful advance observes exactly one
+  increment of `activity.frames_drawn`. The measured pause can be later
+  than the draw. Inspect `draw_observation` for the last unchanged and
+  first changed guest times and `input_drain_ns` for any later wait.
+  Unchanged refreshes may not count. The
+  [timeline tests](../../tests/test_rust_dos_timeline.py) cover full and
+  delta storage, native restoration, replay and export. A recorded draw
+  accepts at most one paired key press and release. Held keys must be
+  released before a checkpoint. Later draws poll pending delivery IDs
+  without repeating the input. Check `inputs[].follow_up` and
+  `inputs[].delivered_ns`. Rewind reports outstanding IDs as
+  `unconfirmed_input_ops` and discards them. A complete restore with an
+  image verifies dimensions, video mode and the frame hash.
+- Runtime observations, input macros, movement, proofs, workflow and text
+  actions share the DOS interfaces. Linear RAM bindings require paused
+  unpaged conventional memory, expire on restore and refuse manual edits
+  under active layers. Fair play locks spatial actions to physical input.
+  See [movement](../../tests/test_rust_dos_actions.py) and
+  [spatial policies](../../tests/test_rust_dos_actions_spatial.py).
+- `debug-desqview-observe` reads an authored helper report. Its absence
+  case has been tested. An installed DESQview environment remains unverified.
+
+## Run the checks
+
+```sh
+RUST_DOS_BIN=/path/to/rust-dos FDISBULL_DOSBOX=/path/to/dosbox-layers \
+  python3 -m pytest -q tests/test_rust_dos*.py
+```
+
+Set `FDISBULL_TEST_RUST_DOS_VIEWER=1` to include the optional local window
+test. Without `RUST_DOS_BIN` the native cases skip. The optional comparison
+requires both executables. Local HTTP fixtures cover protocol, deadlines
+and failure handling. Native tests include three repository games.
+
+| Program | Observed behavior |
+| --- | --- |
+| [Five Dice](../../tests/test_rust_dos_five_dice.py) | Three turns, score checked against dice, normal exit |
+| [Tic-Tac-Toe](../../tests/test_rust_dos_game_route.py) | Reopened saved script, occupied square refused, 1–0 win repeated after restore |
+| [Snake](../../tests/test_rust_dos_snake.py) | Growth, turn, wall collision, reset and exit in an MZ game |
+
+The [two-backend test](../../tests/test_rust_dos_comparison.py) runs the
+same 27 script steps on DOSBox and deterministic Rust-DOS and compares
+six board snapshots and the final score record. That comparison covers
+only this route. Timing, audio and general graphics fidelity still need
+separate validation.
+
+The [paired MZ regression](../../tests/test_rust_dos_differential.py)
+checks matching PC, EAX, BX and RAM after layer changes, a register hook,
+an immediate substitution, a read, a same-value write and a rewind branch.
+The native value-change watch misses the unchanged write. Instruction mode
+matches the DOSBox-X stop for this program. A [second paired program](../../tests/test_rust_dos_branches.py)
+follows a counted loop and local jumps. It compares five successive stops
+through a store, compare, add, unchanged AND and increment. The indirect
+transfer program checks ten successive stops including unchanged stores,
+memory and register calls, returns and a jump through a table. Additional
+paired programs compare seven stack stops, forward and backward copies,
+fills and conditional scans. The
+[route checks](../../tests/test_rust_dos_interfaces.py) verify shared
+keywords separately from native behavior. General data-access coverage,
+native instruction-fetch overlays, exact renderer stops and debug-server
+fast-forward remain open on stock Rust-DOS 1.10.0.
 
 ## Historical observation
 
@@ -38,6 +455,6 @@ It captured a 16,156-byte, 640 × 400 RGBA PNG. The full run took 1.515 s.
 
 That run recorded neither the quit acknowledgement nor the exit code,
 so graceful shutdown requires a fresh native run with the current check.
-The fixture measured text-mode input and output. Graphics-mode capture,
-mouse input, save states, game timing, sound, windowed takeover and
-integration with the fDisBull session backend remain untested.
+The fixture measured text-mode input and output. Graphics-mode fidelity,
+disk-restoring state, game timing, sound, windowed takeover and full
+DOSBox-X parity remain separate qualification work.

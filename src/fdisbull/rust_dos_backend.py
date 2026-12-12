@@ -1,0 +1,1082 @@
+"""Core fDisBull session adapter for the rust-dos debug server.
+
+The opt-in adapter owns one headless process. DOSBox-X remains the default.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+import time
+import uuid
+from pathlib import Path
+
+from .dos_launch import LaunchAlias
+from .rust_dos_access import RustDOSAccessMixin, _ACCESS_VIEWS
+from .rust_dos_launch import guest_name
+from .desqview_runtime import DesqviewSessionMixin
+from .rust_dos_deltas import RustDOSDeltaMixin
+from .rust_dos_layers import RustDOSLayerMixin
+from .rust_dos_actions import RustDOSActionsMixin
+from .rust_dos_experiments import RustDOSExperimentsMixin
+from .rust_dos_timeline import RustDOSTimelineMixin
+from .rust_dos_probe import RustDOSProbe, RustDOSProbeError
+from .rust_dos_edits import RustDOSEditsMixin
+from .rust_dos_search import RustDOSSearchMixin
+from .rust_dos_video import RustDOSVideoMixin
+from .rust_dos_rewind import RustDOSRewindMixin
+from .rust_dos_until import RustDOSUntilMixin
+from .rust_dos_trace import RustDOSTraceMixin
+from .rust_dos_image import RustDOSImageMixin
+from .rust_dos_deterministic import RustDOSDeterministicMixin
+from .rust_dos_checkpoints import RustDOSCheckpointsMixin
+
+
+class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMixin,
+                     RustDOSSearchMixin, RustDOSVideoMixin, RustDOSTraceMixin,
+                     RustDOSDeterministicMixin, RustDOSRewindMixin, RustDOSUntilMixin,
+                     RustDOSExperimentsMixin, RustDOSTimelineMixin, RustDOSActionsMixin, RustDOSLayerMixin,
+                     RustDOSDeltaMixin, DesqviewSessionMixin):
+    """One owned rust-dos process started at the target's DOS entry point."""
+
+    backend_name = "rust-dos"
+    native_hooks_available = True
+    scene_stopped_state = "paused"
+    register_radix = 16
+
+    def contexts(self):
+        return dict(run=self.run_id, selected="dos-cpu", contexts=[
+            dict(id="dos-cpu", kind="dos-cpu", trace_phase="before-instruction, completion unknown")])
+
+    def context(self, name):
+        if name != "dos-cpu":
+            raise ValueError("Rust-DOS exposes a single dos-cpu context")
+        return self
+
+    @property
+    def script_operations(self):
+        from .debug_script import OPERATIONS
+        return {"assert"} | {op for op, func in OPERATIONS.items() if callable(getattr(self, func, None))}
+
+    def _before_mutation(self, method):
+        self._rust_before_mutation(method)
+        if method != "POST /api/state/save" and not method.startswith("GET "):
+            self._timeline_before_call(method)
+
+    def __init__(
+        self,
+        project,
+        executable,
+        game_dir,
+        *,
+        version=None,
+        boot_timeout_ms=240000,
+        window=False,
+        deterministic=False,
+        real_mode=False,
+        spatial_mode=None,
+        fair_play=False,
+        _on_spawn=None,
+    ):
+        if type(deterministic) is not bool:
+            raise ValueError("deterministic must be boolean")
+        self.deterministic = deterministic
+        if type(real_mode) is not bool:
+            raise ValueError("real_mode must be boolean")
+        self.real_mode = real_mode
+        if type(window) is not bool:
+            raise ValueError("window must be boolean")
+        self._viewer = None
+        self._viewer_error = None
+        if type(boot_timeout_ms) is not int or not 1 <= boot_timeout_ms <= 300000:
+            raise ValueError("boot_timeout_ms must be between 1 and 300000")
+        if project.meta["format"] not in ("MZ", "COM"):
+            raise ValueError("rust-dos sessions require a DOS MZ or COM target")
+        self.project = project
+        self.version = project.version(version)
+        if self.version["parent"] is not None:
+            raise ValueError("rust-dos launch requires the original project version")
+        self.game_dir = Path(game_dir).expanduser().resolve(strict=True)
+        if not self.game_dir.is_dir():
+            raise ValueError("Expected an existing game directory")
+        filename = project.meta["filename"]
+        source = (self.game_dir / filename).resolve(strict=True)
+        if source.parent != self.game_dir or not source.is_file():
+            raise ValueError("Target must be a regular file directly inside game_dir")
+        source_data = source.read_bytes()
+        source_sha256 = hashlib.sha256(source_data).hexdigest()
+        if source_sha256 != project.meta["source_sha256"]:
+            raise ValueError("Game executable does not match the project source hash")
+        executable = Path(executable).expanduser().resolve(strict=True)
+        if not executable.is_file():
+            raise ValueError("Expected an executable rust-dos binary")
+        target = guest_name(filename, source_sha256, project.meta["format"])
+        self._launch_alias = None
+        self.target = target
+        self.run_id = uuid.uuid4().hex
+        self._runtime_epoch = uuid.uuid4().hex
+        self._init_actions(spatial_mode, fair_play)
+        self._mouse_leases = {}
+        self._input_ops = {}
+        self._access_points = {}
+        self._data_breakpoints = set()
+        self.closed = False
+        profile = "rust-dos-deterministic-v1" if deterministic else "rust-dos-debug-v1"
+        self.metadata = {
+            "backend": "rust-dos",
+            "fdisbull_version": __import__("fdisbull").__version__,
+            "source_sha256": source_sha256,
+            "version_sha256": self.version["sha256"],
+            "executable": str(executable),
+            "emulator_sha256": hashlib.sha256(executable.read_bytes()).hexdigest(),
+            "game_dir": str(self.game_dir),
+            "target": target,
+            "runtime_profile": profile + ("-real" if real_mode else ""),
+            "real_mode": real_mode,
+            "deterministic": deterministic,
+            "window_requested": window,
+            "fast_forward": False,
+            "native_hooks_available": self.native_hooks_available,
+        }
+        self.probe = None
+        self.rpc = None
+        self._history = False
+        try:
+            if target != filename:
+                self._launch_alias = LaunchAlias(self.game_dir, target, source_data)
+            self.probe = RustDOSProbe(
+                executable,
+                self.game_dir,
+                deterministic=deterministic,
+                real_mode=real_mode,
+                boot_timeout=min(300.0, boot_timeout_ms / 1000.0),
+            )
+            self.rpc = self.probe
+            deadline = time.monotonic() + boot_timeout_ms / 1000
+
+            def remaining():
+                budget = deadline - time.monotonic()
+                if budget <= 0:
+                    raise RustDOSProbeError("Rust-DOS launch exceeded the startup budget")
+                return budget
+
+            if window:
+                from .rust_dos_viewer import RustDOSViewer
+                self._viewer = RustDOSViewer(timeout=min(5.0, remaining()))
+            self.probe.start()
+            if _on_spawn is not None:
+                _on_spawn(self.probe.process)
+            self.probe.wait_ready(timeout=remaining())
+            self.initial_stop = self.probe.start_program(
+                target, timeout=remaining()
+            )
+            self._entry_registers = (
+                self.initial_stop.get("registers") or self.probe.registers()
+            )
+            with self.probe.request_budget(deadline):
+                self.metadata["verified_entry_bytes"] = self._verify_loaded_entry()
+            self.dos, shift = self._dos_mapping()
+            self.runtime_load = self.dos["load_segment"] + shift
+            self.static_base = self.dos["image_base"]
+            self.delta = shift * 16
+            self.runtime_base = self.static_base + self.delta
+            self.module_size = self.dos["module_size"]
+            self.metadata.update(runtime_load_segment=self.runtime_load,
+                                 static_load_segment=self.dos["load_segment"])
+            self.probe.before_mutation = self._before_mutation
+            self.probe.capabilities["frame_timeline"] = self.deterministic
+            self.probe.capabilities["input"] = {"keyboard_held_leases": True}
+            self.probe.capabilities["code_layers"] = {"ram": True, "execute": False}
+            if self._viewer is not None:
+                with self.probe.request_budget(deadline):
+                    self.metadata["viewer"] = self._viewer.present(*self._frame(), timeout=min(2.0, remaining()))
+            self.metadata["pid"] = self.probe.process.pid
+            self.metadata["capabilities"] = self._capabilities()
+            self.metadata["initial_stop"] = {
+                key: self.initial_stop.get(key)
+                for key in ("cs_ip", "stop", "cpu_state")
+                if key in self.initial_stop
+            }
+            if hasattr(project, "transaction") and hasattr(project, "db"):
+                from .project import now
+
+                with project.transaction(True):
+                    project.db.execute(
+                        "INSERT INTO debug_runs VALUES (?,?,?,?,?,?)",
+                        (
+                            self.run_id,
+                            self.version["id"],
+                            now(),
+                            None,
+                            "paused",
+                            json.dumps(self.metadata),
+                        ),
+                    )
+                    self._history = True
+                    self._event("launch", {"state": "paused", **self.metadata["initial_stop"]})
+            live = getattr(project, "_live_debuggers", None)
+            if live is not None:
+                live.append(self)
+        except BaseException as error:
+            self._close_after_error(error)
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        if exc is None:
+            self.close()
+        else:
+            self._close_after_error(exc)
+
+    def _close_after_error(self, error):
+        try:
+            self.close()
+        except BaseException as cleanup_error:
+            error.add_note(f"Rust-DOS cleanup failed: {cleanup_error}")
+
+    def _event(self, operation, evidence):
+        if (getattr(self, "_viewer", None) and not self.closed and not self._viewer_error
+                and operation in ("pause", "run", "step", "load-state", "rewind", "timeline-rewind",
+                                  "timeline-advance", "trace-until", "delta-recover")):
+            # The optional spectator consumes paused pixels only. Closing it
+            # cannot turn a successful guest mutation into a failed command.
+            try:
+                view = self._viewer.present(*self._frame(), timeout=2.0)
+                evidence = {**evidence, "viewer": view}
+            except Exception as error:
+                self._viewer_error = str(error) or type(error).__name__
+                evidence = {**evidence, "viewer_error": self._viewer_error}
+        if not getattr(self, "_history", False):
+            return
+        from .project import now
+
+        project = self.project
+        state = evidence.get("state")
+        with project.transaction(True):
+            project.db.execute(
+                "INSERT INTO debug_events(run,created,operation,evidence) VALUES (?,?,?,?)",
+                (self.run_id, now(), operation, project._external_text(json.dumps(evidence))),
+            )
+            # An input receipt has its own pending/done state. Only control
+            # events can update the live session in project history.
+            if operation in ("launch", "resume", "pause", "run", "step") and state in ("paused", "running"):
+                project.db.execute(
+                    "UPDATE debug_runs SET state=? WHERE id=? AND ended IS NULL",
+                    (state, self.run_id),
+                )
+
+    def _capabilities(self):
+        return {
+            "backend": "rust-dos",
+            "protocol": "http-loopback",
+            "status": True,
+            "registers": True,
+            "memory": True,
+            "write_memory": True,
+            "frame_timeline": self.deterministic,
+            "frame_unit": "observed_draw" if self.deterministic else None,
+            "exact_renderer_boundary": False,
+            "code_layers": {"ram": True, "execute": "paused_register_substitution",
+                            "native_fetch_overlay": False, "max_steps": 128},
+            "hooks": "paused_rpc",
+            "screenshot_hooks": True,
+            "cpu_deltas": True,
+            "contexts": ["dos-cpu"],
+            "desqview_observe": True,
+            "input": self.probe.capabilities["input"],
+            "runtime_memory": True,
+            "movement": True,
+            "macros": True,
+            "spatial_policy": True,
+            "text_projection": True,
+            "experiments": True,
+            "memory_snapshot": True,
+            "memory_apply": True,
+            "memory_rule_tick": True,
+            "memory_rule_run": self.deterministic,
+            "anchor_stones": True,
+            "rewind": True,
+            "write_registers": True,
+            "deterministic": self.deterministic,
+            "real_mode_requested": self.real_mode,
+            "guest_clock": self.probe.capabilities["timing"]["guest_clock"],
+            "program_exit": True,
+            "wait": self.probe.capabilities["timing"]["guest_clock"],
+            "run": True,
+            "pause": True,
+            "step": True,
+            "screen_text": True,
+            "script": True,
+            "keyboard_type": True,
+            "screenshot": True,
+            "fast_forward": False,
+            "controlled_window": False,
+            "spectator": "paused_rgb" if self._viewer is not None else None,
+            "breakpoints": True,
+            "watchpoints": "write",
+            "native_watch_trigger": "value_change",
+            "instruction_breakpoints": {
+                "access": ["r", "w", "rw", "x"],
+                "execution_targets": "analyzed project instruction at next paused PC",
+                "memory": ["mov", "inc", "dec", "cmp", "test", "add", "adc", "sub", "sbb", "and", "or", "xor"],
+                "stack16": ["push", "pop", "call", "ret", "pushf", "pusha", "popa"],
+                "strings16": ["movs", "lods", "stos", "cmps", "scas"],
+                "repeated": ["rep movs", "rep stos", "rep lods", "repe/repne cmps", "repe/repne scas"],
+                "max_string_bytes": 256, "stop_unit": "instruction",
+                "rep_element": {"view": "rep-element", "elements": 1, "native_restart": False},
+                "dosbox_rep": {"view": "dosbox-rep", "elements": 4, "stosb_final_max": 5, "native_restart": False,
+                               "method": "checked CX limit, native fetch and paused CX/IP restart"},
+                "max_steps": 128, "step": True, "experiments": True, "hardware_bus_observed": False,
+            },
+            "keyboard_press": True,
+            "mouse": True,
+            "mouse_leases": True,
+            "input_result": True,
+            "click_frame": True,
+            "frame_probe": True,
+            "scene_actions": True,
+            "trace": True,
+            "trace_until": True,
+            "save_states": True,
+            "full_debug_session": False,
+        }
+
+    def _raw_status(self):
+        if self.closed:
+            raise RustDOSProbeError("Rust-DOS session is closed")
+        return self.probe.status()
+
+    def status(self):
+        from .debug_semantics import contract
+
+        status = self._raw_status()
+        return {
+            **status,
+            "run": self.run_id,
+            "version": self.version["id"],
+            "live": not self.closed,
+            "viewer": self._viewer.status() if getattr(self, "_viewer", None) else None,
+            "viewer_error": getattr(self, "_viewer_error", None),
+            "backend": "rust-dos",
+            "state": "paused" if status.get("paused") else "running",
+            "capabilities": self.metadata["capabilities"],
+            "semantics": contract(self.backend_name, deterministic=self.deterministic),
+            "verified_entry_bytes": self.metadata["verified_entry_bytes"],
+            "native_hooks_available": self.native_hooks_available,
+        }
+
+    def registers(self):
+        raw = self.probe.registers()
+        status = self.probe.status()
+        system = raw.get("system") or {}
+        native_mode = system.get("mode") or raw.get("cpu_mode") or status.get("cpu_mode", "unknown")
+        cpu_mode = native_mode
+        # Preserve the native mode alongside the DOS-compatible mode. Only a
+        # confirmed 16-bit V86 paragraph mapping qualifies for source projection.
+        if native_mode == "v86" and system.get("code32") is False:
+            try:
+                code = system["segments"]["cs"]
+                if (int(code["base"], 16) == int(raw["cs"], 16) * 16
+                        and int(code["limit"], 16) == 0xFFFF):
+                    cpu_mode = "real"
+            except (KeyError, TypeError, ValueError):
+                pass
+        segments = {
+            name: raw.get(name, "0000") for name in ("cs", "ds", "es", "ss", "fs", "gs")
+        }
+        result = dict(raw)
+        result.update(
+            cpu_mode=cpu_mode,
+            native_cpu_mode=native_mode,
+            general={name: "0x" + raw[name] for name in
+                     ("eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp") if name in raw},
+            segments=segments,
+            instruction_pointer=raw.get("ip", "0000"),
+            cs=raw.get("cs", segments["cs"]),
+            ip=raw.get("ip", "0000"),
+            registers={
+                name: raw[name]
+                for name in (
+                    "ax",
+                    "bx",
+                    "cx",
+                    "dx",
+                    "si",
+                    "di",
+                    "bp",
+                    "sp",
+                    "cs",
+                    "ds",
+                    "es",
+                    "ss",
+                    "ip",
+                    "flags",
+                )
+                if name in raw
+            },
+        )
+        result["paused"] = status.get("paused")
+        result["project_address"] = None
+        if cpu_mode == "real" and "cs" in raw and "ip" in raw:
+            result["project_address"] = self.project_address({
+                "space": "segmented", "segment": raw["cs"], "offset": raw["ip"]
+            })
+        else:
+            result["source_mapping"] = "No qualified real-mode DOS instruction pointer"
+        return result
+
+    def memory(self, address, *, cs=None, length=16):
+        if type(length) is not int or not 1 <= length <= 65536:
+            raise ValueError("length must be between 1 and 65536")
+        # Project CS:IP and runtime segment registers are distinct address spaces.
+        if isinstance(address, str) and re.fullmatch(r"(?i)[cdefgs]s:[0-9a-f]{1,4}", address):
+            if cs is not None:
+                raise ValueError("Do not combine a segment register with a static CS")
+            segment, offset = address.split(":")
+            address = {"space": "segmented", "segment": self.probe.registers()[segment.lower()],
+                       "offset": offset}
+        query, project_address = self._address_string(address, cs, length=length)
+        raw = self.probe.memory(query, length=length)
+        encoded = raw.get("base64", "")
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except (ValueError, TypeError) as error:
+            raise RustDOSProbeError("Rust-DOS returned invalid memory data") from error
+        if len(data) != length:
+            raise RustDOSProbeError("Rust-DOS returned an unexpected memory length")
+        return {
+            "address": raw.get("addr", query),
+            "project_address": hex(project_address) if project_address is not None else None,
+            "length": length,
+            "data_base64": encoded,
+            "hex": data.hex(),
+            "backend": "rust-dos",
+        }
+
+    def _address_string(self, address, cs=None, *, length=1):
+        """Numeric strings, including CS:IP, name project addresses."""
+        if isinstance(address, dict):
+            space = address.get("space")
+            if space == "segmented":
+                segment = self._runtime_number(address["segment"])
+                offset = self._runtime_number(address["offset"])
+                if not 0 <= segment <= 0xFFFF or not 0 <= offset <= 0x10000 - length:
+                    raise ValueError("segmented address is outside 16-bit DOS range")
+                if segment * 16 + offset + length > 0x100000:
+                    raise ValueError("Runtime address would require A20 wrapping")
+                return f"{segment:04X}:{offset:04X}", None
+            if space == "linear":
+                linear = self._runtime_number(address["offset"])
+                if not 0 <= linear <= 0x100000 - length:
+                    raise ValueError("linear address is outside 20-bit DOS range")
+                return f"lin:0x{linear:05X}", None
+            raise ValueError("Unsupported address space")
+        if isinstance(address, str) and address.strip().lower().startswith(("lin:", "phys:")):
+            prefix, offset = address.strip().split(":", 1)
+            linear = int(offset, 16)
+            if not 0 <= linear <= 0x100000 - length:
+                raise ValueError("Runtime address is outside 20-bit DOS range")
+            return f"{prefix.lower()}:0x{linear:05X}", None
+        registers = self.registers()
+        if registers["cpu_mode"] != "real":
+            raise ValueError("Static DOS addresses require real mode")
+        if registers["paused"] is not True:
+            raise ValueError("Static DOS addresses require a paused guest")
+        linear, selector = self.project._dos_parse_address(address, cs)
+        return self._translate_static(linear, selector, length)
+
+    def _translate_static(self, linear, selector, length):
+        dos, shift = self._dos_mapping()
+        if not 0 <= linear - dos["image_base"] <= dos["module_size"] - length:
+            raise ValueError("Address range is outside the original mapped DOS module")
+        if selector is None:
+            selector = dos["load_segment"]
+            if linear - selector * 16 + length > 0x10000:
+                return f"lin:0x{linear + shift * 16:05X}", linear
+        runtime_cs = selector + shift
+        ip = linear - selector * 16
+        if not 0 <= runtime_cs <= 0xFFFF or not 0 <= ip <= 0x10000 - length:
+            raise ValueError("Static address translation would wrap the segment")
+        return f"{runtime_cs:04X}:{ip:04X}", linear
+
+    def _verify_instruction(self, address, cs, linear):
+        rows = self.project.disassembly(
+            address=address, cs=cs, version=self.version["id"], lines=1
+        )["instructions"]
+        _, selector = self.project._dos_parse_address(address, cs)
+        if (not rows or int(rows[0]["address"], 16) != linear
+                or selector is not None and rows[0]["cs"] != selector):
+            raise ValueError("Analyze this address before setting a disassembly breakpoint")
+        row = rows[0]
+        size = row["size"]
+        if type(size) is not int or not 1 <= size <= 15:
+            raise ValueError("Invalid DOS instruction size")
+        runtime, _ = self._translate_static(linear, row["cs"], size)
+        segment, offset = runtime.split(":")
+        observed = self.memory(
+            {"space": "segmented", "segment": segment, "offset": offset}, length=size
+        )["hex"]
+        dos, _ = self._dos_mapping()
+        index = linear - dos["image_base"]
+        if observed != self._expected_image()[index:index + size].hex():
+            raise RustDOSProbeError("Runtime code bytes differ from the selected static instruction")
+        return runtime, dict(project_cs=f"0x{row['cs']:04X}", instruction_context=row["context"],
+                             runtime_bytes=observed, bytes_verified=True,
+                             static_bytes_verified=True, verification_view="static")
+
+    def _check_control_owner(self, runtime, prefix=""):
+        # There is only one native point per address. Never give a hook the
+        # ability to delete an independent operator control, or vice versa.
+        for identifier in getattr(self, "_experiment_breakpoints", {}):
+            if identifier.startswith("wp:") != bool(prefix):
+                continue
+            if identifier not in getattr(self, "_hooks", {}) and not getattr(self, "_arming_hook", False):
+                continue
+            if self._runtime_linear(identifier.removeprefix(prefix)) == self._runtime_linear(runtime):
+                raise ValueError("Hook conflicts with an existing debugger point at " + runtime)
+
+    @staticmethod
+    def _runtime_linear(runtime_address):
+        if ":" not in runtime_address:
+            return int(runtime_address, 16)
+        first, last = runtime_address.split(":")
+        return int(last, 16) + (0 if first in ("lin", "phys") else int(first, 16) * 16)
+
+    @staticmethod
+    def _native_item(items, runtime_address):
+        # Stock rust-dos lists addresses in bare linear hex even for CS:IP requests.
+        linear = RustDOSSession._runtime_linear(runtime_address)
+        for item in items:
+            addr = item["addr"]
+            if addr == runtime_address:
+                return item
+            try:
+                if int(addr, 16) == linear:
+                    return item
+            except ValueError:
+                continue
+        raise RustDOSProbeError("Rust-DOS did not confirm the requested address")
+
+    @staticmethod
+    def _breakpoint_items(raw, key):
+        items = raw.get(key) if isinstance(raw, dict) else None
+        if not isinstance(items, list) or not items:
+            raise RustDOSProbeError(f"Rust-DOS returned no {key}")
+        normalized = []
+        for item in items:
+            if not isinstance(item, dict):
+                item = {"addr": str(item)}
+            else:
+                item = dict(item)
+            if not isinstance(item.get("addr"), str) or not item["addr"]:
+                raise RustDOSProbeError(f"Invalid Rust-DOS address in {key}")
+            item["breakpoint_id"] = item["addr"]
+            normalized.append(item)
+        return normalized
+
+    def breakpoint(self, address, *, cs=None, access="x", length=1, view="static"):
+        if view not in ("static", "execute", *_ACCESS_VIEWS):
+            raise ValueError("Breakpoint view must be static, execute, instruction, dosbox-rep or rep-element")
+        if view in _ACCESS_VIEWS or (access in ("r", "rw") and view == "static"):
+            return self._access_breakpoint(address, cs=cs, access=access, length=length,
+                                           view="instruction" if view == "static" else view)
+        self._require_native_execution()
+        if access not in ("x", "r", "w", "rw"):
+            raise ValueError("access must be x, r, w, or rw")
+        if type(length) is not int or length < 1:
+            raise ValueError("length must be a positive integer")
+        if access != "x":
+            result = self.watchpoint(address, cs=cs, access=access, length=length)
+            result["breakpoint_id"] = result.get("watchpoint_id")
+            if not hasattr(self, "_data_breakpoints"):
+                self._data_breakpoints = set()
+            self._data_breakpoints.add(result["breakpoint_id"])
+            result["breakpoints"] = [item for item in result["watchpoints"]
+                                     if item["breakpoint_id"] == result["breakpoint_id"]]
+            return result
+        if length != 1:
+            raise ValueError("Execution breakpoints use one instruction address")
+        runtime_address, project_address = self._address_string(address, cs)
+        verification = dict(bytes_verified=False, static_bytes_verified=False, verification_view=None)
+        if project_address is not None:
+            if view == "execute":
+                runtime_address, verification = self._execution_site(address, cs, project_address)
+            else:
+                runtime_address, verification = self._verify_instruction(address, cs, project_address)
+        self._check_control_owner(runtime_address)
+        raw = self.probe.add_breakpoint(runtime_address)
+        items = self._breakpoint_items(raw, "breakpoints")
+        primary = self._native_item(items, runtime_address)
+        result = {
+            "run": self.run_id,
+            "backend": "rust-dos",
+            "address": runtime_address,
+            "project_address": hex(project_address) if project_address is not None else None,
+            "breakpoint_id": primary["breakpoint_id"],
+            "version": self.version["id"],
+            **verification,
+            "breakpoints": items,
+            "native": raw,
+        }
+        self._remember_rust_control(primary["breakpoint_id"],
+                                    dict(address=address, cs=cs, access=access, length=length, view=view))
+        self._event("breakpoint", result)
+        return result
+
+    def delete_breakpoint(self, breakpoint_id):
+        if isinstance(breakpoint_id, dict):
+            breakpoint_id = breakpoint_id.get("breakpoint_id") or breakpoint_id.get("addr")
+        if not isinstance(breakpoint_id, str) or not breakpoint_id:
+            raise ValueError("breakpoint_id must identify a breakpoint")
+        if breakpoint_id.startswith("access:"):
+            return self._delete_access_breakpoint(breakpoint_id)
+        if breakpoint_id.startswith("wp:"):
+            return self.delete_watchpoint(breakpoint_id)
+        raw = self.probe.remove_breakpoint(breakpoint_id)
+        result = {"run": self.run_id, "backend": "rust-dos",
+                  "deleted": breakpoint_id, "native": raw}
+        self._forget_rust_control(breakpoint_id)
+        getattr(self, "_hooks", {}).pop(breakpoint_id, None)
+        self._event("delete-breakpoint", result)
+        return result
+
+    def watchpoint(self, address, *, cs=None, access="w", length=1):
+        self._require_native_execution()
+        if access != "w":
+            raise ValueError("Rust-DOS supports write-only watchpoints")
+        if type(length) is not int or length not in (1, 2, 4):
+            raise ValueError("watchpoint length must be 1, 2 or 4")
+        runtime_address, project_address = self._address_string(address, cs, length=length)
+        self._check_control_owner(runtime_address, "wp:")
+        raw = self.probe.add_watchpoint(runtime_address, length=length)
+        items = self._breakpoint_items(raw, "watchpoints")
+        for item in items:
+            item["watchpoint_id"] = item["breakpoint_id"] = "wp:" + item["addr"]
+        primary = self._native_item(items, runtime_address)
+        if primary.get("len") != length:
+            raise RustDOSProbeError("Rust-DOS did not confirm the requested watchpoint length")
+        result = {
+            "run": self.run_id,
+            "backend": "rust-dos",
+            "address": runtime_address,
+            "project_address": hex(project_address) if project_address is not None else None,
+            "access": access,
+            "length": length,
+            "watchpoint_id": primary["watchpoint_id"],
+            "watchpoints": items,
+            "native": raw,
+        }
+        self._remember_rust_control(primary["watchpoint_id"],
+                                    dict(address=address, cs=cs, access=access, length=length, view="static"))
+        self._event("data-breakpoint", result)
+        return result
+
+    def delete_watchpoint(self, watchpoint_id):
+        if isinstance(watchpoint_id, dict):
+            watchpoint_id = watchpoint_id.get("watchpoint_id") or watchpoint_id.get("addr")
+        if not isinstance(watchpoint_id, str) or not watchpoint_id:
+            raise ValueError("watchpoint_id must identify a watchpoint")
+        address = watchpoint_id[3:] if watchpoint_id.startswith("wp:") else watchpoint_id
+        raw = self.probe.remove_watchpoint(address)
+        result = {"run": self.run_id, "backend": "rust-dos",
+                  "deleted": watchpoint_id, "native": raw}
+        self._forget_rust_control("wp:" + address)
+        getattr(self, "_data_breakpoints", set()).discard("wp:" + address)
+        getattr(self, "_hooks", {}).pop("wp:" + address, None)
+        self._event("delete-watchpoint", result)
+        return result
+
+    @staticmethod
+    def _key_name(key):
+        names = {"-": "minus", "=": "equals", "[": "leftbracket", "]": "rightbracket",
+                 ";": "semicolon", "'": "quote", ",": "comma", ".": "period",
+                 "/": "slash", "\\": "backslash", "`": "backquote", "esc": "escape"}
+        return names.get(key, key)
+
+    def _input_acknowledged(self, reply):
+        if reply.get("ok") is not True or reply.get("cancelled"):
+            return False
+        if reply.get("held") is True:
+            return (self.deterministic and type(reply.get("op")) is int
+                    and type(reply.get("queued")) is int and reply["queued"] > 0)
+        return reply.get("done") is True
+
+    def input_result(self, operation):
+        """Query a previously submitted input without running or resending it."""
+        if type(operation) is not int or operation not in self._input_ops:
+            raise ValueError("Unknown or expired Rust-DOS input operation")
+        record = self.probe._json_request("GET", f"/api/ops/{operation}", timeout=2.0)
+        if record.get("op") != operation or record.get("kind") != "input":
+            raise RustDOSProbeError("Rust-DOS input operation identity mismatch")
+        end = record.get("end") or {}
+        delivered = (record.get("state") == "done" and end.get("type") == "input_delivered"
+                     and end.get("cause") == operation and record.get("error") is None)
+        result = dict(run=self.run_id, backend=self.backend_name, operation=operation,
+                      state=record.get("state"), delivered=delivered, native=record)
+        self._event("input-result", result)
+        return result
+
+    def _input_result(self, operation, reply, **fields):
+        if reply.get("ok") is not True or reply.get("cancelled"):
+            raise RustDOSProbeError("Rust-DOS declined input")
+        if type(reply.get("op")) is int:
+            self._input_ops[reply["op"]] = operation
+            if len(self._input_ops) > 4096:
+                self._input_ops.pop(next(iter(self._input_ops)))
+        result = {"run": self.run_id, "backend": "rust-dos", "op": reply.get("op"),
+                  "delivered": reply.get("done") is True and reply.get("held") is not True,
+                  "held": reply.get("held") is True, "queued": reply.get("queued"), **fields}
+        self._event(operation, result)
+        return result
+
+    @property
+    def keyboard(self):
+        from .keyboard_input import GuestKeyboard
+        return GuestKeyboard(self)
+
+    def keyboard_press(self, key, *, modifiers=(), hold_ms=40, gap_ms=40):
+        from .keyboard_input import validate_keyboard
+        validate_keyboard(key=key, modifiers=modifiers, hold_ms=hold_ms, gap_ms=gap_ms)
+        mapped = self._key_name(key)
+        if gap_ms != 40:
+            raise ValueError("Rust-DOS does not support custom key gaps")
+        if {mapped, *modifiers}.intersection(getattr(self, "_keyboard_leases", {}).values()):
+            raise ValueError("Press would release a key with a live lease")
+        self._check_program(self._raw_status())
+        reply = self.probe.key(mapped, action="press", modifiers=modifiers, hold_ms=hold_ms)
+        return self._input_result("keyboard-press", reply, key=mapped)
+
+    def keyboard_key_down(self, key):
+        from .keyboard_input import KEYS
+        if not isinstance(key, str) or key not in KEYS:
+            raise ValueError("Unknown physical keyboard key")
+        mapped = self._key_name(key)
+        leases = getattr(self, "_keyboard_leases", {})
+        if mapped in leases.values():
+            raise ValueError("Key already has a live lease")
+        self._check_program(self._raw_status())
+        try:
+            reply = self.probe.key(mapped, action="down")
+            if not self._input_acknowledged(reply):
+                raise RustDOSProbeError("Key-down delivery was not acknowledged")
+        except RustDOSProbeError as error:
+            # A lost acknowledgement could otherwise strand an unowned key.
+            self._close_after_error(error)
+            raise
+        token = uuid.uuid4().hex
+        leases[token] = mapped
+        self._keyboard_leases = leases
+        return self._input_result("keyboard-down", reply, key=mapped, lease=token)
+
+    def keyboard_key_up(self, lease):
+        leases = getattr(self, "_keyboard_leases", {})
+        if not isinstance(lease, str) or lease not in leases:
+            raise ValueError("Unknown, consumed or unrelated input lease")
+        key = leases[lease]
+        reply = self.probe.key(key, action="up")
+        if not self._input_acknowledged(reply):
+            raise RustDOSProbeError("Key-up delivery was not acknowledged")
+        del leases[lease]
+        return self._input_result("keyboard-up", reply, key=key, lease=lease, consumed=True)
+
+    def keyboard_state(self):
+        status = self._raw_status()
+        return {"run": self.run_id, "backend": "rust-dos",
+                "keyboard": {"pending_events": status.get("input_queue"),
+                             "owned_keys": len(getattr(self, "_keyboard_leases", {})),
+                             "owned_leases": list(getattr(self, "_keyboard_leases", {}))},
+                "pending_input_events": status.get("input_queue"),
+                "input": status.get("input") or status.get("inputs")}
+
+    def _artifact(self, name, kind, data, metadata):
+        project = self.project
+        metadata = {**metadata, "backend": self.backend_name}
+        if hasattr(project, "_debug_artifact"):
+            return project._debug_artifact(self.run_id, name, kind, data, metadata)
+        return {"name": name, "kind": kind,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "bytes": len(data), "metadata": metadata,
+                "data_base64": base64.b64encode(data).decode("ascii")}
+
+    @staticmethod
+    def _guest_ns(status):
+        value = (status.get("activity") or {}).get("emulated_ns")
+        if type(value) is not int or value < 0:
+            raise RustDOSProbeError("Rust-DOS did not report a monotonic guest clock")
+        return value
+
+    def _paused_status(self):
+        # Even an expired script must suspend the guest or reap the process.
+        with self.probe.request_budget(None):
+            return self._confirm_pause()
+
+    def _confirm_pause(self):
+        # A real breakpoint, watch or DOS exit may win the race with pause.
+        try:
+            self.probe.pause(timeout=2.0)
+        except RustDOSProbeError:
+            status = self.probe.status(timeout=2.0)
+            if status.get("paused") is not True:
+                raise
+            return status
+        status = self.probe.status(timeout=2.0)
+        if status.get("paused") is not True:
+            raise RustDOSProbeError("Rust-DOS did not confirm a paused machine")
+        return status
+
+    @staticmethod
+    def _check_program(status):
+        # A restored exit snapshot has a new stop reason but no program.
+        if status.get("program") == "" or (
+                (status.get("stop") or {}).get("reason") == "program_exit" and not status.get("program")):
+            raise ValueError("DOS program has ended; load a checkpoint or stop the session")
+
+    @staticmethod
+    def _stop_outcome(status, fallback):
+        stop = status.get("stop") or {}
+        reason = stop.get("reason")
+        if reason == "program_exit" and status.get("program") == "":
+            return "guest_tsr" if (stop.get("exit") or {}).get("resident") else "guest_exit"
+        return fallback if reason in ("pause", "request", None) else reason
+
+    def _describe_run_stop(self, result):
+        if result.get("stop_reason"):
+            return
+        stop = result["status"].get("stop") or {}
+        outcome = result["outcome"]
+        if outcome == "breakpoint" and stop.get("breakpoint"):
+            identifier = stop["breakpoint"]
+            result["stop_reason"] = dict(kind=outcome, breakpoint_id=identifier,
+                                         registers_stage="before-instruction")
+            result["breakpoint_id"] = identifier
+        elif outcome == "watchpoint" and (stop.get("watch") or {}).get("addr"):
+            identifier = "wp:" + stop["watch"]["addr"]
+            requested = identifier in getattr(self, "_data_breakpoints", set())
+            result["stop_reason"] = dict(kind="breakpoint" if requested else outcome,
+                                         native_kind=outcome, breakpoint_id=identifier,
+                                         observation="value_change", watch=stop["watch"])
+            result["breakpoint_id"] = identifier
+            result["watchpoint_id"] = identifier
+
+    def run(
+        self, *, timeout_ms=10000, guest_ms=None, fast_forward=False, stop_on_hook=False
+    ):
+        from .debugger import bounded
+
+        bounded(timeout_ms, "timeout_ms", 1, 600000)
+        if guest_ms is not None:
+            bounded(guest_ms, "guest_ms", 1, 3600000)
+        if type(fast_forward) is not bool:
+            raise ValueError("fast_forward must be boolean")
+        if type(stop_on_hook) is not bool:
+            raise ValueError("stop_on_hook must be boolean")
+        if getattr(self, "_access_points", None):
+            return self._run_access(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
+        if getattr(self, "_hooks", None):
+            result = self._run_with_hooks(guest_ms, timeout_ms, fast_forward, stop_on_hook)
+            self._event("run", result)
+            return result
+        return self._run_once(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
+
+    def _run_once(self, *, guest_ms, timeout_ms, fast_forward):
+        if getattr(self, "_overlay", None):
+            return self._run_overlay(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
+        if self.deterministic and guest_ms is not None:
+            return self._run_deterministic(guest_ms=guest_ms, timeout_ms=timeout_ms,
+                                           fast_forward=fast_forward)
+        initial = self._raw_status()
+        if initial.get("paused") is not True:
+            initial = self._paused_status()
+        self._check_program(initial)
+        before_ns = self._guest_ns(initial)
+        started = time.monotonic()
+        deadline = started + timeout_ms / 1000
+        outcome = "timeout"
+        try:
+            self.probe.resume(timeout=min(2.0, max(0.1, timeout_ms / 1000)))
+            while (remaining := deadline - time.monotonic()) > 0:
+                try:
+                    status = self.probe.status(timeout=min(2.0, remaining))
+                except RustDOSProbeError:
+                    if time.monotonic() >= deadline:
+                        break
+                    raise
+                if status.get("paused") is True:
+                    outcome = "pause"
+                    break
+                if guest_ms is not None and self._guest_ns(status) - before_ns >= guest_ms * 1_000_000:
+                    outcome = "guest_time"
+                    break
+                time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
+            if outcome != "pause":
+                status = self._paused_status()
+        except BaseException as error:
+            try:
+                self._paused_status()
+            except BaseException as cleanup_error:
+                error.add_note(f"Could not confirm pause: {cleanup_error}")
+                self._close_after_error(error)
+            raise
+
+        elapsed_ns = self._guest_ns(status) - before_ns
+        if elapsed_ns < 0:
+            raise RustDOSProbeError("Rust-DOS guest clock moved backwards")
+        outcome = self._stop_outcome(status, outcome)
+        result = {
+            "run": self.run_id, "backend": "rust-dos",
+            "outcome": outcome, "state": "paused", "timed_out": outcome == "timeout",
+            "guest_ms": guest_ms, "requested_guest_ms": guest_ms,
+            "guest_elapsed_ms": elapsed_ns / 1_000_000,
+            "host_elapsed_ms": round((time.monotonic() - started) * 1000, 3),
+            "fast_forward_requested": fast_forward, "fast_forward_effective": False,
+            "status": status, "hook_hits": [],
+        }
+        self._describe_run_stop(result)
+        self._event("run", result)
+        return result
+
+    def wait(self, observations, until, *, guest_ms, slice_ms=50, timeout_ms=10000,
+             fast_forward=False, max_polls=1000, timeout_screenshot="wait-timeout.png"):
+        from .debug_wait import wait_until
+
+        if self._raw_status().get("paused") is not True:
+            raise ValueError("Pause before starting an observation wait")
+        return wait_until(self, observations, until, guest_ms=guest_ms, slice_ms=slice_ms,
+                          timeout_ms=timeout_ms, fast_forward=fast_forward, max_polls=max_polls,
+                          timeout_screenshot=timeout_screenshot)
+
+    def resume(self, *, timeout_ms=None, guest_ms=None):
+        if timeout_ms is not None or guest_ms is not None:
+            return self.run(timeout_ms=10000 if timeout_ms is None else timeout_ms, guest_ms=guest_ms)
+        self._check_program(self._raw_status())
+        self._require_native_execution()
+        self._require_direct_fetch()
+        if getattr(self, "_hooks", None):
+            raise ValueError("Use a bounded run to dispatch Rust-DOS hooks")
+        self.probe.resume()
+        status = self.status()
+        self._event("resume", status)
+        return status
+
+    def pause(self, *, timeout_ms=10000):
+        from .debugger import bounded
+
+        bounded(timeout_ms, "timeout_ms", 1, 600000)
+        if self._raw_status().get("paused") is not True:
+            self.probe.pause(timeout=timeout_ms / 1000)
+        status = self.status()
+        if not status["paused"]:
+            raise RustDOSProbeError("Rust-DOS did not confirm pause")
+        self._event("pause", status)
+        return status
+
+    def step(self, count=1, *, timeout_ms=30000):
+        from .debugger import bounded
+
+        bounded(count, "count", 1, 1000000)
+        bounded(timeout_ms, "timeout_ms", 1, 600000)
+        if getattr(self, "_access_points", None):
+            return self._run_access(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, requested=count)
+        self._check_program(self._raw_status())
+        if getattr(self, "_overlay", None):
+            return self._run_overlay(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, count=count)
+        return self._step_native(count, timeout_ms=timeout_ms)
+
+    def _step_native(self, count, *, timeout_ms, if_state_seq=None):
+        try:
+            reply = self.probe.step(count, timeout=timeout_ms / 1000, if_state_seq=if_state_seq)
+            if reply.get("paused") is not True:
+                raise RustDOSProbeError("Rust-DOS did not confirm a paused step")
+        except BaseException as error:
+            try:
+                self._paused_status()
+            except BaseException as cleanup:
+                error.add_note(f"Could not confirm pause after step: {cleanup}")
+                self._close_after_error(error)
+            raise
+        result = {**reply, "run": self.run_id, "backend": "rust-dos", "state": "paused",
+                  "completed": reply.get("reason") == "step"}
+        if reply.get("reason") == "program_exit":
+            status = self._raw_status()
+            if (status.get("paused") is not True or (status.get("stop") or {}).get("exit") != reply.get("exit")
+                    or status.get("stop_seq") != reply.get("stop_seq")):
+                raise RustDOSProbeError("Program exit changed during step readback")
+            result.update(outcome=self._stop_outcome(status, "program_exit"), status=status)
+        self._event("step", result)
+        return result
+
+    def keyboard_type(self, text, *, hold_ms=40, gap_ms=40):
+        from .keyboard_input import validate_keyboard
+        validate_keyboard(text=text, hold_ms=hold_ms, gap_ms=gap_ms)
+        if (hold_ms, gap_ms) != (40, 40):
+            raise ValueError("Rust-DOS uses native text pacing")
+        if getattr(self, "_keyboard_leases", {}):
+            raise ValueError("Release held keyboard leases before typing text")
+        self._check_program(self._raw_status())
+        return self._input_result("keyboard-type", self.probe.type_text(text), length=len(text))
+
+    def script(self, script=None, *, script_id=None, timeout_ms=60000):
+        from .debugger import DebugSession
+        from .operation_budget import request_deadline
+
+        # Reuse the stored-script version and content checks, result bindings,
+        # failure cleanup and artifact format of the foreground DOS workspace.
+        if not self._history:
+            raise ValueError("Scripts require a project database")
+        deadline = request_deadline(self, timeout_ms)
+        with self.probe.request_budget(deadline):
+            return DebugSession.script(self, script, script_id=script_id, timeout_ms=timeout_ms)
+
+    def screen_text(self):
+        return {
+            "run": self.run_id,
+            "backend": "rust-dos",
+            "text": self.probe.screen_text(),
+        }
+
+    def close(self):
+        if self.closed:
+            return {"closed": True, "already_closed": True}
+        self.closed = True
+        failures = []
+
+        def cleanup(action):
+            try:
+                return action()
+            except BaseException as error:
+                failures.append(error)
+
+        if self.probe is not None:
+            self.probe.before_mutation = None
+            cleanup(self.probe.close)
+        code = self.probe.returncode if self.probe is not None else None
+        result = {"closed": True, "process_reaped": code is not None, "returncode": code}
+        if getattr(self, "_viewer", None) is not None:
+            result["viewer"] = cleanup(self._viewer.close)
+        if self._launch_alias is not None:
+            result["alias"] = cleanup(self._launch_alias.close)
+        live = getattr(self.project, "_live_debuggers", None)
+        if live is not None and self in live:
+            live.remove(self)
+        if self._history:
+            from .project import now
+
+            def end_run():
+                with self.project.transaction(True):
+                    self.project.db.execute(
+                        "UPDATE debug_runs SET ended=?,state=? WHERE id=?",
+                        (now(), result["state"], self.run_id),
+                    )
+
+            result["state"] = "failed" if failures else "closed"
+            cleanup(lambda: self._event("close", result))
+            cleanup(end_run)
+        if failures:
+            for other in failures[1:]:
+                failures[0].add_note(f"Additional Rust-DOS cleanup failure: {other}")
+            raise failures[0]
+        return result

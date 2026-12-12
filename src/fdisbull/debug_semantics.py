@@ -1,7 +1,20 @@
 """Additive observation contracts. Native evidence is never replaced."""
 
 
-def contract(backend):
+def contract(backend, *, deterministic=False):
+    if backend=='rust-dos':
+        return {'format':'fdisbull-debug-semantics-1','backend':backend,
+                'native_hooks_available':True,
+                'hook_dispatch':'paused_rpc',
+                'instruction_access_stage':'checked scalar operand, native fetch and post-step readback',
+                'execution_breakpoint_stage':'before-instruction',
+                'watchpoint_stage':'observed value change, instruction completion unknown',
+                'trace_registers_stage':'before-instruction',
+                'trace_completion':'observed instruction bytes and registers, completion unknown',
+                'timing':('native guest millisecond boundaries, measured elapsed time, no acceleration'
+                          if deterministic else 'polled emulated time with bounded host wait, no acceleration'),
+                'address_context':'static DOS addresses use the program entry displacement',
+                'guest_exit_reporting':'program_exit stops include child programs, guest_exit returns to the shell'}
     if backend=='scummvm-kyra':
         return {'format':'fdisbull-debug-semantics-1','backend':backend,
                 'native_hooks_available':False,

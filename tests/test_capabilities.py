@@ -271,3 +271,22 @@ def test_mutating_returned_common_catalog_does_not_expand_fixed_file_reads():
     assert (
         "../unadmitted-input" not in catalog(second)["uil.common-desktop"]["providers"]
     )
+
+
+def test_rust_dos_discovery_is_read_only(tmp_path, capsys, monkeypatch):
+    program = tmp_path / "rust-dos"
+    monkeypatch.setattr("shutil.which", lambda name: sys.executable)
+    assert main(["capabilities", "--rust-dos", str(program)]) == 0
+    report = json.loads(capsys.readouterr().out)["result"]
+    assert report["dependencies"]["rust-dos"]["status"] == "not_found"
+    assert catalog(report)["debug.rust-dos"]["availability"] == "missing_dependencies"
+    program.write_text("#!/bin/sh\nexit 1\n")
+    program.chmod(0o700)
+    reply = respond({"method": "capabilities", "params": {"rust_dos": str(program)}})
+    result = reply["result"]
+    assert result["dependencies"]["rust-dos"] == {
+        "kind": "executable", "status": "detected", "selection": "explicit",
+        "path": str(program), "version": None, "validation": "not_executed"}
+    item = catalog(result)["debug.rust-dos"]
+    assert item["runtime_validation"] == "not_run" and item["maturity"] == "experimental"
+    assert "cli:debug --backend rust-dos" in item["interfaces"]

@@ -84,7 +84,11 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
     def debugger(self, executable, game_dir, *, version=None, backend=None, kernel=None,
                  initramfs=None, files=None, boot_timeout_ms=240000, state=None, remote_server=None, window=False,_on_spawn=None,
                  spatial_mode=None, fair_play=False, memory_mib=None, dot_mode=None, game_id=None, language=None, platform=None,
-                 guest_profile=None):
+                 guest_profile=None, deterministic=False, real_mode=False):
+        if type(real_mode) is not bool or (real_mode and backend != 'rust-dos'):
+            raise ValueError('real_mode requires a Boolean and the Rust-DOS backend')
+        if type(deterministic) is not bool or (deterministic and backend != 'rust-dos'):
+            raise ValueError('deterministic requires a Boolean and the Rust-DOS backend')
         if guest_profile is not None and backend != 'qemu-machine':
             raise ValueError('guest_profile requires the qemu-machine full-system backend')
         if dot_mode is not None:
@@ -120,6 +124,15 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                                     boot_timeout_ms=boot_timeout_ms, _on_spawn=_on_spawn)
         if game_id is not None:
             raise ValueError('game_id requires a ScummVM backend')
+        if backend == 'rust-dos':
+            if any(x is not None for x in (kernel, initramfs, files, state, remote_server)):
+                raise ValueError('rust-dos requires an original DOS launch')
+            from .rust_dos_backend import RustDOSSession
+            return RustDOSSession(
+                self, executable, game_dir, version=version, deterministic=deterministic, real_mode=real_mode,
+                spatial_mode=spatial_mode, fair_play=fair_play, window=window,
+                boot_timeout_ms=boot_timeout_ms, _on_spawn=_on_spawn,
+            )
         if spatial_mode is None: spatial_mode = 'physical' if fair_play else 'assisted'
         validate_mode(spatial_mode, fair_play)
         if (spatial_mode != 'assisted' or fair_play) and (backend not in (None, 'dosbox') or self.meta['format'] in ('PE','NE')):
@@ -211,6 +224,9 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if hashlib.sha256(data).hexdigest()!=row['sha256']:
             raise ValueError('Stored state hash mismatch')
         metadata=json.loads(row['metadata'])
+        if metadata.get('format')=='rust-dos-native':
+            from .rust_dos_checkpoints import state_info
+            return state_info(row, data, metadata)
         if metadata.get('format')=='scummvm-agi-native-slot-v1':
             return {'artifact':artifact,'version':row['version'],'sha256':row['sha256'],'size':len(data),
                     'metadata':metadata,'exact_vm_checkpoint':False}
@@ -233,7 +249,14 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             raise ValueError('State edits require at most 64 memory edits and a register mapping')
         _file_name(name)
         pe=info['metadata'].get('format')=='fdisbull-qemu-native-1'
-        if pe:
+        rust=info['metadata'].get('format')=='rust-dos-native'
+        if rust:
+            if backend not in (None,'rust-dos'):
+                raise ValueError('Rust-DOS checkpoints require the rust-dos backend')
+            from .rust_dos_checkpoints import validate_edits,apply_edits
+        elif backend=='rust-dos':
+            raise ValueError('Expected a Rust-DOS native checkpoint')
+        elif pe:
             from .wine_state import validate_edits,apply_edits
         else:
             from .debug_state import validate_edits,apply_edits
@@ -241,7 +264,9 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if not memory and not registers:
             raise ValueError('A state fork requires at least one explicit edit')
         options=dict(backend=backend,kernel=kernel,initramfs=initramfs,boot_timeout_ms=boot_timeout_ms,window=window)
-        if pe:
+        if rust:
+            options.update(backend='rust-dos',deterministic=info['deterministic'],real_mode=info['real_mode'])
+        elif pe:
             options['state']=artifact
             # A state binds every explicitly uploaded asset, not only its EXE.
             # Reuse that allowlist and let launch reverify each source hash.
@@ -249,7 +274,10 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         elif backend=='dosbox-qemu':
             options['files']=[item['path'] for item in info['metadata'].get('source_files',info['metadata']['files'])]
         with self.debugger(executable,game_dir,version=info['version'],**options) as debug:
-            if not pe:debug.load_state(artifact)
+            if rust:
+                debug.load_state(artifact, expected_sha256=info['sha256'])
+            elif not pe:
+                debug.load_state(artifact)
             edits = apply_edits(debug,memory,registers)
             debug._state_provenance = {'parent_artifact':artifact,'parent_sha256':info['sha256'],'edits':edits,
                                       **({'target_execution_during_edits':False,'guest_services_running':True} if pe else {'guest_execution_during_edits':False})}
@@ -322,8 +350,8 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
     native_hooks_available = True
     @property
     def script_operations(self):
-        from .debug_script import OPERATIONS, ENGINE_OPERATIONS
-        return (set(OPERATIONS)|{'assert'})-{'write-memory','write-registers'}-set(ENGINE_OPERATIONS)
+        from .debug_script import OPERATIONS, ENGINE_OPERATIONS, RUST_DOS_OPERATIONS
+        return (set(OPERATIONS)|{'assert'})-{'write-memory','write-registers'}-set(ENGINE_OPERATIONS)-set(RUST_DOS_OPERATIONS)
 
     """One explicitly owned emulator; closing the project also closes sessions."""
     def __init__(self, project, executable, game_dir, *, version=None,window=False,_on_spawn=None,
@@ -1242,6 +1270,9 @@ class DebugWorkspace:
                    'debug-memory-rule-tick':'memory_rule_tick','debug-memory-rule-run':'memory_rule_run',
                    'debug-desqview-observe':'desqview_observe',
                    'debug-memory-translation':'memory_translation','debug-qemm-observe':'qemm_observe',
+                   'debug-input-result':'input_result',
+                   'debug-screen-text':'screen_text','debug-mouse-down':'mouse_down',
+                   'debug-mouse-up':'mouse_up','debug-mouse-move':'mouse_move',
                    'debug-status':'status','debug-registers':'registers','debug-breakpoint':'breakpoint','debug-delete-breakpoint':'delete_breakpoint',
                    'debug-engine-state':'engine_state','debug-write-engine-state':'write_engine_state',
                    'debug-read-variable':'read_variable','debug-write-variable':'write_variable',
@@ -1280,7 +1311,10 @@ class DebugWorkspace:
         methods.update({'debug-workflow-observe':'workflow_observe','debug-workflow-act':'workflow_act',
                         'debug-text-observe':'text_observe','debug-text-act':'text_act','debug-assisted-travel':'assisted_travel'})
         methods.update({'debug-spatial-policy':'spatial_policy','debug-spatial-action':'spatial_action'})
-        context=params.pop('context',None)
+        # Movement may receive a structured observation predicate under the
+        # same key as the optional execution-context selector.
+        predicate = method == 'debug-move' and isinstance(params.get('context'), dict)
+        context = None if predicate else params.pop('context', None)
         if method=='debug-stop':
             if params:
                 raise ValueError('Unexpected stop options')

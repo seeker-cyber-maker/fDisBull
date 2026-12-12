@@ -82,6 +82,13 @@ def encoded(value):
 
 def video_signature(metadata):
     result={k:metadata[k] for k in ('width','height','source_bpp','double_width','double_height')}
+    if metadata.get('backend')=='rust-dos':
+        for key in ('source_sha256','emulator_sha256'):
+            if not isinstance(metadata.get(key),str) or not re.fullmatch('[0-9a-f]{64}',metadata[key]):
+                raise ValueError('Rust-DOS scenes require source and emulator identity')
+        result.update(backend='rust-dos',source_sha256=metadata['source_sha256'],
+                      emulator_sha256=metadata['emulator_sha256'],mode_id=metadata['mode_id'],
+                      runtime_profile=metadata['runtime_profile'])
     if metadata.get('coordinate_space')=='client-native-pixels' and metadata.get('backend'):
         source=metadata.get('source_sha256')
         if not isinstance(source,str) or not re.fullmatch('[0-9a-f]{64}',source):
@@ -509,7 +516,7 @@ class SceneHandle:
         reads=ObservationReads(d)
         try:
             status=getattr(d,'status',None)
-            if (status() if callable(status) else d.call('session.status'))['state']!='stopped':
+            if (status() if callable(status) else d.call('session.status'))['state']!=getattr(d,'scene_stopped_state','stopped'):
                 raise ValueError('Scene checks require a paused guest')
             specs=list(_predicates(doc))+[s['definition']['match'] for s in others]+([extra] if extra else [])
             coordinates=sorted(set().union(*(points(v) for v in specs)))

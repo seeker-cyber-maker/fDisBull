@@ -46,7 +46,9 @@ fdisbull debug dinopark.fdb --executable /path/to/patched/dosbox-x --game-dir /p
 For `serve`, add `"window":true` to `debug-launch` parameters; in Python use
 `project.debugger(executable, game_dir, version=1, window=True)`. The native
 DOSBox IDA endpoint also accepts `--dot-mode` (`--window` remains an alias) / `window=True`. State-fork launches
-accept the same option. Other backends reject it. The agent remains the sole
+accept the same option. [Rust-DOS](../experimental/rust-dos/README.md)
+uses a separate watch-only viewer for paused frames. The native DOSBox
+requirements below apply to its own SDL window. The agent remains the sole
 source of guest keyboard and mouse input; window events do not provide manual
 game control. The target starts stopped at entry, and an image updates only as
 agent commands run the guest. Closing the window can terminate the owned
