@@ -18,6 +18,13 @@ from .debug_timeline import (FrameTimelineSessionMixin, _encoded, _sha, timeline
 from .rust_dos_probe import RustDOSProbeError
 
 
+# Stock until_ms stops at whole guest milliseconds. Do not speculate and
+# restore to refine a coarse sample: native loads clear remote input and
+# breakpoints, and frames_drawn itself is not part of the saved machine.
+_SAMPLE_MS = 1
+_MAX_SAMPLES = 640  # Preserve the old 128 x 5 ms nominal guest-time budget.
+
+
 class RustDOSTimelineMixin(FrameTimelineSessionMixin):
     _timeline_taps = True
     _timeline_kind = "observed-draw"
@@ -29,6 +36,7 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
     def _timeline_before_call(self, method, params=None):
         if not getattr(self, "_timeline_depth", 0):
             self._frame_input_ops = []
+            self._frame_pending_ops = []
         super()._timeline_before_call(method, params)
 
     def _timeline_native(self):
@@ -90,7 +98,7 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
             raise ValueError("Rust-DOS timeline checkpoints require paired down/up edges for at most one key per draw")
         if history is not None and edges and history["current_dirty"]:
             raise ValueError("Advance before queuing another timeline tap")
-        if len(getattr(self, "_frame_input_ops", ())) >= 32:
+        if len(getattr(self, "_frame_input_ops", ())) + len(getattr(self, "_frame_pending_ops", ())) >= 32:
             raise ValueError("Advance before queuing more frame batches")
         if not normalized:
             return dict(frame_keys=sorted(held), queued=0)
@@ -127,45 +135,73 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
             raise RustDOSProbeError("Missing native frames_drawn counter")
         return count
 
+    def _draw_input_receipts(self, status):
+        # The native queue excludes End sentinels. The next input tick can
+        # fall several draws later. Poll only by op ID, never resend edges
+        # or advance beyond a draw to obtain a completion acknowledgement.
+        pending = getattr(self, "_frame_pending_ops", ())
+        queued = getattr(self, "_frame_input_ops", ())
+        receipts = []
+        for op in (*pending, *queued):
+            result = self.input_result(op)
+            native = result["native"]
+            delivered_ns = None
+            if result["delivered"]:
+                delivered_ns = native["end"].get("emu_ns")
+                if type(delivered_ns) is not int or not 0 <= delivered_ns <= self._guest_ns(status):
+                    raise RustDOSProbeError("Invalid frame input delivery clock")
+            elif (result["state"] != "pending" or native.get("error") is not None
+                  or native.get("end") is not None or native.get("superseded_by") is not None):
+                raise RustDOSProbeError("Frame input failed")
+            receipts.append(dict(op=op, state=result["state"], delivered=result["delivered"],
+                                 delivered_ns=delivered_ns, follow_up=op in pending))
+        self._frame_input_ops = []
+        self._frame_pending_ops = [r["op"] for r in receipts if not r["delivered"]]
+        return receipts
+
     def _timeline_step(self, history=None):
         initial = self._raw_status()
         before = self._draw_count(initial)
-        # Bound non-drawing programs even when the host budget is large.
-        for sample in range(1, 129):
+        previous = initial
+        transition = None
+        for sample in range(1, _MAX_SAMPLES + 1):
             remaining = int((self.probe._request_deadline - time.monotonic()) * 1000)
             if remaining <= 0:
                 raise TimeoutError("Draw observation deadline expired")
-            step = self._run_deterministic(guest_ms=5, timeout_ms=remaining, fast_forward=False)
+            step = self._run_deterministic(guest_ms=_SAMPLE_MS, timeout_ms=remaining, fast_forward=False)
             status = step["status"]
             if step["outcome"] != "guest_time":
                 self._interrupt_draw(status, "Draw observation interrupted by " + step["outcome"])
             after = self._draw_count(status)
-            if after - before not in (0, 1):
+            if after - before not in (0, 1) or (transition is not None and after == before):
                 self._interrupt_draw(status, "Native draw counter skipped or regressed")
             if type(status.get("input_queue")) is not int or status["input_queue"] < 0:
                 raise RustDOSProbeError("Missing native input queue count")
-            if after == before or status["input_queue"]:
+            if after == before:
+                previous = status
                 continue
-            # The queue excludes End sentinels. An operation can still be
-            # pending until the next input tick after the last scan code.
-            receipts = []
-            for op in getattr(self, "_frame_input_ops", ()):
-                result = self.input_result(op)
-                if not result["delivered"] and result["state"] != "pending":
-                    raise RustDOSProbeError("Frame input failed")
-                receipts.append(dict(op=op, state=result["state"], delivered=result["delivered"]))
-            self._frame_input_ops = []
+            if transition is None:
+                # Bracket the counter change with actual paused clocks. An
+                # instruction may run past the requested millisecond tick.
+                transition = dict(last_unchanged_ns=self._guest_ns(previous),
+                                  first_changed_ns=self._guest_ns(status),
+                                  sample=sample)
+            if status["input_queue"]:
+                continue
+            receipts = self._draw_input_receipts(status)
             meta, _ = self._frame()
-            if meta["state_revision"] != status["state_seq"]:
+            if meta["state_revision"] != status["state_seq"] or meta["frames_drawn"] != after:
                 raise RustDOSProbeError("Draw changed before screenshot")
             if history is not None:
                 history["last_native_frame_id"] = meta["frame_id"]
             return dict(unit=self._timeline_unit, completed=True, exact_renderer_boundary=False,
                         state="paused", frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"],
                         frames_drawn_before=before, frames_drawn=after, samples=sample, inputs=receipts,
+                        draw_observation=transition,
+                        input_drain_ns=self._guest_ns(status) - transition["first_changed_ns"],
                         guest_start_ns=self._guest_ns(initial), guest_stop_ns=self._guest_ns(status),
                         state_revision=status["state_seq"], stop_seq=status["stop_seq"], op=step["op"])
-        self._interrupt_draw(status, "No single draw observed within 128 deterministic samples")
+        self._interrupt_draw(status, f"No single draw observed within {_MAX_SAMPLES} deterministic samples")
 
     def _timeline_checkpoint(self, history):
         status = self._raw_status()
@@ -189,14 +225,32 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
         return dict(meta, format="png", encoding="png", sha256=_sha(data),
                     png_base64=base64.b64encode(data).decode(), exact_renderer_boundary=False)
 
+    def _timeline_materialize(self, history, point):
+        checkpoint = super()._timeline_materialize(history, point)
+        # The validated envelope binds these pixels to the native payload.
+        # frame_id includes the runtime epoch and must change after a load.
+        if point["image"] is not None:
+            checkpoint["display"] = point["image_metadata"]
+        return checkpoint
+
     def _timeline_restore(self, checkpoint):
         metadata = checkpoint["metadata"]
+        # Native input operations belong to the prior runtime epoch only.
+        unconfirmed = [*getattr(self, "_frame_pending_ops", ()), *getattr(self, "_frame_input_ops", ())]
         restored = self._restore_native_checkpoint(dict(checkpoint, version=self.version["id"]))
         self._frame_input_ops = []
+        self._frame_pending_ops = []
         status = self._raw_status()
         if status.get("paused") is not True or self._draw_snapshot(status) != metadata["draw_snapshot"]:
             raise RustDOSProbeError("Timeline CPU or clock readback mismatch")
-        return restored
+        display = checkpoint.get("display")
+        if display is not None:
+            meta, _ = self._frame()
+            fields = ("width", "height", "video_mode", "frame_sha256")
+            if (meta["state_revision"] != status["state_seq"]
+                    or any(meta[k] != display[k] for k in fields)):
+                raise RustDOSProbeError("Timeline display readback mismatch")
+        return dict(restored, display_verified=display is not None, unconfirmed_input_ops=unconfirmed)
 
     @timeline_locked
     def timeline_advance(self, frames=1, inputs=None, timeout_ms=10000):
@@ -219,4 +273,5 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
     @timeline_locked
     def timeline_status(self):
         return dict(super().timeline_status(), exact_renderer_boundary=False,
-                    counter="activity.frames_drawn", sample_ms=5, max_samples_per_draw=128)
+                    pending_input_receipts=list(getattr(self, "_frame_pending_ops", ())),
+                    counter="activity.frames_drawn", sample_ms=_SAMPLE_MS, max_samples_per_draw=_MAX_SAMPLES)

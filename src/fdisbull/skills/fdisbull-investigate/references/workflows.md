@@ -94,17 +94,23 @@ back mounted host files or external services.
 - **Rust-DOS control limits.** Native watches stop on changed values. To
   include unchanged writes or reads, start near the target instruction and
   use `debug-breakpoint` with `view: "instruction"` and `access: "w"`, `"r"`
-  or `"rw"`. Remove other controls and layers first. Each bounded run examines
-  up to 128 qualified instructions. It can follow direct local branches,
-  near calls and returns, word pushes and pops, selected scalar operations,
-  and byte or word string operations. REP copies, fills and conditional
-  comparisons cover up to 256 bytes per operand. Stops occur after the
-  instruction. Check `stop_reason.data_accesses` for both sides of a copy
+  or `"rw"`. Add `"x"` in the same view for an analyzed PC. Remove native
+  controls and layers first. Each bounded run or step checks up to 128
+  transitions. These include direct local branches, near calls and returns,
+  word stack operations and selected scalar and string operations. REP
+  copies, loads, fills and comparisons cover up to 256 bytes per operand.
+  The instruction view stops after the native instruction. For partial REP
+  stops use `view: "dosbox-rep"` for the usual four-element groups or
+  `"rep-element"` to expose each visit. Both modes change CX and IP while
+  paused. Check `rep_restarts` for those edits. DOSBox-X CPU slices can
+  end a group early. Use `stop_reason.data_accesses` for both sides of a copy
   and `matched_operand_indices` for the ranges that fired. A register substitution
   under an execute layer is a debugger action with zero guest cycles. It
   cannot establish that the CPU fetched patched bytes. Use a RAM layer for a
   guest-visible patch. A full restore clears controls. Restoring an experiment
-  also rebuilds its captured controls and hook counts.
+  also rebuilds its captured controls and hook counts. For checked points,
+  use fresh bindings from `$controls.breakpoints.OLD_ID.breakpoint_id` and
+  compare with an empty layer stack.
 - **Anchor Stones:** full native saved states use `debug-save-anchor-stone`,
   `debug-load-anchor-stone` and offline `debug-anchor-stone-info` (legacy state
   method names remain compatible; see `docs/ANCHOR_STONES.md`).
@@ -118,7 +124,9 @@ back mounted host files or external services.
   input or execution invalidates the cursor; frame cadence depends on the guest
   video mode rather than an assumed 60 Hz. Rust-DOS instead records observed
   draw increments (`exact_renderer_boundary: false`) at later CPU stops.
-  Schedule at most one paired key tap per draw and restore complete states.
+  Inspect `draw_observation` for the time interval. Schedule at most one
+  paired key tap per draw. A pending receipt can complete on a later draw.
+  Check `delivered_ns` before attributing effects and restore complete states.
 - **Bounded next-fetch DOS rewind:** `debug-rewind-start`, `debug-rewind-record`,
   `debug-rewind-status` and `debug-rewind` step across recorded next-fetch
   states without instruction-retirement claims (`docs/DEBUGGER_REWIND.md`).

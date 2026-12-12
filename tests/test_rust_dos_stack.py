@@ -89,7 +89,10 @@ def test_reject_unqualified_ss(field, value):
         check_stack_segment(raw, 0x1000)
 
 
-@pytest.mark.parametrize("code,sp", [("50", 1), ("58", 0xfffe), ("c20200", 0xfffc)])
+@pytest.mark.parametrize("code,sp", [
+    ("50", 1), ("58", 0xfffe), ("c20200", 0xfffc),
+    ("60", 15), ("61", 0xfff0), ("9c", 1),
+])
 def test_reject_stack_wrap_before_read(code, sp):
     data = bytes.fromhex(code)
     with pytest.raises(UnqualifiedBoundary, match="wrap"):
@@ -97,7 +100,7 @@ def test_reject_stack_wrap_before_read(code, sp):
 
 
 @pytest.mark.parametrize("code", ["54", "5c", "6650", "2e58", "f3c3", "ff16f000",
-                                  "9a00000000", "ff36f000", "8f06f000", "0e", "17"])
+                                  "2e60", "6761", "f39c", "9a00000000", "ff36f000", "8f06f000", "0e", "17"])
 def test_reject_unsupported_forms_before_read(code):
     data = bytes.fromhex(code)
     with pytest.raises(UnqualifiedBoundary, match="aliases|Unsupported"):
@@ -113,3 +116,75 @@ def test_plain_return_reads_call_word(machine):
     operand = stop["stop_reason"]["data_access"]
     assert operand["mnemonic"] == "RET" and operand["before_hex"] == operand["after_hex"] == "0601"
     assert machine.registers()["ip"] == "0106"
+
+
+FRAME_PROGRAM = bytes.fromhex(
+    "bc8001 b81111 b92222 ba3333 bb4444 bd5555 be6666 bf7777 "
+    "3d1111 9c 60 "  # CMP AX,1111h, PUSHF, PUSHA
+    "66b8ffff3412 bf0000 61 ebfe"  # Change EAX and DI, then POPA
+).ljust(0x80, b"\0")
+FRAME = "7777666655557e014444333322221111"
+
+
+@pytest.mark.skipif(not (os.environ.get("RUST_DOS_BIN") and os.environ.get("FDISBULL_DOSBOX")),
+                    reason="requires RUST_DOS_BIN and FDISBULL_DOSBOX")
+@pytest.mark.parametrize("real_mode", [False, True])
+def test_paired_flags_and_register_frame(tmp_path, real_mode):
+    game = tmp_path / "guest"
+    game.mkdir()
+    path = game / "FRAME.COM"
+    path.write_bytes(FRAME_PROGRAM)
+    with Project.create(tmp_path / "frame.fdb", path, image="com") as project:
+        project.analyze()
+        for backend in ("dosbox", "rust-dos"):
+            rust = backend == "rust-dos"
+            executable = os.environ["RUST_DOS_BIN" if rust else "FDISBULL_DOSBOX"]
+            with project.debugger(executable, game, backend=backend, deterministic=rust,
+                                  real_mode=real_mode and rust) as d:
+                d.breakpoint("1000:016e", length=18, access="rw", view="instruction" if rust else "static")
+                if rust:
+                    discarded = d.breakpoint("1000:0174", length=2, access="r", view="instruction")
+                for mnemonic, ip, sp, spans in [
+                    ("PUSHF", 0x11c, 0x17e, [(0x17e, 2)]),
+                    ("PUSHA", 0x11d, 0x16e, [(0x16e, 16)]),
+                    ("POPA", 0x127, 0x17e, [(0x16e, 6), (0x176, 8)]),
+                ]:
+                    stop = d.run(timeout_ms=10000)
+                    assert stop["outcome"] == "breakpoint"
+                    regs = d.registers()
+                    assert int(regs["instruction_pointer"], 16) == ip
+                    assert int(regs["general"]["esp"], 16) & 0xffff == sp
+                    flags = bytes.fromhex(d.memory("1000:017e", length=2)["hex"])
+                    assert int.from_bytes(flags, "little") & 0x8d5 == 0x44
+                    if mnemonic != "PUSHF":
+                        assert d.memory("1000:016e", length=16)["hex"] == FRAME
+                    if rust:
+                        reason = stop["stop_reason"]
+                        assert discarded["breakpoint_id"] not in reason["breakpoint_ids"]
+                        operands = reason["data_accesses"]
+                        assert [(op["offset"], op["length"]) for op in operands] == spans
+                        assert all(op["mnemonic"] == mnemonic and op["access"] ==
+                                   ("r" if mnemonic == "POPA" else "w") for op in operands)
+                        if mnemonic == "PUSHF":
+                            assert int.from_bytes(flags, "little") == int(regs["eflags"], 16) & 0xffff
+                assert int(regs["general"]["eax"], 16) == 0x12341111
+                assert int(regs["general"]["edi"], 16) & 0xffff == 0x7777
+
+
+def test_refuse_v86_pushf_with_insufficient_iopl():
+    raw = _raw()
+    raw["system"]["mode"] = "v86"
+    raw["system"]["segments"]["ss"]["attr"] = "00f3"
+    data = b"\x9c"
+    with pytest.raises(UnqualifiedBoundary, match="IOPL"):
+        stack_plan(None, ix.Decoder(16, data).decode(), data,
+                   dict(esp=0x180, ss=0x1000, eflags=0x22202), raw)
+
+
+@pytest.mark.parametrize("code,sp", [("60", 0x18), ("61", 8)])
+def test_refuse_frame_straddling_video_memory(code, sp):
+    raw = _raw()
+    raw["system"]["segments"]["ss"].update(selector="9fff", base="0009fff0")
+    data = bytes.fromhex(code)
+    with pytest.raises(UnqualifiedBoundary, match="conventional RAM"):
+        stack_plan(None, ix.Decoder(16, data).decode(), data, dict(esp=sp, ss=0x9fff), raw)

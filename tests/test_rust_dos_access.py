@@ -16,7 +16,7 @@ PROGRAM = bytes.fromhex(
     "a3 42 01 "             # 0110 MOV [0142],AX
     "c6 06 40 01 07 "       # 0113 MOV byte [0140],7
     "66 a1 40 01 "          # 0118 MOV EAX,[0140]
-    "f3 a4 eb fe"           # 011C REP MOVSB must not execute
+    "f2 a4 eb fe"           # 011C unsupported REPNE MOVSB must not execute
 ).ljust(0x40, b"\0") + bytes.fromhex("34120000")
 
 
@@ -91,7 +91,7 @@ def test_isolated_controls_and_restore(machine):
 
 @pytest.mark.parametrize("machine", [
     bytes.fromhex(code + " eb fe") for code in (
-        "f3 a4", "0f 44 06 00 01", "f7 16 00 01", "f0 ff 06 00 01", "f3 fe 0e 00 01", "64 a1 00 01", "a1 ff ff", "cd 21",
+        "f2 a4", "0f 44 06 00 01", "f7 16 00 01", "f0 ff 06 00 01", "f3 fe 0e 00 01", "64 a1 00 01", "a1 ff ff", "cd 21",
     )
 ], indirect=True)
 def test_refuses_unqualified_instruction_before_dispatch(machine):
@@ -227,3 +227,105 @@ def test_test_operand_ignores_only_undefined_auxiliary_flag():
         for bit in (1, 4, 0x40, 0x80, 0x200, 0x800):
             with pytest.raises(UnqualifiedBoundary, match="flags readback"):
                 _verify_alu(ins, before, dict(after, eflags=after["eflags"] ^ bit), b"\x01", b"\x01")
+
+
+@pytest.mark.skipif(not (os.environ.get("RUST_DOS_BIN") and os.environ.get("FDISBULL_DOSBOX")),
+                    reason="requires paired DOS debuggers")
+def test_checked_execution_and_data_share_one_resume_boundary(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "SITES.COM"
+    binary.write_bytes(bytes.fromhex("b81111 a34001 40 a34201 40 90 ebfe").ljust(68, b"\0"))
+    with Project.create(tmp_path / "sites.fdb", binary, image="com") as project:
+        project.analyze()
+        for backend in ("dosbox", "rust-dos"):
+            rust = backend == "rust-dos"
+            view = "instruction" if rust else "static"
+            exe = os.environ["RUST_DOS_BIN" if rust else "FDISBULL_DOSBOX"]
+            with project.debugger(exe, game, backend=backend, deterministic=rust) as d:
+                sites = {ip: d.breakpoint(f"1000:{ip:04x}", view=view)["breakpoint_id"]
+                         for ip in (0x100, 0x103, 0x106, 0x10b, 0x10c)}
+                watched = d.breakpoint("1000:0140", access="w", length=4, view=view)
+                # Skip the starting PC, coalesce the store and PC at 106h,
+                # then rediscover the same breakpoint after a self-jump.
+                for ip in (0x103, 0x106, 0x10a, 0x10b, 0x10c, 0x10c):
+                    result = d.run(timeout_ms=5000)
+                    assert result["outcome"] == "breakpoint"
+                    assert int(d.registers()["instruction_pointer"], 16) == ip
+                    if rust:
+                        stop = result["stop_reason"]
+                        ids = [sites[ip]] if ip in sites else []
+                        if ids:
+                            assert stop["execution_breakpoint_ids"] == ids
+                            observation = stop["execution_boundary"]["observation"]
+                            assert observation["instruction_completed"] is False
+                        if ip in (0x106, 0x10a):
+                            ids.append(watched["breakpoint_id"])
+                            assert stop["data_access"]["changed"]
+                        assert stop["breakpoint_ids"] == ids
+                assert d.memory("1000:0140", length=4)["hex"] == "11111211"
+
+
+def test_checked_execution_requires_analyzed_site_and_unchanged_code(machine):
+    d = machine
+    for address, length in (("1000:0103", 2), ({"space": "linear", "offset": 0x10103}, 1)):
+        with pytest.raises(ValueError, match="one analyzed"):
+            d.breakpoint(address, length=length, view="instruction")
+    point = d.breakpoint("1000:0103", view="instruction")
+    assert point["bytes_verified"]
+    d.write_memory("1000:0103", "90", expected_hex="a3")
+    with pytest.raises(UnqualifiedBoundary, match="modified"):
+        d.run(timeout_ms=5000)
+    assert d.registers()["ip"] == "0103"
+
+
+@pytest.mark.parametrize("op", ["ADC", "SBB"])
+def test_all_byte_carry_inputs_against_signed_and_unsigned_arithmetic(op):
+    from fdisbull.rust_dos_access import _alu_result
+
+    sign = 1 if op == "ADC" else -1
+    for a in range(256):
+        for b in range(256):
+            for carry in (0, 1):
+                value, flags, undefined = _alu_result(op, a, b, 128, 0x202 | carry, 0)
+                full = a + sign * (b + carry)
+                signed = (a - 256 if a >= 128 else a) + sign * ((b - 256 if b >= 128 else b) + carry)
+                low = a % 16 + sign * (b % 16 + carry)
+                assert not undefined and value == full % 256
+                assert bool(flags & 1) == (not 0 <= full <= 255)
+                assert bool(flags & 0x800) == (not -128 <= signed <= 127)
+                assert bool(flags & 0x10) == (not 0 <= low <= 15)
+                assert flags & ~0x8d5 == 0x202
+
+
+@pytest.mark.skipif(not (os.environ.get("RUST_DOS_BIN") and os.environ.get("FDISBULL_DOSBOX")),
+                    reason="requires paired DOS debuggers")
+def test_paired_carry_and_borrow_data_stops(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "CARRY.COM"
+    # FF + 0 + 1 wraps, then the carry propagates into the next byte.
+    # Flip CF to borrow from the word, then consume it in a register.
+    binary.write_bytes(bytes.fromhex(
+        "b80000 f9 8016400100 8016410100 f5 831e420100 1b064401 f8 11064601 ebfe"
+    ).ljust(64, b"\0") + bytes.fromhex("ff7f0000ffff0100"))
+    with Project.create(tmp_path / "carry.fdb", binary, image="com") as project:
+        project.analyze()
+        results = {}
+        for backend in ("dosbox", "rust-dos"):
+            rust = backend == "rust-dos"
+            exe = os.environ["RUST_DOS_BIN" if rust else "FDISBULL_DOSBOX"]
+            with project.debugger(exe, game, backend=backend, deterministic=rust) as d:
+                d.breakpoint("1000:0140", access="rw", length=8)
+                rows = []
+                for mnemonic in ("ADC", "ADC", "SBB", "SBB", "ADC"):
+                    hit = d.run(timeout_ms=5000)
+                    assert hit["outcome"] == "breakpoint"
+                    if rust:
+                        assert hit["stop_reason"]["data_access"]["mnemonic"] == mnemonic
+                    regs = d.registers()
+                    rows.append((int(regs["instruction_pointer"], 16), int(regs["general"]["eax"], 16) & 0xffff,
+                                 d.memory("1000:0140", length=8)["hex"]))
+                results[backend] = rows
+        assert results["rust-dos"] == results["dosbox"]
+        assert results["rust-dos"][-1][1:] == (0, "0080ffffffff0100")

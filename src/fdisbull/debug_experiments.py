@@ -50,8 +50,22 @@ def _stop_value(run):
     if run.get('backend') == 'rust-dos':
         stop = run['status']['stop']
         # Native operation/sequence IDs and wall times change on every restore.
-        return {'outcome': run['outcome'], 'stop_reason': {
+        result = {'outcome': run['outcome'], 'stop_reason': {
             k: stop[k] for k in ('reason', 'cs_ip', 'watch', 'exit', 'exception', 'breakpoint') if k in stop}}
+        if 'access_view' in run:
+            reason = run.get('stop_reason') or {}
+            boundary = reason.get('execution_boundary') or {}
+            result['checked'] = {
+                'view': run['access_view'], 'steps': run['steps'],
+                'target': {k: boundary[k] for k in ('project_address', 'execution_bytes', 'registers')
+                           if k in boundary},
+                'operands': [{k: v for k, v in op.items() if k != 'rep_restart'}
+                             for op in reason.get('data_accesses', [])],
+                'matches': list(reason.get('matched_operand_indices', {}).values()),
+                'restarts': [{k: v for k, v in r.items() if not k.endswith('_seq')}
+                             for r in run['rep_restarts']],
+            }
+        return result
     stop = run.get('session', {}).get('stop_reason', {})
     # Native IDs change on every rearm. Preserve their full receipts in the script report.
     def without_ids(value):
@@ -355,11 +369,12 @@ class ExperimentSessionMixin:
             trial['memory'] = [self.memory(**item) for item in document['observations']]
         for record in report['steps']:
             result = record.get('result', {})
-            if record['op'] in ('registers', 'memory', 'run', 'wait') and result:
+            checked_step = record['op'] == 'step' and result and 'access_view' in result
+            if (record['op'] in ('registers', 'memory', 'run', 'wait') or checked_step) and result:
                 if record['op'] == 'wait':
                     value = {k: result[k] for k in ('complete', 'matched', 'outcome', 'last_observation')}
                     value['polls'] = [poll['values'] for poll in result['polls']]
-                elif record['op'] == 'run':
+                elif record['op'] == 'run' or checked_step:
                     value = _stop_value(result)
                 elif record['op'] == 'registers':
                     value = _register_values(result)

@@ -205,25 +205,56 @@ of interest and delete all native points and layers first.
 Replace `ACCESS_ID` with the ID from the first reply. A hit includes
 `stop_reason.data_access` with original and final bytes and the causing
 instruction. Reads and combined requests select this mode automatically.
-Each run checks at most 128 instructions in the mapped original
-image. Supported memory operations are MOV, INC, DEC, CMP, TEST, ADD, SUB,
-AND, OR and XOR with one explicit 8-, 16- or 32-bit operand and 16-bit
+Each run or step request checks at most 128 transitions in the mapped
+original image. To stop at an analyzed instruction as well, register an
+`access: "x"` point with the same explicit view. A resume checks the next
+PC after a transition. A data hit and an execution target at that PC
+share one stop, with IDs in registration order. Inspect
+`stop_reason.execution_boundary` for the paused instruction before it
+runs. A multi-step request stops early on a hit and reports `completed`
+only if it reached the requested count.
+
+Supported memory operations are MOV, INC, DEC, CMP, TEST, ADD, ADC, SUB,
+SBB, AND, OR and XOR with one explicit 8-, 16- or 32-bit operand and 16-bit
 addressing through DS, CS, ES or SS. The collector checks the actual fetch,
 final PC, value readback and defined arithmetic flags. It can follow
 unprefixed 16-bit near jumps, Jcc, JCXZ and LOOP variants with verified
-destinations. For [stack access](../../tests/test_rust_dos_stack.py),
+destinations and carry changes from CLC, STC or CMC.
+For [stack access](../../tests/test_rust_dos_stack.py),
 it checks direct near CALL, near RET with optional cleanup, word register or
-immediate PUSH and word register POP. SP operands and stack wrap are refused.
+immediate PUSH, word register POP, PUSHF, PUSHA and POPA. POPA reports
+two ranges consumed by registers and omits the discarded SP slot.
+Explicit SP operands and stack wrap are refused.
 
 The [string checks](../../tests/test_rust_dos_strings.py) cover CLD, STD
 and byte or word MOVS, LODS, STOS, CMPS and SCAS. Supported prefixes are
-REP on MOVS and STOS and REPE or REPNE on CMPS and SCAS. A repeated
-instruction requires a nonzero count, at most 256 bytes per operand,
-no index wrap and no overlapping copy. The adapter reads the candidate
+REP on MOVS, LODS and STOS and REPE or REPNE on CMPS and SCAS. A zero
+count advances IP without matching any data. Each instruction requires
+at most 256 bytes per operand, no index wrap and no overlapping copy. The adapter reads the candidate
 ranges while paused. For comparisons it predicts the first terminating
 element and checks the final count, flags and indices. Only the traversed
-range can match. A [repeated copy or scan](../../tests/test_rust_dos_repeated.py)
-stops after the instruction. It cannot stop inside one iteration.
+range can match. Select one view for all checked points in the session.
+
+| View | Where a repeated instruction can stop |
+| --- | --- |
+| `instruction` | After the [complete native instruction](../../tests/test_rust_dos_repeated.py). No register edits. |
+| `dosbox-rep` | After groups of four elements, with a final STOSB group of up to five. This models the tested normal core's usual limit. DOSBox-X can also stop earlier when its CPU slice ends. |
+| `rep-element` | After each visited byte or word. Use this for a narrower watch or to compare a variable DOSBox-X sequence. |
+
+Both [partial views](../../tests/test_rust_dos_rep_restart.py) predict
+the full access first. When another group is needed, the adapter limits
+CX while paused, checks the native fetch and the resulting bytes, flags
+and registers, then restores the remaining count and original IP. It
+refuses to overwrite the restart instruction and closes the guest if a
+temporary edit is uncertain. Inspect `rep_restarts` for all such edits,
+including groups that did not hit a point. A restart consumes one
+native step and changes the timing of execution. It does not reproduce
+interrupt scheduling. A final group with no restart runs normally.
+
+The mixed COM test compares IP, AX, BX, CX, DX, SI, DI, SP and 64 bytes of
+RAM. The four-element view exposes 14 stops in both Rust-DOS environments.
+The single-element view exposes 20. The test requires every reference
+stop to match a state in order, including any shorter CPU slices.
 
 For a copy, `stop_reason.data_accesses` contains both the read and the
 write in instruction order. `matched_operand_indices` maps each breakpoint
@@ -233,8 +264,9 @@ order even when the direction flag is set. There is no hardware bus trace.
 
 A locked, indirect or otherwise unsupported operation ends the search
 without stepping that instruction. `instruction_budget` means no match
-within the checked interval. Use bounded `debug-run` while these points
-are installed.
+within the checked interval. Use `debug-run` or `debug-step` while these
+points are installed. Remove checked points before unrestricted resume,
+native controls, tracing or layer changes.
 
 ## Layers, hooks and experiments
 
@@ -245,8 +277,11 @@ are installed.
   before clearing with `active: []` and `conflict: "keep_changed"`.
 - `debug-code` and `debug-capture-code` distinguish the RAM and execute
   views. With an execute layer, Rust-DOS uses **paused register substitution**
-  for immediate MOV to general registers, NOP, direct 16-bit JMP and short
-  or near Jcc. This supports `debug-branch` and small `debug-cave` bodies.
+  for NOP, direct 16-bit jumps, Jcc, JCXZ, LOOP variants, CLC, STC and CMC.
+  General registers support MOV, ADD, ADC, SUB, SBB, AND, OR, XOR, CMP, TEST,
+  INC and DEC with register or immediate sources where applicable.
+  Logical operations preserve the old undefined AF bit and report its mask.
+  This supports `debug-branch` and small `debug-cave` bodies.
   The adapter checks the underlying bytes and updates registers without
   writing the replacement to guest RAM. A substituted instruction consumes
   no native cycles or instruction count. Check `substitutions`, `native_steps`
@@ -265,6 +300,11 @@ are installed.
   hook hit counts, an optional script and aligned observations. The
   [experiment tests](../../tests/test_rust_dos_experiments.py) include
   control reconstruction, stale-layer refusal and recovery after failure.
+  A checkpoint alone clears checked points. Experiments can rebuild an
+  isolated set with new IDs. Use `$controls.breakpoints.OLD_ID.breakpoint_id`
+  in a saved script and compare with `layers: []`. Comparisons include
+  the checked target, operands and restart counts. A changed registration
+  ID or transport sequence alone does not count as a guest difference.
 
 ## Checkpoints and branches
 
@@ -330,14 +370,20 @@ combines recording, rewind and a new search starting at the restored PC.
   freezes execution by default. Use `debug-delta-recover` or a verified
   full checkpoint load before resuming. An explicit experimental policy
   can permit a mixed-state branch. See [the recovery tests](../../tests/test_rust_dos_deltas.py).
-- In deterministic mode `debug-frame-advance` samples every 5 guest ms,
-  up to 128 samples per draw. A successful advance observes exactly one
+- In deterministic mode `debug-frame-advance` requests 1 guest ms per
+  sample, up to 640 samples per draw. A successful advance observes exactly one
   increment of `activity.frames_drawn`. The measured pause can be later
-  than the draw. Unchanged refreshes may not count. The
+  than the draw. Inspect `draw_observation` for the last unchanged and
+  first changed guest times and `input_drain_ns` for any later wait.
+  Unchanged refreshes may not count. The
   [timeline tests](../../tests/test_rust_dos_timeline.py) cover full and
   delta storage, native restoration, replay and export. A recorded draw
   accepts at most one paired key press and release. Held keys must be
-  released before a checkpoint. Only complete timeline restores are supported.
+  released before a checkpoint. Later draws poll pending delivery IDs
+  without repeating the input. Check `inputs[].follow_up` and
+  `inputs[].delivered_ns`. Rewind reports outstanding IDs as
+  `unconfirmed_input_ops` and discards them. A complete restore with an
+  image verifies dimensions, video mode and the frame hash.
 - Runtime observations, input macros, movement, proofs, workflow and text
   actions share the DOS interfaces. Linear RAM bindings require paused
   unpaged conventional memory, expire on restore and refuse manual edits

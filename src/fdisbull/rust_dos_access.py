@@ -4,6 +4,7 @@ For supported operands, compare the pre-step source, native fetch,
 expected PC and destination readback. Equal values are allowed. A direct
 branch requires a predicted and verified endpoint in the original module.
 """
+from copy import deepcopy
 import time
 import uuid
 
@@ -16,11 +17,9 @@ from .rust_dos_trace import _native_hex
 
 
 _MAX_STEPS = 128
+_ACCESS_VIEWS = {"instruction": None, "dosbox-rep": 4, "rep-element": 1}
 _NAMES = {value: key.lower() for key, value in vars(ix.Register).items() if key.isupper()}
 _HIGH_BYTES = {ix.Register.AH, ix.Register.BH, ix.Register.CH, ix.Register.DH}
-_SCALAR = {ix.Mnemonic.MOV, ix.Mnemonic.ADD, ix.Mnemonic.SUB, ix.Mnemonic.INC,
-           ix.Mnemonic.DEC, ix.Mnemonic.XOR, ix.Mnemonic.AND, ix.Mnemonic.OR,
-           ix.Mnemonic.CMP, ix.Mnemonic.TEST}
 _IMMEDIATES = {ix.OpKind.IMMEDIATE8, ix.OpKind.IMMEDIATE16, ix.OpKind.IMMEDIATE32,
                ix.OpKind.IMMEDIATE8TO16, ix.OpKind.IMMEDIATE8TO32}
 
@@ -39,9 +38,9 @@ def _segment(raw, segment, value):
         raise UnqualifiedBoundary("Data segment does not have a verified DOS paragraph mapping")
 
 
-_ALU = {ix.Mnemonic.CMP: "CMP", ix.Mnemonic.TEST: "TEST", ix.Mnemonic.ADD: "ADD",
-        ix.Mnemonic.SUB: "SUB", ix.Mnemonic.AND: "AND", ix.Mnemonic.OR: "OR",
-        ix.Mnemonic.XOR: "XOR"}
+_ALU = {getattr(ix.Mnemonic, name): name
+        for name in ("CMP", "TEST", "ADD", "ADC", "SUB", "SBB", "AND", "OR", "XOR")}
+_SCALAR = {ix.Mnemonic.MOV, ix.Mnemonic.INC, ix.Mnemonic.DEC, *_ALU}
 
 
 def _operand(instruction, regs, raw):
@@ -136,8 +135,11 @@ def _alu_result(op, a, b, sign, initial, observed):
         # Only AF is undefined for logical operations. CF and OF must clear.
         flags |= observed & 0x10
     else:
-        subtract = op in ("CMP", "SUB")
-        full = a - b if subtract else a + b
+        subtract = op in ("CMP", "SUB", "SBB")
+        carry = initial & 1 if op in ("ADC", "SBB") else 0
+        # Use the original operands for the half-carry and overflow tests.
+        # Adding CF to b first could wrap b or change its sign.
+        full = a - b - carry if subtract else a + b + carry
         result = full & mask
         if not 0 <= full <= mask:
             flags |= 1
@@ -230,13 +232,27 @@ def _near_transfer(ins, data, regs):
     return expected
 
 
+def _carry_flags(data, flags):
+    if data == b"\xf8":
+        return flags & ~1
+    if data == b"\xf9":
+        return flags | 1
+    if data == b"\xf5":
+        return flags ^ 1
+    return None
+
+
 def _implicit_plan(session, ins, data, regs, raw):
-    if ins.mnemonic in (ix.Mnemonic.CALL, ix.Mnemonic.RET, ix.Mnemonic.PUSH, ix.Mnemonic.POP):
+    flags = _carry_flags(data, regs["eflags"])
+    if flags is not None:
+        return [], dict(regs, eip=ins.next_ip16, eflags=flags)
+    if ins.mnemonic in (ix.Mnemonic.CALL, ix.Mnemonic.RET, ix.Mnemonic.PUSH, ix.Mnemonic.POP,
+                        ix.Mnemonic.PUSHF, ix.Mnemonic.PUSHA, ix.Mnemonic.POPA):
         from .rust_dos_stack import stack_plan
         plan = stack_plan(session, ins, data, regs, raw)
         if plan is not None:
             operand, expected = plan
-            return [operand], expected
+            return (operand if isinstance(operand, list) else [operand]), expected
     if ins.mnemonic in (ix.Mnemonic.MOVSB, ix.Mnemonic.MOVSW, ix.Mnemonic.LODSB,
                         ix.Mnemonic.LODSW, ix.Mnemonic.STOSB, ix.Mnemonic.STOSW,
                         ix.Mnemonic.CMPSB, ix.Mnemonic.CMPSW, ix.Mnemonic.SCASB,
@@ -280,28 +296,40 @@ class RustDOSAccessMixin:
             raise ValueError("Instruction access requires a quiescent paused guest with released input")
         return status
 
+    def _access_mapping(self, address, cs, access, length):
+        query, project = self._address_string(address, cs, length=length)
+        verification = {"bytes_verified": False}
+        if access == "x":
+            if length != 1 or project is None:
+                raise ValueError("Checked execution requires one analyzed project instruction")
+            query, verification = self._verify_instruction(address, cs, project)
+        linear = self._runtime_linear(query)
+        if linear < 0x500 or linear + length > 0xa0000:
+            raise ValueError("Instruction access requires conventional RAM above the BIOS data area")
+        return query, project, linear, verification
+
     @_locked
-    def _access_breakpoint(self, address, *, cs, access, length):
-        if access not in ("r", "w", "rw") or type(length) is not int or not 1 <= length <= 256:
-            raise ValueError("Instruction access requires r, w or rw and a length of 1..256")
+    def _access_breakpoint(self, address, *, cs, access, length, view):
+        if access not in ("r", "w", "rw", "x") or type(length) is not int or not 1 <= length <= 256:
+            raise ValueError("Instruction access requires r, w, rw or x and a length of 1..256")
+        if any(point["view"] != view for point in self._access_points.values()):
+            raise ValueError("Use one instruction access view at a time")
         if len(self._access_points) >= 32:
             raise ValueError("At most 32 instruction access points are supported")
         self._access_admit()
         self._search_paused()
-        query, project = self._address_string(address, cs, length=length)
-        segment, offset = query.split(":")
-        linear = int(offset, 16)
-        if segment not in ("lin", "phys"):
-            linear += int(segment, 16) * 16
-        if linear < 0x500 or linear + length > 0xa0000:
-            raise ValueError("Instruction access requires conventional RAM above the BIOS data area")
+        query, project, linear, verification = self._access_mapping(address, cs, access, length)
         identifier = "access:" + uuid.uuid4().hex
         item = dict(breakpoint_id=identifier, address=query, linear=linear, length=length,
-                    access=access, view="instruction", project_address=hex(project) if project is not None else None,
-                    bytes_verified=False, hardware_bus_observed=False)
+                    access=access, view=view, project_address=hex(project) if project is not None else None,
+                    hardware_bus_observed=False, **verification)
         result = dict(item, run=self.run_id, backend=self.backend_name, breakpoints=[item.copy()],
                       max_steps=_MAX_STEPS, stop_semantics="checked operands and native instruction transition")
-        self._event("data-breakpoint", result)
+        if _ACCESS_VIEWS[view]:
+            result.update(stop_semantics="checked REP groups with paused CX/IP edits",
+                          native_restart=False, rep_group_size=_ACCESS_VIEWS[view])
+        self._event("breakpoint" if access == "x" else "data-breakpoint", result)
+        item["params"] = deepcopy(dict(address=address, cs=cs, length=length, access=access, view=view))
         self._access_points[identifier] = item
         return result
 
@@ -314,7 +342,93 @@ class RustDOSAccessMixin:
         self._event("delete-breakpoint", result)
         return result
 
-    def _access_transition(self, before, deadline):
+    def _match_endpoint(self, status, operands):
+        """Coalesce the just-completed access and the next PC into one stop."""
+        stop = _match_access(self._access_points, operands)
+        hits = {key: item for key, item in self._access_points.items()
+                if item["access"] == "x" and item["address"] == status["cs_ip"]}
+        if not hits:
+            return stop
+        endpoint = observe(self)
+        if (any(status[k] != endpoint[k] for k in ("state_seq", "stop_seq", "icount", "program"))
+                or any(endpoint["execution_bytes"] != item["runtime_bytes"]
+                       or endpoint["project_address"] != item["project_address"] for item in hits.values())):
+            raise UnqualifiedBoundary("Checked execution target changed before readback")
+        if stop is None:
+            stop = dict(kind="breakpoint", breakpoint_ids=[])
+        ids = [key for key in self._access_points if key in hits or key in stop["breakpoint_ids"]]
+        stop.update(breakpoint_ids=ids, breakpoint_id=ids[0], execution_breakpoint_ids=list(hits),
+                    execution_boundary=endpoint)
+        return stop
+
+    def _rep_group(self, before, operands, deadline, limit):
+        """Expose a checked group of REP iterations.
+
+        Run the actual guest instruction with a bounded CX. Return to its
+        original IP with the unconsumed count only after a checked native
+        step. Neither register write is a native interrupt or a guest fetch.
+        """
+        regs = before["registers"]
+        pc = regs["cs"] * 16 + regs["eip"]
+        for op in operands:
+            if ("w" in op["access"] and op["linear"] < pc + 2
+                    and pc < op["linear"] + op["length"]):
+                raise UnqualifiedBoundary("REP restart would overwrite its own instruction")
+        if time.monotonic() >= deadline:
+            raise TimeoutError("REP deadline expired before count adjustment")
+        limited = dict(regs, ecx=(regs["ecx"] & 0xffff0000) | limit)
+        try:
+            self._checked_cpu_write(before["state_seq"], {"ecx": limited["ecx"]})
+            start = observe(self)
+            if (start["registers"] != limited
+                    or any(start[k] != before[k] for k in (
+                        "icount", "program", "cpu_mode", "project_address", "execution_bytes"))):
+                raise UnqualifiedBoundary("REP count adjustment changed the program or CPU")
+            step, visited = self._access_transition(start, deadline, rep_limit=None)
+            # The full preflight predicted more visits than this group, including
+            # the correct termination condition for REPE and REPNE.
+            if (len(visited) != len(operands) or any(op["repeat_count"] != limit for op in visited)):
+                raise UnqualifiedBoundary("REP group ended before its predicted boundary")
+            for full, part in zip(operands, visited, strict=True):
+                size = limit * full["element_width"]
+                skip = full["length"] - size if full["direction"] == "descending" else 0
+                if (part["linear"] != full["linear"] + skip or part["length"] != size
+                        or any(part[k] != full[k][2 * skip:2 * (skip + size)]
+                               for k in ("before_hex", "after_hex"))):
+                    raise UnqualifiedBoundary("REP group differs from the initial operand prediction")
+            raw = self.probe.registers()
+            after = _registers(raw)
+            repeat = operands[0].get("repeat")
+            if repeat and bool(after["eflags"] & 0x40) != (repeat == "repe"):
+                raise UnqualifiedBoundary("REP comparison terminated before the restart")
+            if (after["ecx"] != regs["ecx"] & 0xffff0000 or after["eip"] != regs["eip"] + 2
+                    or any(raw.get(k) != step[k] for k in ("state_seq", "stop_seq"))):
+                raise UnqualifiedBoundary("REP group did not consume its bounded count")
+            resume = dict(ecx=regs["ecx"] - limit, eip=regs["eip"])
+            self._checked_cpu_write(step["state_seq"], resume)
+            final = observe(self)
+            status = self._raw_status()
+            if (final["registers"] != {**after, **resume}
+                    or final["icount"] != before["icount"] + 1
+                    or any(final[k] != before[k] for k in ("program", "cpu_mode", "execution_bytes"))
+                    or any(status[k] != final[k] for k in ("state_seq", "stop_seq", "icount", "program"))):
+                raise UnqualifiedBoundary("REP restart CPU or instruction readback mismatch")
+        except BaseException as error:
+            # A temporary count may be live. Never hand back an uncertain stop.
+            if not self.closed:
+                self._close_after_error(error)
+            raise
+        receipt = dict(project_instruction=before["project_address"], original_cx=regs["ecx"] & 0xffff,
+                       executed=limit, remaining_cx=resume["ecx"] & 0xffff, restart_ip=resume["eip"],
+                       register_edits=["cx", "cx/ip"], native_restart=False,
+                       fetched_state_seq=start["state_seq"], step_stop_seq=step["stop_seq"],
+                       restart_state_seq=final["state_seq"])
+        for op in visited:
+            op.update(stop_unit="rep_group", requested_count=receipt["original_cx"],
+                      rep_restart=receipt)
+        return status, visited
+
+    def _access_transition(self, before, deadline, *, rep_limit=None):
         regs = before["registers"]
         data = bytes.fromhex(before["execution_bytes"])
         ins = ix.Decoder(16, data, ip=regs["eip"]).decode()
@@ -340,6 +454,10 @@ class RustDOSAccessMixin:
             if plan is not None and old.hex() != operand["before_hex"]:
                 raise UnqualifiedBoundary("Instruction operand changed before dispatch")
             snapshots.append((operand, location, old))
+        if rep_limit and operands and operands[0].get("repeat_count", 0) > rep_limit:
+            # DOSBox-X finishes the fifth byte of STOSB in the same group.
+            if not (rep_limit == 4 and ins.mnemonic == ix.Mnemonic.STOSB and operands[0]["repeat_count"] == 5):
+                return self._rep_group(before, operands, deadline, rep_limit)
         remaining = int((deadline - time.monotonic()) * 1000)
         if remaining <= 0:
             raise TimeoutError("Instruction access deadline expired before step")
@@ -393,7 +511,7 @@ class RustDOSAccessMixin:
         return status, operands
 
     @_locked
-    def _run_access(self, *, guest_ms, timeout_ms, fast_forward, stop_on_hook):
+    def _run_access(self, *, guest_ms, timeout_ms, fast_forward, requested=None):
         started = time.monotonic()
         deadline = request_deadline(self, timeout_ms)
         if self.probe._request_deadline is not None:
@@ -401,29 +519,40 @@ class RustDOSAccessMixin:
         with self.probe.request_budget(deadline):
             status = self._access_admit()
             start = self._guest_ns(status)
+            view = next(iter(self._access_points.values()))["view"]
+            restarts = []
             stop = None
             outcome = "instruction_budget"
-            for count in range(1, _MAX_STEPS + 1):
+            limit = _MAX_STEPS if requested is None else min(requested, _MAX_STEPS)
+            for count in range(1, limit + 1):
                 before = observe(self)
                 if (before["state_seq"] != status["state_seq"] or before["stop_seq"] != status["stop_seq"]
                         or status.get("breakpoints") != 0 or status.get("watchpoints") != 0):
                     raise UnqualifiedBoundary("Instruction access lost isolated execution")
-                status, operands = self._access_transition(before, deadline)
+                status, operands = self._access_transition(before, deadline, rep_limit=_ACCESS_VIEWS[view])
+                if operands and "rep_restart" in operands[0]:
+                    restarts.append(operands[0]["rep_restart"])
                 elapsed = self._guest_ns(status) - start
-                stop = _match_access(self._access_points, operands)
+                stop = self._match_endpoint(status, operands)
                 if stop:
                     outcome = "breakpoint"
                     break
                 if guest_ms is not None and elapsed >= guest_ms * 1_000_000:
                     outcome = "guest_time"
                     break
-        result = dict(run=self.run_id, backend=self.backend_name, outcome=outcome, state="paused",
+            else:
+                if requested == limit:
+                    outcome = "step"
+        result = dict(run=self.run_id, backend=self.backend_name, outcome=outcome, state="paused", paused=True,
                       timed_out=False, guest_ms=guest_ms, requested_guest_ms=guest_ms,
                       guest_elapsed_ms=elapsed / 1_000_000, steps=count, max_steps=_MAX_STEPS,
                       host_elapsed_ms=round((time.monotonic() - started) * 1000, 3),
                       fast_forward_requested=fast_forward, fast_forward_effective=False,
-                      status=status, hook_hits=[], stop_reason=stop)
+                      status=status, hook_hits=[], stop_reason=stop,
+                      access_view=view, rep_restarts=restarts)
         if stop:
             result["breakpoint_id"] = stop["breakpoint_id"]
-        self._event("run", result)
+        if requested is not None:
+            result.update(completed=count == requested, reason=outcome, requested_steps=requested)
+        self._event("step" if requested is not None else "run", result)
         return result

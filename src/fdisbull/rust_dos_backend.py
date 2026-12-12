@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 
 from .dos_launch import LaunchAlias
-from .rust_dos_access import RustDOSAccessMixin
+from .rust_dos_access import RustDOSAccessMixin, _ACCESS_VIEWS
 from .rust_dos_launch import guest_name
 from .desqview_runtime import DesqviewSessionMixin
 from .rust_dos_deltas import RustDOSDeltaMixin
@@ -320,13 +320,17 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "watchpoints": "write",
             "native_watch_trigger": "value_change",
             "instruction_breakpoints": {
-                "access": ["r", "w", "rw"],
-                "memory": ["mov", "inc", "dec", "cmp", "test", "add", "sub", "and", "or", "xor"],
-                "stack16": ["push", "pop", "call", "ret"],
+                "access": ["r", "w", "rw", "x"],
+                "execution_targets": "analyzed project instruction at next paused PC",
+                "memory": ["mov", "inc", "dec", "cmp", "test", "add", "adc", "sub", "sbb", "and", "or", "xor"],
+                "stack16": ["push", "pop", "call", "ret", "pushf", "pusha", "popa"],
                 "strings16": ["movs", "lods", "stos", "cmps", "scas"],
-                "repeated": ["rep movs", "rep stos", "repe/repne cmps", "repe/repne scas"],
+                "repeated": ["rep movs", "rep stos", "rep lods", "repe/repne cmps", "repe/repne scas"],
                 "max_string_bytes": 256, "stop_unit": "instruction",
-                "max_steps": 128, "hardware_bus_observed": False,
+                "rep_element": {"view": "rep-element", "elements": 1, "native_restart": False},
+                "dosbox_rep": {"view": "dosbox-rep", "elements": 4, "stosb_final_max": 5, "native_restart": False,
+                               "method": "checked CX limit, native fetch and paused CX/IP restart"},
+                "max_steps": 128, "step": True, "experiments": True, "hardware_bus_observed": False,
             },
             "keyboard_press": True,
             "mouse": True,
@@ -575,10 +579,11 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         return normalized
 
     def breakpoint(self, address, *, cs=None, access="x", length=1, view="static"):
-        if view not in ("static", "execute", "instruction"):
-            raise ValueError("Breakpoint view must be static, execute or instruction")
-        if view == "instruction" or (access in ("r", "rw") and view == "static"):
-            return self._access_breakpoint(address, cs=cs, access=access, length=length)
+        if view not in ("static", "execute", *_ACCESS_VIEWS):
+            raise ValueError("Breakpoint view must be static, execute, instruction, dosbox-rep or rep-element")
+        if view in _ACCESS_VIEWS or (access in ("r", "rw") and view == "static"):
+            return self._access_breakpoint(address, cs=cs, access=access, length=length,
+                                           view="instruction" if view == "static" else view)
         self._require_native_execution()
         if access not in ("x", "r", "w", "rw"):
             raise ValueError("access must be x, r, w, or rw")
@@ -870,8 +875,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         if type(stop_on_hook) is not bool:
             raise ValueError("stop_on_hook must be boolean")
         if getattr(self, "_access_points", None):
-            return self._run_access(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward,
-                                    stop_on_hook=stop_on_hook)
+            return self._run_access(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
         if getattr(self, "_hooks", None):
             result = self._run_with_hooks(guest_ms, timeout_ms, fast_forward, stop_on_hook)
             self._event("run", result)
@@ -973,9 +977,10 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
     def step(self, count=1, *, timeout_ms=30000):
         from .debugger import bounded
 
-        self._require_native_execution()
         bounded(count, "count", 1, 1000000)
         bounded(timeout_ms, "timeout_ms", 1, 600000)
+        if getattr(self, "_access_points", None):
+            return self._run_access(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, requested=count)
         self._check_program(self._raw_status())
         if getattr(self, "_overlay", None):
             return self._run_overlay(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, count=count)

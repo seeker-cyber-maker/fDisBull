@@ -20,7 +20,7 @@ def string_plan(session, ins, data, regs, raw):
         return None
     compare = data[-1] in (0xa6, 0xa7, 0xae, 0xaf)
     repeat = len(data) == 2 and (
-        (data[0] == 0xf3 and data[1] in (0xa4, 0xa5, 0xaa, 0xab))
+        (data[0] == 0xf3 and data[1] in (0xa4, 0xa5, 0xaa, 0xab, 0xac, 0xad))
         or (compare and data[0] in (0xf2, 0xf3)))
     name = _OPS.get(data[-1]) if len(data) == 1 or repeat else None
     if (not name or ins.len != len(data) or ins.code_size != ix.CodeSize.CODE16
@@ -28,7 +28,10 @@ def string_plan(session, ins, data, regs, raw):
         raise UnqualifiedBoundary("Unsupported string operation or prefix")
     system = raw.get("system") or {}
     mode = system.get("mode")
-    cr0 = _native_hex(raw, "cr0", 8)
+    try:
+        cr0 = _native_hex(raw, "cr0", 8)
+    except ValueError as exc:
+        raise UnqualifiedBoundary("Unverified DOS string CR0") from exc
     if (mode not in ("real", "v86") or system.get("code32") is not False
             or cr0 & 0x80000000 or bool(cr0 & 1) != (mode == "v86")
             or bool(regs["eflags"] & 0x20000) != (mode == "v86")
@@ -42,6 +45,10 @@ def string_plan(session, ins, data, regs, raw):
 
     width = 1 if name.endswith("B") else 2
     count = regs["ecx"] & 0xffff if repeat else 1
+    if count == 0:
+        # No address is consumed. The caller still checks the native fetch,
+        # complete register file (including flags) and next IP.
+        return [], expected
     size = count * width
     # Bound even speculative debugger reads to a small conventional RAM range.
     if not 1 <= size <= 256:
@@ -81,8 +88,10 @@ def string_plan(session, ins, data, regs, raw):
     if compare:
         _compare(operands, expected, regs, width, count, delta, data[0] if repeat else None)
     if name.startswith("LODS"):
-        mask = (1 << (8 * size)) - 1
-        expected["eax"] = (regs["eax"] & ~mask) | int.from_bytes(value, "little")
+        # Snapshots are in ascending memory order, even with DF set.
+        last = value[-width:] if delta > 0 else value[:width]
+        mask = (1 << (8 * width)) - 1
+        expected["eax"] = (regs["eax"] & ~mask) | int.from_bytes(last, "little")
     return operands, expected
 
 

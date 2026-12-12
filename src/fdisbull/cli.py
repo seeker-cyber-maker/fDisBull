@@ -238,7 +238,7 @@ METHODS = {
     "debug-hook": "Attach bounded declarative actions to a breakpoint; run,address,actions,[once,max_hits,cs,access,length]",
     "debug-hooks": "Inspect active breakpoint actions and hit counts; run",
     "debug-delete-hook": "Remove an owned hook and its native breakpoints; run,hook",
-    "debug-breakpoint": "Translate an execution or data access breakpoint. Rust-DOS view=instruction checks r, w or rw at verified instruction boundaries; run,address,[cs,access,length,view]",
+    "debug-breakpoint": "Translate an execution or data access breakpoint. Rust-DOS views instruction, dosbox-rep and rep-element check x, r, w or rw at verified boundaries. Arguments run,address,[cs,access,length,view]",
     "debug-delete-breakpoint": "Delete a live breakpoint; run,breakpoint_id",
     "debug-run": "Run to a breakpoint or bounded guest time, pausing at host timeout; run,[timeout_ms,guest_ms,fast_forward,stop_on_hook]",
     "debug-click": "Queue a screenshot-pixel mouse click; run,x,y,[button,hold_ms,mode_id,frame_id]",

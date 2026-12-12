@@ -6,11 +6,12 @@ Ordinary instructions use a checked one-fetch native step.
 """
 import time
 
-from iced_x86 import Decoder
+from iced_x86 import Decoder, Mnemonic, OpKind
 
 from .memory_search_runtime import _locked
 from .operation_budget import request_deadline
-from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, condition_taken, observe
+from .rust_dos_access import _ALU, _IMMEDIATES, _alu_result, _carry_flags, _field, _near_transfer
+from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
 from .rust_dos_probe import RustDOSProbeError
 
 
@@ -18,33 +19,69 @@ class LayerConflict(ValueError):
     """A live byte beneath an execute layer changed."""
 
 
-def _substitution(data, registers):
-    """Exact whitelist of flag-preserving, register-only encodings."""
+def _plan_substitution(data, registers):
+    """One complete DOS instruction, returning CPU edits and the undefined flags mask."""
     ip = registers["eip"]
-    result = {"eip": (ip + len(data)) & 0xffff}
-    op = data[0]
+    ins = Decoder(16, data, ip=ip).decode()
+    if ins.is_invalid or ins.len != len(data) or ip + len(data) > 0x10000:
+        raise UnqualifiedBoundary("Execute substitution needs one complete instruction")
+    changes = {"eip": ins.next_ip16}
     if data == b"\x90":
-        return result
-    if (op in (0xeb, 0xe9) or 0x70 <= op <= 0x7f
-            or len(data) == 4 and data[0] == 0x0f and 0x80 <= data[1] <= 0x8f):
-        if op in (0xeb, 0xe9) or condition_taken(data[1] if op == 0x0f else op, registers["eflags"]):
-            result["eip"] = Decoder(16, data, ip=ip).decode().near_branch16
-        return result
-    if op == 0xea and len(data) == 5:
-        return dict(eip=int.from_bytes(data[1:3], "little"), cs=int.from_bytes(data[3:], "little"))
-    if len(data) == 6 and op == 0x66:
-        op = data[1]
-        if not 0xb8 <= op <= 0xbf:
-            raise UnqualifiedBoundary("Unsupported wide execute substitution")
-        data = data[1:]
-    if 0xb0 <= op <= 0xbf:
-        index = (op & 3) if op < 0xb8 else (op & 7)
-        register = ("eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi")[index]
-        shift = 8 if 0xb4 <= op < 0xb8 else 0
-        mask = ((1 << (8 * (len(data) - 1))) - 1) << shift
-        result[register] = (registers[register] & ~mask) | (int.from_bytes(data[1:], "little") << shift)
-        return result
-    raise UnqualifiedBoundary("Execute substitution supports MOV register/immediate, NOP, direct JMP and Jcc")
+        return changes, 0
+    flags = _carry_flags(data, registers["eflags"]) if ins.mnemonic in (Mnemonic.CLC, Mnemonic.STC, Mnemonic.CMC) else None
+    if flags is not None:
+        return dict(changes, eflags=flags), 0
+    if data[0] == 0xea:
+        return dict(eip=ins.far_branch16, cs=ins.far_branch_selector), 0
+    if ins.op0_kind == OpKind.NEAR_BRANCH16:
+        expected = _near_transfer(ins, data, registers)
+        changes["eip"] = expected["eip"]
+        if expected.get("ecx") != registers.get("ecx"):
+            changes["ecx"] = expected["ecx"]
+        return changes, 0
+
+    # Allow only an optional operand-size prefix. Exclude segment, address,
+    # repeat, lock and redundant prefixes even if the decoder accepts them.
+    opcode = data[1] if data[0] == 0x66 else data[0]
+    op = ins.mnemonic
+    unary = op in (Mnemonic.INC, Mnemonic.DEC)
+    if (opcode in (0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67, 0xf0, 0xf2, 0xf3)
+            or op not in _ALU and op != Mnemonic.MOV and not unary
+            or ins.op_count != (1 if unary else 2) or ins.op0_kind != OpKind.REGISTER):
+        raise UnqualifiedBoundary("Unsupported execute substitution instruction or destination")
+    name, shift, width = _field(ins.op0_register)
+    if width not in (1, 2, 4) or (data[0] == 0x66) != (width == 4):
+        raise UnqualifiedBoundary("Unsupported execute substitution width")
+    sign = 1 << (width * 8 - 1)
+    mask = 2 * sign - 1
+    if unary:
+        source = 1
+    elif ins.op1_kind == OpKind.REGISTER:
+        other, offset, size = _field(ins.op1_register)
+        if size != width:
+            raise UnqualifiedBoundary("Execute substitution register widths differ")
+        source = (registers[other] >> offset) & mask
+    elif ins.op1_kind in _IMMEDIATES:
+        source = ins.immediate(1) & mask
+    else:
+        raise UnqualifiedBoundary("Execute substitution requires a register or immediate source")
+
+    value, undefined = source, 0
+    if op != Mnemonic.MOV:
+        operation = ("ADD" if op == Mnemonic.INC else "SUB") if unary else _ALU[op]
+        initial = registers["eflags"]
+        dest = (registers[name] >> shift) & mask
+        # Logical instructions leave AF undefined. Preserve its previous value
+        # in this model and disclose that bit in the substitution receipt.
+        value, flags, undefined = _alu_result(operation, dest, source, sign, initial, initial)
+        changes["eflags"] = (flags & ~1) | (initial & 1) if unary else flags
+    if op not in (Mnemonic.CMP, Mnemonic.TEST):
+        changes[name] = (registers[name] & ~(mask << shift)) | (value << shift)
+    return changes, undefined
+
+
+def _substitution(data, registers):
+    return _plan_substitution(data, registers)[0]
 
 
 class RustDOSOverlayMixin:
@@ -66,7 +103,7 @@ class RustDOSOverlayMixin:
 
     def _apply_substitution(self, before):
         regs = before["registers"]
-        changes = _substitution(bytes.fromhex(before["execution_bytes"]), regs)
+        changes, undefined = _plan_substitution(bytes.fromhex(before["execution_bytes"]), regs)
         target = changes.get("cs", regs["cs"]) * 16 + changes["eip"]
         if not self.runtime_base <= target < self.runtime_base + self.module_size:
             raise UnqualifiedBoundary("Execute substitution would leave the mapped DOS image")
@@ -83,6 +120,7 @@ class RustDOSOverlayMixin:
             raise
         return status, dict(project_address=before["project_address"], ram_bytes=before["ram_bytes"],
                             execution_bytes=before["execution_bytes"], changes=changes,
+                            undefined_eflags_mask=undefined,
                             native_fetch=False, guest_ram_bytes_written=0, generation=self._layer_generation)
 
     @_locked

@@ -8,14 +8,14 @@ from fdisbull.project import Project
 
 
 @pytest.fixture
-def machine(tmp_path):
+def machine(tmp_path, request):
     if not os.environ.get("RUST_DOS_BIN"):
         pytest.skip("requires RUST_DOS_BIN")
     game = tmp_path / "game"
     game.mkdir()
     binary = game / "TRIAL.COM"
     # MOV AX,1111h / MOV [0120h],AX / INC AX / JMP back to store
-    binary.write_bytes(bytes.fromhex("b81111 a32001 40 ebfa") + bytes(48))
+    binary.write_bytes(getattr(request, "param", bytes.fromhex("b81111 a32001 40 ebfa") + bytes(48)))
     with Project.create(tmp_path / "test.fdb", binary, image="com") as project:
         project.analyze(max_instructions=16)
         with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos",
@@ -210,3 +210,99 @@ def test_checkpoint_layer_definitions_checked_before_native_restore(machine, mon
     machine._restore_native_checkpoint(checkpoint)
     assert machine.layers()["active"] == [first, last]
     assert machine.memory("1000:0101", length=2)["hex"] == "3333"
+
+
+# Copy five bytes to 0120. DOSBox-X grouping exposes a stop after four.
+_COPY = bytes.fromhex("be 3001 bf 2001 b9 0500 fc f3a4 ebfe").ljust(48, b"\0") + b"HELLO"
+
+
+@pytest.mark.parametrize("machine", [_COPY], indirect=True)
+@pytest.mark.parametrize("view,expected", [("instruction", "48454c4c4f"), ("dosbox-rep", "48454c4c00"),
+                                           ("rep-element", "4800000000")])
+def test_access_experiment_rebinds_and_compares(machine, view, expected, monkeypatch):
+    s = machine
+    keys = [s.breakpoint("1000:0120", length=5, access=mode, view=view)["breakpoint_id"]
+            for mode in ("w", "rw")]
+    controls = s.controls()
+    assert [p["key"] for p in controls["breakpoints"]] == keys and not controls["hooks"]
+    script = route({"op": "step", "count": 1},
+                   {"op": "run", "expect": "breakpoint", "as": "hit"},
+                   {"op": "assert", "value": "$hit.breakpoint_id",
+                    "equals": f"$controls.breakpoints.{keys[0]}.breakpoint_id"},
+                   {"op": "delete-breakpoint", "breakpoint_id": f"$controls.breakpoints.{keys[1]}.breakpoint_id"})
+    saved = s.save_experiment("copy", script=script, observations=[{"address": "1000:0120", "length": 5}])
+    for key in keys:
+        s.delete_breakpoint(key)
+    layer = s.project.debug_layer("alternate", kind="ram", patches=[
+        {"address": "1000:0120", "expected_hex": "00", "data_hex": "22"}])["layer"]
+    with monkeypatch.context() as patch:
+        patch.setattr(s.probe, "load_state", lambda *a, **kw: pytest.fail("unisolated load"))
+        with pytest.raises(ValueError, match="empty comparison"):
+            s.compare_experiment(saved["artifact"], layers=[layer])
+    result = s.compare_experiment(saved["artifact"], layers=[])
+    assert result["ok"], (result["error"], (result["baseline"] or {}).get("script_error"))
+    assert not result["comparison"]["observed_difference"]
+    assert result["baseline"]["memory"][0]["hex"] == expected
+    step, run = result["baseline"]["observations"]
+    assert step["op"] == "step" and step["value"]["checked"]["steps"] == 1
+    stop = run["value"]["checked"]
+    assert stop["matches"] == [[1], [1]] and stop["view"] == view
+    assert stop["operands"][1]["after_hex"] == expected[:2 * stop["operands"][1]["length"]]
+    assert bool(stop["restarts"]) == (view != "instruction")
+    rebound = [result["restored_controls"]["breakpoints"][key]["breakpoint_id"] for key in keys]
+    assert set(keys).isdisjoint(rebound)
+    assert [p["key"] for p in s.controls()["breakpoints"]] == rebound
+    assert not s._native_control_ids()
+    assert s.run()["stop_reason"]["breakpoint_ids"] == rebound
+
+
+def test_access_experiment_refuses_external_control_and_wrong_binding(machine, monkeypatch):
+    s = machine
+    point = s.breakpoint("1000:0120", access="w", view="instruction")
+    saved = s.save_experiment("access", script=route({"op": "registers"}))
+    s.probe.add_breakpoint("1000:0107")
+    with pytest.raises(ValueError, match="Untracked"):
+        s.restore_experiment(saved["artifact"])
+    assert point["breakpoint_id"] in s._access_points
+    s.probe.remove_breakpoint("1000:0107")
+    add = s.breakpoint
+
+    def wrong_binding(**params):
+        return dict(add(**params), breakpoint_id=point["breakpoint_id"])
+
+    monkeypatch.setattr(s, "breakpoint", wrong_binding)
+    with pytest.raises(ValueError, match="readback mismatch"):
+        s.restore_experiment(saved["artifact"])
+    assert s.closed
+
+
+def test_checked_execution_and_access_rebind_together(machine):
+    s = machine
+    keys = [s.breakpoint("1000:0106", access="x", view="instruction")["breakpoint_id"],
+            s.breakpoint("1000:0120", access="w", view="instruction")["breakpoint_id"]]
+    saved = s.save_experiment("combined", script=route({"op": "run", "expect": "breakpoint"}))
+    bindings = s.restore_experiment(saved["artifact"])["controls"]["breakpoints"]
+    rebound = [bindings[k]["breakpoint_id"] for k in keys]
+    assert bindings[keys[0]]["bytes_verified"]
+    stop = s.run()["stop_reason"]
+    assert stop["breakpoint_ids"] == rebound
+    assert stop["execution_breakpoint_ids"] == rebound[:1]
+    assert stop["data_access"]["after_hex"] == "1111"
+
+
+def test_checked_comparison_preserves_transient_operand_differences():
+    from copy import deepcopy
+    from fdisbull.debug_experiments import _stop_value
+
+    initial = dict(backend="rust-dos", outcome="breakpoint", status={"stop": {"reason": "step"}},
+                   steps=1, access_view="dosbox-rep", rep_restarts=[{"executed": 4, "restart_state_seq": 5}],
+                   stop_reason={"matched_operand_indices": {"access:a": [1]},
+                                "data_accesses": [dict(access="r", before_hex="ff"),
+                                                  dict(access="w", after_hex="ff", rep_restart={"step_stop_seq": 1})]})
+    second = deepcopy(initial)
+    second["rep_restarts"][0]["restart_state_seq"] = 19
+    second["stop_reason"]["data_accesses"][1]["rep_restart"]["step_stop_seq"] = 12
+    second["stop_reason"]["matched_operand_indices"] = {"access:b": [1]}
+    assert _stop_value(initial) == _stop_value(second)
+    second["stop_reason"]["data_accesses"][0]["before_hex"] = "00"
+    assert _stop_value(initial) != _stop_value(second)
