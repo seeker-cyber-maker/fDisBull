@@ -1,0 +1,135 @@
+"""Exercise the stock debugger against short, authored DOS programs."""
+import os
+
+import pytest
+
+from fdisbull.project import Project
+from fdisbull.rust_dos_probe import RustDOSProbeError
+from test_rust_dos_backend import local_session
+
+
+native = pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
+
+
+def test_wait_uses_guest_clock_without_acceleration(local_session):
+    result = local_session.wait(
+        {"ip": {"kind": "register", "path": "ip"}},
+        {"observation": "ip", "equals": 256}, guest_ms=20,
+    )
+    assert result["matched"] and not result["runs"]
+    result = local_session.wait(
+        {"pc": {"kind": "memory", "address": "0100", "length": 2}},
+        {"observation": "pc", "equals": "0000"},
+        guest_ms=50, slice_ms=1, max_polls=2, fast_forward=True, timeout_screenshot=None,
+    )
+    assert result["outcome"] == "poll_budget"
+    assert result["guest_elapsed_ms"] > 0
+    assert result["runs"][0]["fast_forward_requested"]
+    assert not result["runs"][0]["fast_forward_effective"]
+
+
+def test_guest_clock_and_pause_failures(local_session, monkeypatch):
+    original = local_session.probe.status
+
+    def missing_clock(**kwargs):
+        status = original(**kwargs)
+        status.pop("activity")
+        return status
+
+    monkeypatch.setattr(local_session.probe, "status", missing_clock)
+    with pytest.raises(RustDOSProbeError, match="clock"):
+        local_session.run(guest_ms=100)
+    assert original()["paused"]
+    monkeypatch.setattr(local_session.probe, "status", original)
+    monkeypatch.setattr(local_session.probe, "pause", lambda **kwargs: {})
+    with pytest.raises(RustDOSProbeError, match="paused machine"):
+        local_session.run(timeout_ms=25)
+    assert local_session.closed and local_session.probe.returncode == 0
+
+
+@native
+def test_native_change_watch_and_guest_exit(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    path = game / "WRITE.COM"
+    # Set a byte at 010A to 42, then return DOS exit code 7.
+    path.write_bytes(bytes.fromhex("c6 06 0a 01 2a b8 07 4c cd 21 00"))
+    with Project.create(tmp_path / "write.fdb", path, image="com") as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
+            assert session.memory("1000:010A", length=1)["hex"] == "00"
+            state = session.save_state()
+            lease = session.keyboard_key_down("a")["lease"]
+            restored = session.load_state(state["artifact"])
+            assert restored["program_exit_armed"] and restored["input_leases_cleared"]
+            with pytest.raises(ValueError, match="lease"):
+                session.keyboard_key_up(lease)
+            watch = session.watchpoint("1000:010A")
+            hit = session.run(timeout_ms=2500, guest_ms=1000)
+            assert hit["outcome"] == "watchpoint"
+            stop = hit["status"]["stop"]
+            assert stop["watch"]["old"] == "00" and stop["watch"]["new"] == "2A"
+            assert session.memory("0x1010a", length=1)["hex"] == "2a"
+            session.delete_watchpoint(watch["watchpoint_id"])
+            end = session.run(timeout_ms=2500)
+            assert end["outcome"] == "guest_exit" and not end["timed_out"]
+            assert end["status"]["stop"]["exit"]["code"] == 7
+            with pytest.raises(ValueError, match="ended"):
+                session.run(timeout_ms=100)
+            assert session.status()["live"]
+
+
+@native
+def test_native_wait_observes_guest_memory_and_input(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    path = game / "READ.COM"
+    # Read a key via INT 16h, save AL at 0109, then loop.
+    path.write_bytes(bytes.fromhex("30 e4 cd 16 a2 09 01 eb fe 00"))
+    with Project.create(tmp_path / "read.fdb", path, image="com") as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
+            assert session.memory("1000:0109", length=1)["hex"] == "00"
+            session.keyboard_press("a")
+            observed = session.wait(
+                {"key": {"kind": "memory", "address": "1000:0109", "length": 1}},
+                {"observation": "key", "equals": "61"},
+                guest_ms=1500, slice_ms=50, timeout_ms=5000,
+            )
+            assert observed["matched"], observed["outcome"]
+            assert observed["guest_elapsed_ms"] > 0
+            assert observed["last_observation"] == {"key": "61"}
+            assert session.status()["paused"]
+
+
+def test_key_lease_survives_refused_release(local_session, monkeypatch):
+    lease = local_session.keyboard_key_down("a")["lease"]
+    with pytest.raises(ValueError, match="lease"):
+        local_session.keyboard_key_down("a")
+    with monkeypatch.context() as patch:
+        patch.setattr(local_session.probe, "key", lambda *a, **kw: {"done": False})
+        with pytest.raises(RustDOSProbeError):
+            local_session.keyboard_key_up(lease)
+    assert local_session.keyboard_key_up(lease)["consumed"]
+    with pytest.raises(ValueError):
+        local_session.keyboard_key_up(lease)
+
+
+def test_cancelled_or_held_input_is_not_delivered(local_session, monkeypatch):
+    monkeypatch.setattr(local_session.probe, "type_text", lambda text: {"ok": False, "cancelled": True})
+    with pytest.raises(RustDOSProbeError):
+        local_session.keyboard_type("a")
+    monkeypatch.setattr(local_session.probe, "type_text", lambda text: {"ok": True, "held": True})
+    assert not local_session.keyboard_type("a")["delivered"]
+
+
+@native
+def test_native_counted_trace_does_not_run_past_budget(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    path = game / "TRACE.COM"
+    path.write_bytes(bytes.fromhex("90 90 90 b8 00 4c cd 21"))
+    with Project.create(tmp_path / "trace.fdb", path, image="com") as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
+            trace = session.trace(count=2)
+            assert trace["metadata"]["complete"] and trace["metadata"]["event_count"] == 2
+            assert session.registers()["ip"] == "0102"
+            assert session.run(timeout_ms=2500)["outcome"] == "guest_exit"

@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import json
 import os
 import sqlite3
 import subprocess
@@ -17,6 +18,7 @@ class FakeProject:
     def __init__(self, game_dir, filename="LOOP.COM"):
         path = game_dir / filename
         self.path = game_dir / "project.fdb"
+        self.image = path.read_bytes()
         self.meta = {
             "filename": filename,
             "format": "COM",
@@ -31,11 +33,20 @@ class FakeProject:
         return {
             "dos": {
                 "load_segment": 0,
-                "image_base": 0,
-                "module_size": 512,
+                "image_base": 0x100,
+                "module_size": len(self.image),
+                "relocations": [],
                 "header_fields": {},
             }
         }
+
+    def regions(self, version):
+        from types import SimpleNamespace
+        return [SimpleNamespace(start=0x100, data=self.image)]
+
+    def disassembly(self, **kwargs):
+        return {"instructions": [{"address": "0x100", "cs": 0, "size": 2,
+                                  "context": "x86:16:little:cs=0000"}]}
 
     def _dos_parse_address(self, address, cs=None):
         return int(address, 16), 0
@@ -135,7 +146,7 @@ def test_core_session_trace_and_state(local_session):
     db.execute("INSERT INTO debug_runs VALUES (?, ?)", (session.run_id, 1))
     db.execute(
         "INSERT INTO debug_artifacts VALUES (?, ?, ?, ?, ?, ?)",
-        (5, session.run_id, "state", b"STATE", hashlib.sha256(b"STATE").hexdigest(), "{}"),
+        (5, session.run_id, "state", b"STATE", hashlib.sha256(b"STATE").hexdigest(), json.dumps(state["metadata"])),
     )
     session.project.db = db
     loaded = session.load_state(5)
@@ -196,7 +207,7 @@ def test_real_rust_dos_breakpoint_input_and_state(tmp_path):
         db.execute("INSERT INTO debug_runs VALUES (?, ?)", (session.run_id, 1))
         db.execute(
             "INSERT INTO debug_artifacts VALUES (?, ?, ?, ?, ?, ?)",
-            (7, session.run_id, "state", base64.b64decode(state["data_base64"]), state["sha256"], "{}"),
+            (7, session.run_id, "state", base64.b64decode(state["data_base64"]), state["sha256"], json.dumps(state["metadata"])),
         )
         session.project.db = db
         loaded = session.load_state(7)

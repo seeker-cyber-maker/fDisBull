@@ -15,12 +15,31 @@ state = {
     "seq": 0,
     "stop": None,
     "program_start": False,
+    "program_exit": False,
     "breakpoints": [],
     "watchpoints": [],
     "trace": [],
     "keys": [],
     "mouse": [],
+    "register_edits": {},
+    "memory": {0x10100: 0xEB, 0x10101: 0xFE},
 }
+
+
+def location(address):
+    prefix, _, offset = address.partition(":")
+    if prefix == "lin":
+        return int(offset, 16)
+    if prefix.upper() == "DS":
+        prefix = "05AA"
+    if prefix.upper() == "CS":
+        prefix = state["cs"]
+    return int(prefix, 16) * 16 + int(offset, 16) if offset else int(prefix, 16)
+
+
+def read_memory(address, length):
+    start = location(address)
+    return bytes(state["memory"].get(start + i, i % 256) for i in range(length))
 
 
 def status():
@@ -84,6 +103,8 @@ class Handler(BaseHTTPRequestHandler):
                         "gs": "0000",
                         "ip": state["ip"],
                         "flags": "3202",
+                        **state["register_edits"],
+                        "state_seq": state["seq"],
                         "cpu_mode": "real",
                     }
                 ),
@@ -98,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                         "req": state["seq"],
                         "addr": query.get("addr", ["0:0"])[0],
                         "len": length,
-                        "base64": base64.b64encode(bytes(range(length))).decode(),
+                        "base64": base64.b64encode(read_memory(query["addr"][0], length)).decode(),
                     }
                 ),
             )
@@ -116,7 +137,7 @@ class Handler(BaseHTTPRequestHandler):
                     {
                         "req": state["seq"],
                         "program_start": state["program_start"],
-                        "program_exit": False,
+                        "program_exit": state["program_exit"],
                         "breakpoints": state["breakpoints"],
                         "once": [],
                     }
@@ -177,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
                     {
                         "req": state["seq"],
                         "program_start": state["program_start"],
-                        "program_exit": False,
+                        "program_exit": state["program_exit"],
                         "breakpoints": state["breakpoints"],
                         "once": [],
                     }
@@ -199,11 +220,36 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404, "not found", "text/plain")
 
+    def do_PUT(self):
+        payload = self.body()
+        if not state["paused"] or self.headers.get("If-State-Seq") != str(state["seq"]):
+            self.reply(409, json.dumps({"error": "stale", "precondition": "state"}))
+            return
+        if self.path == "/api/memory":
+            data = bytes.fromhex(payload["hex"])
+            old = read_memory(payload["addr"], len(data))
+            if old != bytes.fromhex(payload["expect"]):
+                self.reply(409, json.dumps({"error": "unexpected bytes", "found": old.hex()}))
+                return
+            start = location(payload["addr"])
+            state["memory"].update(enumerate(data, start))
+            state["seq"] += 1
+            self.reply(200, json.dumps({"ok": True, "written": len(data),
+                                        "old": old.hex(), "new": data.hex()}))
+        elif self.path == "/api/registers":
+            state["register_edits"].update(payload)
+            state["seq"] += 1
+            self.do_GET()
+        else:
+            self.reply(404, "not found", "text/plain")
+
     def do_POST(self):
         payload = self.body()
         path = urlparse(self.path).path
         state["seq"] += 1
         if path == "/api/breakpoints":
+            if "program_exit" in payload:
+                state["program_exit"] = payload["program_exit"]
             if payload.get("program_start"):
                 state["program_start"] = True
             addr = payload.get("addr")
@@ -220,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
                     {
                         "req": state["seq"],
                         "program_start": state["program_start"],
-                        "program_exit": False,
+                        "program_exit": state["program_exit"],
                         "breakpoints": state["breakpoints"],
                         "once": [],
                     }
@@ -244,7 +290,8 @@ class Handler(BaseHTTPRequestHandler):
                 cs="1000",
                 ip="0100",
                 cs_ip="1000:0100",
-                stop={"reason": "program_start"},
+                stop={"reason": "program_start", "op": state["seq"],
+                      "program": {"name": payload["command"]}},
             )
             self.reply(
                 202,
@@ -290,13 +337,13 @@ class Handler(BaseHTTPRequestHandler):
                 ),
             )
         elif path == "/api/input/type":
-            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True, "done": True}))
         elif path == "/api/input/key":
             state["keys"].append(payload)
-            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True, "done": True}))
         elif path == "/api/input/mouse":
             state["mouse"].append(payload)
-            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True, "done": True}))
         elif path == "/api/trace":
             state["trace"] = [
                 {"seq": i, "cs": "1000", "ip": f"{0x0100 + i:04X}"}
@@ -308,6 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                 handle.write(b"STATE")
             self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
         elif path == "/api/state/load":
+            state.update(program_exit=False, breakpoints=[], watchpoints=[], keys=[])
             self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
         elif path == "/api/control/quit":
             self.reply(200, json.dumps({"ok": True, "shutting_down": True}))

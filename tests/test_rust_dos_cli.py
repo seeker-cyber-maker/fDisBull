@@ -1,0 +1,106 @@
+"""Native regression for the foreground Rust-DOS JSON-lines command."""
+
+import hashlib
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+
+import pytest
+
+from fdisbull.project import Project
+
+
+@pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
+def test_native_debug_cli(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "LOOP.COM"
+    binary.write_bytes(b"\xeb\xfe")
+    database = tmp_path / "loop.fdb"
+    with Project.create(database, binary, image="com", load_segment=0x1000) as project:
+        project.analyze()
+
+    command = [
+        sys.executable, "-m", "fdisbull", "debug", str(database),
+        "--backend", "rust-dos", "--game-dir", str(game),
+        "--executable", os.environ["RUST_DOS_BIN"], "--boot-timeout-ms", "45000",
+    ]
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True, start_new_session=True) as process:
+        def receive(identifier, *, ok=True):
+            assert select.select([process.stdout], [], [], 60)[0], identifier
+            line = process.stdout.readline()
+            assert line, identifier
+            reply = json.loads(line)
+            assert reply["id"] == identifier and reply["ok"] is ok, reply
+            return reply["result" if ok else "error"]
+
+        def request(method, *, ok=True, **params):
+            message = {"id": method, "method": method, "params": {"run": run, **params}}
+            print(json.dumps(message), file=process.stdin, flush=True)
+            return receive(method, ok=ok)
+
+        try:
+            launch = receive("launch")
+            assert launch["backend"] == "rust-dos" and launch["state"] == "paused"
+            run = launch["run"]
+            error = request("debug-status", run="not-a-live-run", ok=False)
+            assert error["type"] == "ValueError"
+            assert request("debug-registers")["project_address"] == "0x10100"
+            previous_stop = launch["stop_seq"]
+            stops = []
+            for address in ("0x10100", "1000:0100"):
+                bp = request("debug-breakpoint", address=address)
+                assert bp["bytes_verified"] and bp["runtime_bytes"] == "ebfe"
+                assert bp["project_address"] == "0x10100"
+                hit = request("debug-run", timeout_ms=2500)
+                stop = hit["status"]["stop"]
+                assert stop["reason"] == "breakpoint"
+                assert stop["breakpoint"] == bp["breakpoint_id"]
+                assert stop["cs_ip"] == bp["address"]
+                assert hit["status"]["stop_seq"] > previous_stop
+                previous_stop = hit["status"]["stop_seq"]
+                stops.append(previous_stop)
+                assert hit["outcome"] == "breakpoint" and hit["state"] == "paused"
+                assert request("debug-registers")["project_address"] == "0x10100"
+                deleted = request("debug-delete-breakpoint", breakpoint_id=bp["breakpoint_id"])
+                assert deleted["deleted"] == bp["breakpoint_id"]
+                assert request("debug-status")["breakpoints"] == 0
+            screen = request("debug-screen-text")["text"]
+            assert isinstance(screen, str) and screen.strip()
+            frame = request("debug-screenshot")
+            assert frame["kind"] == "screenshot"
+            stopped = request("debug-stop")
+            assert stopped == {"run": run, "closed": True, "process_reaped": True}
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+                raise
+        assert process.returncode == 0
+
+    with Project(database) as project:
+        [record] = project.debug_runs()["runs"]
+        assert record["id"] == run and record["ended"] and record["state"] == "closed"
+        with pytest.raises(ProcessLookupError):
+            os.kill(record["metadata"]["pid"], 0)
+        events = project.db.execute(
+            "SELECT operation,evidence FROM debug_events WHERE run=? ORDER BY sequence", (run,)
+        ).fetchall()
+        operations = [row["operation"] for row in events]
+        assert operations[0] == "launch" and operations[-1] == "close"
+        assert operations.count("breakpoint") == 2
+        runs = [json.loads(row["evidence"]) for row in events if row["operation"] == "run"]
+        assert [event["status"]["stop_seq"] for event in runs] == stops
+        assert all(event["outcome"] == "breakpoint" for event in runs)
+        [artifact] = project.debug_artifacts(run=run)["artifacts"]
+        assert artifact["id"] == frame["artifact"]
+        output = tmp_path / "frame.png"
+        project.debug_export(artifact["id"], output)
+        assert hashlib.sha256(output.read_bytes()).hexdigest() == frame["sha256"]
