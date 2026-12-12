@@ -55,6 +55,91 @@ def _dos_test(project,debug,step):
     return {'frame.png':frame['artifact'],'click.png':click['frame']['artifact'],'trace.json':trace['artifact']},capture
 
 
+def _rust_dos_pacing(debug):
+    """Observe guest batching only. A confirmed ordinary run is a valid fallback."""
+    result = debug.run(guest_ms=750, fast_forward=True, timeout_ms=20000)
+    _require(result['outcome'] == 'guest_time' and result['fast_forward_requested'] is True
+             and result['guest_stop_ns'] >= result['until_ms'] * 1_000_000,
+             'Fast request did not reach its deterministic guest target')
+    evidence = result['acceleration']
+    method = evidence['method']
+    receipt = dict(method=method, guest_ms=750, speed_measured=False)
+    if method == 'ordinary':
+        _require(evidence.get('reason') and result['fast_forward_effective'] is False,
+                 'Ordinary pacing fallback lacks a reason or claims acceleration')
+        return dict(receipt, fallback=evidence['reason'], batching_observed=False)
+    batch = evidence['batching']
+    _require(method == 'profile_worker' and evidence['worker_reaped'] is True
+             and evidence['verified_transfers'] == 2 and evidence['worker_stop']['reason'] == 'time'
+             and result['status']['stop']['reason'] == 'load'
+             and batch['observed'] is result['fast_forward_effective']
+             and batch['observed'] is (batch['complete'] and batch['consecutive'] >= 2),
+             'Inconsistent worker transfer or guest batching evidence')
+    return dict(receipt, batching_observed=batch['observed'], complete=batch['complete'],
+                consecutive=batch['consecutive'], worker_reaped=True, verified_transfers=2)
+
+
+def _rust_dos_counter_access(debug):
+    # At 000A, MOV BX,[0008] reads the immediate of MOV AX,1111h. Seed
+    # [0100] to make the following MOV [0100],BX a same-value store.
+    point = debug.breakpoint('1000:000a')
+    stop = debug.run(guest_ms=1000, timeout_ms=10000)
+    _require(stop.get('breakpoint_id') == point['breakpoint_id'] and debug.registers()['ip'] == '000A',
+             'Did not reach the counter source read')
+    debug.delete_breakpoint(point)
+    debug.write_memory('1000:0100', '1111', expected_hex='0000')
+    accesses = []
+    for mode, offset, site, end in [('r', 8, 10, 14), ('w', 256, 14, 18)]:
+        point = debug.breakpoint(f'1000:{offset:04x}', length=2, access=mode, view='instruction')
+        result = debug.run(timeout_ms=10000)
+        event = result['stop_reason']['data_access']
+        regs = debug.registers()
+        _require(result['outcome'] == 'breakpoint' and result['breakpoint_id'] == point['breakpoint_id']
+                 and result['steps'] == 1 and event['native_fetch'] is True and not event['hardware_bus_observed']
+                 and event['mnemonic'] == 'MOV' and int(event['project_instruction'], 16) == 0x10000 + site
+                 and (event['segment'], event['offset'], event['length'], event['access']) == ('ds', offset, 2, mode)
+                 and event['before_hex'] == event['after_hex'] == '1111' and event['changed'] is False
+                 and int(regs['ip'], 16) == end and regs['bx'] == '1111',
+                 f'Unverified counter {mode} at {site:04X}')
+        accesses.append({k: event[k] for k in ('project_instruction', 'access', 'segment', 'offset', 'length',
+                                               'before_hex', 'after_hex', 'changed', 'native_fetch')})
+        debug.delete_breakpoint(point)
+    return dict(view='instruction', hardware_bus_observed=False, seeded_counter_hex='1111', accesses=accesses)
+
+
+def _rust_dos_substitution(debug):
+    before = debug.registers()
+    _require((before['ip'], before['ax']) == ('0012', '1111'), 'Expected the original NOP boundary')
+    debug.layer_patch('doctor paused INC', '1000:0012', expected_hex='90', data_hex='40', kind='execute')
+    result = debug.step(1, timeout_ms=10000)
+    change, = result['substitutions']
+    after = debug.registers()
+    _require(result['completed'] and result['native_steps'] == 0 and change['native_fetch'] is False
+             and change['ram_bytes'] == '90' and change['execution_bytes'] == '40'
+             and change['patch_bytes_written'] == change['guest_ram_bytes_written'] == 0
+             and (after['ip'], after['ax']) == ('0013', '1112')
+             and debug.memory('1000:0012', length=1)['hex'] == '90',
+             'Paused substitution did not advance AX and IP while preserving RAM')
+    debug.layers([])
+    return dict(method='paused_substitution', native_fetch=False, project_address=change['project_address'],
+                ram_bytes='90', execution_bytes='40', ax_before=before['ax'], ax_after=after['ax'])
+
+
+def _rust_dos_wide_watch(debug):
+    # Offset 0100 straddles the 4+2 byte native parts of this six-byte range.
+    watch = debug.watchpoint('1000:00fd', length=6)
+    result = debug.run(guest_ms=1000, timeout_ms=10000)
+    change = result['stop_reason']['range_change']
+    _require(result['outcome'] == 'watchpoint' and result['watchpoint_id'] == watch['watchpoint_id']
+             and debug.registers()['ip'] == '0012' and change['changed_offsets'] == [3, 4]
+             and change['before_hex'] == '000000000000' and change['after_hex'] == '000000111100'
+             and len(change['rearmed']) == 1 and change['hardware_bus_observed'] is False,
+             'Expected a coalesced value change across the counter word')
+    debug.delete_watchpoint(watch)
+    return dict(observation='coalesced_value_change', project_address=watch['project_address'],
+                **{k: change[k] for k in ('length', 'before_hex', 'after_hex', 'changed_offsets', 'hardware_bus_observed')})
+
+
 def _rust_dos_test(debug, step, report):
     # The MZ program above stores 1111h before the NOP at 0012h, followed by
     # MOV AX,3 at 0013h. Observe the next PC separately from the fetch trace.
@@ -63,6 +148,26 @@ def _rust_dos_test(debug, step, report):
         'checkpoint': 'Strict restore requires unchanged mounted files and does not roll back disk writes',
         'not_exercised': ['native fetch overlays', 'hardware bus watchpoints', 'game compatibility'],
     }
+
+    from .rust_dos_transfer import snapshot
+
+    def save_entry():
+        return snapshot(debug.probe), debug.save_state('entry.sav')
+
+    entry, saved = step('save pristine program entry', save_entry)
+
+    def restore_entry():
+        debug.load_state(saved['artifact'], expected_sha256=saved['sha256'])
+        _require(snapshot(debug.probe) == entry and not debug.layers()['active'],
+                 'Entry CPU, guest clock, conventional RAM or active layers differ after restore')
+
+    report['pacing'] = step('deterministic fast request and guest batching', lambda: _rust_dos_pacing(debug))
+    step('restore entry after pacing', restore_entry)
+    report['counter_access'] = step('checked counter read and same-value store', lambda: _rust_dos_counter_access(debug))
+    report['substitution'] = step('paused execute substitution', lambda: _rust_dos_substitution(debug))
+    step('restore entry after substitution', restore_entry)
+    report['wide_watch'] = step('split counter value-change watch', lambda: _rust_dos_wide_watch(debug))
+    step('restore entry before original trace checks', restore_entry)
 
     def reach_counter():
         point = debug.breakpoint('1000:0012')

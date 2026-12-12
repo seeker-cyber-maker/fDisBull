@@ -5,10 +5,11 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import Mock
 
 import pytest
 
-from fdisbull.doctor import doctor
+from fdisbull.doctor import _rust_dos_pacing, doctor
 
 
 def test_rust_dos_doctor_refuses_qemu_options(tmp_path):
@@ -31,10 +32,66 @@ def test_rust_dos_doctor_cli(tmp_path):
     assert report["backend"] == "rust-dos" and report["native_state_restored"]
     assert report["capabilities"]["deterministic"] and report["limitations"]["not_exercised"]
     assert report["mouse_observation"]["guest_xy"] == [80, 40]
+    assert report["authored_target_sha256"] == "2b1c3760c9c83ddbc477f9a41575803faceb9e43b8425c894503b090c6573546"
+    pacing = report["pacing"]
+    assert pacing["guest_ms"] == 750 and not pacing["speed_measured"]
+    if pacing["method"] == "ordinary":
+        assert pacing["fallback"] and not pacing["batching_observed"]
+    else:
+        assert pacing["method"] == "profile_worker" and pacing["worker_reaped"]
+        assert pacing["verified_transfers"] == 2
+        assert pacing["batching_observed"] is (pacing["complete"] and pacing["consecutive"] >= 2)
+    checked = report["counter_access"]
+    assert checked["view"] == "instruction" and not checked["hardware_bus_observed"]
+    assert checked["seeded_counter_hex"] == "1111"
+    read, write = checked["accesses"]
+    assert [(op["project_instruction"], op["access"], op["offset"]) for op in (read, write)] == [
+        ("0x1000a", "r", 8), ("0x1000e", "w", 256)]
+    for op in (read, write):
+        assert op["native_fetch"] and not op["changed"]
+        assert op["before_hex"] == op["after_hex"] == "1111"
+        assert op["segment"] == "ds" and op["length"] == 2
+    assert report["substitution"] == dict(method="paused_substitution", native_fetch=False,
+                                           project_address="0x10012", ram_bytes="90", execution_bytes="40",
+                                           ax_before="1111", ax_after="1112")
+    assert report["wide_watch"] == dict(observation="coalesced_value_change", project_address="0x100fd",
+                                         length=6, before_hex="000000000000", after_hex="000000111100",
+                                         changed_offsets=[3, 4], hardware_bus_observed=False)
     assert all(check["status"] == "passed" for check in report["checks"])
     assert {item.name for item in target.iterdir()} == {"trace.json", "frame.png", "click.png", "receipt.json"}
     trace = json.loads((target / "trace.json").read_text())
     assert [e["project_address"] for e in trace["events"]] == ["0x10012", "0x10013"]
     assert trace["projection_counts"] == {"verified": 2}
     assert (target / "frame.png").read_bytes().startswith(b"\x89PNG")
-    assert json.loads((target / "receipt.json").read_text())["status"] == "passed"
+    saved = json.loads((target / "receipt.json").read_text())
+    assert saved["status"] == "passed"
+    for key in ("checks", "pacing", "counter_access", "substitution", "wide_watch", "artifacts"):
+        assert saved[key] == report[key]
+
+
+def test_ordinary_pacing_requires_explicit_fallback():
+    debug = Mock()
+    debug.run.return_value = dict(outcome="guest_time", fast_forward_requested=True,
+                                  guest_stop_ns=750000000, until_ms=750, fast_forward_effective=False,
+                                  acceleration=dict(method="ordinary", reason="missing_features"))
+    receipt = _rust_dos_pacing(debug)
+    assert receipt["fallback"] == "missing_features" and not receipt["batching_observed"]
+    debug.run.return_value["fast_forward_effective"] = True
+    with pytest.raises(RuntimeError, match="claims acceleration"):
+        _rust_dos_pacing(debug)
+    assert debug.run.call_count == 2
+
+
+@pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
+def test_failed_substitution_identifies_phase_without_exporting_a_trace(tmp_path, monkeypatch):
+    def fail(debug):
+        raise RuntimeError("injected substitution failure")
+
+    monkeypatch.setattr("fdisbull.doctor._rust_dos_substitution", fail)
+    target = tmp_path / "failed"
+    report = doctor(backend="rust-dos", executable=os.environ["RUST_DOS_BIN"], output=target)
+    assert report["status"] == "failed" and not report["native_state_restored"]
+    assert report["checks"][-1] == dict(name="paused execute substitution", status="failed",
+                                       error="RuntimeError: injected substitution failure")
+    assert report["counter_access"] and "substitution" not in report
+    assert report["artifacts"] == {} and {item.name for item in target.iterdir()} == {"receipt.json"}

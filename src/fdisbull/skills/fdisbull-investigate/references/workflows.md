@@ -110,20 +110,29 @@ back mounted host files or external services.
   controls and layers first. For active layers use `view: "layered"` on
   every checked point. Each bounded run or step checks up to 128
   transitions. These include direct branches, near and 16:16 far transfers
-  within the image, segment moves, LEA, LEAVE, word stack operations,
+  within the image, segment moves, XLAT, LEA, ENTER levels 0 and 1,
+  LEAVE, word stack operations,
   shifts, rotates, selected scalar arithmetic and strings. Check both the
   operand and stack slot for memory PUSH, POP and CALL. REP
-  copies, loads, fills and comparisons cover up to 256 bytes per operand.
+  copies, loads, fills and comparisons cover byte, word and dword elements
+  with 16-bit indexes and up to 256 bytes per operand.
   The instruction view stops after the native instruction. For partial REP
   stops use `view: "dosbox-rep"` for the usual four-element groups or
-  `"rep-element"` to expose each visit. Both modes change CX and IP while
+  `"rep-element"` to expose each visit. For explicit remaining counts use
+  `view: "rep-boundary"` and `rep_boundaries` pairs of analyzed instruction
+  `address` and `remaining_cx`. Mark those comparisons as assisted.
+  All three modes change CX and IP while
   paused. Check `rep_restarts` for those edits. DOSBox-X CPU slices can
   end a group early. Use `stop_reason.data_accesses` for both sides of a copy
   and `matched_operand_indices` for the ranges that fired. A paused execute
   substitution can read and write checked data in the mapped image. It
   uses zero guest cycles and reports `native_fetch: false`. Compare
   `guest_ram_bytes_written` with the data readback. Use a RAM layer for a
-  guest-visible patch. A full restore clears controls. Restoring an experiment
+  guest-visible patch. For `debug-trace` with `view: "layered"` give an
+  explicit count up to 128. Only the separate `metadata.native_traces`
+  artifacts qualify for native event search. Check `stop.source` and
+  `stop.registers_stage` on runs and steps before attributing an effect.
+  A full restore clears controls. Restoring an experiment
   also rebuilds its captured controls and hook counts. For checked points,
   use fresh bindings from `$controls.breakpoints.OLD_ID.breakpoint_id` and
   compare with an empty layer stack.

@@ -9,10 +9,12 @@ separately.
 
 ## Check the local installation
 
-Run the built-in doctor with a fresh output directory. It creates a disposable
-MZ program, stops on an instruction, verifies two mapped fetches, edits and
-restores a word, advances deterministic guest time and checks a click through
-the guest mouse driver. The output contains the receipt, trace and two PNGs.
+Run the built-in doctor with a fresh output directory. Its disposable MZ
+program checks a data read, a seeded same-value write, a split value-change
+watch, a paused execute substitution and a deterministic fast-forward
+request. Inspect `pacing` for observed guest batches or the fallback reason.
+The doctor restores the entry state before the original breakpoint, trace,
+edit, restore and mouse checks. It exports a receipt, trace and two PNGs.
 
 ```sh
 fdisbull doctor --backend rust-dos --executable /path/to/rust-dos --output ./rust-dos-check
@@ -253,6 +255,18 @@ the final delivery receipt.
   up to meet the requested duration and checks the elapsed guest time
   before each new tick. An intervening exit or other stop ends the run.
 
+## Read a stop
+
+Runs and steps expose the shared `fdisbull-debug-stop-1` record under
+`stop`. Check `trigger`, `registers_stage`, `causing_instruction` and
+`resume_pc` before interpreting a memory change. A native value change
+has no proven causing instruction. A partial REP restart marks its paused
+register edits. A process exit has no final target register snapshot.
+Use `stop.source` to distinguish the owner, profile worker and paused
+substitutions. `native_stop` retains the original native stop when one was
+observed. `status.stop` can describe an earlier pause after a substitution
+or a later state load after worker execution.
+
 ## Choose a data stop
 
 For broad runs use `debug-watchpoint` or `debug-breakpoint` with
@@ -296,6 +310,8 @@ SAR, ROL, ROR, RCL and RCR by one, a constant or CL. A masked zero count
 does not fire a data point. The collector can follow
 unprefixed 16-bit near jumps, Jcc, JCXZ and LOOP variants with verified
 destinations and carry changes from CLC, STC or CMC.
+[XLAT](../../tests/test_rust_dos_xlat.py) reads the byte indexed by BX
+and the original AL, preserving the other bytes of EAX and all flags.
 For [stack access](../../tests/test_rust_dos_stack.py), it checks direct
 near CALL, near RET with optional cleanup, word register or immediate PUSH,
 word register POP, PUSHF, PUSHA and POPA. POPA reports two ranges consumed
@@ -319,12 +335,17 @@ point matches the mapped address even when a far return changes the CS:IP
 spelling. The stop preserves the observed pair.
 
 An unprefixed [16-bit LEA](../../tests/test_rust_dos_frame.py) calculates
-the effective offset without triggering a data stop. LEAVE reads the saved
+the effective offset without triggering a data stop.
+[ENTER](../../tests/test_rust_dos_enter.py) accepts unprefixed word forms
+with nesting 0 or 1. Only the pushes write memory. Reserving local space
+does not trigger a write. LEAVE reads the saved
 BP at SS:BP, then advances SP past the saved word. The adapter checks the
 full register file including the unchanged upper halves.
 
 The [string checks](../../tests/test_rust_dos_strings.py) cover CLD, STD
-and byte or word MOVS, LODS, STOS, CMPS and SCAS. Supported prefixes are
+and byte, word or [dword](../../tests/test_rust_dos_dword_strings.py)
+MOVS, LODS, STOS, CMPS and SCAS. Indexes and counts remain 16-bit.
+For dwords the operand-size prefix can precede or follow REP. Supported repeats are
 REP on MOVS, LODS and STOS and REPE or REPNE on CMPS and SCAS. A zero
 count advances IP without matching any data. Each instruction requires
 at most 256 bytes per operand, no index wrap and no overlapping copy. The adapter reads the candidate
@@ -337,9 +358,10 @@ range can match. Select one view for all checked points in the session.
 | `instruction` | After the [complete native instruction](../../tests/test_rust_dos_repeated.py). No register edits. |
 | `layered` | After a complete native instruction or a checked paused substitution with an active layer. |
 | `dosbox-rep` | After groups of four elements, with a final STOSB group of up to five. This models the tested normal core's usual limit. DOSBox-X can also stop earlier when its CPU slice ends. |
-| `rep-element` | After each visited byte or word. Use this for a narrower watch or to compare a variable DOSBox-X sequence. |
+| `rep-element` | After each visited element. Use this for a narrower watch or to compare a variable DOSBox-X sequence. |
+| `rep-boundary` | Between visits at requested remaining CX values. Other repeated operations run to completion. |
 
-Both [partial views](../../tests/test_rust_dos_rep_restart.py) predict
+The [partial views](../../tests/test_rust_dos_rep_restart.py) predict
 the full access first. When another group is needed, the adapter limits
 CX while paused, checks the native fetch and the resulting bytes, flags
 and registers, then restores the remaining count and original IP. It
@@ -348,6 +370,24 @@ temporary edit is uncertain. Inspect `rep_restarts` for all such edits,
 including groups that did not hit a point. A restart consumes one
 native step and changes the timing of execution. It does not reproduce
 interrupt scheduling. A final group with no restart runs normally.
+
+For the [five-byte copy example](../../tests/test_rust_dos_interfaces.py)
+at project address 1000:0109, the following breakpoint splits the copy
+after the first three bytes. The second run finishes the remaining two.
+
+```jsonl
+{"id":21,"method":"debug-breakpoint","params":{"run":"RUN","address":"1000:0148","access":"w","length":5,"view":"rep-boundary","rep_boundaries":[{"address":"1000:0109","remaining_cx":2}]}}
+{"id":22,"method":"debug-run","params":{"run":"RUN","timeout_ms":10000}}
+{"id":23,"method":"debug-run","params":{"run":"RUN","timeout_ms":10000}}
+```
+
+Give the first point up to 128 address and count pairs. Other points in
+this view inherit the plan. Each address must be an analyzed, byte-verified
+REP instruction. A requested count only splits an operation if at least
+one more element would be visited. Early comparisons still terminate
+normally. A saved experiment retains these boundaries. They can reproduce
+a previously observed DOSBox-X sequence with assistance. They do not
+predict where a new DOSBox-X run will exhaust its CPU slice.
 
 The mixed COM test compares IP, AX, BX, CX, DX, SI, DI, SP and 64 bytes of
 RAM. The four-element view exposes 14 stops in both Rust-DOS environments.
@@ -393,6 +433,14 @@ native controls, tracing or layer changes.
   processes at most 128 transitions per uninterrupted interval. An unknown
   replacement is refused. Changed underlying bytes produce `layer_conflict`.
   Clear execute layers before native tracing, unrestricted resume or rewind.
+- For a [mixed recording](../../tests/test_rust_dos_layer_trace.py), use
+  `debug-trace` with `view: "layered"` and a count of 1–128. Start at
+  a quiet pause without breakpoints or hooks. The `layer-trace` artifact
+  records effective instructions and underlying bytes. Each event marks
+  `native_fetch` and gives the pre-transition registers and any changes.
+  Use the artifact IDs in `metadata.native_traces` for event search.
+  Each is a separately verified contiguous native run. A substitution
+  breaks that sequence and cannot supply a native branch edge.
 - `debug-hook` handles execution breakpoints and value-change watches through
   paused RPC calls. Actions switch layers, redirect the PC or make checked
   register edits. Use `stop_on_hook: true` to inspect the result before
