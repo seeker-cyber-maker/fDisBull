@@ -20,9 +20,14 @@ ENGINE_OPERATIONS = {
     'engine-restore-resource':'restore_resource',
 }
 
+RUST_DOS_OPERATIONS = {
+    'screen-text':'screen_text', 'mouse.down':'mouse_down',
+    'mouse.up':'mouse_up', 'mouse.move':'mouse_move',
+}
+
 OPERATIONS = {
     **ENGINE_OPERATIONS,
-    'screen-text':'screen_text',
+    **RUST_DOS_OPERATIONS,
     'frame-probe':'frame_probe','scene-check':'scene_check','scene-assert':'scene_assert',
     'scene-click':'scene_click','scene-act':'scene_act','scene-wait':'scene_wait',
     'keyboard.press':'keyboard_press','keyboard.type':'keyboard_type','keyboard.state':'keyboard_state',
@@ -132,7 +137,10 @@ def validate_script(script, *, session=None):
                 elif op in OPERATIONS:
                     if op=='trace-until' and (backend or actual) not in (None,'dosbox','dosbox-qemu'):
                         raise ValueError('Live trace-until requires the DOSBox boundary adapter')
-                    if op in ('memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run','desqview-observe') and (backend or actual) not in (None,'dosbox','dosbox-x','dosbox-qemu','qemu-machine'):
+                    rust_search = (backend or actual)=='rust-dos' and op in ('memory-snapshot','memory-apply')
+                    if (op in ('memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run','desqview-observe')
+                            and (backend or actual) not in (None,'dosbox','dosbox-x','dosbox-qemu','qemu-machine')
+                            and not rust_search):
                         raise ValueError('Unsupported operation for this backend: '+op)
                     if op == 'memory-rule-run' and (backend or actual) == 'qemu-machine':
                         raise ValueError('Periodic memory rules require DOSBox guest-time control')
@@ -362,6 +370,7 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 # follows the same terminal cleanup as legacy keyboard input.
                 prior_input_touched = keyboard_touched
                 if ((step['op'].startswith('keyboard.') and step['op']!='keyboard.state')
+                        or step['op'] in ('mouse.down','mouse.up')
                         or (step['op']=='trace-until' and params.get('action') is not None)
                         or (step['op']=='frame-inputs' and params['edges'])
                         or (step['op']=='timeline-advance' and any(item['edges'] for item in params.get('inputs') or []))):

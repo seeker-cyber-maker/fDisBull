@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -43,10 +44,12 @@ def read_memory(address, length):
 
 
 def status():
-    state["seq"] += 1
+    if not state["paused"]:
+        state["seq"] += 1
     return {
         "req": state["seq"],
         "paused": state["paused"],
+        "video": {"mode": 3, "adapter": "VGA", "frame": {"width": 640, "height": 400}},
         "cpu_state": "Paused" if state["paused"] else "Running",
         "cpu_mode": "real",
         "cs_ip": state["cs_ip"],
@@ -103,6 +106,8 @@ class Handler(BaseHTTPRequestHandler):
                         "gs": "0000",
                         "ip": state["ip"],
                         "flags": "3202",
+                        "cr0": "00000010",
+                        "system": {"mode": "real", "code32": False},
                         **state["register_edits"],
                         "state_seq": state["seq"],
                         "cpu_mode": "real",
@@ -124,12 +129,14 @@ class Handler(BaseHTTPRequestHandler):
                 ),
             )
         elif parsed.path == "/api/screenshot":
-            png = (
-                b"\x89PNG\r\n\x1a\n"
-                + b"\x00" * 8
-                + (b"\x00\x00\x02\x80\x00\x00\x01\x90")
-            )
-            self.reply(200, png, "image/png")
+            if parse_qs(parsed.query).get("format") == ["raw"]:
+                self.reply(200, bytes(640 * 400 * 3), "application/octet-stream")
+                return
+            from io import BytesIO
+            from PIL import Image
+            png = BytesIO()
+            Image.new("RGB", (640, 400)).save(png, "PNG")
+            self.reply(200, png.getvalue(), "image/png")
         elif parsed.path == "/api/breakpoints":
             self.reply(
                 200,
@@ -246,6 +253,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         payload = self.body()
         path = urlparse(self.path).path
+        if path == "/api/input/mouse" and self.headers.get("If-State-Seq") != str(state["seq"]):
+            self.reply(409, json.dumps({"error": "stale"}))
+            return
         state["seq"] += 1
         if path == "/api/breakpoints":
             if "program_exit" in payload:
@@ -355,13 +365,21 @@ class Handler(BaseHTTPRequestHandler):
                 for i in range(int(payload.get("count", 0)))
             ]
             self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
-        elif path == "/api/state/save":
-            with open(payload["path"], "wb") as handle:
-                handle.write(b"STATE")
-            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
-        elif path == "/api/state/load":
-            state.update(program_exit=False, breakpoints=[], watchpoints=[], keys=[])
-            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+        elif path in ("/api/state/save", "/api/state/load"):
+            if payload.get("check_files") is not True:
+                return self.reply(400, "{}")
+            header = {"media": [{"drive": "C", "folder": os.getcwd(), "files_recorded": 1}]}
+            if path == "/api/state/save":
+                with open(payload["path"], "wb") as handle:
+                    handle.write(b"STATE")
+                action = "saved"
+            else:
+                if payload.get("strict_match") is not True:
+                    return self.reply(400, "{}")
+                state.update(program_exit=False, breakpoints=[], watchpoints=[], keys=[])
+                action = "loaded"
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True,
+                                       action: payload["path"], "header": header}))
         elif path == "/api/control/quit":
             self.reply(200, json.dumps({"ok": True, "shutting_down": True}))
             self.server.shutdown()

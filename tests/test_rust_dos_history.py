@@ -98,6 +98,11 @@ def test_reject_foreign_or_corrupt_checkpoint_before_rpc(tmp_path, fixture_serve
         with project.debugger(fixture_server, binary.parent, backend="rust-dos") as session:
             state = session.save_state()
             monkeypatch.setattr(session.probe, "load_state", lambda *a, **kw: pytest.fail("unexpected load"))
+            legacy = dict(state["metadata"])
+            del legacy["check_files"], legacy["mounted_files"]
+            project.db.execute("UPDATE debug_artifacts SET metadata=?", (json.dumps(legacy),))
+            with pytest.raises(ValueError, match="no mounted file evidence"):
+                session.load_state(state["artifact"])
             for field in ("format", "backend", "source_sha256", "version_sha256",
                           "emulator_sha256", "runtime_profile", "target", "game_dir"):
                 metadata = {**state["metadata"], field: "other"}

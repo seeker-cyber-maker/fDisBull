@@ -332,8 +332,8 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
     native_hooks_available = True
     @property
     def script_operations(self):
-        from .debug_script import OPERATIONS, ENGINE_OPERATIONS
-        return (set(OPERATIONS)|{'assert'})-{'write-memory','write-registers','screen-text'}-set(ENGINE_OPERATIONS)
+        from .debug_script import OPERATIONS, ENGINE_OPERATIONS, RUST_DOS_OPERATIONS
+        return (set(OPERATIONS)|{'assert'})-{'write-memory','write-registers'}-set(ENGINE_OPERATIONS)-set(RUST_DOS_OPERATIONS)
 
     """One explicitly owned emulator; closing the project also closes sessions."""
     def __init__(self, project, executable, game_dir, *, version=None,window=False,_on_spawn=None,
@@ -1252,7 +1252,8 @@ class DebugWorkspace:
                    'debug-memory-rule-tick':'memory_rule_tick','debug-memory-rule-run':'memory_rule_run',
                    'debug-desqview-observe':'desqview_observe',
                    'debug-memory-translation':'memory_translation','debug-qemm-observe':'qemm_observe',
-                   'debug-screen-text':'screen_text',
+                   'debug-screen-text':'screen_text','debug-mouse-down':'mouse_down',
+                   'debug-mouse-up':'mouse_up','debug-mouse-move':'mouse_move',
                    'debug-status':'status','debug-registers':'registers','debug-breakpoint':'breakpoint','debug-delete-breakpoint':'delete_breakpoint',
                    'debug-engine-state':'engine_state','debug-write-engine-state':'write_engine_state',
                    'debug-read-variable':'read_variable','debug-write-variable':'write_variable',

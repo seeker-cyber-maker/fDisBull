@@ -36,6 +36,10 @@ class RustDOSProbeError(ValueError):
     """The probe could not start, reach or drive Rust-DOS."""
 
 
+class RustDOSStateConflict(RustDOSProbeError):
+    """A strict state load was refused without changing the machine."""
+
+
 class RustDOSEditConflict(RustDOSProbeError):
     """A guarded PUT failed its precondition without changing the guest."""
 
@@ -275,6 +279,10 @@ class RustDOSProbe:
         return self._request('GET', '/api/screenshot', timeout=timeout,
                              limit=MAX_SCREENSHOT_BYTES)
 
+    def frame_rgb(self, *, state_seq, timeout=10.0):
+        return self._request('GET', '/api/screenshot?format=raw', timeout=timeout,
+                             if_state_seq=state_seq, limit=MAX_SCREENSHOT_BYTES)
+
     def registers(self, *, timeout=10.0):
         return self._json_request('GET', '/api/registers', timeout=timeout)
 
@@ -435,28 +443,36 @@ class RustDOSProbe:
             'POST', '/api/input/key', payload, timeout=timeout,
             accept=(200, 202))
 
-    def mouse(self, x, y, *, action='click', button='left', hold_ms=80,
+    def mouse(self, x, y, *, action='click', button='left', hold_ms=80, state_seq=None,
               timeout=10.0):
         if action not in ('move', 'click', 'down', 'up'):
             raise RustDOSProbeError('mouse action must be move, click, down or up')
-        payload = {'x': x, 'y': y, 'action': action, 'button': button,
-                   'hold_ms': hold_ms}
+        payload = {'action': action, 'button': button, 'hold_ms': hold_ms}
+        if x is not None or y is not None:
+            payload.update(x=x, y=y, coords='screen')
         return self._json_request(
-            'POST', '/api/input/mouse', payload, timeout=timeout,
+            'POST', '/api/input/mouse', payload, timeout=timeout, if_state_seq=state_seq,
             accept=(200, 202))
 
     def save_state(self, path, *, timeout=30.0):
         return self._json_request(
             'POST', '/api/state/save',
-            {'path': str(path), 'strict_match': False, 'check_files': False},
+            {'path': str(path), 'strict_match': False, 'check_files': True},
             timeout=timeout)
 
     def load_state(self, path, *, strict_match=True, timeout=30.0):
-        return self._json_request(
+        reply = self._json_request(
             'POST', '/api/state/load',
             {'path': str(path), 'strict_match': bool(strict_match),
-             'check_files': False},
-            timeout=timeout)
+             'check_files': True},
+            timeout=timeout, accept=(200, 409))
+        if reply.get('loaded') is False and reply.get('unchanged') is True:
+            differences = reply.get('differences')
+            detail = str(differences[0])[:512] if isinstance(differences, list) and differences else 'identity mismatch'
+            raise RustDOSStateConflict(f'Rust-DOS checkpoint refused, machine unchanged: {detail}')
+        if reply.get('loaded') != str(path) or reply.get('unchecked') or reply.get('error'):
+            raise RustDOSProbeError('Rust-DOS did not confirm a checked checkpoint restore')
+        return reply
 
     def trace_start(self, *, count=512, timeout=10.0):
         return self._json_request(

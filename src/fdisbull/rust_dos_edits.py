@@ -48,6 +48,9 @@ class RustDOSEditsMixin:
 
     def write_memory(self, address, data_hex, *, expected_hex):
         """Compare and replace bytes without changing the project version."""
+        return self._write_memory_checked(address, data_hex, expected_hex=expected_hex)
+
+    def _write_memory_checked(self, address, data_hex, *, expected_hex, capture_seq=None):
         if any(not isinstance(v, str) or len(v) > 3 * 65536 for v in (data_hex, expected_hex)):
             raise ValueError("Expected bounded hexadecimal byte strings")
         data, expected = bytes.fromhex(data_hex), bytes.fromhex(expected_hex)
@@ -55,6 +58,8 @@ class RustDOSEditsMixin:
             raise ValueError("Memory edits require equal lengths between 1 and 65536 bytes")
         query, runtime = _edit_address(self, address, len(data))
         seq, _ = self._edit_context()
+        if capture_seq is not None and seq != capture_seq:
+            raise ValueError("Paused state changed since memory capture, edit refused")
         try:
             reply = self.probe.write_memory(query, data.hex(), expected_hex=expected.hex(), state_seq=seq)
             observed = self.memory(runtime, length=len(data))["hex"]

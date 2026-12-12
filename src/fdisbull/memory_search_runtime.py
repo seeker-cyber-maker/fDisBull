@@ -152,6 +152,8 @@ def _locked(function):
 
 def _paused(session):
     """Return observed address state while requiring one owned stopped CPU."""
+    if hasattr(session, '_search_paused'):
+        return session._search_paused()
     if hasattr(session, 'vm'):
         session._stopped()
         registers = session.registers()
@@ -177,7 +179,9 @@ def _read(session, address, length, space):
     chunks = []
     for offset in range(0, length, 65536):
         count = min(65536, length - offset)
-        if hasattr(session, 'vm'):
+        if hasattr(session, '_search_read'):
+            value = session._search_read(address + offset, count, space)
+        elif hasattr(session, 'vm'):
             value = session._stopped().memory(address + offset, count, space='virtual' if space == 'linear' else space)
         else:
             result = session.call('memory.read', dict(address=dict(space=space, offset=f'0x{address + offset:08X}'), length=count))
@@ -189,6 +193,8 @@ def _read(session, address, length, space):
 
 
 def _mapping(session, address, length, space, observed):
+    if hasattr(session, '_search_mapping'):
+        return session._search_mapping(address, length, space, observed)
     if space == 'physical':
         return dict(kind='physical-addresses', allocation_identity='unqualified'), []
     from .dos_memory import translate_386_page
@@ -300,7 +306,7 @@ class MemorySearchSessionMixin:
             raise ValueError('Stored edit plan differs from its owning search and snapshot')
         expected_context = metadata['snapshot']['context']
         region = expected_context['region']
-        current, context, _ = _capture(self, region['start'], region['length'], expected_context['address_space'],
+        current, context, capture = _capture(self, region['start'], region['length'], expected_context['address_space'],
                                        None if expected_context['task_evidence'].startswith('physical address') else expected_context['task_id'])
         if context != expected_context or planned['context'] != context:
             raise ValueError('Memory edit context changed; write refused')
@@ -322,7 +328,9 @@ class MemorySearchSessionMixin:
         phase = 'dispatch'
         try:
             address = region['start'] + offset
-            if hasattr(self, 'vm'):
+            if hasattr(self, '_search_write'):
+                self._search_write(address, replacement, expected, capture['before'])
+            elif hasattr(self, 'vm'):
                 self.write_memory(address, replacement.hex(), expected_hex=expected.hex(),
                                   space='virtual' if context['address_space'] == 'linear' else 'physical')
             else:

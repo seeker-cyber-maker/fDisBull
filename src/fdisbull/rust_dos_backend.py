@@ -10,7 +10,6 @@ import hashlib
 import json
 import re
 import struct
-import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -18,13 +17,18 @@ from pathlib import Path
 from .dos_launch import LaunchAlias, guest_name
 from .rust_dos_probe import RustDOSProbe, RustDOSProbeError
 from .rust_dos_edits import RustDOSEditsMixin
+from .rust_dos_search import RustDOSSearchMixin
+from .rust_dos_video import RustDOSVideoMixin
+from .rust_dos_trace import RustDOSTraceMixin
+from .rust_dos_checkpoints import RustDOSCheckpointsMixin
 
 
-class RustDOSSession(RustDOSEditsMixin):
+class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMixin, RustDOSVideoMixin, RustDOSTraceMixin):
     """One owned rust-dos process started at the target's DOS entry point."""
 
     backend_name = "rust-dos"
     native_hooks_available = False
+    scene_stopped_state = "paused"
     register_radix = 16
 
     def __init__(
@@ -68,6 +72,8 @@ class RustDOSSession(RustDOSEditsMixin):
         self._launch_alias = None
         self.target = target
         self.run_id = uuid.uuid4().hex
+        self._runtime_epoch = uuid.uuid4().hex
+        self._mouse_leases = {}
         self.closed = False
         self.metadata = {
             "backend": "rust-dos",
@@ -185,6 +191,8 @@ class RustDOSSession(RustDOSEditsMixin):
             "registers": True,
             "memory": True,
             "write_memory": True,
+            "memory_snapshot": True,
+            "memory_apply": True,
             "write_registers": True,
             "guest_clock": self.probe.capabilities["timing"]["guest_clock"],
             "program_exit": True,
@@ -202,6 +210,10 @@ class RustDOSSession(RustDOSEditsMixin):
             "watchpoints": "write",
             "keyboard_press": True,
             "mouse": True,
+            "mouse_leases": True,
+            "click_frame": True,
+            "frame_probe": True,
+            "scene_actions": True,
             "trace": True,
             "save_states": True,
             "full_debug_session": False,
@@ -632,22 +644,6 @@ class RustDOSSession(RustDOSEditsMixin):
                 "keyboard": {"pending_events": None, "owned_keys": list(getattr(self, "_keyboard_leases", {}))},
                 "input": status.get("input") or status.get("inputs")}
 
-    def click(self, x, y, *, button="left", hold_ms=80):
-        if type(x) is not int or type(y) is not int or not 0 <= x <= 4095 or not 0 <= y <= 4095:
-            raise ValueError("click coordinates must be between 0 and 4095")
-        if button not in ("left", "right", "middle"):
-            raise ValueError("button must be left, right or middle")
-        if type(hold_ms) is not int or not 1 <= hold_ms <= 1000:
-            raise ValueError("hold_ms must be between 1 and 1000")
-        reply = self.probe.mouse(x, y, action="click", button=button, hold_ms=hold_ms)
-        return self._input_result("click", reply, x=x, y=y, button=button)
-
-    def mouse_move(self, x, y):
-        if type(x) is not int or type(y) is not int or not 0 <= x <= 4095 or not 0 <= y <= 4095:
-            raise ValueError("mouse coordinates must be between 0 and 4095")
-        self.probe.mouse(x, y, action="move", button="left", hold_ms=0)
-        return {"run": self.run_id, "backend": "rust-dos", "x": x, "y": y}
-
     def _artifact(self, name, kind, data, metadata):
         project = self.project
         metadata = {**metadata, "backend": self.backend_name}
@@ -657,99 +653,6 @@ class RustDOSSession(RustDOSEditsMixin):
                 "sha256": hashlib.sha256(data).hexdigest(),
                 "bytes": len(data), "metadata": metadata,
                 "data_base64": base64.b64encode(data).decode("ascii")}
-
-    def trace(self, name="trace.json", *, count=512, timeout_ms=10000, fast_forward=False):
-        if type(count) is not int or not 1 <= count <= 10000:
-            raise ValueError("count must be between 1 and 10000")
-        if type(timeout_ms) is not int or not 1 <= timeout_ms <= 600000:
-            raise ValueError("timeout_ms must be between 1 and 600000")
-        if type(fast_forward) is not bool:
-            raise ValueError("fast_forward must be boolean")
-        from .external_files import _file_name
-        _file_name(name)
-        if self._raw_status().get("paused") is not True:
-            raise ValueError("Pause the guest before tracing")
-        # The native trace budget only stops recording. A counted step also
-        # stops execution, so a short trace cannot run past its last event.
-        self.probe.trace_start(count=count)
-        try:
-            step = self.step(count, timeout_ms=timeout_ms)
-            raw = self.probe.trace_query(last_n=count)
-        finally:
-            if not self.closed:
-                with self.probe.request_budget(None):
-                    self.probe.trace_stop(timeout=2.0)
-        events = raw.get("entries")
-        if not isinstance(events, list) or len(events) > count:
-            raise RustDOSProbeError("Rust-DOS returned invalid trace entries")
-        complete = len(events) == count and not raw.get("truncated") and not raw.get("dropped")
-        result = {"run": self.run_id, "backend": "rust-dos",
-                  "requested_count": count, "complete": complete,
-                  "truncated": raw.get("truncated"), "dropped": raw.get("dropped"),
-                  "fast_forward_requested": fast_forward, "fast_forward_effective": False,
-                  "events": events, "execution": step}
-        data = json.dumps(result).encode("utf-8")
-        return self._artifact(name, "trace", data,
-                              {"event_count": len(events),
-                               "complete": result["complete"], "run": self.run_id})
-
-    def save_state(self, name="checkpoint.sav", *, max_bytes=None):
-        from .external_files import _file_name
-
-        _file_name(name)
-        if getattr(self, "_keyboard_leases", {}):
-            raise ValueError("Release held keys before saving a checkpoint")
-        if max_bytes is not None and (type(max_bytes) is not int or not 1 <= max_bytes <= 256 * 1024 * 1024):
-            raise ValueError("max_bytes must be between 1 and 256 MiB")
-        with tempfile.TemporaryDirectory(prefix="fdisbull-rust-dos-state-") as directory:
-            path = Path(directory) / "state.sav"
-            self.probe.save_state(path)
-            data = path.read_bytes()
-        if not data:
-            raise RustDOSProbeError("Rust-DOS returned an empty checkpoint")
-        if max_bytes is not None and len(data) > max_bytes:
-            raise ValueError("rust-dos state exceeds the byte budget")
-        metadata = {**self.metadata, "format": "rust-dos-native",
-                    "disk_restore": False,
-                    "checkpoint_scope": "rust-dos machine state; mounted files are not in this checkpoint"}
-        return self._artifact(name, "state", data, metadata)
-
-    def load_state(self, artifact):
-        project = self.project
-        if not hasattr(project, "db"):
-            raise ValueError("state loading needs a project database")
-        row = project.db.execute(
-            """SELECT a.*,r.version FROM debug_artifacts a
-               JOIN debug_runs r ON r.id=a.run WHERE a.id=?""", (artifact,)
-        ).fetchone()
-        if row is None or row["kind"] != "state" or row["version"] != self.version["id"]:
-            raise ValueError("State must belong to the selected project version")
-        metadata = json.loads(row["metadata"])
-        if not isinstance(metadata, dict) or metadata.get("format") != "rust-dos-native":
-            raise ValueError("Expected a Rust-DOS native checkpoint")
-        for key in ("backend", "source_sha256", "version_sha256", "emulator_sha256",
-                    "runtime_profile", "target", "game_dir"):
-            if metadata.get(key) != self.metadata[key]:
-                raise ValueError(f"Rust-DOS checkpoint identity mismatch: {key}")
-        data = bytes(row["data"])
-        if not data or hashlib.sha256(data).hexdigest() != row["sha256"]:
-            raise ValueError("Stored state hash mismatch")
-        with tempfile.TemporaryDirectory(prefix="fdisbull-rust-dos-state-") as directory:
-            path = Path(directory) / "state.sav"
-            path.write_bytes(data)
-            try:
-                result = self.probe.load_state(path, strict_match=True)
-                # Native restore clears breakpoints, watchpoints and remote input.
-                # Do not send releases from the previous timeline into the new one.
-                self._keyboard_leases = {}
-                self.probe.arm_exit_stop()
-            except BaseException as error:
-                self._close_after_error(error)
-                raise
-        result.update(run=self.run_id, backend="rust-dos", artifact=artifact, disk_restore=False,
-                      program_exit_armed=True, breakpoints_cleared=True, input_leases_cleared=True)
-        self._event("load-state", result)
-        return result
 
     @staticmethod
     def _guest_ns(status):
@@ -781,6 +684,14 @@ class RustDOSSession(RustDOSEditsMixin):
     def _check_program(status):
         if (status.get("stop") or {}).get("reason") == "program_exit" and not status.get("program"):
             raise ValueError("DOS program has ended; load a checkpoint or stop the session")
+
+    @staticmethod
+    def _stop_outcome(status, fallback):
+        stop = status.get("stop") or {}
+        reason = stop.get("reason")
+        if reason == "program_exit" and status.get("program") == "":
+            return "guest_tsr" if (stop.get("exit") or {}).get("resident") else "guest_exit"
+        return fallback if reason in ("pause", "request", None) else reason
 
     def run(
         self, *, timeout_ms=10000, guest_ms=None, fast_forward=False, stop_on_hook=False
@@ -831,12 +742,7 @@ class RustDOSSession(RustDOSEditsMixin):
         elapsed_ns = self._guest_ns(status) - before_ns
         if elapsed_ns < 0:
             raise RustDOSProbeError("Rust-DOS guest clock moved backwards")
-        stop = status.get("stop") or {}
-        reason = stop.get("reason")
-        if reason not in ("pause", "request", None):
-            outcome = reason
-        if reason == "program_exit" and status.get("program") == "":
-            outcome = "guest_tsr" if (stop.get("exit") or {}).get("resident") else "guest_exit"
+        outcome = self._stop_outcome(status, outcome)
         result = {
             "run": self.run_id, "backend": "rust-dos",
             "outcome": outcome, "state": "paused", "timed_out": outcome == "timeout",
@@ -898,6 +804,12 @@ class RustDOSSession(RustDOSEditsMixin):
                   "completed": reply.get("reason") == "step"}
         if reply.get("paused") is not True:
             raise RustDOSProbeError("Rust-DOS did not confirm a paused step")
+        if reply.get("reason") == "program_exit":
+            status = self._raw_status()
+            if (status.get("paused") is not True or (status.get("stop") or {}).get("exit") != reply.get("exit")
+                    or status.get("stop_seq") != reply.get("stop_seq")):
+                raise RustDOSProbeError("Program exit changed during step readback")
+            result.update(outcome=self._stop_outcome(status, "program_exit"), status=status)
         self._event("step", result)
         return result
 
@@ -926,27 +838,6 @@ class RustDOSSession(RustDOSEditsMixin):
             "backend": "rust-dos",
             "text": self.probe.screen_text(),
         }
-
-    def screenshot(self, name="screenshot.png", *, grid=False, grid_step=32, encoding="png"):
-        from .external_files import _file_name
-
-        _file_name(name)
-        if encoding != "png":
-            raise ValueError("Rust-DOS screenshots require PNG encoding")
-        if grid and not hasattr(self.project, "debug_grid"):
-            raise ValueError("Screenshot grids require a project database")
-        png = self.probe.screenshot()
-        if len(png) < 24 or not png.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise RustDOSProbeError("Rust-DOS returned an invalid screenshot")
-        width, height = struct.unpack(">II", png[16:24])
-        metadata = {"width": width, "height": height, "encoding": "png"}
-        raw = self._artifact(name[:248] + ".raw.png" if grid else name, "screenshot", png, metadata)
-        if grid:
-            return self.project.debug_grid(raw["artifact"], name=name, step=grid_step)
-        if "data_base64" in raw:
-            raw["png_base64"] = raw.pop("data_base64")
-        return {**raw, "run": self.run_id, "backend": self.backend_name,
-                "width": width, "height": height, "bytes": len(png)}
 
     def close(self):
         if self.closed:
