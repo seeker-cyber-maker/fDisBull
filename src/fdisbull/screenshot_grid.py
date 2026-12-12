@@ -9,6 +9,31 @@ def validate_step(step):
         raise ValueError('grid step must be an integer in 8..512 screenshot pixels')
 
 
+def validate_cell(cell_grid, x, y, *, allow_references=False):
+    """Validate a caller-specified grid independent of a particular video mode."""
+    if (not isinstance(cell_grid, (list, tuple)) or len(cell_grid) != 2
+            or any(type(n) is not int or not 1 <= n <= 4096 for n in cell_grid)):
+        raise ValueError('cell_grid must be [columns, rows] in 1..4096')
+    for index, bound in zip((x, y), cell_grid):
+        if allow_references and isinstance(index, str) and index.startswith('$'):
+            continue
+        if type(index) is not int or not 0 <= index < bound:
+            raise ValueError('Cell target outside the requested grid')
+
+
+def cell_center(cell_grid, x, y, metadata):
+    """Take the center pixel of a whole rectangular cell on this exact capture."""
+    validate_cell(cell_grid, x, y)
+    cols, rows = cell_grid
+    width, height = metadata['width'], metadata['height']
+    if (any(type(n) is not int or not 1 <= n <= 4096 for n in (width, height))
+            or width % cols or height % rows):
+        raise ValueError('cell_grid must divide the captured screenshot into whole cells')
+    dx, dy = width // cols, height // rows
+    return (x * dx + dx // 2, y * dy + dy // 2,
+            dict(column=x, row=y, columns=cols, rows=rows, width=dx, height=dy))
+
+
 def coordinate_grid(data, *, step=32, target=None):
     validate_step(step)
     with Image.open(io.BytesIO(data)) as source:

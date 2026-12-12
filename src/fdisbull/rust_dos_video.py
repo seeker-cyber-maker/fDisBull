@@ -185,16 +185,20 @@ class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
                 "width": meta["width"], "height": meta["height"], "bytes": len(png)}
 
     def click_frame(self, x, y, *, name="click-frame.png", grid_step=8, button="left",
-                    hold_ms=80, mode_id=None):
+                    hold_ms=80, mode_id=None, cell_grid=None):
         from .external_files import _file_name
-        from .screenshot_grid import validate_step
+        from .screenshot_grid import cell_center, validate_cell, validate_step
 
         _file_name(name)
         validate_step(grid_step)
         if not hasattr(self.project, "debug_grid"):
             raise ValueError("Click frames require a project database")
+        if cell_grid is not None:
+            validate_cell(cell_grid, x, y)
         clean = self.screenshot(name[:248] + ".raw.png")
         meta = clean["metadata"]
+        if cell_grid is not None:
+            x, y, cell = cell_center(cell_grid, x, y, meta)
         if mode_id is not None and (type(mode_id) is not int or mode_id != meta["mode_id"]):
             raise ValueError("Stale mouse target mode_id")
         frame = self.project.debug_grid(clean["artifact"], name=name, step=grid_step, target=[x, y])
@@ -202,5 +206,7 @@ class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
                            mode_id=meta["mode_id"], frame_id=meta["frame_id"])
         result = dict(run=self.run_id, x=x, y=y, mode_id=meta["mode_id"], frame_id=meta["frame_id"],
                       frame=frame, click=click, frame_phase="before_queued_click")
+        if cell_grid is not None:
+            result["cell"] = cell
         self._event("click-frame", result)
         return result

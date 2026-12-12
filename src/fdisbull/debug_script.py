@@ -263,6 +263,9 @@ def validate_script(script, *, session=None):
                         offset=params.get('offset',0)
                         if not (isinstance(offset,str) and offset.startswith('$')):
                             bounded(offset,'runtime view offset',0,65535)
+                    if op=='click-frame' and params.get('cell_grid') is not None:
+                        from .screenshot_grid import validate_cell
+                        validate_cell(params['cell_grid'], params['x'], params['y'], allow_references=True)
                     if op=='trace' and (backend or actual) in (None, 'dosbox', 'dosbox-qemu', 'rust-dos'):
                         view = params.get('view', 'native')
                         if view not in ('native', 'before-last') and not (

@@ -183,6 +183,24 @@ image of the chosen point before submitting the click. For a drag, use
 button lease. The [scene test](../../tests/test_rust_dos_video.py) combines
 pixel and RAM observations with a named action and a checked outcome.
 
+On both DOS backends `debug-click-frame` accepts an optional
+`cell_grid: [columns, rows]`. With this option `x` and `y` are zero-based
+column and row numbers. The grid must divide the captured image into
+whole cells. The result preserves the requested `cell` and reports the
+actual pixel target in `x` and `y`. Without this option, coordinates
+remain screenshot pixels. The annotation spacing `grid_step` is independent.
+
+```jsonl
+{"id":12,"method":"debug-click-frame","params":{"run":"RUN","x":40,"y":12,"cell_grid":[80,25]}}
+```
+
+In the [mode 03h comparison](../../tests/test_rust_dos_display_coords.py)
+this targets pixel (324, 200) on a 640×400 Rust-DOS frame and (364, 200)
+on a 720×400 DOSBox-X frame. Both guest programs report the requested
+cell. Raw INT 33h coordinates differ and an exact cell edge can select
+a neighboring column. The grid is caller-specified. Verify it against the
+current layout before applying a stored route.
+
 `debug-status` preserves the native `mouse` object and exposes
 `pointer_observation`. Check `position_reported` and `buttons_reported`
 before using `guest_xy` or `buttons`. Stock 1.10.1 at `400c2ee7` reports

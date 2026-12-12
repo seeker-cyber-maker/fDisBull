@@ -99,6 +99,10 @@ back mounted host files or external services.
   Default deterministic text uses 40 ms holds and gaps. For a portable
   script, finish a batch before sending another. Ctrl+F12 and Ctrl+Shift+S
   without Alt are reserved by the emulator.
+  For a known 80×25 display, `debug-click-frame` accepts
+  `cell_grid: [80,25]` with zero-based `x` and `y` cell indexes. Check
+  the returned pixel target and the guest effect. The two emulators can
+  use different character widths and mouse rounding.
   In draw history compare `first_observed` to the final pause after input
   drains. A single draw count can span two different RGB images.
   Add `--real-mode` to disable EMS and verify real-mode entry. Match both

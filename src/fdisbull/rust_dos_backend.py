@@ -370,6 +370,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "mouse_leases": True,
             "input_result": True,
             "click_frame": True,
+            "click_frame_cell_grid": True,
             "frame_probe": True,
             "scene_actions": True,
             "trace": True,

@@ -1015,16 +1015,20 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         return result
 
     def click_frame(self, x, y, *, name='click-frame.png', grid_step=8,
-                    button='left', hold_ms=80, mode_id=None):
+                    button='left', hold_ms=80, mode_id=None, cell_grid=None):
         """Capture, label the exact target, and queue its mode-bound click in one call."""
-        from .screenshot_grid import validate_step
+        from .screenshot_grid import cell_center, validate_cell, validate_step
         _file_name(name);validate_step(grid_step)
         bounded(x,'x',0,4095);bounded(y,'y',0,4095);bounded(hold_ms,'hold_ms',1,1000)
         if button not in ('left','right','middle'):
             raise ValueError('button must be left, right or middle')
         if mode_id is not None:bounded(mode_id,'mode_id',0,(1<<53)-1)
+        if cell_grid is not None:
+            validate_cell(cell_grid, x, y)
         clean=self.screenshot(name[:248]+'.raw.png')
         metadata=clean['metadata']
+        if cell_grid is not None:
+            x, y, cell = cell_center(cell_grid, x, y, metadata)
         if x>=metadata['width'] or y>=metadata['height']:
             raise ValueError('Click target is outside the captured native frame')
         if mode_id is not None and mode_id!=metadata['mode_id']:
@@ -1033,6 +1037,8 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         click=self.click(x,y,button=button,hold_ms=hold_ms,mode_id=metadata['mode_id'])
         result=dict(run=self.run_id,x=x,y=y,mode_id=metadata['mode_id'],frame=frame,click=click,
                     frame_phase='before_queued_click')
+        if cell_grid is not None:
+            result['cell'] = cell
         self._event('click-frame',result)
         return result
 
