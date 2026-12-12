@@ -1080,8 +1080,10 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         raw=self._artifact(name[:248]+'.raw.png','screenshot',data,result)
         return self.project.debug_grid(raw['artifact'],name=name,step=grid_step)
 
-    def trace(self, name='trace.json', *, count=512, timeout_ms=10000, fast_forward=False):
+    def trace(self, name='trace.json', *, count=512, timeout_ms=10000, fast_forward=False, view='native'):
         _file_name(name)
+        if view not in ('native', 'before-last'):
+            raise ValueError('DOSBox trace view must be native or before-last')
         bounded(count,'count',1,10000)
         bounded(timeout_ms,'timeout_ms',1,600000)
         if type(fast_forward) is not bool:
@@ -1114,8 +1116,14 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         normalize_trace(backend,events,version=self.version['id'],delta=self.delta,budget_reached=len(events)==count)
         result = {'run':run,'version':self.version['id'],'mapping':self.metadata,'events':events,
                   'requested_count':count,'complete':len(events)==count,'observation_contract':contract(backend)}
-        return self._artifact(name,'trace',json.dumps(result,indent=2).encode(),
-                              {'event_count':len(events),'complete':result['complete'],'run':run})
+        metadata = {'event_count':len(events),'complete':result['complete'],'run':run}
+        if view == 'before-last':
+            from .debug_semantics import before_last_window
+            pending = events[-1] if result['complete'] else None
+            window = before_last_window(count, len(events) - int(pending is not None), pending,
+                                        source='pending fetch at trace budget')
+            metadata['trace_window'] = result['trace_window'] = window
+        return self._artifact(name,'trace',json.dumps(result,indent=2).encode(),metadata)
 
     @timeline_locked
     def close(self):

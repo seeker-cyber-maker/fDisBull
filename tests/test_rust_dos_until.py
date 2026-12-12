@@ -15,6 +15,31 @@ JUMP = dict(kind="mnemonic", equals="jmp")
 
 
 @native
+@pytest.mark.parametrize("watch", [True, False])
+def test_admit_previous_stop_only_after_removing_native_control(tmp_path, watch):
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "POINT.COM"
+    binary.write_bytes(bytes.fromhex("b80700 a30801 ebfe 0000"))
+    with Project.create(tmp_path / "point.fdb", binary, image="com") as project:
+        project.analyze()
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
+            point = session.watchpoint("1000:0108", length=2) if watch else session.breakpoint("1000:0106")
+            assert session.run(timeout_ms=5000)["outcome"] == ("watchpoint" if watch else "breakpoint")
+            before = session.status()
+            blocked = session.trace_until(JUMP, max_steps=1)
+            assert blocked["outcome"] == "foreign_stop" and blocked["attempted_steps"] == 0
+            if watch:
+                session.delete_watchpoint(point["watchpoint_id"])
+            else:
+                session.delete_breakpoint(point["breakpoint_id"])
+            result = session.trace_until(JUMP, max_steps=0)
+            assert result["exact_stop"] and result["matched"] and not result["attempted_steps"]
+            assert result["current_stop"]["stop_reason"] == ("watchpoint" if watch else "breakpoint")
+            assert session.status()["icount"] == before["icount"]
+
+
+@native
 @pytest.mark.parametrize("mz", [False, True])
 def test_exact_and_initial_stop(tmp_path, mz):
     with _project(tmp_path, mz) as project:

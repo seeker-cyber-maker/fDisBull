@@ -133,6 +133,16 @@ def trace_decode_bits(event):
     return None
 
 
+def before_last_window(count, prefix_count, pending, *, source):
+    """Summarize the counted window without treating a pause as a native fetch."""
+    seen = pending is not None
+    return dict(view="before-last", requested_count=count, observed_count=prefix_count + int(seen),
+                complete=seen and prefix_count + 1 == count, prefix_count=prefix_count,
+                pending_project_address=pending.get("project_address") if seen else None,
+                pending_instruction_completed=False if seen else None,
+                pending_source=source if seen else None)
+
+
 def normalize_trace(backend,events,*,version,delta=0,budget_reached=False):
     dos=backend in ('dosbox','dosbox-qemu')
     for index,event in enumerate(events):

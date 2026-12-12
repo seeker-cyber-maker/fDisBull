@@ -245,6 +245,18 @@ the final delivery receipt.
   code segment before mapping a real-mode site. The extra requests share
   one deadline. Start with a small count such as 16. The default profile
   uses a bulk trace and projects only qualified V86 sites.
+- For a [saved route shared with DOSBox-X](../../tests/test_rust_dos_portable_route.py),
+  choose `debug-trace` with `view: "before-last"`. A native DOSBox-X
+  count of two leaves the second instruction pending. A native Rust-DOS
+  count of two advances through both fetches. With `before-last`, Rust-DOS
+  requests one fewer fetch, then checks the original instruction at the
+  paused PC. A count of one observes the current instruction without
+  stepping. Compare `metadata.trace_window.complete`, `observed_count`
+  and `pending_project_address` on both backends. A stop outside the
+  verified DOS image can leave the Rust-DOS window incomplete.
+  The Rust-DOS artifact stores the final observation in `pending` with
+  `native_fetch: false`. Only its native prefix contributes to
+  `metadata.event_count`, event search and observed branch edges.
 - To [search live RAM](../../tests/test_rust_dos_search.py), pass a linear
   range and explicit `task_id` to `debug-memory-snapshot` on an unpaged
   guest in conventional RAM. Use `memory-search-start`, take another
@@ -501,7 +513,9 @@ instruction before advancing. This example looks for the next `jmp` within
 ```
 
 Require `matched` and `exact_stop` before acting. Release armed breakpoints
-and watches. An optional `action` can queue one `keyboard.press` or `click`
+and watches. After removing a point, the same paused PC can seed a new
+search even if the native stop still names that point. An optional
+`action` can queue one `keyboard.press` or `click`
 after an initial miss. The collector records dispatch separately from guest
 consumption. An initial match or zero budget sends nothing. An interrupt
 can invalidate the predicted fetch and end the interval early.

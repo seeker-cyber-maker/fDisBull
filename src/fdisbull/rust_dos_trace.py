@@ -7,7 +7,7 @@ import time
 
 from iced_x86 import Decoder, FlowControl, OpKind
 
-from .debug_semantics import contract
+from .debug_semantics import before_last_window, contract
 from .memory_search_runtime import _locked
 from .operation_budget import request_deadline
 from .rust_dos_probe import RustDOSProbeError
@@ -131,9 +131,9 @@ class RustDOSTraceMixin:
     def trace(self, name="trace.json", *, count=512, timeout_ms=10000, fast_forward=False, view="native"):
         self._require_native_execution()
         self._require_no_ranges()
-        if view not in ("native", "layered"):
-            raise ValueError("Rust-DOS trace view must be native or layered")
-        if view == "native":
+        if view not in ("native", "layered", "before-last"):
+            raise ValueError("Rust-DOS trace view must be native, before-last or layered")
+        if view != "layered":
             self._require_direct_fetch()
         if type(count) is not int or not 1 <= count <= 10000:
             raise ValueError("count must be between 1 and 10000")
@@ -152,11 +152,57 @@ class RustDOSTraceMixin:
             if view == "layered":
                 from .rust_dos_layer_trace import trace_layers
                 return trace_layers(self, name, count, deadline, fast_forward)
-            if getattr(self, "real_mode", False):
-                step, raw = self._record_real_fetches(count, deadline)
+            prefix = count - 1 if view == "before-last" else count
+            if not prefix:
+                step, raw = self._empty_trace_prefix()
+            elif getattr(self, "real_mode", False):
+                step, raw = self._record_real_fetches(prefix, deadline)
             else:
-                step, raw = self._record_fetches(count, deadline)
-        return self._store_trace(name, count, step, raw, fast_forward)
+                step, raw = self._record_fetches(prefix, deadline)
+            pending = self._pending_instruction(step, raw, prefix) if view == "before-last" else None
+        return self._store_trace(name, prefix, step, raw, fast_forward, pending=pending, view=view)
+
+    def _empty_trace_prefix(self):
+        """A one-position DOSBox window only observes the current stop."""
+        status = self._raw_status()
+        self._check_program(status)
+        trace = status.get("trace") or {}
+        total = trace.get("total_recorded")
+        if (status.get("paused") is not True or trace.get("enabled") is not False
+                or trace.get("active") is not False or type(total) is not int or total < 0
+                or any(type(status.get(k)) is not int or status[k] < 0 for k in ("state_seq", "stop_seq", "icount"))):
+            raise RustDOSProbeError("Existing native trace or unverified paused state")
+        step = {k: status[k] for k in ("state_seq", "stop_seq", "icount", "cs_ip", "paused")}
+        return step, dict(entries=[], count=0, next=total, dropped=0, truncated=False, collection="pause-only",
+                          state_seq=step["state_seq"], stop_seq=step["stop_seq"])
+
+    def _pending_instruction(self, step, raw, prefix):
+        from .rust_dos_boundary import UnqualifiedBoundary, _registers, observe
+
+        # A counted Rust-DOS trace stops recording after a fetch. To leave
+        # the final instruction pending, request one fewer fetch and qualify
+        # the stopped PC separately. Never infer a branch into this pause.
+        if ((prefix and step.get("reason") != "step") or raw.get("count") != prefix
+                or raw.get("truncated") is not False or type(raw.get("dropped")) is not int or raw["dropped"] != 0):
+            return None
+        try:
+            current = observe(self)
+        except UnqualifiedBoundary:
+            return None
+        if (step.get("paused") is not True
+                or any(type(step.get(k)) is not int or step[k] != current[k]
+                       for k in ("icount", "state_seq", "stop_seq"))
+                or step.get("cs_ip") != f'{current["registers"]["cs"]:04X}:{current["registers"]["eip"]:04X}'
+                or (prefix and (not isinstance(step.get("registers"), dict)
+                                or _registers(step["registers"]) != current["registers"]))):
+            raise RustDOSProbeError("Pending instruction belongs to a different stopped CPU")
+        if prefix:
+            rows = raw.get("entries")
+            if (not isinstance(rows, list) or len(rows) != prefix or any(
+                    not isinstance(row, dict) or type(row.get("icount")) is not int
+                    or row["icount"] != current["icount"] - prefix + i for i, row in enumerate(rows))):
+                raise RustDOSProbeError("Nonconsecutive native trace before pending instruction")
+        return dict(current, native_fetch=False)
 
     def _record_real_fetches(self, count, deadline):
         """Join individually guarded pages while preserving a single request deadline."""
@@ -242,7 +288,7 @@ class RustDOSTraceMixin:
             raw["entries"][0]["real_boundary"] = boundary
         return step, raw
 
-    def _store_trace(self, name, count, step, raw, fast_forward=False):
+    def _store_trace(self, name, count, step, raw, fast_forward=False, *, pending=None, view="native"):
         events = raw.get("entries") if isinstance(raw, dict) else None
         if (not isinstance(events, list) or len(events) > count
                 or any(not isinstance(entry, dict) for entry in events)):
@@ -268,10 +314,16 @@ class RustDOSTraceMixin:
                   "truncated": raw.get("truncated"), "dropped": raw.get("dropped"),
                   "fast_forward_requested": fast_forward, "fast_forward_effective": False,
                   "events": events, "execution": step}
+        metadata = {"event_count": len(events), "projection_counts": dict(counts), "run": self.run_id}
+        if view == "before-last":
+            window = before_last_window(count + 1, len(events), pending, source="paused DOS instruction boundary")
+            result.update(trace_window=window, pending=pending, complete=complete and window["complete"])
+            metadata["trace_window"] = window
+            if not count:
+                result["execution"] = None
+        metadata["complete"] = result["complete"]
         data = json.dumps(result, separators=(",", ":")).encode("utf-8")
-        return self._artifact(name, "trace", data,
-                              {"event_count": len(events), "projection_counts": dict(counts),
-                               "complete": result["complete"], "run": self.run_id})
+        return self._artifact(name, "trace", data, metadata)
 
 
 def trace_mapping(metadata):

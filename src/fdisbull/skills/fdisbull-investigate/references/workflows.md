@@ -101,6 +101,13 @@ back mounted host files or external services.
   Add `--real-mode` to disable EMS and verify real-mode entry. Match both
   launch options when restoring a checkpoint. Real-mode traces collect a
   separate CPU sample per fetch, so start with a short count.
+- **Portable DOS traces.** To leave the last instruction pending on
+  DOSBox-X and Rust-DOS, set `view: "before-last"` on `debug-trace`.
+  Check `metadata.trace_window.complete` and `pending_project_address`.
+  A count of one leaves the current PC in place. Rust-DOS stores the
+  pending observation separately. Only the preceding native fetches
+  enter event search. For shared scripts compare `registers.project_address`,
+  `registers.general.eax` and `memory.hex` at the chosen stop.
 - **Rust-DOS control limits.** Native watches stop on changed values.
   Use bounded runs or steps for ranges of up to 256 bytes. On a combined
   watch, inspect `stop_reason.range_change` and remove the logical ID. To

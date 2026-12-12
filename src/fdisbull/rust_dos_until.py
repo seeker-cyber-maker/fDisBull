@@ -62,13 +62,14 @@ class RustDOSUntilMixin:
         interrupted = None
         with self.probe.request_budget(deadline):
             try:
-                active = self._raw_status().get("trace") or {}
+                initial = self._raw_status()
+                active = initial.get("trace") or {}
                 if (active.get("enabled") is not False or active.get("active") is not False
                         or self.probe.breakpoints().get("breakpoints") != []
                         or self.probe.watchpoints().get("watchpoints") != []):
                     result["outcome"] = "foreign_stop"
                 else:
-                    self._until_collect(document, result, deadline)
+                    self._until_collect(document, result, deadline, initial)
             except BaseException as error:
                 if not isinstance(error, Exception):
                     interrupted = error
@@ -129,7 +130,7 @@ class RustDOSUntilMixin:
             raise UnqualifiedBoundary("Rust-DOS boundary changed while queuing input")
         return fresh
 
-    def _until_collect(self, document, result, deadline):
+    def _until_collect(self, document, result, deadline, admitted):
         initial = previous = step = None
         used = len(_encoded(document)) + 256 * 1024
         events = document["events"]
@@ -137,7 +138,14 @@ class RustDOSUntilMixin:
             if time.monotonic() >= deadline:
                 raise TimeoutError("Rust-DOS trace-until deadline reached")
             raw = observe(self)
-            if raw["stop_reason"] not in ("program_start", "pause", "request", "time", "step", "load"):
+            # Removing a breakpoint leaves the last stop reason in the
+            # server. Only accept that exact initial pause, after verifying
+            # both control lists are empty. A later hit still interrupts.
+            released = (step is None and raw["stop_reason"] in ("breakpoint", "watchpoint")
+                        and admitted.get("paused") is True
+                        and (admitted.get("stop") or {}).get("reason") == raw["stop_reason"]
+                        and all(admitted.get(k) == raw[k] for k in ("icount", "state_seq", "stop_seq", "program")))
+            if not released and raw["stop_reason"] not in ("program_start", "pause", "request", "time", "step", "load"):
                 result.update(outcome="foreign_stop", foreign_stop=raw["stop_reason"])
                 return
             if step is not None:

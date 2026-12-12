@@ -22,6 +22,86 @@ def read_trace(project, artifact):
 
 
 @native
+@pytest.mark.parametrize("real_mode", [False, True])
+def test_pending_boundary_never_becomes_a_native_fetch_or_branch_edge(tmp_path, real_mode):
+    with _project(tmp_path, False) as project:
+        database = project.path
+        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos",
+                              real_mode=real_mode) as session:
+            first = session.status()
+            single = session.trace(count=1, view="before-last")
+            after = session.status()
+            assert all(after[k] == first[k] for k in ("icount", "state_seq", "stop_seq", "cs_ip", "trace"))
+            row = read_trace(project, single["artifact"])
+            assert row["complete"] and not row["events"] and row["execution"] is None
+            assert row["pending"]["project_address"] == "0x10100" and row["pending"]["native_fetch"] is False
+            trace = session.trace(count=3, view="before-last")
+            assert trace["metadata"]["trace_window"]["observed_count"] == 3
+            assert session.status()["icount"] == first["icount"] + 2
+    with Project(database) as reopened:
+        result = read_trace(reopened, trace["artifact"])
+        assert result["native_trace"]["count"] == result["requested_count"] == 2
+        assert result["trace_window"]["requested_count"] == 3
+        assert result["events"][-1]["branch"]["next_fetch"] == "unknown"
+        pending = result["pending"]
+        assert not pending["native_fetch"] and pending["project_address"] == "0x10100"
+        assert pending["observation"]["instruction_completed"] is False
+        pc = dict(kind="pc-range", space="project", start=0x10100, end=0x10101)
+        assert reopened.event_trace_query(trace["artifact"], predicate=pc)["matched_count"] == 1
+
+
+@native
+def test_pending_position_outside_project_retains_incomplete_prefix(tmp_path):
+    path = tmp_path / "PSP.COM"
+    path.write_bytes(bytes.fromhex("e9 fd fe"))
+    with Project.create(tmp_path / "psp.fdb", path, image="com") as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos") as session:
+            trace = session.trace(count=2, view="before-last")
+            assert not trace["metadata"]["complete"]
+            result = read_trace(project, trace["artifact"])
+            assert len(result["events"]) == 1 and result["pending"] is None
+            assert result["trace_window"]["pending_instruction_completed"] is None
+            assert session.registers()["ip"] == "0000"
+
+
+@native
+def test_before_last_view_refuses_foreign_trace_without_stepping(tmp_path):
+    with _project(tmp_path, False) as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos") as session:
+            before = session.status()
+            session.probe.trace_start(count=4)
+            try:
+                with pytest.raises(RustDOSProbeError, match="Existing native trace"):
+                    session.trace(count=1, view="before-last")
+                assert session.status()["trace"]["remaining"] == 4
+                assert session.status()["icount"] == before["icount"]
+            finally:
+                session.probe.trace_stop()
+
+
+@native
+@pytest.mark.parametrize("drift", ["registers", "icount"])
+def test_before_last_rejects_changed_reply_and_discontinuous_page(tmp_path, monkeypatch, drift):
+    with _project(tmp_path, False) as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos") as session:
+            collect = session._record_fetches
+
+            def changed(*args, **kwargs):
+                step, raw = collect(*args, **kwargs)
+                if drift == "registers":
+                    step["registers"]["eax"] = "BAD0CAFE"
+                else:
+                    raw["entries"][0]["icount"] += 1
+                return step, raw
+
+            monkeypatch.setattr(session, "_record_fetches", changed)
+            with pytest.raises(RustDOSProbeError, match="different stopped CPU|Nonconsecutive"):
+                session.trace(count=3, view="before-last")
+            assert session.status()["paused"] and not session.status()["trace"]["active"]
+            assert not [a for a in project.debug_artifacts()["artifacts"] if a["kind"] == "trace"]
+
+
+@native
 @pytest.mark.parametrize("mz", [False, True], ids=["com", "mz"])
 def test_project_trace_and_modified_instruction(tmp_path, mz):
     with _project(tmp_path, mz) as project:

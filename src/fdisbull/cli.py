@@ -253,7 +253,7 @@ METHODS = {
     "debug-screenshot": "Store an actual guest PNG with optional grid, DOS hooks and negotiated native encoding; run,[name,grid,grid_step,hooks,encoding]",
     "debug-screenshot-hooks": "Inspect or persist DOS screenshot pre/post scripts and suspended layers; run,[configuration]",
     "debug-grid": "Derive a coordinate grid from a stored clean screenshot offline; artifact,[name,step,target]",
-    "debug-trace": "Store bounded CPU trace. Rust-DOS layered view separates native runs from paused substitutions; run,[name,count,timeout_ms,fast_forward,view]",
+    "debug-trace": "Store bounded CPU trace. Use before-last on both DOS backends to leave the final instruction pending. Rust-DOS layered view separates native runs from paused substitutions; run,[name,count,timeout_ms,fast_forward,view]",
     "debug-trace-until": "Stop at a qualified DOS instruction predicate. Rust-DOS supports real or V86 with optional key or click; run,until,[regions,max_steps,timeout_ms,name,action,label]",
     "debug-memory": "Read project-mapped runtime bytes; run,address,[cs,length]",
     "debug-write-memory": "Guarded PE64 or Rust-DOS runtime edit with readback; run,address,data_hex,expected_hex",

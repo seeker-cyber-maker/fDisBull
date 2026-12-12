@@ -261,10 +261,11 @@ def validate_script(script, *, session=None):
                         offset=params.get('offset',0)
                         if not (isinstance(offset,str) and offset.startswith('$')):
                             bounded(offset,'runtime view offset',0,65535)
-                    if op=='trace' and (backend or actual)=='rust-dos':
+                    if op=='trace' and (backend or actual) in (None, 'dosbox', 'dosbox-qemu', 'rust-dos'):
                         view = params.get('view', 'native')
-                        if view not in ('native', 'layered'):
-                            raise ValueError('Rust-DOS trace view must be native or layered')
+                        if view not in ('native', 'before-last') and not (
+                                view == 'layered' and (backend or actual)=='rust-dos'):
+                            raise ValueError('Unsupported trace view for this DOS backend')
                         count = params.get('count', 512)
                         if not (isinstance(count, str) and count.startswith('$')):
                             bounded(count, 'trace count', 1, 128 if view == 'layered' else 10000)
