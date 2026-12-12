@@ -212,3 +212,8 @@ def test_text_host_backend_must_be_explicit():
         _config(dict(config, deterministic=True))
     with pytest.raises(ValueError, match="deterministic"):
         _config(dict(config, backend_name="rust-dos", deterministic=1))
+    with pytest.raises(ValueError, match="real_mode"):
+        _config(dict(config, real_mode=True))
+    with pytest.raises(ValueError, match="real_mode"):
+        _config(dict(config, backend_name="rust-dos", real_mode=1))
+    assert _config(dict(config, backend_name="rust-dos", real_mode=True)) == (0, 60000)

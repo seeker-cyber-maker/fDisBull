@@ -12,12 +12,14 @@ native = pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires
 
 @native
 @pytest.mark.parametrize("deterministic", [False, True])
-def test_native_event_search_restart(tmp_path, deterministic):
+@pytest.mark.parametrize("real_mode", [False, True])
+def test_native_event_search_restart(tmp_path, deterministic, real_mode):
     path = tmp_path / "BRANCH.COM"
     path.write_bytes(bytes.fromhex("b90200 49 75fd ebfe"))
     database = tmp_path / "branch.fdb"
     with Project.create(database, path, image="com", load_segment=0x1000) as project:
-        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos", deterministic=deterministic) as session:
+        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos",
+                              deterministic=deterministic, real_mode=real_mode) as session:
             trace = session.trace(count=6)["artifact"]
             session.write_memory("1000:0106", "90", expected_hex="eb")
             edited = session.trace(count=1)["artifact"]
@@ -93,3 +95,32 @@ def test_fixture_mode_change_after_verified_site(tmp_path, fixture_server, monke
         result = project.event_trace_query(trace, predicate=dict(kind="register", register="ax", equals=0))
         assert result["rows"][1]["site"] is None
         assert result["rows"][1]["pc"]["project"] is None
+
+
+@native
+def test_real_mode_trace_requires_corresponding_stopped_cpu(tmp_path):
+    import json
+    from test_rust_dos_trace import read_trace
+
+    game = tmp_path / "game"
+    game.mkdir()
+    path = game / "LOOP.COM"
+    path.write_bytes(bytes.fromhex("40 ebfd"))
+    with Project.create(tmp_path / "real.fdb", path, image="com") as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos",
+                              deterministic=True, real_mode=True) as session:
+            trace = session.trace(count=3)["artifact"]
+        doc = read_trace(project, trace)
+        assert doc["native_trace"]["collection"] == "single-step-pages"
+        assert doc["projection_counts"] == {"verified": 3}
+        assert [event["cpu_mode"] for event in doc["events"]] == ["real"] * 3
+        assert [event["real_boundary"]["icount"] for event in doc["events"]] == [0, 1, 2]
+        for field, bad in [("base", "00001000"), ("cr0", "00000011"), ("mode", "protected"),
+                           ("limit", "FFFFFFFF"), ("code32", True), ("icount", 12), ("registers", {})]:
+            wrong = read_trace(project, trace)
+            wrong["events"][0]["real_boundary"][field] = bad
+            with project.transaction(True):
+                forged = project._debug_artifact(doc["run"], "wrong.json", "trace",
+                                                 json.dumps(wrong).encode(), {})["artifact"]
+            with pytest.raises(ValueError, match="projection differs"):
+                project.event_search_start(forged)

@@ -304,8 +304,9 @@ fdisbull debug analysis.fdb --executable /path/to/patched/dosbox-x --game-dir /p
 - **Rust-DOS (experimental)** is an [opt-in debugger](experimental/rust-dos/README.md)
   for original DOS COM and MZ projects. Run a saved script, inspect a VGA
   frame, compare RAM layers and hooks, and rewind a checked sequence.
-  Use `--deterministic` for guest-time stops and observed draw history,
-  or `--dot-mode` for a watch-only view of paused frames. Test a local
+  Use `--real-mode` to disable EMS and check real-mode entry,
+  `--deterministic` for guest-time stops and observed draw history, and
+  `--dot-mode` for a watch-only view of paused frames. Test a local
   binary with `doctor --backend rust-dos --executable /path/to/rust-dos`.
   DOSBox-X remains the default DOS backend.
 - **Windows targets:** the [Windows debugger](docs/WINDOWS_ORIGINAL_RUNTIME_BRIDGE.md)

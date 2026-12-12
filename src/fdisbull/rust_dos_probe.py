@@ -56,10 +56,13 @@ def parse_debug_server_line(line):
 
 class RustDOSProbe:
     def __init__(self, executable, game_dir, *, boot_timeout=30.0,
-                 log_path=None, deterministic=False):
+                 log_path=None, deterministic=False, real_mode=False):
         if type(deterministic) is not bool:
             raise RustDOSProbeError('deterministic must be boolean')
         self.deterministic = deterministic
+        if type(real_mode) is not bool:
+            raise RustDOSProbeError('real_mode must be boolean')
+        self.real_mode = real_mode
         try:
             executable = Path(executable).expanduser().resolve(strict=True)
             game_dir = Path(game_dir).expanduser().resolve(strict=True)
@@ -87,8 +90,8 @@ class RustDOSProbe:
         self._lock = threading.Lock()
         self._request_deadline = None
         self.before_mutation = None
-        self._log_directory = None
-        self.capabilities = {}
+        self._session_directory = None
+        self.capabilities = {'real_mode_requested': real_mode}
 
     def __enter__(self):
         self.start()
@@ -112,8 +115,19 @@ class RustDOSProbe:
     def start(self):
         if self.process is not None:
             raise RustDOSProbeError('Probe already started')
+        if self.log_path is None or self.real_mode:
+            self._session_directory = tempfile.TemporaryDirectory(prefix='fdisbull-rust-dos-')
+        config_args = ['--no-config']
+        if self.real_mode:
+            # Keep the fixed EMS setting outside the guest mount and never
+            # load the user's configuration or its autoexec commands.
+            config = Path(self._session_directory.name).resolve() / 'real.conf'
+            if self.game_dir in config.parents:
+                self._session_directory.cleanup()
+                raise RustDOSProbeError('Real mode requires a temporary directory outside game_dir')
+            config_args = ['--config', str(config)]
         arguments = [
-            str(self.executable), '--hidden', '--mute', '--no-config',
+            str(self.executable), '--hidden', '--mute', *config_args,
             '--debug-server', '127.0.0.1:0', '-d', str(self.game_dir),
         ]
         environment = {key: value for key, value in os.environ.items()
@@ -123,17 +137,18 @@ class RustDOSProbe:
             arguments.extend(['--deterministic', '--cycles', '10000',
                               '--start-time', '1995-04-11 12:34:56'])
         if self.log_path is None:
-            self._log_directory = tempfile.TemporaryDirectory(prefix='fdisbull-rust-dos-log-')
-            self.log_path = Path(self._log_directory.name) / 'session.log'
+            self.log_path = Path(self._session_directory.name) / 'session.log'
         arguments.extend(['--log', str(self.log_path)])
         try:
+            if self.real_mode:
+                config.write_text('[emulator]\nems=false\n', encoding='ascii')
             self.process = subprocess.Popen(
                 arguments, cwd=str(self.game_dir), env=environment,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT)
         except OSError as error:
-            if self._log_directory is not None:
-                self._log_directory.cleanup()
+            if self._session_directory is not None:
+                self._session_directory.cleanup()
             raise RustDOSProbeError('Could not start Rust-DOS: '+str(error)) from None
         deadline = time.monotonic() + self.boot_timeout
         try:
@@ -386,6 +401,14 @@ class RustDOSProbe:
             raise RustDOSProbeError('Rust-DOS stopped in a different program')
         if reply.get('op') is not None and stop.get('op') != reply['op']:
             raise RustDOSProbeError('Rust-DOS entry stop belongs to another operation')
+        if self.real_mode:
+            raw = self.registers(timeout=remaining())
+            system = raw.get('system') or {}
+            if (status.get('cpu_mode') != 'real' or system.get('mode') != 'real'
+                    or system.get('code32') is not False
+                    or any(type(status.get(k)) is not int or raw.get(k) != status[k]
+                           for k in ('state_seq', 'stop_seq'))):
+                raise RustDOSProbeError('Rust-DOS did not confirm real mode at program entry')
         self.arm_exit_stop(timeout=min(5.0, remaining()))
         self.capabilities['timing'] = {
             'guest_clock': type((status.get('activity') or {}).get('emulated_ns')) is int,
@@ -563,8 +586,8 @@ class RustDOSProbe:
                 self._reader.join(timeout=2.0)
             if self._reader is None or self._reader.ident is None:
                 process.stdout.close()
-            if self._log_directory is not None:
-                self._log_directory.cleanup()
+            if self._session_directory is not None:
+                self._session_directory.cleanup()
 
     def close(self, *, timeout=10.0):
         """Require an acknowledged debug-server quit and a normal child exit."""

@@ -1,7 +1,7 @@
 """Bounded, instruction-qualified DOS data accesses, without a bus tracer.
 
-For a supported scalar operand, compare the pre-step source, native fetch,
-fall-through PC and destination readback. Equal values are allowed. A direct
+For supported operands, compare the pre-step source, native fetch,
+expected PC and destination readback. Equal values are allowed. A direct
 branch requires a predicted and verified endpoint in the original module.
 """
 import time
@@ -121,22 +121,10 @@ def _verify_move(ins, operand, before, after, old, new):
         raise UnqualifiedBoundary("MOV register or flags readback mismatch")
 
 
-def _verify_alu(ins, before, after, old, new):
-    op = _ALU[ins.mnemonic]
-    sign = 1 << (len(old) * 8 - 1)
+def _alu_result(op, a, b, sign, initial, observed):
+    """Evaluate scalar arithmetic and the last comparison of a string operation."""
     mask = 2 * sign - 1
-    memory = int.from_bytes(old, "little")
-    dest_memory = ins.op0_kind == ix.OpKind.MEMORY
-    if ins.op1_kind in _IMMEDIATES:
-        # iced exposes negative sign-extended immediates as unsigned u64.
-        other = ins.immediate(1) & mask
-    else:
-        name, shift, width = _field(ins.op1_register if dest_memory else ins.op0_register)
-        if width != len(old):
-            raise UnqualifiedBoundary("Data and register widths disagree")
-        other = (before[name] >> shift) & mask
-    a, b = (memory, other) if dest_memory else (other, memory)
-    flags = before["eflags"] & ~0x8D5
+    flags = initial & ~0x8D5
     logical = op in ("AND", "OR", "XOR", "TEST")
     if logical:
         if op == "OR":
@@ -146,7 +134,7 @@ def _verify_alu(ins, before, after, old, new):
         else:
             result = a & b
         # Only AF is undefined for logical operations. CF and OF must clear.
-        flags |= after["eflags"] & 0x10
+        flags |= observed & 0x10
     else:
         subtract = op in ("CMP", "SUB")
         full = a - b if subtract else a + b
@@ -164,6 +152,25 @@ def _verify_alu(ins, before, after, old, new):
         flags |= 0x40
     if (result & 0xff).bit_count() % 2 == 0:
         flags |= 4
+    return result, flags, 0x10 if logical else 0
+
+
+def _verify_alu(ins, before, after, old, new):
+    op = _ALU[ins.mnemonic]
+    sign = 1 << (len(old) * 8 - 1)
+    mask = 2 * sign - 1
+    memory = int.from_bytes(old, "little")
+    dest_memory = ins.op0_kind == ix.OpKind.MEMORY
+    if ins.op1_kind in _IMMEDIATES:
+        # iced exposes negative sign-extended immediates as unsigned u64.
+        other = ins.immediate(1) & mask
+    else:
+        name, shift, width = _field(ins.op1_register if dest_memory else ins.op0_register)
+        if width != len(old):
+            raise UnqualifiedBoundary("Data and register widths disagree")
+        other = (before[name] >> shift) & mask
+    a, b = (memory, other) if dest_memory else (other, memory)
+    result, flags, undefined = _alu_result(op, a, b, sign, before["eflags"], after["eflags"])
     expected = dict(before, eip=ins.next_ip16, eflags=flags)
     expected_memory = old
     if op not in ("CMP", "TEST"):
@@ -173,7 +180,7 @@ def _verify_alu(ins, before, after, old, new):
             expected[name] = (before[name] & ~(mask << shift)) | (result << shift)
     if new != expected_memory or after != expected:
         raise UnqualifiedBoundary(f"{op} memory, register or flags readback mismatch")
-    return 0x10 if logical else 0
+    return undefined
 
 
 def _verify_inc_dec(ins, before, after, old, new):
@@ -223,6 +230,40 @@ def _near_transfer(ins, data, regs):
     return expected
 
 
+def _implicit_plan(session, ins, data, regs, raw):
+    if ins.mnemonic in (ix.Mnemonic.CALL, ix.Mnemonic.RET, ix.Mnemonic.PUSH, ix.Mnemonic.POP):
+        from .rust_dos_stack import stack_plan
+        plan = stack_plan(session, ins, data, regs, raw)
+        if plan is not None:
+            operand, expected = plan
+            return [operand], expected
+    if ins.mnemonic in (ix.Mnemonic.MOVSB, ix.Mnemonic.MOVSW, ix.Mnemonic.LODSB,
+                        ix.Mnemonic.LODSW, ix.Mnemonic.STOSB, ix.Mnemonic.STOSW,
+                        ix.Mnemonic.CMPSB, ix.Mnemonic.CMPSW, ix.Mnemonic.SCASB,
+                        ix.Mnemonic.SCASW, ix.Mnemonic.CLD, ix.Mnemonic.STD):
+        from .rust_dos_strings import string_plan
+        return string_plan(session, ins, data, regs, raw)
+    return None
+
+
+def _match_access(points, operands):
+    """Preserve point registration order, including one point covering two operands."""
+    matches = {}
+    for key, point in points.items():
+        ranges = [i for i, operand in enumerate(operands)
+                  if any(mode in point["access"] for mode in operand["access"])
+                  and point["linear"] < operand["linear"] + operand["length"]
+                  and operand["linear"] < point["linear"] + point["length"]]
+        if ranges:
+            matches[key] = ranges
+    if not matches:
+        return None
+    first = next(iter(matches))
+    return dict(kind="breakpoint", breakpoint_id=first, breakpoint_ids=list(matches),
+                data_access=operands[matches[first][0]], data_accesses=operands,
+                matched_operand_indices=matches)
+
+
 class RustDOSAccessMixin:
     def _require_native_execution(self):
         if getattr(self, "_access_points", None):
@@ -259,7 +300,7 @@ class RustDOSAccessMixin:
                     access=access, view="instruction", project_address=hex(project) if project is not None else None,
                     bytes_verified=False, hardware_bus_observed=False)
         result = dict(item, run=self.run_id, backend=self.backend_name, breakpoints=[item.copy()],
-                      max_steps=_MAX_STEPS, stop_semantics="checked scalar operand and native instruction transition")
+                      max_steps=_MAX_STEPS, stop_semantics="checked operands and native instruction transition")
         self._event("data-breakpoint", result)
         self._access_points[identifier] = item
         return result
@@ -275,20 +316,30 @@ class RustDOSAccessMixin:
 
     def _access_transition(self, before, deadline):
         regs = before["registers"]
-        ins = ix.Decoder(16, bytes.fromhex(before["execution_bytes"]), ip=regs["eip"]).decode()
+        data = bytes.fromhex(before["execution_bytes"])
+        ins = ix.Decoder(16, data, ip=regs["eip"]).decode()
         raw = self.probe.registers()
         if (raw.get("state_seq") != before["state_seq"] or _registers(raw) != regs
                 or regs["eip"] + ins.len > 0xffff):
             raise UnqualifiedBoundary("Instruction access lost its paused boundary or would wrap IP")
-        branch = _near_transfer(ins, bytes.fromhex(before["execution_bytes"]), regs)
-        if branch:
-            linear = branch["cs"] * 16 + branch["eip"]
+        plan = _implicit_plan(self, ins, data, regs, raw)
+        if plan is not None:
+            operands, expected = plan
+        else:
+            expected = _near_transfer(ins, data, regs)
+            scalar = None if expected else _operand(ins, regs, raw)
+            operands = [scalar] if scalar else []
+        if expected and ins.flow_control != ix.FlowControl.NEXT:
+            linear = expected["cs"] * 16 + expected["eip"]
             if not self.runtime_base <= linear < self.runtime_base + self.module_size:
                 raise UnqualifiedBoundary("Instruction access branch would leave the mapped DOS image")
-        operand = None if branch else _operand(ins, regs, raw)
-        if operand:
+        snapshots = []
+        for operand in operands:
             location = {"space": "linear", "offset": operand["linear"]}
             old = bytes.fromhex(self.memory(location, length=operand["length"])["hex"])
+            if plan is not None and old.hex() != operand["before_hex"]:
+                raise UnqualifiedBoundary("Instruction operand changed before dispatch")
+            snapshots.append((operand, location, old))
         remaining = int((deadline - time.monotonic()) * 1000)
         if remaining <= 0:
             raise TimeoutError("Instruction access deadline expired before step")
@@ -297,18 +348,26 @@ class RustDOSAccessMixin:
             raise UnqualifiedBoundary("Instruction access interrupted by another native stop")
         after = _registers(step["registers"])
         actual = self.probe.registers()
-        if branch and after != branch:
-            raise UnqualifiedBoundary("Instruction access branch endpoint or register mismatch")
-        if ((not branch and after["eip"] != ins.next_ip16)
+        if expected is not None and after != expected:
+            raise UnqualifiedBoundary("Instruction access endpoint, flags or register mismatch")
+        if ((expected is None and after["eip"] != ins.next_ip16)
                 or after["cs"] != regs["cs"] or _registers(actual) != after
                 or actual["system"].get("mode") != before["cpu_mode"]
                 or _native_hex(actual, "cr0", 8) & 0x80000000):
             raise UnqualifiedBoundary("Instruction access did not reach the expected unpaged endpoint")
-        if operand:
+        for operand, location, old in snapshots:
             segment = operand["segment"]
-            _segment(actual, segment, regs[segment])
+            if plan is not None and segment == "ss":
+                from .rust_dos_stack import check_stack_segment
+                check_stack_segment(actual, regs["ss"])
+            else:
+                _segment(actual, segment, regs[segment])
             new = bytes.fromhex(self.memory(location, length=operand["length"])["hex"])
-            if ins.mnemonic in _ALU:
+            if plan is not None:
+                mnemonic = operand["mnemonic"]
+                if new.hex() != operand["after_hex"]:
+                    raise UnqualifiedBoundary(f"{mnemonic} data readback mismatch")
+            elif ins.mnemonic in _ALU:
                 mnemonic = _ALU[ins.mnemonic]
                 undefined = _verify_alu(ins, regs, after, old, new)
                 operand.update(eflags_before=regs["eflags"], eflags_after=after["eflags"],
@@ -324,14 +383,14 @@ class RustDOSAccessMixin:
             operand.update(before_hex=old.hex(), after_hex=new.hex(), changed=old != new,
                            instruction=before["address"], project_instruction=before["project_address"],
                            execution_bytes=before["execution_bytes"], hardware_bus_observed=False,
-                           mnemonic=mnemonic, evidence=f"checked {mnemonic} fetch, operand and fall-through readback")
+                           mnemonic=mnemonic, evidence=f"checked {mnemonic} fetch, operand and endpoint readback")
         status = self._raw_status()
         if (status.get("paused") is not True or status.get("program") != before["program"]
                 or status.get("icount") != before["icount"] + 1
                 or any(status.get(k) != step.get(k) or actual.get(k) != step.get(k)
                        for k in ("state_seq", "stop_seq"))):
             raise UnqualifiedBoundary("Instruction access endpoint changed during readback")
-        return status, operand
+        return status, operands
 
     @_locked
     def _run_access(self, *, guest_ms, timeout_ms, fast_forward, stop_on_hook):
@@ -349,18 +408,12 @@ class RustDOSAccessMixin:
                 if (before["state_seq"] != status["state_seq"] or before["stop_seq"] != status["stop_seq"]
                         or status.get("breakpoints") != 0 or status.get("watchpoints") != 0):
                     raise UnqualifiedBoundary("Instruction access lost isolated execution")
-                status, operand = self._access_transition(before, deadline)
+                status, operands = self._access_transition(before, deadline)
                 elapsed = self._guest_ns(status) - start
-                if operand:
-                    matches = [key for key, point in self._access_points.items()
-                               if any(mode in point["access"] for mode in operand["access"])
-                               and point["linear"] < operand["linear"] + operand["length"]
-                               and operand["linear"] < point["linear"] + point["length"]]
-                    if matches:
-                        stop = dict(kind="breakpoint", breakpoint_id=matches[0],
-                                    breakpoint_ids=matches, data_access=operand)
-                        outcome = "breakpoint"
-                        break
+                stop = _match_access(self._access_points, operands)
+                if stop:
+                    outcome = "breakpoint"
+                    break
                 if guest_ms is not None and elapsed >= guest_ms * 1_000_000:
                     outcome = "guest_time"
                     break

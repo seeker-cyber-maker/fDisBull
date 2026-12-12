@@ -23,7 +23,7 @@ def test_access_through_counted_loop_and_conditional_jumps(machine):
 
 @pytest.mark.parametrize("machine", [
     bytes.fromhex(instruction + " ebfe") for instruction in (
-        "eb 7f", "e8 00 00", "c3", "66 e9 00 00 00 00", "ff e0", "67 e2 fd",
+        "eb 7f", "e8 00 01", "c3", "66 e9 00 00 00 00", "ff e0", "67 e2 fd",
     )
 ], indirect=True)
 def test_refuse_unmapped_or_unqualified_control_before_execution(machine):

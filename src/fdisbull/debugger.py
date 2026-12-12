@@ -84,7 +84,9 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
     def debugger(self, executable, game_dir, *, version=None, backend=None, kernel=None,
                  initramfs=None, files=None, boot_timeout_ms=240000, state=None, remote_server=None, window=False,_on_spawn=None,
                  spatial_mode=None, fair_play=False, memory_mib=None, dot_mode=None, game_id=None, language=None, platform=None,
-                 guest_profile=None, deterministic=False):
+                 guest_profile=None, deterministic=False, real_mode=False):
+        if type(real_mode) is not bool or (real_mode and backend != 'rust-dos'):
+            raise ValueError('real_mode requires a Boolean and the Rust-DOS backend')
         if type(deterministic) is not bool or (deterministic and backend != 'rust-dos'):
             raise ValueError('deterministic requires a Boolean and the Rust-DOS backend')
         if guest_profile is not None and backend != 'qemu-machine':
@@ -127,7 +129,7 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                 raise ValueError('rust-dos requires an original DOS launch')
             from .rust_dos_backend import RustDOSSession
             return RustDOSSession(
-                self, executable, game_dir, version=version, deterministic=deterministic,
+                self, executable, game_dir, version=version, deterministic=deterministic, real_mode=real_mode,
                 spatial_mode=spatial_mode, fair_play=fair_play, window=window,
                 boot_timeout_ms=boot_timeout_ms, _on_spawn=_on_spawn,
             )
@@ -263,7 +265,7 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             raise ValueError('A state fork requires at least one explicit edit')
         options=dict(backend=backend,kernel=kernel,initramfs=initramfs,boot_timeout_ms=boot_timeout_ms,window=window)
         if rust:
-            options.update(backend='rust-dos',deterministic=info['deterministic'])
+            options.update(backend='rust-dos',deterministic=info['deterministic'],real_mode=info['real_mode'])
         elif pe:
             options['state']=artifact
             # A state binds every explicitly uploaded asset, not only its EXE.

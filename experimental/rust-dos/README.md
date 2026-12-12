@@ -59,6 +59,21 @@ macOS or X11 display. Inspect `viewer` and `viewer_error` on `debug-status`.
 The viewer checks its mapped image against the guest frame hash. This
 does not imply a continuous video stream or confirm that a person saw it.
 
+## Select the DOS CPU environment
+
+The default launch uses the emulator's built-in configuration and starts
+the tested programs in V86 on stock 1.10.0. For a [real-mode session](../../tests/test_rust_dos_realmode.py)
+add `--real-mode`, pass `real_mode: true` on `debug-launch` or use
+`real_mode=True` with the Python debugger. This disables EMS in a private
+configuration outside the guest mount. Programs that need EMS may behave
+differently. The debugger requires both the status and the stopped CPU to
+report real mode at entry. Later mode changes remain possible.
+
+Both CPU environments support both clocks. Use the same environment and
+clock when reopening a checkpoint. A fork selects the recorded environment
+automatically. Neither a saved state nor a launch flag establishes the
+mode of every subsequent instruction.
+
 ## Choose a clock
 
 By default the adapter polls the guest clock and pauses on reaching the
@@ -152,6 +167,12 @@ owned keys before typing text. A press cannot release a leased modifier.
   matching relocated instruction bytes. Modified or unmapped bytes cannot
   establish a static site. An observed next fetch can show a branch target
   or fallthrough. Instruction completion remains unknown.
+  Stock trace records omit the processor control registers. With
+  `--real-mode` each native fetch therefore gets a separate stopped CPU
+  sample. The adapter checks the registers, instruction counter, CR0 and
+  code segment before mapping a real-mode site. The extra requests share
+  one deadline. Start with a small count such as 16. The default profile
+  uses a bulk trace and projects only qualified V86 sites.
 - To [search live RAM](../../tests/test_rust_dos_search.py), pass a linear
   range and explicit `task_id` to `debug-memory-snapshot` on an unpaged
   guest in conventional RAM. Use `memory-search-start`, take another
@@ -184,16 +205,36 @@ of interest and delete all native points and layers first.
 Replace `ACCESS_ID` with the ID from the first reply. A hit includes
 `stop_reason.data_access` with original and final bytes and the causing
 instruction. Reads and combined requests select this mode automatically.
-Each run checks at most 128 scalar instructions in the mapped original
+Each run checks at most 128 instructions in the mapped original
 image. Supported memory operations are MOV, INC, DEC, CMP, TEST, ADD, SUB,
 AND, OR and XOR with one explicit 8-, 16- or 32-bit operand and 16-bit
 addressing through DS, CS, ES or SS. The collector checks the actual fetch,
 final PC, value readback and defined arithmetic flags. It can follow
 unprefixed 16-bit near jumps, Jcc, JCXZ and LOOP variants with verified
-destinations. There is no bus trace. A repeated, locked, string, indirect
-control transfer or otherwise unsupported instruction ends the search without
-stepping that instruction. `instruction_budget` means no match within the
-checked interval. Use bounded `debug-run` while these points are installed.
+destinations. For [stack access](../../tests/test_rust_dos_stack.py),
+it checks direct near CALL, near RET with optional cleanup, word register or
+immediate PUSH and word register POP. SP operands and stack wrap are refused.
+
+The [string checks](../../tests/test_rust_dos_strings.py) cover CLD, STD
+and byte or word MOVS, LODS, STOS, CMPS and SCAS. Supported prefixes are
+REP on MOVS and STOS and REPE or REPNE on CMPS and SCAS. A repeated
+instruction requires a nonzero count, at most 256 bytes per operand,
+no index wrap and no overlapping copy. The adapter reads the candidate
+ranges while paused. For comparisons it predicts the first terminating
+element and checks the final count, flags and indices. Only the traversed
+range can match. A [repeated copy or scan](../../tests/test_rust_dos_repeated.py)
+stops after the instruction. It cannot stop inside one iteration.
+
+For a copy, `stop_reason.data_accesses` contains both the read and the
+write in instruction order. `matched_operand_indices` maps each breakpoint
+ID to its matching entries. `data_access` selects the first operand matched
+by the earliest registered point that fired. Ranges are in ascending memory
+order even when the direction flag is set. There is no hardware bus trace.
+
+A locked, indirect or otherwise unsupported operation ends the search
+without stepping that instruction. `instruction_budget` means no match
+within the checked interval. Use bounded `debug-run` while these points
+are installed.
 
 ## Layers, hooks and experiments
 
@@ -336,7 +377,9 @@ an immediate substitution, a read, a same-value write and a rewind branch.
 The native value-change watch misses the unchanged write. Instruction mode
 matches the DOSBox-X stop for this program. A [second paired program](../../tests/test_rust_dos_branches.py)
 follows a counted loop and local jumps. It compares five successive stops
-through a store, compare, add, unchanged AND and increment. The
+through a store, compare, add, unchanged AND and increment. Additional
+paired programs compare seven stack stops, forward and backward copies,
+fills and conditional scans. The
 [route checks](../../tests/test_rust_dos_interfaces.py) verify shared
 keywords separately from native behavior. General data-access coverage,
 native instruction-fetch overlays, exact renderer stops and debug-server

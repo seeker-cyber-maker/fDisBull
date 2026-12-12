@@ -149,6 +149,8 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
                     "runtime_profile", "target", "game_dir"):
             if metadata.get(key) != self.metadata[key]:
                 raise ValueError(f"Rust-DOS checkpoint identity mismatch: {key}")
+        if metadata.get("real_mode", False) is not self.metadata.get("real_mode", False):
+            raise ValueError("Rust-DOS checkpoint identity mismatch: real_mode")
         data = checkpoint["data"]
         if not data or hashlib.sha256(data).hexdigest() != checkpoint["sha256"]:
             raise ValueError("Stored state hash mismatch")
@@ -208,13 +210,16 @@ def state_info(row, data, metadata):
         raise ValueError("Invalid Rust-DOS checkpoint header")
     deterministic = header.get("deterministic") is not None
     profile = "rust-dos-deterministic-v1" if deterministic else "rust-dos-debug-v1"
-    if (metadata.get("runtime_profile") != profile
+    real_mode = metadata.get("real_mode", False)
+    if real_mode is True:
+        profile += "-real"
+    if (type(real_mode) is not bool or metadata.get("runtime_profile") != profile
             or metadata.get("deterministic", False) is not deterministic):
         raise ValueError("Rust-DOS checkpoint runtime profile mismatch")
     return {
         "artifact": row["id"], "version": row["version"], "sha256": row["sha256"],
         "size": len(data), "metadata": metadata, "disk_restore": False,
-        "deterministic": deterministic, "slot_format": 1,
+        "deterministic": deterministic, "real_mode": real_mode, "slot_format": 1,
         "header": {key: header.get(key) for key in (
             "version", "program", "saved", "memsize", "emulated_ns", "deterministic")},
         "thumbnail_bytes": thumbnail, "compressed_state_bytes": len(data) - payload,

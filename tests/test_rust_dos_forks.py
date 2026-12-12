@@ -63,11 +63,12 @@ def source(tmp_path):
 
 @native
 @pytest.mark.parametrize("deterministic", [False, True])
-def test_native_fork_after_restart(tmp_path, deterministic):
+@pytest.mark.parametrize("real_mode", [False, True])
+def test_native_fork_after_restart(tmp_path, deterministic, real_mode):
     executable = os.environ["RUST_DOS_BIN"]
     binary = source(tmp_path)
     database = tmp_path / "test.fdb"
-    options = {"backend": "rust-dos", "deterministic": deterministic}
+    options = {"backend": "rust-dos", "deterministic": deterministic, "real_mode": real_mode}
     with Project.create(database, binary, image="com") as project:
         with project.debugger(executable, binary.parent, **options) as debug:
             debug.step()
@@ -77,12 +78,19 @@ def test_native_fork_after_restart(tmp_path, deterministic):
         info = project.debug_state_info(parent["artifact"])
         assert info == project.debug_anchor_stone_info(parent["artifact"])
         assert info["deterministic"] is deterministic and info["header"]["program"] == "FORK.COM"
+        assert info["real_mode"] is real_mode
+        if real_mode:
+            with project.debugger(executable, binary.parent, backend="rust-dos", deterministic=deterministic) as other:
+                with pytest.raises(ValueError, match="runtime_profile"):
+                    other.load_state(parent["artifact"])
+                assert other.registers()["ip"] == "0100"
         child = project.debug_fork_state(
             parent["artifact"], executable, binary.parent,
             backend="rust-dos" if deterministic else None,
             memory=[{"address": addr, "expected_hex": "0708", "data_hex": "abcd"}],
             registers={"ax": {"expected": "1234", "value": "ABCD"}})
         assert child["metadata"]["deterministic"] is deterministic
+        assert child["metadata"]["real_mode"] is real_mode
         assert child["sha256"] != parent["sha256"]
     with Project(database) as project:
         assert project.debug_anchor_stone_info(parent["artifact"]) == info

@@ -2,7 +2,7 @@
 
 from iced_x86 import Decoder
 
-from .rust_dos_trace import _native_hex
+from .rust_dos_trace import _native_hex, _real_snapshot
 
 
 class UnqualifiedBoundary(ValueError):
@@ -64,6 +64,7 @@ def observe(session, *, layered=False):
     if any(after.get(k) != status[k] for k in ("paused", "state_seq", "stop_seq", "icount", "cs_ip")):
         raise UnqualifiedBoundary("Stop changed during instruction observation")
     return dict(registers=regs, address=address, cpu_mode=mode, code_bits=16,
+                real_boundary=_real_snapshot(status, raw) if mode == "real" else None,
                 state_seq=status["state_seq"], stop_seq=status["stop_seq"], icount=status["icount"],
                 stop_reason=(status.get("stop") or {}).get("reason"), program=status.get("program"),
                 project_address=project, execution_bytes=observed.hex(), static_bytes_verified=verified,
@@ -114,6 +115,9 @@ def advance(session, before, *, timeout_ms, retain=False, verify_stops=False):
                 or bytes.fromhex(fetch.get("bytes", "")).hex() != before["execution_bytes"]):
             raise UnqualifiedBoundary("Actual native fetch differs from the paused boundary")
         if retain:
+            fetch.pop("real_boundary", None)
+            if before.get("real_boundary"):
+                fetch["real_boundary"] = before["real_boundary"]
             artifact = session._store_trace("boundary-fetch.json", 1, step, page)
             step["trace_artifact"] = artifact["artifact"]
         return step

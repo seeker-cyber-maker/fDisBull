@@ -13,10 +13,39 @@ from .operation_budget import request_deadline
 from .rust_dos_probe import RustDOSProbeError
 
 
-def _v86_pc(entry):
-    # Stock trace JSON omits CR0, PM and descriptor caches. A 16-bit selector
-    # alone need not be a paragraph. Never extrapolate the stop's mode across
-    # interrupts, calls or a mode switch.
+def _real_snapshot(status, raw):
+    """Preserve the evidence missing from the server's per-fetch trace JSON."""
+    from .rust_dos_boundary import _registers
+
+    if (status.get("cpu_mode") != "real" or status.get("paused") is not True
+            or any(type(status.get(k)) is not int or raw.get(k) != status[k]
+                   for k in ("state_seq", "stop_seq"))):
+        raise RustDOSProbeError("Real-mode registers belong to a different stop")
+    system = raw["system"]
+    code = system["segments"]["cs"]
+    return dict(registers=_registers(raw), icount=status["icount"], state_seq=status["state_seq"],
+                stop_seq=status["stop_seq"], cr0=raw["cr0"], mode=system["mode"],
+                code32=system["code32"], base=code["base"], limit=code["limit"])
+
+
+def _qualified_real(entry):
+    # In particular a cleared VM bit alone does not establish real mode.
+    from .rust_dos_boundary import _registers
+
+    snapshot = entry.get("real_boundary")
+    if not isinstance(snapshot, dict):
+        return False
+    return (snapshot.get("mode") == "real" and snapshot.get("code32") is False
+            and all(type(snapshot.get(k)) is int for k in ("state_seq", "stop_seq"))
+            and type(snapshot.get("icount")) is int and snapshot["icount"] == entry.get("icount")
+            and not _native_hex(snapshot, "cr0", 8) & 0x80000001
+            and _native_hex(snapshot, "base", 8) == _native_hex(entry, "cs", 4) * 16
+            and _native_hex(snapshot, "limit", 8) == 0xffff
+            and snapshot.get("registers") == _registers(entry))
+
+
+def _dos_pc(entry):
+    # Never extrapolate the launch mode across interrupts or mode switches.
     if entry.get("code32") is not False:
         return None
     for key, width in (("cs", 4), ("ip", 4), ("eip", 8), ("eflags", 8)):
@@ -24,7 +53,9 @@ def _v86_pc(entry):
         if not isinstance(value, str) or not re.fullmatch(rf"[0-9a-fA-F]{{{width}}}", value):
             return None
     ip = int(entry["ip"], 16)
-    if int(entry["eip"], 16) != ip or not int(entry["eflags"], 16) & 0x20000:
+    if int(entry["eip"], 16) != ip:
+        return None
+    if not int(entry["eflags"], 16) & 0x20000 and not _qualified_real(entry):
         return None
     return int(entry["cs"], 16), ip
 
@@ -43,7 +74,7 @@ def _branch(entry, following, instruction, cs):
     if (not following or type(entry.get("icount")) is not int
             or following.get("icount") != entry["icount"] + 1):
         return
-    pc = _v86_pc(following)
+    pc = _dos_pc(following)
     if pc is None or pc[0] != cs:
         return
     branch["observed_ip"] = hex(pc[1])
@@ -63,12 +94,13 @@ class RustDOSTraceMixin:
                      static_bytes_verified=False,
                      observation=dict(registers_stage="before-instruction",
                                       instruction_completed=None, evidence="native fetch"))
-        pc = _v86_pc(entry)
+        pc = _dos_pc(entry)
         if pc is None:
             return "unqualified-mode-or-pc"
         cs, ip = pc
         address = dict(space="segmented", segment=entry["cs"], offset=entry["ip"])
-        entry.update(cpu_mode="v86", code_bits=16, address=address)
+        mode = "v86" if int(entry["eflags"], 16) & 0x20000 else "real"
+        entry.update(cpu_mode=mode, code_bits=16, address=address)
         identity["runtime_address"] = address
         project_address = self.project_address(address)
         if project_address is None:
@@ -113,10 +145,33 @@ class RustDOSTraceMixin:
         if self.probe._request_deadline is not None:
             deadline = min(deadline, self.probe._request_deadline)
         with self.probe.request_budget(deadline):
-            step, raw = self._record_fetches(count, deadline)
+            if getattr(self, "real_mode", False):
+                step, raw = self._record_real_fetches(count, deadline)
+            else:
+                step, raw = self._record_fetches(count, deadline)
         return self._store_trace(name, count, step, raw, fast_forward)
 
-    def _record_fetches(self, count, deadline):
+    def _record_real_fetches(self, count, deadline):
+        """Join individually guarded pages while preserving a single request deadline."""
+        entries = []
+        step = None
+        next_sequence = None
+        for _ in range(count):
+            step, page = self._record_fetches(1, deadline, previous=step)
+            if (type(page.get("dropped")) is not int or type(page.get("truncated")) is not bool
+                    or not isinstance(page.get("entries"), list)
+                    or page["count"] != len(page["entries"]) or page["count"] > 1
+                    or (next_sequence is not None and page["next"] != next_sequence + page["count"])
+                    or any(page.get(k) != step.get(k) for k in ("state_seq", "stop_seq"))):
+                raise RustDOSProbeError("Invalid native real-mode trace page")
+            next_sequence = page["next"]
+            entries.extend(page["entries"])
+            if (page["dropped"] or page["truncated"] or not page["count"]
+                    or step.get("reason") != "step"):
+                break
+        return step, dict(page, entries=entries, count=len(entries), collection="single-step-pages")
+
+    def _record_fetches(self, count, deadline, *, previous=None):
         status = self._raw_status()
         self._check_program(status)
         trace = status.get("trace") or {}
@@ -127,6 +182,11 @@ class RustDOSTraceMixin:
                 or type(total) is not int or total < 0
                 or any(type(status.get(k)) is not int for k in ("state_seq", "stop_seq"))):
             raise RustDOSProbeError("Existing native trace or unverified paused state")
+        if previous and any(previous.get(k) != status.get(k) for k in ("state_seq", "stop_seq", "icount")):
+            raise RustDOSProbeError("Paused stop changed between native trace pages")
+        boundary = None
+        if getattr(self, "real_mode", False) and status.get("cpu_mode") == "real":
+            boundary = _real_snapshot(status, self.probe.registers())
         # A counted trace stops recording only. Guard both arm and counted
         # execution against the same paused state. Even a lost arm reply may
         # have enabled the recorder, so cleanup covers the entire transaction.
@@ -164,6 +224,15 @@ class RustDOSTraceMixin:
                 or type(raw.get("count")) is not int or raw.get("next") != total + raw["count"]
                 or any(stop.get(k) != step.get(k) for k in ("state_seq", "stop_seq"))):
             raise RustDOSProbeError("Rust-DOS returned invalid trace counts or a different stop")
+        # Only the adapter can attach a paired stopped register snapshot.
+        if not isinstance(raw.get("entries"), list):
+            raise RustDOSProbeError("Rust-DOS returned invalid trace entries")
+        for entry in raw["entries"]:
+            if not isinstance(entry, dict):
+                raise RustDOSProbeError("Rust-DOS returned invalid trace entries")
+            entry.pop("real_boundary", None)
+        if boundary and raw.get("entries"):
+            raw["entries"][0]["real_boundary"] = boundary
         return step, raw
 
     def _store_trace(self, name, count, step, raw, fast_forward=False):
@@ -219,14 +288,16 @@ def event_document(project, document, mapping):
     class RetainedImage(RustDOSImageMixin, RustDOSTraceMixin):
         pass
 
+    profile = mapping.get("runtime_profile")
     entry = mapping.get("initial_stop")
     pc = entry.get("cs_ip") if isinstance(entry, dict) else None
     if (project.meta["format"] not in ("COM", "MZ")
-            or mapping.get("runtime_profile") not in ("rust-dos-debug-v1", "rust-dos-deterministic-v1")
+            or profile not in ("rust-dos-debug-v1", "rust-dos-deterministic-v1",
+                               "rust-dos-debug-v1-real", "rust-dos-deterministic-v1-real")
             or not isinstance(pc, str) or not re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{4}", pc)
             or document.get("backend") != "rust-dos"
             or document.get("observation_contract") != contract(
-                "rust-dos", deterministic=mapping.get("runtime_profile") == "rust-dos-deterministic-v1")):
+                "rust-dos", deterministic=profile.startswith("rust-dos-deterministic-"))):
         raise ValueError("Rust-DOS event search requires an owned DOS program entry and trace contract")
     image = RetainedImage()
     image.project = project
@@ -245,7 +316,9 @@ def event_document(project, document, mapping):
     for index, raw in enumerate(entries):
         following = entries[index + 1] if index + 1 < len(entries) else None
         # Recompute from per-fetch registers and bytes, including loader fixups.
-        fetch = {key: raw.get(key) for key in ("cs", "ip", "eip", "code32", "eflags", "bytes", "icount")}
+        fetch = {key: raw.get(key) for key in (
+            "cs", "ip", "eip", "code32", "eflags", "bytes", "icount", "real_boundary",
+            "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "ds", "es", "ss", "fs", "gs")}
         projection = image._project_trace_entry(fetch, following)
         if (raw.get("projection") != projection or raw.get("identity") != fetch["identity"]
                 or raw.get("static_bytes_verified") is not fetch["static_bytes_verified"]

@@ -75,6 +75,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         boot_timeout_ms=240000,
         window=False,
         deterministic=False,
+        real_mode=False,
         spatial_mode=None,
         fair_play=False,
         _on_spawn=None,
@@ -82,6 +83,9 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         if type(deterministic) is not bool:
             raise ValueError("deterministic must be boolean")
         self.deterministic = deterministic
+        if type(real_mode) is not bool:
+            raise ValueError("real_mode must be boolean")
+        self.real_mode = real_mode
         if type(window) is not bool:
             raise ValueError("window must be boolean")
         self._viewer = None
@@ -119,6 +123,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         self._access_points = {}
         self._data_breakpoints = set()
         self.closed = False
+        profile = "rust-dos-deterministic-v1" if deterministic else "rust-dos-debug-v1"
         self.metadata = {
             "backend": "rust-dos",
             "fdisbull_version": __import__("fdisbull").__version__,
@@ -128,7 +133,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "emulator_sha256": hashlib.sha256(executable.read_bytes()).hexdigest(),
             "game_dir": str(self.game_dir),
             "target": target,
-            "runtime_profile": "rust-dos-deterministic-v1" if deterministic else "rust-dos-debug-v1",
+            "runtime_profile": profile + ("-real" if real_mode else ""),
+            "real_mode": real_mode,
             "deterministic": deterministic,
             "window_requested": window,
             "fast_forward": False,
@@ -144,6 +150,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
                 executable,
                 self.game_dir,
                 deterministic=deterministic,
+                real_mode=real_mode,
                 boot_timeout=min(300.0, boot_timeout_ms / 1000.0),
             )
             self.rpc = self.probe
@@ -295,6 +302,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "rewind": True,
             "write_registers": True,
             "deterministic": self.deterministic,
+            "real_mode_requested": self.real_mode,
             "guest_clock": self.probe.capabilities["timing"]["guest_clock"],
             "program_exit": True,
             "wait": self.probe.capabilities["timing"]["guest_clock"],
@@ -314,6 +322,10 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "instruction_breakpoints": {
                 "access": ["r", "w", "rw"],
                 "memory": ["mov", "inc", "dec", "cmp", "test", "add", "sub", "and", "or", "xor"],
+                "stack16": ["push", "pop", "call", "ret"],
+                "strings16": ["movs", "lods", "stos", "cmps", "scas"],
+                "repeated": ["rep movs", "rep stos", "repe/repne cmps", "repe/repne scas"],
+                "max_string_bytes": 256, "stop_unit": "instruction",
                 "max_steps": 128, "hardware_bus_observed": False,
             },
             "keyboard_press": True,

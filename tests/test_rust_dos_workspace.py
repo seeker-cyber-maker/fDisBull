@@ -29,7 +29,8 @@ def test_debug_deterministic_option(capsys):
 
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups and pipe polling")
 @pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
-def test_native_workspace_pointer_restore(tmp_path):
+@pytest.mark.parametrize("real_mode", [False, True])
+def test_native_workspace_pointer_restore(tmp_path, real_mode):
     game = tmp_path / "game"
     game.mkdir()
     binary = game / "PAD.COM"
@@ -41,6 +42,8 @@ def test_native_workspace_pointer_restore(tmp_path):
     command = [sys.executable, "-m", "fdisbull", "debug", str(database),
                "--backend", "rust-dos", "--game-dir", str(game), "--deterministic",
                "--executable", os.environ["RUST_DOS_BIN"], "--boot-timeout-ms", "45000"]
+    if real_mode:
+        command.append("--real-mode")
     env = os.environ.copy()
     source = str(Path(__file__).resolve().parents[1] / "src")
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [source, env.get("PYTHONPATH")]))
@@ -91,6 +94,7 @@ def test_native_workspace_pointer_restore(tmp_path):
             launch = receive("launch", True)
             run = launch["run"]
             assert launch["capabilities"]["deterministic"]
+            assert launch["capabilities"]["real_mode_requested"] is real_mode
             advance()
             saved = request("debug-save-anchor-stone")
             before = frame()

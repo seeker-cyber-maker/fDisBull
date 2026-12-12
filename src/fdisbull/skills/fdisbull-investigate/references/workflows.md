@@ -88,13 +88,19 @@ back mounted host files or external services.
   the mount. `--dot-mode` mirrors paused frames through an optional local Tk
   viewer. `--deterministic` enables guest millisecond stops and draw history.
   Inspect the measured elapsed time. Stock 1.10.0 lacks debug-server acceleration.
+  Add `--real-mode` to disable EMS and verify real-mode entry. Match both
+  launch options when restoring a checkpoint. Real-mode traces collect a
+  separate CPU sample per fetch, so start with a short count.
 - **Rust-DOS control limits.** Native watches stop on changed values. To
   include unchanged writes or reads, start near the target instruction and
   use `debug-breakpoint` with `view: "instruction"` and `access: "w"`, `"r"`
   or `"rw"`. Remove other controls and layers first. Each bounded run examines
-  up to 128 qualified scalar instructions. It can follow direct local
-  branches and recognize explicit MOV, INC, DEC, CMP, TEST, ADD, SUB, AND,
-  OR and XOR operands. Check `stop_reason.data_access`. A register substitution
+  up to 128 qualified instructions. It can follow direct local branches,
+  near calls and returns, word pushes and pops, selected scalar operations,
+  and byte or word string operations. REP copies, fills and conditional
+  comparisons cover up to 256 bytes per operand. Stops occur after the
+  instruction. Check `stop_reason.data_accesses` for both sides of a copy
+  and `matched_operand_indices` for the ranges that fired. A register substitution
   under an execute layer is a debugger action with zero guest cycles. It
   cannot establish that the CPU fetched patched bytes. Use a RAM layer for a
   guest-visible patch. A full restore clears controls. Restoring an experiment
