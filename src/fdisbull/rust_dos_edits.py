@@ -90,12 +90,15 @@ class RustDOSEditsMixin:
                     or bytes.fromhex(reply.get("old", "")) != expected
                     or bytes.fromhex(reply.get("new", "")) != data or observed != data.hex()):
                 raise RustDOSProbeError("Memory write readback mismatch")
+            if getattr(self, "_watch_ranges", None):
+                self._resample_wide_after_edit(reply)
         except RustDOSEditConflict as error:
             raise ValueError("Expected memory bytes or paused state differ, edit refused") from error
         except BaseException as error:
             self._close_after_error(error)
             raise
         result = dict(address=query, before_hex=expected.hex(), after_hex=observed,
+                      state_seq=reply.get("state_seq"),
                       assistance="diagnostic memory edit", static_version_unchanged=True)
         self._event("write-memory", result)
         return result

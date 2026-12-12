@@ -33,8 +33,13 @@ class RustDOSLayerMixin(RustDOSOverlayMixin, LayerSessionMixin):
         return result
 
     def layers(self, active=None, *, conflict="stop"):
-        if active:
-            self._require_native_execution()
+        points = getattr(self, "_access_points", {})
+        if points and active is not None:
+            if any(p["view"] != "layered" for p in points.values()):
+                if active:
+                    self._require_native_execution()
+            elif any(p["access"] == "x" for p in points.values()) and active != self._layers:
+                raise ValueError("Remove layered execution points before changing the layer stack")
         if (active is not None and not getattr(self, "_cpu_delta_load_depth", 0)
                 and (getattr(self, "_cpu_delta_history", None) or {}).get("frozen")):
             raise ValueError("CPU delta partial state is frozen, layer transition refused")
@@ -65,7 +70,7 @@ class RustDOSLayerMixin(RustDOSOverlayMixin, LayerSessionMixin):
             raise RustDOSProbeError("CPU context changed during layer transition")
         self._overlay = overlay
         return dict(generation=self._layer_generation + 1, backend="rust-dos",
-                    execute_method="paused_register_substitution" if overlay else None,
+                    execute_method="paused_substitution" if overlay else None,
                     native_fetch_overlay=False,
                     atomic=False, paused=True, verified_ranges=len(params["ram"]))
 
@@ -129,6 +134,19 @@ class RustDOSLayerMixin(RustDOSOverlayMixin, LayerSessionMixin):
                              runtime_bytes=instruction["bytes"], project_cs=code["project_cs"],
                              generation=code["generation"])
 
+    def _dispatch_rust_hooks(self, result):
+        """Consume each hook hit at this pause, retaining independent operator stops."""
+        why = result.get("stop_reason") or {}
+        identifiers = why.get("breakpoint_ids") or [why.get("breakpoint_id")]
+        control = [key for key in identifiers if key in self._hooks]
+        native = (result.get("status") or {}).get("stop") or {}
+        hits = []
+        for key in control:
+            hit = self._dispatch_hook(dict(stop_reason=dict(why, kind="breakpoint", breakpoint_id=key),
+                                           native_stop=native))
+            hits.append(hit)
+        return hits, len(control) != len(identifiers)
+
     def _run_with_hooks(self, guest_ms, timeout_ms, fast_forward, stop_on_hook):
         started = time.monotonic()
         deadline = started + timeout_ms / 1000
@@ -137,23 +155,15 @@ class RustDOSLayerMixin(RustDOSOverlayMixin, LayerSessionMixin):
         duration, timeout = guest_ms, timeout_ms
         while True:
             result = self._run_once(guest_ms=duration, timeout_ms=timeout, fast_forward=fast_forward)
-            stop = result["status"].get("stop") or {}
-            if (result.get("stop_reason") or {}).get("kind") == "breakpoint":
-                identifier = result["stop_reason"]["breakpoint_id"]
-            elif result["outcome"] == "breakpoint" and stop.get("reason") == "breakpoint":
-                identifier = stop.get("breakpoint")
-            elif result["outcome"] == "watchpoint" and stop.get("reason") == "watchpoint":
-                identifier = "wp:" + (stop.get("watch") or {}).get("addr", "")
-            else:
+            dispatched, operator = self._dispatch_rust_hooks(result)
+            if not dispatched:
                 break
-            if identifier not in self._hooks:
-                break
-            hit = self._dispatch_hook(dict(stop_reason=dict(kind="breakpoint", breakpoint_id=identifier),
-                                           native_stop=stop))
-            hits.append(hit)
+            hits.extend(dispatched)
             result["status"] = self._raw_status()
             if stop_on_hook:
                 result["outcome"] = "hook"
+                break
+            if operator:
                 break
             timeout = int((deadline - time.monotonic()) * 1000)
             if timeout <= 0:

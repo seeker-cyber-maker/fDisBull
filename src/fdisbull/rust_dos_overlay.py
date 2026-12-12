@@ -1,4 +1,4 @@
-"""Bounded adapter-side register substitutions for execute-only layers.
+"""Checked paused instruction substitutions for execute-only layers.
 
 The stock debugger has no fetch overlay. A substituted instruction is never
 represented as an emulator fetch, counted as a native step, or written to RAM.
@@ -6,11 +6,11 @@ Ordinary instructions use a checked one-fetch native step.
 """
 import time
 
-from iced_x86 import Decoder, Mnemonic, OpKind
+from iced_x86 import Decoder, FlowControl, InstructionInfoFactory, Mnemonic, RegisterExt
 
 from .memory_search_runtime import _locked
 from .operation_budget import request_deadline
-from .rust_dos_access import _ALU, _IMMEDIATES, _alu_result, _carry_flags, _field, _near_transfer
+from .rust_dos_access import _check_result, _instruction_plan, _segment
 from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
 from .rust_dos_probe import RustDOSProbeError
 
@@ -19,65 +19,42 @@ class LayerConflict(ValueError):
     """A live byte beneath an execute layer changed."""
 
 
-def _plan_substitution(data, registers):
-    """One complete DOS instruction, returning CPU edits and the undefined flags mask."""
+def _plan_substitution(data, registers, *, session=None, raw=None):
+    """Qualify the effective opcode while keeping its data view in physical RAM."""
     ip = registers["eip"]
     ins = Decoder(16, data, ip=ip).decode()
-    if ins.is_invalid or ins.len != len(data) or ip + len(data) > 0x10000:
+    if ins.is_invalid or ins.len != len(data) or ip + len(data) > 0xffff:
         raise UnqualifiedBoundary("Execute substitution needs one complete instruction")
-    changes = {"eip": ins.next_ip16}
-    if data == b"\x90":
-        return changes, 0
-    flags = _carry_flags(data, registers["eflags"]) if ins.mnemonic in (Mnemonic.CLC, Mnemonic.STC, Mnemonic.CMC) else None
-    if flags is not None:
-        return dict(changes, eflags=flags), 0
-    if data[0] == 0xea:
-        return dict(eip=ins.far_branch16, cs=ins.far_branch_selector), 0
-    if ins.op0_kind == OpKind.NEAR_BRANCH16:
-        expected = _near_transfer(ins, data, registers)
-        changes["eip"] = expected["eip"]
-        if expected.get("ecx") != registers.get("ecx"):
-            changes["ecx"] = expected["ecx"]
-        return changes, 0
-
-    # Allow only an optional operand-size prefix. Exclude segment, address,
-    # repeat, lock and redundant prefixes even if the decoder accepts them.
-    opcode = data[1] if data[0] == 0x66 else data[0]
-    op = ins.mnemonic
-    unary = op in (Mnemonic.INC, Mnemonic.DEC)
-    if (opcode in (0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67, 0xf0, 0xf2, 0xf3)
-            or op not in _ALU and op != Mnemonic.MOV and not unary
-            or ins.op_count != (1 if unary else 2) or ins.op0_kind != OpKind.REGISTER):
-        raise UnqualifiedBoundary("Unsupported execute substitution instruction or destination")
-    name, shift, width = _field(ins.op0_register)
-    if width not in (1, 2, 4) or (data[0] == 0x66) != (width == 4):
-        raise UnqualifiedBoundary("Unsupported execute substitution width")
-    sign = 1 << (width * 8 - 1)
-    mask = 2 * sign - 1
-    if unary:
-        source = 1
-    elif ins.op1_kind == OpKind.REGISTER:
-        other, offset, size = _field(ins.op1_register)
-        if size != width:
-            raise UnqualifiedBoundary("Execute substitution register widths differ")
-        source = (registers[other] >> offset) & mask
-    elif ins.op1_kind in _IMMEDIATES:
-        source = ins.immediate(1) & mask
-    else:
-        raise UnqualifiedBoundary("Execute substitution requires a register or immediate source")
-
-    value, undefined = source, 0
-    if op != Mnemonic.MOV:
-        operation = ("ADD" if op == Mnemonic.INC else "SUB") if unary else _ALU[op]
-        initial = registers["eflags"]
-        dest = (registers[name] >> shift) & mask
-        # Logical instructions leave AF undefined. Preserve its previous value
-        # in this model and disclose that bit in the substitution receipt.
-        value, flags, undefined = _alu_result(operation, dest, source, sign, initial, initial)
-        changes["eflags"] = (flags & ~1) | (initial & 1) if unary else flags
-    if op not in (Mnemonic.CMP, Mnemonic.TEST):
-        changes[name] = (registers[name] & ~(mask << shift)) | (value << shift)
-    return changes, undefined
+    segments = any(RegisterExt.is_segment_register(ins.op_register(i)) for i in range(ins.op_count))
+    if segments or ins.mnemonic in (Mnemonic.LDS, Mnemonic.LES):
+        raise UnqualifiedBoundary("Unsupported execute substitution segment operand")
+    if session is None and (ins.is_string_instruction or ins.mnemonic in (Mnemonic.CLD, Mnemonic.STD)
+                            or ins.is_jmp_far or ins.is_call_far):
+        raise UnqualifiedBoundary("Execute substitution needs a live DOS context")
+    if session is None and (ins.is_stack_instruction or ins.flow_control == FlowControl.INDIRECT_BRANCH
+                            or list(InstructionInfoFactory().info(ins).used_memory())):
+        raise UnqualifiedBoundary("Execute substitution needs a live memory context")
+    # Redundant prefixes can hide a size or segment change. Accept only a
+    # single operand-size prefix and a single meaningful data segment.
+    index = 0
+    while index < len(data) and data[index] in (0x26, 0x2e, 0x36, 0x3e, 0x66):
+        index += 1
+    prefix = data[:index]
+    repeat = ins.is_string_instruction and index == 0 and len(data) == 2
+    if (index == len(data) or data[index] in (0x64, 0x65, 0x67, 0xf0)
+            or (data[index] in (0xf2, 0xf3) and not repeat)
+            or prefix.count(0x66) > 1 or index - prefix.count(0x66) > int(session is not None)):
+        raise UnqualifiedBoundary("Unsupported execute substitution prefix")
+    try:
+        operands, expected, undefined = _instruction_plan(session, ins, data, registers, raw)
+    except UnqualifiedBoundary as error:
+        raise UnqualifiedBoundary(f"Execute substitution refused: {error}") from error
+    if any(expected.get(k) != registers.get(k) for k in ("ss", "ds", "es", "fs", "gs")):
+        raise UnqualifiedBoundary("Execute substitution cannot replace a data segment")
+    if undefined:
+        expected["eflags"] = (expected["eflags"] & ~undefined) | (registers["eflags"] & undefined)
+    changes = {k: v for k, v in expected.items() if registers[k] != v or k == "eip"}
+    return changes, undefined, operands
 
 
 def _substitution(data, registers):
@@ -101,32 +78,94 @@ class RustDOSOverlayMixin:
         if getattr(self, "_overlay", None):
             raise ValueError("Execute substitutions require a bounded run or step, native fetches unavailable")
 
+    def _substitution_ranges(self, before, operands):
+        """Reject effects outside the module and writes into a guarded layer."""
+        pc = before["registers"]["cs"] * 16 + before["registers"]["eip"]
+        length = len(bytes.fromhex(before["execution_bytes"]))
+        for op in operands:
+            start, size = op["linear"], op["length"]
+            if not self.runtime_base <= start <= self.runtime_base + self.module_size - size:
+                raise UnqualifiedBoundary("Execute substitution data would leave the mapped DOS image")
+            if "w" in op["access"]:
+                if any((pc <= addr < pc + length or addr in self._overlay
+                        or addr - self.delta in self._ram_applied) for addr in range(start, start + size)):
+                    raise UnqualifiedBoundary("Execute substitution cannot write to a guarded layer or its own code")
+                if self._raw_status().get("watchpoints") != 0:
+                    raise UnqualifiedBoundary("Execute substitution data edits cannot trigger native value watches")
+            # Compare a fresh sample even when the predicted store is a no-op.
+            actual = self.memory({"space": "linear", "offset": start}, length=size)
+            if actual["hex"] != op["before_hex"]:
+                raise UnqualifiedBoundary("Execute substitution data changed before dispatch")
+
     def _apply_substitution(self, before):
         regs = before["registers"]
-        changes, undefined = _plan_substitution(bytes.fromhex(before["execution_bytes"]), regs)
+        raw = self.probe.registers()
+        if (_registers(raw) != regs
+                or any(raw.get(k) != before[k] for k in ("state_seq", "stop_seq"))):
+            raise UnqualifiedBoundary("Stopped guest changed before execute substitution")
+        changes, undefined, operands = _plan_substitution(
+            bytes.fromhex(before["execution_bytes"]), regs, session=self, raw=raw)
         target = changes.get("cs", regs["cs"]) * 16 + changes["eip"]
         if not self.runtime_base <= target < self.runtime_base + self.module_size:
             raise UnqualifiedBoundary("Execute substitution would leave the mapped DOS image")
+        self._substitution_ranges(before, operands)
+        seq = before["state_seq"]
+        written = 0
         try:
-            self._checked_cpu_write(before["state_seq"], changes)
+            for op in operands:
+                if "w" not in op["access"] or op["after_hex"] == op["before_hex"]:
+                    continue
+                reply = self._write_memory_checked(
+                    {"space": "linear", "offset": op["linear"]}, op["after_hex"],
+                    expected_hex=op["before_hex"], capture_seq=seq)
+                if type(reply.get("state_seq")) is not int or reply["state_seq"] <= seq:
+                    raise RustDOSProbeError("Missing state transition after substituted store")
+                seq = reply["state_seq"]
+                written += op["length"]
+            self._checked_cpu_write(seq, changes)
             raw = self.probe.registers()
+            memory = []
+            for op in operands:
+                location = {"space": "linear", "offset": op["linear"]}
+                value = self.memory(location, length=op["length"])["hex"]
+                memory.append((op, bytes.fromhex(value)))
+                _segment(raw, op["segment"], regs[op["segment"]])
+                op.update(changed=op["before_hex"] != value, hardware_bus_observed=False,
+                          native_fetch=False, instruction=before["address"],
+                          project_instruction=before["project_address"],
+                          execution_bytes=before["execution_bytes"],
+                          evidence="paused execute substitution with checked data readback")
+            # We preserved undefined bits during this edit. Verify even those.
+            _check_result({**regs, **changes}, _registers(raw), 0, memory)
+            _segment(raw, "cs", changes.get("cs", regs["cs"]))
             status = self._raw_status()
             if (status.get("paused") is not True or status["icount"] != before["icount"]
-                    or status["state_seq"] != raw.get("state_seq") or status["program"] != before["program"]
-                    or _registers(raw) != {**regs, **changes}):
+                    or status["state_seq"] != raw.get("state_seq") or status["state_seq"] <= seq
+                    or status["program"] != before["program"] or status["cpu_mode"] != before["cpu_mode"]
+                    or status["stop_seq"] != raw.get("stop_seq") or status["stop_seq"] != before["stop_seq"]):
                 raise RustDOSProbeError("Execute substitution changed unrelated CPU state")
         except BaseException as error:
-            self._close_after_error(error)
+            # The data and CPU updates are distinct RPCs. Any uncertain
+            # reply makes the paused machine unusable.
+            if not self.closed:
+                self._close_after_error(error)
             raise
         return status, dict(project_address=before["project_address"], ram_bytes=before["ram_bytes"],
                             execution_bytes=before["execution_bytes"], changes=changes,
-                            undefined_eflags_mask=undefined,
-                            native_fetch=False, guest_ram_bytes_written=0, generation=self._layer_generation)
+                            undefined_eflags_mask=undefined, patch_bytes_written=0,
+                            data_accesses=[op for op in operands if op["access"] != "none"],
+                            native_fetch=False, guest_ram_bytes_written=written, generation=self._layer_generation)
 
     @_locked
     def _run_overlay(self, *, guest_ms, timeout_ms, fast_forward, count=None):
         start = time.monotonic()
         deadline = request_deadline(self, timeout_ms)
+        if self.probe._request_deadline is not None:
+            deadline = min(deadline, self.probe._request_deadline)
+        with self.probe.request_budget(deadline):
+            return self._overlay_steps(start, deadline, guest_ms, fast_forward, count)
+
+    def _overlay_steps(self, start, deadline, guest_ms, fast_forward, count):
         controls = self._native_control_ids()
         points = {self._runtime_linear(k): k for k in controls if not k.startswith("wp:")}
         status = self._raw_status()

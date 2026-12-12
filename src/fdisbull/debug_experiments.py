@@ -52,11 +52,24 @@ def _stop_value(run):
         # Native operation/sequence IDs and wall times change on every restore.
         result = {'outcome': run['outcome'], 'stop_reason': {
             k: stop[k] for k in ('reason', 'cs_ip', 'watch', 'exit', 'exception', 'breakpoint') if k in stop}}
+        ranges = (run.get('stop_reason') or {}).get('range_changes')
+        if ranges:
+            # Native chunk order can change after rearming adjacent values.
+            # Compare the complete observations in logical registration order.
+            result['stop_reason'].pop('watch', None)
+            result['stop_reason']['ranges'] = [
+                {k: item[k] for k in ('address', 'length', 'before_hex', 'after_hex', 'changed_offsets')}
+                for item in ranges.values()]
         if 'access_view' in run:
             reason = run.get('stop_reason') or {}
             boundary = reason.get('execution_boundary') or {}
+            if run['access_view'] == 'layered':
+                # With paused edits the last native stop can precede the
+                # observed data access. Compare the live PC in that case.
+                result['stop_reason'] = dict(reason=run['outcome'], cs_ip=run['status']['cs_ip'])
             result['checked'] = {
                 'view': run['access_view'], 'steps': run['steps'],
+                'native_steps': run.get('native_steps', run['steps']),
                 'target': {k: boundary[k] for k in ('project_address', 'execution_bytes', 'registers')
                            if k in boundary},
                 'operands': [{k: v for k, v in op.items() if k != 'rep_restart'}
@@ -369,7 +382,9 @@ class ExperimentSessionMixin:
             trial['memory'] = [self.memory(**item) for item in document['observations']]
         for record in report['steps']:
             result = record.get('result', {})
-            checked_step = record['op'] == 'step' and result and 'access_view' in result
+            checked_step = record['op'] == 'step' and result and (
+                'access_view' in result or result.get('backend') == 'rust-dos'
+                and (result.get('stop_reason') or {}).get('range_changes'))
             if (record['op'] in ('registers', 'memory', 'run', 'wait') or checked_step) and result:
                 if record['op'] == 'wait':
                     value = {k: result[k] for k in ('complete', 'matched', 'outcome', 'last_observation')}

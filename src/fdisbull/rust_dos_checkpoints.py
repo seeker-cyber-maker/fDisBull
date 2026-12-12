@@ -181,6 +181,7 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
                 self._hooks = {}
                 self._access_points = {}
                 self._data_breakpoints = set()
+                self._watch_ranges = {}
                 self.probe.arm_exit_stop()
                 if getattr(self, "_layers", None) or metadata.get("layer_state"):
                     self._restore_layer_state(metadata.get("layer_state", {}))

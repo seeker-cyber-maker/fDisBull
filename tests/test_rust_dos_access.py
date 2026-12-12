@@ -105,18 +105,27 @@ def test_refuses_unqualified_instruction_before_dispatch(machine):
         assert after[field] == before[field]
 
 
+def _verify_scalar(ins, before, after, old, new):
+    from fdisbull.rust_dos_access import _check_result
+    from fdisbull.rust_dos_scalar import scalar_result
+
+    expected, data, undefined = scalar_result(ins, before, old)
+    operand = dict(mnemonic=str(ins), after_hex=data.hex())
+    _check_result(expected, after, undefined, [(operand, new)])
+    return undefined
+
+
 def test_failed_mov_readback_rejected():
     import iced_x86 as ix
-    from fdisbull.rust_dos_access import _verify_move
 
     mov = ix.Decoder(16, bytes.fromhex("8a 60 ff")).decode()
-    with pytest.raises(UnqualifiedBoundary, match="readback"):
-        _verify_move(mov, dict(access="r", length=1), {"eax": 0xAA001200},
-                     {"eax": 0x00003400}, b"\x34", b"\x34")
+    with pytest.raises(UnqualifiedBoundary, match="register or flags"):
+        _verify_scalar(mov, {"eax": 0xAA001200},
+                       {"eax": 0x00003400, "eip": 3}, b"\x34", b"\x34")
     mov = ix.Decoder(16, bytes.fromhex("a3 40 01")).decode()
-    with pytest.raises(UnqualifiedBoundary, match="readback"):
-        _verify_move(mov, dict(access="w", length=2), {"eax": 0x1234},
-                     {}, b"\x34\x12", b"\x34\x10")
+    with pytest.raises(UnqualifiedBoundary, match="memory readback"):
+        _verify_scalar(mov, {"eax": 0x1234},
+                       {"eax": 0x1234, "eip": 3}, b"\x34\x12", b"\x34\x10")
 
 
 def test_instruction_budget_is_not_a_hit(machine, monkeypatch):
@@ -162,17 +171,16 @@ def test_memory_inc_dec_hits_both_read_and_write_with_flags(machine):
 
 def test_inc_rejects_wrong_result_flags_and_register_drift():
     import iced_x86 as ix
-    from fdisbull.rust_dos_access import _verify_inc_dec
 
     ins = ix.Decoder(16, bytes.fromhex("fe 06 40 01")).decode()
     before = dict(eip=0, eflags=3, eax=0)
     after = dict(eip=4, eflags=0x893, eax=0)
-    _verify_inc_dec(ins, before, after, b"\x7f", b"\x80")
+    _verify_scalar(ins, before, after, b"\x7f", b"\x80")
     with pytest.raises(UnqualifiedBoundary, match="memory readback"):
-        _verify_inc_dec(ins, before, after, b"\x7f", b"\x7f")
+        _verify_scalar(ins, before, after, b"\x7f", b"\x7f")
     for changed in (dict(eflags=0x892), dict(eflags=0x93), dict(eax=1), dict(eip=5)):
         with pytest.raises(UnqualifiedBoundary, match="register or flags"):
-            _verify_inc_dec(ins, before, {**after, **changed}, b"\x7f", b"\x80")
+            _verify_scalar(ins, before, {**after, **changed}, b"\x7f", b"\x80")
 
 
 ALU = bytes.fromhex(
@@ -217,16 +225,15 @@ def test_memory_alu_masked_immediates_and_register_destinations(machine):
 
 def test_test_operand_ignores_only_undefined_auxiliary_flag():
     import iced_x86 as ix
-    from fdisbull.rust_dos_access import _verify_alu
 
     ins = ix.Decoder(16, bytes.fromhex("f6 07 80")).decode()
     before = dict(eip=0, eflags=0x803)
     for af in (0, 0x10):
         after = dict(eip=3, eflags=0x46 | af)
-        assert _verify_alu(ins, before, after, b"\x01", b"\x01") == 0x10
+        assert _verify_scalar(ins, before, after, b"\x01", b"\x01") == 0x10
         for bit in (1, 4, 0x40, 0x80, 0x200, 0x800):
             with pytest.raises(UnqualifiedBoundary, match="flags readback"):
-                _verify_alu(ins, before, dict(after, eflags=after["eflags"] ^ bit), b"\x01", b"\x01")
+                _verify_scalar(ins, before, dict(after, eflags=after["eflags"] ^ bit), b"\x01", b"\x01")
 
 
 @pytest.mark.skipif(not (os.environ.get("RUST_DOS_BIN") and os.environ.get("FDISBULL_DOSBOX")),

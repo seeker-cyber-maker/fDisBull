@@ -33,9 +33,10 @@ from .rust_dos_trace import RustDOSTraceMixin
 from .rust_dos_image import RustDOSImageMixin
 from .rust_dos_deterministic import RustDOSDeterministicMixin
 from .rust_dos_checkpoints import RustDOSCheckpointsMixin
+from .rust_dos_ranges import NATIVE_WIDTHS, RustDOSRangeMixin
 
 
-class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMixin,
+class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMixin,
                      RustDOSSearchMixin, RustDOSVideoMixin, RustDOSTraceMixin,
                      RustDOSDeterministicMixin, RustDOSRewindMixin, RustDOSUntilMixin,
                      RustDOSExperimentsMixin, RustDOSTimelineMixin, RustDOSActionsMixin, RustDOSLayerMixin,
@@ -123,6 +124,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         self._input_ops = {}
         self._access_points = {}
         self._data_breakpoints = set()
+        self._watch_ranges = {}
         self.closed = False
         profile = "rust-dos-deterministic-v1" if deterministic else "rust-dos-debug-v1"
         self.metadata = {
@@ -284,8 +286,9 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "frame_timeline": self.deterministic,
             "frame_unit": "observed_draw" if self.deterministic else None,
             "exact_renderer_boundary": False,
-            "code_layers": {"ram": True, "execute": "paused_register_substitution",
-                            "native_fetch_overlay": False, "max_steps": 128},
+            "code_layers": {"ram": True, "execute": "paused_substitution",
+                            "data_operands": "checked mapped RAM", "native_fetch_overlay": False,
+                            "max_steps": 128},
             "hooks": "paused_rpc",
             "screenshot_hooks": True,
             "cpu_deltas": True,
@@ -330,10 +333,18 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "breakpoints": True,
             "watchpoints": "write",
             "native_watch_trigger": "value_change",
+            "write_ranges": {"max_length": 256, "native_widths": list(NATIVE_WIDTHS),
+                             "wide_trigger": "coalesced_value_change", "hardware_bus_observed": False},
             "instruction_breakpoints": {
                 "access": ["r", "w", "rw", "x"],
+                "views": ["instruction", "layered", "dosbox-rep", "rep-element"],
+                "layered": {"native_fetch_overlay": False, "paused_substitutions": True},
                 "execution_targets": "analyzed project instruction at next paused PC",
-                "memory": ["mov", "inc", "dec", "cmp", "test", "add", "adc", "sub", "sbb", "and", "or", "xor"],
+                "memory": ["mov", "inc", "dec", "cmp", "test", "add", "adc", "sub", "sbb", "and", "or", "xor",
+                           "not", "neg", "xchg", "movzx", "movsx", "mul", "imul", "div", "idiv", "setcc",
+                           "shl", "shr", "sar", "rol", "ror", "rcl", "rcr"],
+                "segments16": ["push", "pop ds/es", "mov", "lds", "les"],
+                "far16": ["call", "jmp", "retf"],
                 "stack16": ["push", "pop", "call", "ret", "pushf", "pusha", "popa"],
                 "strings16": ["movs", "lods", "stos", "cmps", "scas"],
                 "repeated": ["rep movs", "rep stos", "rep lods", "repe/repne cmps", "repe/repne scas"],
@@ -342,6 +353,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
                 "dosbox_rep": {"view": "dosbox-rep", "elements": 4, "stosb_final_max": 5, "native_restart": False,
                                "method": "checked CX limit, native fetch and paused CX/IP restart"},
                 "max_steps": 128, "step": True, "experiments": True, "hardware_bus_observed": False,
+                "max_points": 32, "max_length": 256,
             },
             "keyboard_press": True,
             "mouse": True,
@@ -591,7 +603,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
 
     def breakpoint(self, address, *, cs=None, access="x", length=1, view="static"):
         if view not in ("static", "execute", *_ACCESS_VIEWS):
-            raise ValueError("Breakpoint view must be static, execute, instruction, dosbox-rep or rep-element")
+            raise ValueError("Breakpoint view must be static, execute, instruction, layered, dosbox-rep or rep-element")
         if view in _ACCESS_VIEWS or (access in ("r", "rw") and view == "static"):
             return self._access_breakpoint(address, cs=cs, access=access, length=length,
                                            view="instruction" if view == "static" else view)
@@ -659,9 +671,13 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         self._require_native_execution()
         if access != "w":
             raise ValueError("Rust-DOS supports write-only watchpoints")
-        if type(length) is not int or length not in (1, 2, 4):
-            raise ValueError("watchpoint length must be 1, 2 or 4")
+        if type(length) is not int or not 1 <= length <= 256:
+            raise ValueError("watchpoint length must be between 1 and 256")
         runtime_address, project_address = self._address_string(address, cs, length=length)
+        if self._range_overlap(self._runtime_linear(runtime_address), length):
+            raise ValueError("Watchpoint overlaps a wide watch")
+        if length not in NATIVE_WIDTHS or getattr(self, "_watch_ranges", {}):
+            return self._watch_range(address, cs, length, runtime_address, project_address)
         self._check_control_owner(runtime_address, "wp:")
         raw = self.probe.add_watchpoint(runtime_address, length=length)
         items = self._breakpoint_items(raw, "watchpoints")
@@ -692,6 +708,12 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         if not isinstance(watchpoint_id, str) or not watchpoint_id:
             raise ValueError("watchpoint_id must identify a watchpoint")
         address = watchpoint_id[3:] if watchpoint_id.startswith("wp:") else watchpoint_id
+        if getattr(self, "_watch_ranges", {}):
+            key = self._range_overlap(self._runtime_linear(address), 1)
+            if key:
+                if "wp:" + address != key:
+                    raise ValueError("Delete the complete wide watch by its logical ID")
+                return self._delete_range(key)
         raw = self.probe.remove_watchpoint(address)
         result = {"run": self.run_id, "backend": "rust-dos",
                   "deleted": watchpoint_id, "native": raw}
@@ -871,10 +893,18 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             result["breakpoint_id"] = identifier
         elif outcome == "watchpoint" and (stop.get("watch") or {}).get("addr"):
             identifier = "wp:" + stop["watch"]["addr"]
+            group = self._range_overlap(self._runtime_linear(stop["watch"]["addr"]), 1)
+            if group:
+                changes = self._range_changes(group, paused, stop["watch"])
+                identifier = next(iter(changes))
             requested = identifier in getattr(self, "_data_breakpoints", set())
             result["stop_reason"] = dict(kind="breakpoint" if requested else outcome,
                                          native_kind=outcome, breakpoint_id=identifier,
                                          observation="value_change", watch=stop["watch"])
+            if group:
+                result["stop_reason"].update(range_change=changes[identifier], range_changes=changes,
+                                             breakpoint_ids=list(changes), native_trigger=group)
+            self._coincident_execution(paused, result["stop_reason"])
             result["breakpoint_id"] = identifier
             result["watchpoint_id"] = identifier
 
@@ -899,6 +929,17 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         return self._run_once(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
 
     def _run_once(self, *, guest_ms, timeout_ms, fast_forward):
+        if getattr(self, "_watch_ranges", None):
+            self._native_control_ids()
+            try:
+                return self._run_interval(guest_ms, timeout_ms, fast_forward)
+            except BaseException as error:
+                if not self.closed:
+                    self._close_after_error(error)
+                raise
+        return self._run_interval(guest_ms, timeout_ms, fast_forward)
+
+    def _run_interval(self, guest_ms, timeout_ms, fast_forward):
         if getattr(self, "_overlay", None):
             return self._run_overlay(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
         if self.deterministic and guest_ms is not None:
@@ -971,6 +1012,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         self._check_program(self._raw_status())
         self._require_native_execution()
         self._require_direct_fetch()
+        self._require_no_ranges()
         if getattr(self, "_hooks", None):
             raise ValueError("Use a bounded run to dispatch Rust-DOS hooks")
         self.probe.resume()
@@ -997,12 +1039,27 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         bounded(timeout_ms, "timeout_ms", 1, 600000)
         if getattr(self, "_access_points", None):
             return self._run_access(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, requested=count)
-        self._check_program(self._raw_status())
-        if getattr(self, "_overlay", None):
-            return self._run_overlay(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, count=count)
-        return self._step_native(count, timeout_ms=timeout_ms)
+        initial = self._raw_status()
+        self._check_program(initial)
+        if getattr(self, "_watch_ranges", None):
+            self._native_control_ids()
+        try:
+            if getattr(self, "_overlay", None):
+                result = self._run_overlay(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, count=count)
+            else:
+                result = self._step_native(count, timeout_ms=timeout_ms,
+                                           if_state_seq=initial.get("state_seq"), start_count=initial.get("icount"))
+            if getattr(self, "_hooks", None):
+                hits, _ = self._dispatch_rust_hooks(result)
+                if hits:
+                    result.update(hook_hits=hits, status=self._raw_status(), outcome="hook")
+            return result
+        except BaseException as error:
+            if getattr(self, "_watch_ranges", None) and not self.closed:
+                self._close_after_error(error)
+            raise
 
-    def _step_native(self, count, *, timeout_ms, if_state_seq=None):
+    def _step_native(self, count, *, timeout_ms, if_state_seq=None, start_count=None):
         try:
             reply = self.probe.step(count, timeout=timeout_ms / 1000, if_state_seq=if_state_seq)
             if reply.get("paused") is not True:
@@ -1016,6 +1073,21 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             raise
         result = {**reply, "run": self.run_id, "backend": "rust-dos", "state": "paused",
                   "completed": reply.get("reason") == "step"}
+        if reply.get("reason") in ("watchpoint", "breakpoint"):
+            status = self._raw_status()
+            if (status.get("paused") is not True
+                    or any(status.get(k) != reply.get(k) for k in ("state_seq", "stop_seq", "icount", "cs_ip"))
+                    or (status.get("stop") or {}).get("reason") != reply["reason"]):
+                raise RustDOSProbeError("Breakpoint changed during step readback")
+            if type(start_count) is int and type(status.get("icount")) is int:
+                # Native watchpoints fire before the step-limit check. Both can
+                # land at the very same boundary. Keep both facts in the result.
+                observed = status["icount"] - start_count
+                if not 0 <= observed <= count:
+                    raise RustDOSProbeError("Inconsistent guest count at an interrupted native step")
+                result.update(steps=observed, completed=observed == count)
+            result.update(outcome=reply["reason"], status=status)
+            self._describe_run_stop(result)
         if reply.get("reason") == "program_exit":
             status = self._raw_status()
             if (status.get("paused") is not True or (status.get("stop") or {}).get("exit") != reply.get("exit")

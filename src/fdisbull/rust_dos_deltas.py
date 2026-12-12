@@ -37,6 +37,7 @@ class RustDOSDeltaMixin(CpuDeltaSessionMixin):
 
     def _cpu_delta_admit(self):
         self._require_native_execution()
+        self._require_no_ranges()
         self._check_checkpoint_guards()
         self._search_paused()
         if (self._raw_status().get("quiescent") is not True or getattr(self, "_layers", None)

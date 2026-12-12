@@ -130,6 +130,7 @@ class RustDOSTraceMixin:
     @_locked
     def trace(self, name="trace.json", *, count=512, timeout_ms=10000, fast_forward=False):
         self._require_native_execution()
+        self._require_no_ranges()
         self._require_direct_fetch()
         if type(count) is not int or not 1 <= count <= 10000:
             raise ValueError("count must be between 1 and 10000")

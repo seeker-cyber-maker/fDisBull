@@ -150,6 +150,13 @@ def test_unqualified_substitutions(code):
         _substitution(bytes.fromhex(code), initial)
 
 
+def test_substitution_preserves_the_undefined_carry_and_overflow_bits():
+    initial = dict(eax=0x80, eflags=0xa13, eip=0x100)
+    result = _substitution(bytes.fromhex("c0e008"), initial)  # SHL AL,8
+    assert result["eax"] == 0
+    assert result["eflags"] & 0x811 == initial["eflags"] & 0x811
+
+
 @native
 @pytest.mark.skipif(not os.environ.get("FDISBULL_DOSBOX"), reason="requires FDISBULL_DOSBOX")
 def test_paired_execute_arithmetic_branches_and_native_flags(tmp_path):

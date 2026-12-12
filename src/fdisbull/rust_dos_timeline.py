@@ -74,6 +74,7 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
 
     def _timeline_admit(self):
         self._require_native_execution()
+        self._require_no_ranges()
         if (getattr(self, "_cpu_delta_history", None) or {}).get("frozen"):
             raise ValueError("CPU delta partial state is frozen, frame operation refused")
         status = self._raw_status()

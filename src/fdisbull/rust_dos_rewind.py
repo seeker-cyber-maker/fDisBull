@@ -26,6 +26,7 @@ class RustDOSRewindMixin(RewindSessionMixin):
 
     def _rewind_stopped(self):
         self._require_native_execution()
+        self._require_no_ranges()
         self._require_direct_fetch()
         status = self._raw_status()
         if (status.get("paused") is not True or status.get("quiescent") is not True

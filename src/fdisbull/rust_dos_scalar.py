@@ -1,0 +1,200 @@
+"""Predict scalar 16-bit DOS instructions from a paused register and RAM snapshot.
+
+Both checked native steps and execute layers use the old inputs, including
+when the destination is also an address register. Undefined flag bits are
+separate from the prediction so native comparison can ignore just those bits.
+"""
+
+import iced_x86 as ix
+
+from .rust_dos_access import _ALU, _IMMEDIATES, _alu_result, _field, _memory_operand
+from .rust_dos_boundary import UnqualifiedBoundary, condition_taken
+
+
+_SETCC = {getattr(ix.Mnemonic, "SET" + suffix): n for n, suffix in enumerate(
+    ("O", "NO", "B", "AE", "E", "NE", "BE", "A", "S", "NS", "P", "NP", "L", "GE", "LE", "G"))}
+_NAMES = {getattr(ix.Mnemonic, name): name for name in (
+    "MOV", "MOVSX", "MOVZX", "XCHG", "NOT", "NEG", "INC", "DEC", "MUL", "IMUL", "DIV", "IDIV",
+    "CBW", "CWD", "CWDE", "CDQ", "LAHF", "SAHF", "NOP")}
+_NAMES.update(_ALU)
+_NAMES.update({name: label for label, name in vars(ix.Mnemonic).items()
+               if label.startswith("SET") and name in _SETCC})
+
+
+def _mask(width):
+    return (1 << (8 * width)) - 1
+
+
+def _signed(value, width):
+    sign = 1 << (8 * width - 1)
+    return (value ^ sign) - sign
+
+
+def _read_register(regs, reg):
+    key, offset, width = _field(reg)
+    return regs[key] >> offset & _mask(width)
+
+
+def _put(regs, reg, value):
+    key, offset, width = _field(reg)
+    mask = _mask(width)
+    regs[key] = (regs[key] & ~(mask << offset)) | ((value & mask) << offset)
+
+
+def _source(ins, index, regs, old, width):
+    kind = ins.op_kind(index)
+    if kind == ix.OpKind.MEMORY:
+        if old is None:
+            raise UnqualifiedBoundary("Missing memory input")
+        return int.from_bytes(old, "little")
+    if kind == ix.OpKind.REGISTER:
+        return _read_register(regs, ins.op_register(index))
+    if kind in _IMMEDIATES:
+        return ins.immediate(index) & _mask(width)
+    raise UnqualifiedBoundary("Unsupported scalar source")
+
+
+def _width(ins, index, old):
+    if ins.op_kind(index) == ix.OpKind.REGISTER:
+        return _field(ins.op_register(index))[2]
+    if ins.op_kind(index) == ix.OpKind.MEMORY and old is not None:
+        return len(old)
+    raise UnqualifiedBoundary("Expected a general register or memory")
+
+
+def _product(op, ins, regs, old, result):
+    """Predict the accumulator pair, or IMUL's truncated register result."""
+    size = _width(ins, 0, old)
+    low, high = {1: (ix.Register.AL, ix.Register.AH), 2: (ix.Register.AX, ix.Register.DX),
+                 4: (ix.Register.EAX, ix.Register.EDX)}[size]
+    implicit = ins.op_count == 1
+    signed = op in ("IMUL", "IDIV")
+    left = (_read_register(regs, low) if implicit
+            else _source(ins, ins.op_count - 2, regs, old, size))
+    right = _source(ins, ins.op_count - 1, regs, old, size)
+    divide = op in ("DIV", "IDIV")
+    bits = size * 8
+    if divide:
+        left |= _read_register(regs, high) << bits
+    if signed:
+        left = _signed(left, size * 2 if divide else size)
+        right = _signed(right, size)
+    if divide:
+        if not right:
+            raise UnqualifiedBoundary("Zero divisor would raise a divide error")
+        # IDIV truncates toward zero. Python's signed // rounds down.
+        quotient = abs(left) // abs(right)
+        if (left < 0) != (right < 0):
+            quotient = -quotient
+        minimum = -(1 << (bits - 1)) if signed else 0
+        maximum = (1 << (bits - int(signed))) - 1
+        if not minimum <= quotient <= maximum:
+            raise UnqualifiedBoundary("Quotient would raise a divide error")
+        _put(result, low, quotient)
+        _put(result, high, left - quotient * right)
+        return 0x8d5
+    value = left * right
+    if implicit:
+        _put(result, low, value)
+        _put(result, high, value >> bits)
+    else:
+        _put(result, ins.op0_register, value)
+    truncated = value & _mask(size)
+    overflow = value != (_signed(truncated, size) if signed else truncated)
+    result["eflags"] = (regs["eflags"] & ~0x801) | (0x801 if overflow else 0)
+    return 0xd4
+
+
+def scalar_result(ins, regs, old=None):
+    """Return the full predicted registers, final memory bytes and undefined mask."""
+    op = _NAMES.get(ins.mnemonic)
+    result = dict(regs, eip=ins.next_ip16)
+    if op is None:
+        raise UnqualifiedBoundary("Unsupported scalar instruction for data access")
+    if op == "NOP" and not ins.op_count:
+        return result, old, 0
+    if op in ("MUL", "IMUL", "DIV", "IDIV"):
+        undefined = _product(op, ins, regs, old, result)
+        return result, old, undefined
+    if op in ("CBW", "CWD", "CWDE", "CDQ"):
+        size = 1 if op == "CBW" else 4 if op == "CDQ" else 2
+        signed = _signed(regs["eax"] & _mask(size), size)
+        if op in ("CBW", "CWDE"):
+            _put(result, ix.Register.AX if op == "CBW" else ix.Register.EAX, signed)
+        else:
+            _put(result, ix.Register.DX if op == "CWD" else ix.Register.EDX, -int(signed < 0))
+        return result, old, 0
+    if op == "LAHF":
+        _put(result, ix.Register.AH, (regs["eflags"] & 0xd5) | 2)
+        return result, old, 0
+    if op == "SAHF":
+        result["eflags"] = (regs["eflags"] & ~0xd5) | (regs["eax"] >> 8 & 0xd5)
+        return result, old, 0
+
+    size = _width(ins, 0, old)
+    sign = 1 << (size * 8 - 1)
+    undefined = 0
+    if ins.mnemonic in _SETCC:
+        value = int(condition_taken(_SETCC[ins.mnemonic], regs["eflags"]))
+    elif op in ("MOV", "MOVSX", "MOVZX"):
+        value = _source(ins, 1, regs, old, size)
+        if op == "MOVSX":
+            value = _signed(value, _width(ins, 1, old))
+    else:
+        dest = _source(ins, 0, regs, old, size)
+        if op == "NOT":
+            value = ~dest
+        elif op == "XCHG":
+            value = _source(ins, 1, regs, old, size)
+            _put(result, ins.op1_register, dest)
+        else:
+            initial = regs["eflags"]
+            if op in ("INC", "DEC", "NEG"):
+                operation = "ADD" if op == "INC" else "SUB"
+                a, b = (0, dest) if op == "NEG" else (dest, 1)
+            else:
+                operation = op
+                a, b = dest, _source(ins, 1, regs, old, size)
+            value, flags, undefined = _alu_result(operation, a, b, sign, initial, initial)
+            if op in ("INC", "DEC"):
+                flags = (flags & ~1) | (initial & 1)
+            result["eflags"] = flags
+    if op not in ("CMP", "TEST"):
+        if ins.op0_kind == ix.OpKind.MEMORY:
+            old = (value & _mask(size)).to_bytes(size, "little")
+        else:
+            _put(result, ins.op0_register, value)
+    return result, old, undefined
+
+
+def scalar_plan(session, ins, regs, raw):
+    op = _NAMES.get(ins.mnemonic)
+    if (not op or ins.flow_control != ix.FlowControl.NEXT or ins.has_lock_prefix
+            or ins.has_rep_prefix or ins.has_repne_prefix or ins.code_size != ix.CodeSize.CODE16
+            or op == "NOP" and ins.op_count):
+        raise UnqualifiedBoundary("Unsupported scalar instruction for data access")
+    memories = list(ix.InstructionInfoFactory().info(ins).used_memory())
+    if not memories:
+        expected, _, undefined = scalar_result(ins, regs)
+        return [], expected, undefined
+    if len(memories) != 1:
+        raise UnqualifiedBoundary("Expected exactly one scalar data operand")
+    if ins.op0_kind != ix.OpKind.MEMORY or op in ("CMP", "TEST", "MUL", "IMUL", "DIV", "IDIV"):
+        modes = {ix.OpAccess.READ: "r"}
+    elif op == "MOV" or ins.mnemonic in _SETCC:
+        modes = {ix.OpAccess.WRITE: "w"}
+    else:
+        modes = {ix.OpAccess.READ_WRITE: "rw"}
+    operand = _memory_operand(memories[0], modes, regs, raw)
+    linear, size = operand["linear"], operand["length"]
+    pc = regs["cs"] * 16 + regs["eip"]
+    if "w" in operand["access"] and linear < pc + ins.len and pc < linear + size:
+        raise UnqualifiedBoundary("Scalar store would modify its own instruction")
+    old = bytes.fromhex(session.memory({"space": "linear", "offset": linear}, length=size)["hex"])
+    if len(old) != size:
+        raise UnqualifiedBoundary("Incomplete scalar memory operand")
+    expected, new, undefined = scalar_result(ins, regs, old)
+    operand.update(mnemonic=op, before_hex=old.hex(), after_hex=new.hex())
+    if op in ("INC", "DEC"):
+        operand.update(carry_preserved=True)
+    return [operand], expected, undefined

@@ -52,15 +52,27 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
         actual = {key: ("x", 1) for key in bp["breakpoints"]}
         for watch in wp["watchpoints"]:
             actual["wp:" + watch["addr"]] = ("w", watch["len"])
+        registry = getattr(self, "_experiment_breakpoints", {})
         expected = {key: (spec["access"], spec["length"])
-                    for key, spec in getattr(self, "_experiment_breakpoints", {}).items()}
+                    for key, spec in registry.items() if not key.startswith("wp:")}
+        expected.update({"wp:" + addr: ("w", width) for addr, width in self._watch_inventory().items()})
         if len(actual) != len(bp["breakpoints"]) + len(wp["watchpoints"]) or actual != expected:
             raise ValueError("Untracked or externally changed Rust-DOS breakpoints or watchpoints")
-        return set(actual)
+        return set(registry)
 
     def controls(self):
         if not getattr(self, "_access_points", None):
-            return super().controls()
+            controls = super().controls()
+            for point in controls["breakpoints"]:
+                if point["key"].startswith("wp:") and point["key"] not in self._data_breakpoints:
+                    point["watchpoint"] = True
+            if controls["hooks"] and controls["breakpoints"]:
+                order = {item["key"]: ["breakpoints", i] for i, item in enumerate(controls["breakpoints"])}
+                hooks = {item["key"]: ["hooks", i] for i, item in enumerate(controls["hooks"])}
+                for key, hook in self._hooks.items():
+                    order[key] = hooks[hook["hook"]]
+                controls["order"] = [order[key] for key in self._experiment_breakpoints]
+            return controls
         self._experiment_supported()
         # Adapter access points must never enter the native registry.
         # Admission checks the paused guest and all native control sources.
@@ -72,7 +84,7 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
                     or any(params.get(k) != item[k] for k in ("access", "length", "view"))):
                 raise ValueError("Untracked Rust-DOS instruction access definition")
             query, project, linear, verification = self._access_mapping(
-                params["address"], params["cs"], params["access"], params["length"])
+                params["address"], params["cs"], params["access"], params["length"], params["view"])
             if (query != item["address"] or linear != item["linear"]
                     or any(item.get(k) != v for k, v in verification.items())
                     or item["project_address"] != (hex(project) if project is not None else None)):
@@ -87,7 +99,8 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
         access = [p for p in points if p["params"].get("view") in _ACCESS_VIEWS]
         if not access:
             return False
-        if (len(access) != len(points) or len(access) > 32 or controls["hooks"] or document["active_layers"]
+        if (len(access) != len(points) or len(access) > 32 or controls["hooks"]
+                or (document["active_layers"] and access[0]["params"]["view"] != "layered")
                 or len({p["params"]["view"] for p in access}) != 1
                 or len({p["key"] for p in access}) != len(access)
                 or any(not p["key"].startswith("access:") for p in access)):
@@ -109,6 +122,14 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
         access = self._access_experiment(document)
         self._validate_experiment_script(document["script"])
         self.controls()
+        saved = document["controls"]
+        entries = [(name, i) for name in ("breakpoints", "hooks") for i in range(len(saved[name]))]
+        order = saved.get("order", entries)
+        if (not isinstance(order, list) or len(order) != len(entries)
+                or any(not isinstance(pair, (list, tuple)) or len(pair) != 2
+                       or not isinstance(pair[0], str) or type(pair[1]) is not int for pair in order)
+                or sorted(map(tuple, order)) != entries):
+            raise ValueError("Invalid Rust-DOS control order")
         checkpoint = document["checkpoint"]
         # Until the server confirms strict load, leave the live controls alone.
         epoch = self._runtime_epoch
@@ -116,13 +137,14 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
             state = self.load_state(checkpoint["artifact"], expected_sha256=checkpoint["sha256"])
             if self.layers()["active"] != document["active_layers"]:
                 raise ValueError("Rust-DOS experiment layer stack differs after restore")
-            saved = document["controls"]
             bindings = {"breakpoints": {}, "hooks": {}}
-            for item in saved["breakpoints"]:
-                # Native responses contain all breakpoints, not just the newly
-                # added one. Bind the receipt for the requested address.
-                bindings["breakpoints"][item["key"]] = self.breakpoint(**item["params"])
-            for item in saved["hooks"]:
+            for kind, index in order:
+                item = saved[kind][index]
+                if kind == "breakpoints":
+                    bindings[kind][item["key"]] = self.breakpoint(**item["params"])
+                    if item.get("watchpoint") is True:
+                        self._data_breakpoints.discard(item["key"])
+                    continue
                 hook = self.hook(**item["params"])
                 for control in self._hooks.values():
                     if control["hook"] == hook["hook"]:
@@ -139,6 +161,7 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
                 if any(item["key"] in bindings["breakpoints"] for item in expected):
                     raise ValueError("Rust-DOS experiment control readback mismatch: stale access binding")
             if (current["breakpoints"] != expected
+                    or ("order" in saved and current.get("order") != saved["order"])
                     or [(h["params"], h["hits"]) for h in current["hooks"]]
                     != [(h["params"], h["hits"]) for h in saved["hooks"]]):
                 raise ValueError("Rust-DOS experiment control readback mismatch")
@@ -152,10 +175,13 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
             raise
 
     def compare_experiment(self, experiment, *, layers, timeout_ms=60000):
-        if layers:
-            document = self.project._experiment_document(experiment, self.version["id"])
-            if self._access_experiment(document):
+        document = self.project._experiment_document(experiment, self.version["id"])
+        if self._access_experiment(document):
+            points = document["controls"]["breakpoints"]
+            if layers and points[0]["params"]["view"] != "layered":
                 raise ValueError("Instruction access experiments require an empty comparison layer stack")
+            if layers != document["active_layers"] and any(p["params"]["access"] == "x" for p in points):
+                raise ValueError("Layered execution points require a fixed comparison stack")
         epoch = self._runtime_epoch
         result = super().compare_experiment(experiment, layers=layers, timeout_ms=timeout_ms)
         # A failed strict final load can leave a trial's modified RAM paused.
