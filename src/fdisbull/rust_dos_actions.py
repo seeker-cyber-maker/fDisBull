@@ -9,13 +9,9 @@ from .movement import MovementSessionMixin
 from .operation_budget import request_deadline
 from .progressive_scenes import ProgressiveSceneSessionMixin
 from .runtime_observations import RuntimeObservationMixin
+from .rust_dos_keyboard import validate_pacing
 from .spatial import SpatialSessionMixin, validate_mode
 from .text_projection import TextProjectionSessionMixin
-
-
-def _keyboard_timing(step):
-    if step.get("gap_ms", 40) != 40 or ("text" in step and step.get("hold_ms", 40) != 40):
-        raise ValueError("Rust-DOS requires native key gaps and text pacing")
 
 
 def _bounded_action(method):
@@ -35,7 +31,7 @@ def _bounded_action(method):
                     if isinstance(group, dict) and isinstance(group.get("inputs"), list):
                         for step in group["inputs"]:
                             if isinstance(step, dict):
-                                _keyboard_timing(step)
+                                validate_pacing(step, deterministic=self.deterministic)
         outer = self.probe._request_deadline
         with self.probe.request_budget(deadline if outer is None else min(outer, deadline)):
             return method(self, *args, **kwargs)
@@ -74,7 +70,7 @@ class RustDOSActionsMixin(SpatialSessionMixin, TextProjectionSessionMixin,
         info, plan = super()._macro_plan(*args, **kwargs)
         for step in plan["script"]["steps"]:
             if step["op"] in ("keyboard.type", "keyboard.press"):
-                _keyboard_timing(step)
+                validate_pacing(step, deterministic=self.deterministic)
         return info, plan
 
     def proof_check(self, spec, *, timeout_ms=1000, author="agent", evidence=None):

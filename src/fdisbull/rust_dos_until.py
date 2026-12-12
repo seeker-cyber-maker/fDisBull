@@ -10,6 +10,7 @@ from .memory_search_runtime import _locked
 from .operation_budget import request_deadline
 from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
 from .rust_dos_trace import trace_mapping
+from .rust_dos_keyboard import validate_pacing
 
 
 def _compile(document, event, index):
@@ -32,8 +33,8 @@ class RustDOSUntilMixin:
         until, regions, action = validate_trace_until(
             until, regions=regions, max_steps=max_steps, timeout_ms=timeout_ms,
             name=name, action=action, label=label)
-        if action and action["op"] == "keyboard.press" and action.get("gap_ms", 40) != 40:
-            raise ValueError("Rust-DOS does not support custom key gaps")
+        if action and action["op"] == "keyboard.press":
+            validate_pacing(action, deterministic=self.deterministic)
         if self.closed or not self._history:
             raise ValueError("Rust-DOS trace-until requires an owned live project")
         started = time.monotonic()

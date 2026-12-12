@@ -17,9 +17,11 @@ def route(*steps):
 
 def test_backend_specific_script_validation(local_session):
     validate_script(route({"op": "rewind-start"}, {"op": "rewind-record"}, {"op": "rewind"}))
+    paced = route({"op": "step"}, {"op": "trace-until", "until": {"kind": "mnemonic", "equals": "nop"},
+                                   "action": {"op": "keyboard.press", "key": "a", "gap_ms": 20}})
+    validate_script(paced)
     with pytest.raises(ValueError, match="custom key gaps"):
-        validate_script(route({"op": "step"}, {"op": "trace-until", "until": {"kind": "mnemonic", "equals": "nop"},
-                                               "action": {"op": "keyboard.press", "key": "a", "gap_ms": 20}}))
+        validate_script(paced, session=local_session)
     validate_script(route({"op": "screen-text"}, {"op": "run", "expect": "guest_exit"}))
     validate_script(route({"op": "step"}, {"op": "delta-status"}))
     with pytest.raises(ValueError, match="backend differs"):

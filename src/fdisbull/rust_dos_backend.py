@@ -1,6 +1,7 @@
 """Core fDisBull session adapter for the rust-dos debug server.
 
-The opt-in adapter owns one headless process. DOSBox-X remains the default.
+The adapter owns its primary process and any bounded fast-forward worker.
+DOSBox-X remains the default.
 """
 
 from __future__ import annotations
@@ -137,7 +138,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "real_mode": real_mode,
             "deterministic": deterministic,
             "window_requested": window,
-            "fast_forward": False,
+            "fast_forward": deterministic,
             "native_hooks_available": self.native_hooks_available,
         }
         self.probe = None
@@ -270,6 +271,9 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
                 )
 
     def _capabilities(self):
+        from .rust_dos_acceleration import MAX_GUEST_MS, MIN_GUEST_MS
+        from .rust_dos_keyboard import _TICK
+
         return {
             "backend": "rust-dos",
             "protocol": "http-loopback",
@@ -287,7 +291,9 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "cpu_deltas": True,
             "contexts": ["dos-cpu"],
             "desqview_observe": True,
-            "input": self.probe.capabilities["input"],
+            "input": {**self.probe.capabilities["input"],
+                      "custom_guest_pacing": self.deterministic,
+                      "guest_tick_ms": _TICK if self.deterministic else None},
             "runtime_memory": True,
             "movement": True,
             "macros": True,
@@ -313,7 +319,12 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "script": True,
             "keyboard_type": True,
             "screenshot": True,
-            "fast_forward": False,
+            "fast_forward": self.deterministic,
+            "fast_forward_scope": {
+                "method": "profile_worker", "requires_deterministic": True,
+                "min_guest_ms": MIN_GUEST_MS, "max_guest_ms": MAX_GUEST_MS,
+                "native_toggle": False, "fallback": "ordinary", "speed_guaranteed": False,
+            },
             "controlled_window": False,
             "spectator": "paused_rgb" if self._viewer is not None else None,
             "breakpoints": True,
@@ -741,9 +752,13 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
     def keyboard_press(self, key, *, modifiers=(), hold_ms=40, gap_ms=40):
         from .keyboard_input import validate_keyboard
         validate_keyboard(key=key, modifiers=modifiers, hold_ms=hold_ms, gap_ms=gap_ms)
+        if (hold_ms, gap_ms) != (40, 40):
+            from .rust_dos_keyboard import paced_input, validate_pacing
+            params = dict(key=key, modifiers=modifiers, hold_ms=hold_ms, gap_ms=gap_ms)
+            validate_pacing(params, deterministic=self.deterministic)
+            if self.deterministic:
+                return paced_input(self, **params)
         mapped = self._key_name(key)
-        if gap_ms != 40:
-            raise ValueError("Rust-DOS does not support custom key gaps")
         if {mapped, *modifiers}.intersection(getattr(self, "_keyboard_leases", {}).values()):
             raise ValueError("Press would release a key with a live lease")
         self._check_program(self._raw_status())
@@ -843,10 +858,11 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             return "guest_tsr" if (stop.get("exit") or {}).get("resident") else "guest_exit"
         return fallback if reason in ("pause", "request", None) else reason
 
-    def _describe_run_stop(self, result):
+    def _describe_run_stop(self, result, *, observed=None):
         if result.get("stop_reason"):
             return
-        stop = result["status"].get("stop") or {}
+        paused = observed if observed is not None else result["status"]
+        stop = paused.get("stop") or {}
         outcome = result["outcome"]
         if outcome == "breakpoint" and stop.get("breakpoint"):
             identifier = stop["breakpoint"]
@@ -1013,7 +1029,10 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
         from .keyboard_input import validate_keyboard
         validate_keyboard(text=text, hold_ms=hold_ms, gap_ms=gap_ms)
         if (hold_ms, gap_ms) != (40, 40):
-            raise ValueError("Rust-DOS uses native text pacing")
+            from .rust_dos_keyboard import paced_input, validate_pacing
+            params = dict(text=text, hold_ms=hold_ms, gap_ms=gap_ms)
+            validate_pacing(params, deterministic=self.deterministic)
+            return paced_input(self, **params)
         if getattr(self, "_keyboard_leases", {}):
             raise ValueError("Release held keyboard leases before typing text")
         self._check_program(self._raw_status())

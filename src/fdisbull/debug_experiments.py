@@ -48,7 +48,7 @@ def _register_values(value, prefix=''):
 
 def _stop_value(run):
     if run.get('backend') == 'rust-dos':
-        stop = run['status']['stop']
+        stop = (run.get('acceleration') or {}).get('worker_stop') or run['status']['stop']
         # Native operation/sequence IDs and wall times change on every restore.
         result = {'outcome': run['outcome'], 'stop_reason': {
             k: stop[k] for k in ('reason', 'cs_ip', 'watch', 'exit', 'exception', 'breakpoint') if k in stop}}

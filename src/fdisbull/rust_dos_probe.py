@@ -56,13 +56,19 @@ def parse_debug_server_line(line):
 
 class RustDOSProbe:
     def __init__(self, executable, game_dir, *, boot_timeout=30.0,
-                 log_path=None, deterministic=False, real_mode=False):
+                 log_path=None, deterministic=False, real_mode=False, launch_fast_ms=None):
         if type(deterministic) is not bool:
             raise RustDOSProbeError('deterministic must be boolean')
         self.deterministic = deterministic
         if type(real_mode) is not bool:
             raise RustDOSProbeError('real_mode must be boolean')
         self.real_mode = real_mode
+        if launch_fast_ms is not None:
+            if not deterministic:
+                raise RustDOSProbeError('launch_fast_ms requires deterministic=True')
+            if type(launch_fast_ms) is not int or not 1 <= launch_fast_ms <= 600000:
+                raise RustDOSProbeError('launch_fast_ms must be an integer from 1 to 600000')
+        self._launch_fast_ms = launch_fast_ms
         try:
             executable = Path(executable).expanduser().resolve(strict=True)
             game_dir = Path(game_dir).expanduser().resolve(strict=True)
@@ -115,17 +121,20 @@ class RustDOSProbe:
     def start(self):
         if self.process is not None:
             raise RustDOSProbeError('Probe already started')
-        if self.log_path is None or self.real_mode:
+        fast = self._launch_fast_ms is not None
+        if self.log_path is None or self.real_mode or fast:
             self._session_directory = tempfile.TemporaryDirectory(prefix='fdisbull-rust-dos-')
         config_args = ['--no-config']
-        if self.real_mode:
-            # Keep the fixed EMS setting outside the guest mount and never
-            # load the user's configuration or its autoexec commands.
-            config = Path(self._session_directory.name).resolve() / 'real.conf'
+        if self.real_mode or fast:
+            # Both configuration files must stay private to the worker.
+            root = Path(self._session_directory.name).resolve()
+            config = root / ('rust-dos.conf' if fast else 'real.conf')
             if self.game_dir in config.parents:
                 self._session_directory.cleanup()
-                raise RustDOSProbeError('Real mode requires a temporary directory outside game_dir')
+                raise RustDOSProbeError('Private configuration requires a temporary directory outside game_dir')
             config_args = ['--config', str(config)]
+            if fast:
+                config_args.extend(['--game', 'fast'])
         arguments = [
             str(self.executable), '--hidden', '--mute', *config_args,
             '--debug-server', '127.0.0.1:0', '-d', str(self.game_dir),
@@ -140,8 +149,17 @@ class RustDOSProbe:
             self.log_path = Path(self._session_directory.name) / 'session.log'
         arguments.extend(['--log', str(self.log_path)])
         try:
-            if self.real_mode:
-                config.write_text('[emulator]\nems=false\n', encoding='ascii')
+            if self.real_mode or fast:
+                settings = '[emulator]\n' + ('ems=false\n' if self.real_mode else '')
+                config.write_text(settings, encoding='ascii')
+            if fast:
+                # A label is inert at the DOS prompt. The bounded WAIT input
+                # keeps launch pacing active without injecting guest keys.
+                games = root / 'games'
+                games.mkdir()
+                (games / 'fast.conf').write_text(
+                    f'[game]\nname=fast\ninput=(WAIT:{self._launch_fast_ms})\n[autoexec]\n:fast\n',
+                    encoding='ascii')
             self.process = subprocess.Popen(
                 arguments, cwd=str(self.game_dir), env=environment,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -289,6 +307,12 @@ class RustDOSProbe:
 
     def status(self, *, timeout=10.0):
         return self._json_request('GET', '/api/status', timeout=timeout)
+
+    def frames(self, *, after, timeout=10.0):
+        """Read native frame history following an unsigned frame count."""
+        if type(after) is not int or not 0 <= after < 2**64:
+            raise RustDOSProbeError('frames after must be an unsigned 64-bit integer')
+        return self._json_request('GET', f'/api/frames?after={after}', timeout=timeout)
 
     def screen_text(self, *, timeout=10.0):
         return self._request('GET', '/api/screen/text?format=text',
@@ -496,18 +520,18 @@ class RustDOSProbe:
             'POST', '/api/input/mouse', payload, timeout=timeout, if_state_seq=state_seq,
             accept=(200, 202))
 
-    def save_state(self, path, *, timeout=30.0):
+    def save_state(self, path, *, timeout=30.0, if_state_seq=None):
         return self._json_request(
             'POST', '/api/state/save',
             {'path': str(path), 'strict_match': self.deterministic, 'check_files': True},
-            timeout=timeout)
+            timeout=timeout, if_state_seq=if_state_seq)
 
-    def load_state(self, path, *, strict_match=True, timeout=30.0):
+    def load_state(self, path, *, strict_match=True, timeout=30.0, if_state_seq=None):
         reply = self._json_request(
             'POST', '/api/state/load',
             {'path': str(path), 'strict_match': bool(strict_match),
              'check_files': True},
-            timeout=timeout, accept=(200, 409))
+            timeout=timeout, accept=(200, 409), if_state_seq=if_state_seq)
         if reply.get('loaded') is False and reply.get('unchanged') is True:
             differences = reply.get('differences')
             detail = str(differences[0])[:512] if isinstance(differences, list) and differences else 'identity mismatch'

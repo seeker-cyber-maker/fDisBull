@@ -75,13 +75,13 @@ def test_assisted_placement_and_original_guest_transition(room):
     scene = room.project.debug_save_scene("room", doc)
     travel = plan()
     travel.update(scene_revision=scene["id"], guest_ms=500, slice_ms=10)
-    with pytest.raises(ValueError, match="pacing"):
-        room.assisted_travel(dict(travel, inputs=[dict(text="x", hold_ms=50)]))
+    with pytest.raises(ValueError, match="hold_ms"):
+        room.assisted_travel(dict(travel, inputs=[dict(text="x", hold_ms=0)]))
     assert room.runtime_memory("actor", offset=2, length=1)["hex"] == "01"
     placed = room.assisted_travel(travel)
     assert placed["ok"], placed.get("error")
     assert placed["after"]["values"] == {"x": 5, "room": 1}
-    travel.update(kind="room-jump", inputs=[{"key": "x"}])
+    travel.update(kind="room-jump", inputs=[{"text": "x", "hold_ms": 50}])
     travel["destination"]["room_value"] = 2
     travel["until"] = dict(field="room", op="eq", value=2)
     transitioned = room.assisted_travel(travel)

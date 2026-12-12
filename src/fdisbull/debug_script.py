@@ -177,9 +177,9 @@ def validate_script(script, *, session=None):
                                 for child in value:literal(child)
                         literal(params)
                         _, _, action = validate_trace_until(**params)
-                        if ((backend or actual)=='rust-dos' and action and action['op']=='keyboard.press'
-                                and action.get('gap_ms',40)!=40):
-                            raise ValueError('Rust-DOS does not support custom key gaps')
+                        if (backend or actual)=='rust-dos' and action and action['op']=='keyboard.press':
+                            from .rust_dos_keyboard import validate_pacing
+                            validate_pacing(action, deterministic=getattr(session,'deterministic',None))
                     if op in ('rewind-start','rewind-record','rewind','delta-start','delta-record','delta-rewind'):
                         limits={'max_steps':(1,128),'max_bytes':(1,256*1024*1024),
                                 'count':(1,128),'timeout_ms':(1,600000)}
@@ -228,9 +228,9 @@ def validate_script(script, *, session=None):
                         samples={'key':'a','text':'a','hold_ms':40,'gap_ms':40,'modifiers':[]}
                         checked={k:(samples[k] if isinstance(v,str) and v.startswith('$') else v) for k,v in params.items()}
                         validate_keyboard(**checked)
-                        if (backend or actual)=='rust-dos' and (checked.get('gap_ms',40)!=40 or
-                                op=='keyboard.type' and checked.get('hold_ms',40)!=40):
-                            raise ValueError('Rust-DOS requires native text pacing and the default key gap')
+                        if (backend or actual)=='rust-dos':
+                            from .rust_dos_keyboard import validate_pacing
+                            validate_pacing(checked, deterministic=getattr(session,'deterministic',None))
                     if op=='wait':
                         from .debug_wait import validate_wait
                         if getattr(owner,'scene_time_basis',None)=='host':

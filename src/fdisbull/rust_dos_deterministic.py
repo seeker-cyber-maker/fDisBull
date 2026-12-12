@@ -2,6 +2,7 @@
 
 import time
 
+from .operation_budget import request_deadline
 from .rust_dos_probe import RustDOSProbeError
 
 
@@ -20,36 +21,54 @@ class RustDOSDeterministicMixin:
         # fractional instruction overrun would add a whole tick every slice.
         target = before // 1_000_000 + guest_ms
         started = time.monotonic()
-        deadline = started + timeout_ms / 1000
-        try:
-            ack = self.probe._json_request(
-                "POST", "/api/control/resume", {"until_ms": target},
-                timeout=min(2.0, timeout_ms / 1000))
-            op = ack.get("op")
-            if (ack.get("ok") is not True or ack.get("paused") is not False
-                    or type(op) is not int or op <= 0):
-                raise RustDOSProbeError("Rust-DOS did not acknowledge timed resume")
-            status = self._wait_deterministic(op, deadline)
-            stop = status.get("stop") or {}
-            reason = stop.get("reason")
-            if (status.get("paused") is not True or not status.get("deterministic")
-                    or type(stop.get("op")) is not int or stop["op"] != op
-                    or not isinstance(reason, str) or not reason):
-                raise RustDOSProbeError("Rust-DOS stop does not match the timed resume")
-            after = self._guest_ns(status)
-            if after < before or (reason == "time" and after < target * 1_000_000):
-                raise RustDOSProbeError("Rust-DOS returned an inconsistent guest clock")
-        except BaseException as error:
+        deadline = min(started + timeout_ms / 1000, request_deadline(self, timeout_ms))
+        outer = getattr(self.probe, "_request_deadline", None)
+        if isinstance(outer, (int, float)):
+            deadline = min(deadline, outer)
+        pacing = None
+        status = None
+        if fast_forward:
+            from .rust_dos_acceleration import accelerated_interval
+            status, worker_status, pacing = accelerated_interval(
+                self, initial, guest_ms, timeout_ms, target, deadline)
+        if status is None:
+            allowance = deadline - time.monotonic()
+            if allowance <= 0:
+                raise TimeoutError("Deterministic run deadline expired before resume")
             try:
-                self._paused_status()
-            except Exception as cleanup_error:
-                error.add_note(f"Could not confirm pause: {cleanup_error}")
-                self._close_after_error(error)
-            raise
+                ack = self.probe._json_request(
+                    "POST", "/api/control/resume", {"until_ms": target},
+                    timeout=min(2.0, allowance), if_state_seq=initial.get("state_seq"))
+                op = ack.get("op")
+                if (ack.get("ok") is not True or ack.get("paused") is not False
+                        or type(op) is not int or op <= 0):
+                    raise RustDOSProbeError("Rust-DOS did not acknowledge timed resume")
+                status = self._wait_deterministic(op, deadline)
+                stop = status.get("stop") or {}
+                reason = stop.get("reason")
+                if (status.get("paused") is not True or not status.get("deterministic")
+                        or type(stop.get("op")) is not int or stop["op"] != op
+                        or not isinstance(reason, str) or not reason):
+                    raise RustDOSProbeError("Rust-DOS stop does not match the timed resume")
+                after = self._guest_ns(status)
+                if after < before or (reason == "time" and after < target * 1_000_000):
+                    raise RustDOSProbeError("Rust-DOS returned an inconsistent guest clock")
+            except BaseException as error:
+                try:
+                    self._paused_status()
+                except Exception as cleanup_error:
+                    error.add_note(f"Could not confirm pause: {cleanup_error}")
+                    self._close_after_error(error)
+                raise
 
-        outcome = "guest_time" if reason == "time" else self._stop_outcome(status, "timeout")
+            executed = status
+        else:
+            executed = worker_status
+            reason = executed["stop"]["reason"]
+            after = self._guest_ns(status)
+        outcome = "guest_time" if reason == "time" else self._stop_outcome(executed, "timeout")
         result = {
-            "run": self.run_id, "backend": "rust-dos", "op": op,
+            "run": self.run_id, "backend": "rust-dos",
             "outcome": outcome, "state": "paused", "timed_out": outcome == "timeout",
             "deterministic": True, "until_ms": target,
             "guest_ms": guest_ms, "requested_guest_ms": guest_ms,
@@ -60,31 +79,44 @@ class RustDOSDeterministicMixin:
             "fast_forward_requested": fast_forward, "fast_forward_effective": False,
             "status": status, "hook_hits": [],
         }
-        self._describe_run_stop(result)
+        if pacing:
+            result["acceleration"] = pacing
+        if executed is status:
+            result["op"] = op
+        else:
+            result["fast_forward_effective"] = pacing["batching"]["observed"]
+            result["stop"] = executed["stop"]
+            if outcome in ("guest_exit", "guest_tsr"):
+                result["stop_reason"] = dict(kind=outcome, exit=executed["stop"]["exit"])
+        self._describe_run_stop(result, observed=executed)
         self._event("run", result)
         return result
 
     def _wait_deterministic(self, op, deadline):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return self._paused_status()
-        try:
-            stop = self.probe._json_request(
-                "GET", f"/api/control/wait?op={op}&timeout_ms={int(remaining * 1000)}",
-                timeout=remaining, accept=(200, 504))
-        except RustDOSProbeError:
-            if time.monotonic() < deadline:
-                raise
-            return self._paused_status()
-        if type(stop.get("op")) is not int or stop["op"] != op or "superseded_by" in stop:
-            raise RustDOSProbeError("Rust-DOS waited for a different operation")
-        if stop.get("error") == "timed out waiting for the stop":
-            return self._paused_status()
-        if stop.get("paused") is not True or stop.get("error"):
-            raise RustDOSProbeError("Rust-DOS did not confirm a timed stop")
-        # The op result is historical. Check that the same stop is still live.
-        status = self.probe.status(timeout=2.0)
-        if (type(stop.get("stop_seq")) is not int or status.get("stop_seq") != stop["stop_seq"]
-                or (status.get("stop") or {}).get("reason") != stop.get("reason")):
-            raise RustDOSProbeError("Rust-DOS stop changed after the timed resume")
-        return status
+        return wait_for_operation(self.probe, op, deadline, self._paused_status)
+
+
+def wait_for_operation(probe, op, deadline, pause):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return pause()
+    try:
+        stop = probe._json_request(
+            "GET", f"/api/control/wait?op={op}&timeout_ms={int(remaining * 1000)}",
+            timeout=remaining, accept=(200, 504))
+    except RustDOSProbeError:
+        if time.monotonic() < deadline:
+            raise
+        return pause()
+    if type(stop.get("op")) is not int or stop["op"] != op or "superseded_by" in stop:
+        raise RustDOSProbeError("Rust-DOS waited for a different operation")
+    if stop.get("error") == "timed out waiting for the stop":
+        return pause()
+    if stop.get("paused") is not True or stop.get("error"):
+        raise RustDOSProbeError("Rust-DOS did not confirm a timed stop")
+    # The op result is historical. Check that the same stop is still live.
+    status = probe.status(timeout=2.0)
+    if (type(stop.get("stop_seq")) is not int or status.get("stop_seq") != stop["stop_seq"]
+            or (status.get("stop") or {}).get("reason") != stop.get("reason")):
+        raise RustDOSProbeError("Rust-DOS stop changed after the timed resume")
+    return status

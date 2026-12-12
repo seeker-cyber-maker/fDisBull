@@ -135,7 +135,7 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
             raise RustDOSProbeError("Missing native frames_drawn counter")
         return count
 
-    def _draw_input_receipts(self, status):
+    def _draw_input_receipts(self, status, *, consume=True):
         # The native queue excludes End sentinels. The next input tick can
         # fall several draws later. Poll only by op ID, never resend edges
         # or advance beyond a draw to obtain a completion acknowledgement.
@@ -155,9 +155,47 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                 raise RustDOSProbeError("Frame input failed")
             receipts.append(dict(op=op, state=result["state"], delivered=result["delivered"],
                                  delivered_ns=delivered_ns, follow_up=op in pending))
-        self._frame_input_ops = []
-        self._frame_pending_ops = [r["op"] for r in receipts if not r["delivered"]]
+        if consume:
+            self._frame_input_ops = []
+            self._frame_pending_ops = [r["op"] for r in receipts if not r["delivered"]]
         return receipts
+
+    def _draw_sample(self, step):
+        """Bind an RGB24 digest and input receipts to one observed CPU stop."""
+        status = step["status"]
+        stop = status.get("stop") or {}
+        if (status.get("paused") is not True or stop.get("reason") != "time"
+                or stop.get("op") != step["op"] or not status.get("cs_ip")
+                or any(type(status.get(k)) is not int or status[k] < 0
+                       for k in ("state_seq", "stop_seq", "icount"))):
+            raise RustDOSProbeError("Missing paused draw identity")
+        # A pending queue can drain several samples later. Observe it here
+        # without changing ownership or marking later receipts as follow-ups.
+        receipts = self._draw_input_receipts(status, consume=not status["input_queue"])
+        meta, _ = self._frame()
+        current = self._raw_status()
+        drawn = self._draw_count(status)
+        video = status.get("video") or {}
+        geometry = video.get("frame") or {}
+        live_video = current.get("video") or {}
+        if (meta["state_revision"] != status["state_seq"] or meta["frames_drawn"] != drawn
+                or meta["video_mode"] != video.get("mode") or live_video.get("mode") != video.get("mode")
+                or meta["width"] != geometry.get("width") or meta["height"] != geometry.get("height")
+                or live_video.get("frame") != geometry
+                or (current.get("stop") or {}).get("op") != step["op"]
+                or (current.get("stop") or {}).get("reason") != "time"
+                or current.get("paused") is not True or self._draw_count(current) != drawn
+                or self._guest_ns(current) != self._guest_ns(status)
+                or any(current.get(k) != status.get(k) for k in (
+                    "state_seq", "stop_seq", "icount", "cs_ip", "cpu_mode", "program", "input_queue"))):
+            raise RustDOSProbeError("Draw changed during screenshot")
+        return dict(frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"], pixel_format="RGB24",
+                    width=meta["width"], height=meta["height"], video_mode=meta["video_mode"],
+                    frames_drawn=drawn, guest_ns=self._guest_ns(status), cs_ip=status["cs_ip"],
+                    cpu_mode=status["cpu_mode"], program=status["program"],
+                    icount=status["icount"], state_revision=status["state_seq"], stop_seq=status["stop_seq"],
+                    op=step["op"], input_queue=status["input_queue"], inputs=receipts,
+                    exact_renderer_boundary=False)
 
     def _timeline_step(self, history=None):
         initial = self._raw_status()
@@ -186,18 +224,16 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                 transition = dict(last_unchanged_ns=self._guest_ns(previous),
                                   first_changed_ns=self._guest_ns(status),
                                   sample=sample)
+                first = self._draw_sample(step)
             if status["input_queue"]:
                 continue
-            receipts = self._draw_input_receipts(status)
-            meta, _ = self._frame()
-            if meta["state_revision"] != status["state_seq"] or meta["frames_drawn"] != after:
-                raise RustDOSProbeError("Draw changed before screenshot")
+            meta = first if sample == transition["sample"] else self._draw_sample(step)
             if history is not None:
                 history["last_native_frame_id"] = meta["frame_id"]
             return dict(unit=self._timeline_unit, completed=True, exact_renderer_boundary=False,
                         state="paused", frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"],
-                        frames_drawn_before=before, frames_drawn=after, samples=sample, inputs=receipts,
-                        draw_observation=transition,
+                        frames_drawn_before=before, frames_drawn=after, samples=sample, inputs=meta["inputs"],
+                        draw_observation=transition, first_observed=first,
                         input_drain_ns=self._guest_ns(status) - transition["first_changed_ns"],
                         guest_start_ns=self._guest_ns(initial), guest_stop_ns=self._guest_ns(status),
                         state_revision=status["state_seq"], stop_seq=status["stop_seq"], op=step["op"])

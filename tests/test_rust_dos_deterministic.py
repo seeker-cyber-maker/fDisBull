@@ -45,6 +45,23 @@ def test_guest_boundary_and_elapsed_time(timed):
     assert wait.args[1].startswith("/api/control/wait?op=8&timeout_ms=")
 
 
+def test_expired_worker_fallback_never_resumes_the_owner(timed, monkeypatch):
+    from fdisbull import rust_dos_acceleration
+
+    now = [100.0]
+
+    def rejected(*args):
+        now[0] += 2.0
+        return None, None, dict(method="ordinary", reason="file_check_unavailable")
+
+    monkeypatch.setattr(rust_dos_acceleration, "accelerated_interval", rejected)
+    monkeypatch.setattr("time.monotonic", lambda: now[0])
+    with pytest.raises(TimeoutError, match="before resume"):
+        timed.run(guest_ms=500, timeout_ms=1000, fast_forward=True)
+    timed.probe._json_request.assert_not_called()
+    timed._paused_status.assert_not_called()
+
+
 @pytest.mark.parametrize("replies", [
     [{"ok": True, "paused": False}],
     [ACK, {**STOP, "op": 9}],
