@@ -5,6 +5,7 @@ import os
 import pytest
 
 from fdisbull.project import Project
+from native_fixture import WAIT_FOR_DOS_VIDEO
 
 
 @pytest.mark.skipif(not (os.environ.get("RUST_DOS_BIN") and os.environ.get("FDISBULL_DOSBOX")),
@@ -16,7 +17,8 @@ def test_transient_register_change_survives_a_shared_trace_window(tmp_path, real
     game.mkdir()
     binary = game / "TEMP.COM"
     # AX = [0120h], then clear AX. Both executions end at the same self-loop.
-    binary.write_bytes(bytes.fromhex("a12001 31c0 90 ebfe").ljust(32, b"\0") + b"\x11\x11")
+    main = WAIT_FOR_DOS_VIDEO + bytes.fromhex("a12001 31c0 90 ebfe")
+    binary.write_bytes(main.ljust(32, b"\0") + b"\x11\x11")
     script = {"format": "fdisbull-script-1", "steps": [
         {"op": "trace", "count": count, "view": "before-last"},
         {"op": "run", "expect": "breakpoint", "timeout_ms": 5000},
@@ -28,7 +30,11 @@ def test_transient_register_change_survives_a_shared_trace_window(tmp_path, real
         for backend, executable in (("dosbox", "FDISBULL_DOSBOX"), ("rust-dos", "RUST_DOS_BIN")):
             options = dict(deterministic=True, real_mode=real_mode) if backend == "rust-dos" else {}
             with project.debugger(os.environ[executable], game, backend=backend, **options) as d:
-                d.breakpoint("1000:0106")
+                entry = d.breakpoint("1000:0111")
+                assert d.run(timeout_ms=8000)["outcome"] == "breakpoint"
+                d.delete_breakpoint(entry["breakpoint_id"])
+                assert d.registers()["project_address"] == "0x10111"
+                d.breakpoint("1000:0117")
                 saved = d.save_experiment("temporary AX", script=script)["artifact"]
                 for active in ([], [layer]):
                     outcome = d.compare_experiment(saved, layers=active, timeout_ms=30000)

@@ -9,6 +9,15 @@ import base64
 from fdisbull.debug_state import REGISTERS, register_value
 
 
+# Startup for authored DOS checkpoint guests. DOSBox-X can still have a
+# pending VGA change at program entry. Observe six BIOS ticks in the guest
+# before the first save. This changes AX/BX/CX/DX and arithmetic flags.
+WAIT_FOR_DOS_VIDEO = bytes.fromhex(
+    "30 e4 cd 1a 89 d3 "                    # INT 1Ah AH=0, save DX in BX
+    "30 e4 cd 1a 29 da 83 fa 06 72 f5"      # repeat until DX - BX >= 6
+)
+
+
 def _read(debug, segment, offset, length):
     address = {'space': 'segmented', 'segment': f'0x{segment:04X}', 'offset': f'0x{offset:08X}'}
     return debug.call('memory.read', {'address': address, 'length': length})

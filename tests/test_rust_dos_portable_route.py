@@ -4,6 +4,7 @@ import os
 import pytest
 
 from fdisbull.project import Project
+from native_fixture import WAIT_FOR_DOS_VIDEO
 
 
 pytestmark = pytest.mark.skipif(
@@ -24,8 +25,10 @@ def _counter_route(tmp_path, advance):
     game = tmp_path / "game"
     game.mkdir()
     binary = game / "COUNT.COM"
-    # mov ax,9 / mov [010C],ax / inc ax / mov [010C],ax / jmp $ / dw 0
-    binary.write_bytes(bytes.fromhex("b8 0900 a3 0c01 40 a3 0c01 ebfe 0000"))
+    # Jump to 010E, wait for video, load AX=9 and return to the store at
+    # 0103. The two stores, increment, loop and counter keep their addresses.
+    binary.write_bytes(bytes.fromhex("eb0c 90 a30c01 40 a30c01 ebfe 0000")
+                       + WAIT_FOR_DOS_VIDEO + bytes.fromhex("b80900 ebdf"))
     database = tmp_path / "counter.fdb"
     observe = [
         {"op": "registers", "as": "regs"},

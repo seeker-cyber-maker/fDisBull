@@ -5,6 +5,7 @@ from struct import pack
 import pytest
 
 from fdisbull.project import Project
+from native_fixture import WAIT_FOR_DOS_VIDEO
 from test_dos_loader import mz_file
 
 
@@ -15,10 +16,7 @@ CODE = bytes.fromhex(
     "a3 00 01 "             # 0010: store AX
     "40 a3 02 01 "          # 0013: increment and store AX
     "a3 04 01 90 eb fe"     # 0017: write to prefilled word, NOP, loop at 001B
-).ljust(0x20, b"\0") + bytes.fromhex(
-    "30 e4 cd 1a 89 d3 "    # remember BIOS clock ticks in BX
-    "30 e4 cd 1a 29 da 83 fa 06 72 f5 eb d3"  # wait six guest ticks for video, jump to 0006h
-)
+).ljust(0x20, b"\0") + WAIT_FOR_DOS_VIDEO + b"\xeb\xd3"  # jump to 0006h
 
 
 def _observe(session):
