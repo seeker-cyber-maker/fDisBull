@@ -110,7 +110,8 @@ back mounted host files or external services.
   controls and layers first. For active layers use `view: "layered"` on
   every checked point. Each bounded run or step checks up to 128
   transitions. These include direct branches, near and 16:16 far transfers
-  within the image, segment moves, XLAT, LEA, ENTER levels 0 and 1,
+  within the image, segment moves, XLAT, LEA, ENTER levels 0 through 31
+  (ancestor words on the caller's stack at or above the initial SP),
   LEAVE, word stack operations,
   shifts, rotates, selected scalar arithmetic and strings. Check both the
   operand and stack slot for memory PUSH, POP and CALL. REP
@@ -149,7 +150,11 @@ back mounted host files or external services.
   input or execution invalidates the cursor; frame cadence depends on the guest
   video mode rather than an assumed 60 Hz. Rust-DOS instead records observed
   draw increments (`exact_renderer_boundary: false`) at later CPU stops.
-  Inspect `draw_observation` for the time interval. Schedule at most one
+  Inspect `draw_observation` for the time interval. To narrow this interval,
+  pass `sampling: "step"` and optionally `max_steps` (1–4096 per draw,
+  default 256) to either advance method. Compare `previous_stop` and
+  `first_stop`. A native step can be part of a REP instruction.
+  Schedule at most one
   paired key tap per draw. A pending receipt can complete on a later draw.
   Check `delivered_ns` before attributing effects and restore complete states.
 - **Bounded next-fetch DOS rewind:** `debug-rewind-start`, `debug-rewind-record`,

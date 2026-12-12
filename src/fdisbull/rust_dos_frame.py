@@ -9,6 +9,8 @@ from .rust_dos_stack import check_stack_segment
 
 def frame_plan(session, ins, data, regs, raw):
     """Predict unprefixed LEA, ENTER or LEAVE at an observed 16-bit DOS boundary."""
+    if not isinstance(regs, dict):
+        raise UnqualifiedBoundary("Missing frame register context")
     if ins.code_size != ix.CodeSize.CODE16 or len(data) != ins.len:
         raise UnqualifiedBoundary("Expected one complete 16-bit frame instruction")
     expected = dict(regs, eip=ins.next_ip16)
@@ -47,35 +49,58 @@ def frame_plan(session, ins, data, regs, raw):
 
 
 def _enter(session, ins, regs, raw, expected):
-    # Level one adds a copy of the new frame pointer. Higher levels copy
-    # ancestor frames, which can alias the new stack. Reject them up front.
+    # Reject high-bit aliases rather than silently masking the nesting byte.
     level = ins.immediate8_2nd
-    if level not in (0, 1):
+    if level > 31:
         raise UnqualifiedBoundary("Unsupported ENTER nesting level")
+    for key, limit in (("ss", 0xffff), ("esp", 0xffffffff), ("ebp", 0xffffffff)):
+        if type(regs.get(key)) is not int or not 0 <= regs[key] <= limit:
+            raise UnqualifiedBoundary("Missing or invalid ENTER stack register")
     check_stack_segment(raw, regs["ss"])
-    frame = (regs["esp"] & 0xffff) - 2
+    bp = regs["ebp"] & 0xffff
+    old_sp = regs["esp"] & 0xffff
+    frame = old_sp - 2
     sp = frame - 2 * level - ins.immediate16
     if sp < 0:
         raise UnqualifiedBoundary("ENTER stack pointer would wrap")
     base = regs["ss"] * 16
-    if base + sp < 0x500 or base + frame + 2 > 0xa0000:
+    if base + sp < 0x500 or base + old_sp > 0xa0000:
         raise UnqualifiedBoundary("ENTER frame outside conventional RAM")
+    if level > 1:
+        # Restrict the whole source display to the caller's stack above
+        # the new frame. A push must never change a later source word.
+        first = bp - 2 * (level - 1)
+        if first < 0:
+            raise UnqualifiedBoundary("ENTER ancestor traversal would wrap")
+        if base + first < 0x500 or base + bp > 0xa0000:
+            raise UnqualifiedBoundary("ENTER ancestor outside conventional RAM")
+        if first < old_sp:
+            raise UnqualifiedBoundary("ENTER ancestors must lie above the new frame")
     expected["esp"] = (regs["esp"] & 0xffff0000) | sp
     expected["ebp"] = (regs["ebp"] & 0xffff0000) | frame
 
-    # Report each push in execution order. Reserving local space does not
-    # write the local bytes and must not match a breakpoint on those bytes.
+    if not callable(getattr(session, "memory", None)):
+        raise UnqualifiedBoundary("Missing ENTER stack memory context")
     operands = []
-    words = [regs["ebp"] & 0xffff]
-    if level:
-        words.append(frame)
-    for index, word in enumerate(words):
-        offset = frame - 2 * index
+
+    def word(offset, write=None):
         linear = base + offset
-        old = bytes.fromhex(session.memory({"space": "linear", "offset": linear}, length=2)["hex"])
-        if len(old) != 2:
-            raise UnqualifiedBoundary("Incomplete ENTER stack operand")
+        sample = session.memory({"space": "linear", "offset": linear}, length=2)
+        value = sample.get("hex") if isinstance(sample, dict) else None
+        if not isinstance(value, str) or len(value) != 4 or any(c not in "0123456789abcdefABCDEF" for c in value):
+            raise UnqualifiedBoundary("Incomplete or malformed ENTER stack operand")
+        old = value.lower()
         operands.append(dict(mnemonic="ENTER", segment="ss", offset=offset, linear=linear,
-                             length=2, access="w", before_hex=old.hex(),
-                             after_hex=word.to_bytes(2, "little").hex()))
+                             length=2, access="r" if write is None else "w", before_hex=old,
+                             after_hex=old if write is None else write))
+        return old
+
+    # Preserve the architectural read/push order. Local allocation moves
+    # SP without writing the reserved bytes.
+    word(frame, bp.to_bytes(2, "little").hex())
+    for index in range(1, level):
+        ancestor = word(bp - 2 * index)
+        word(frame - 2 * index, ancestor)
+    if level:
+        word(frame - 2 * level, frame.to_bytes(2, "little").hex())
     return operands, expected

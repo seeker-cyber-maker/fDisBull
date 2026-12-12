@@ -194,6 +194,9 @@ def validate_script(script, *, session=None):
                         from .debug_cpu_deltas import validate_policy
                         validate_policy(params['policy'],allow_references=True)
                     if op.startswith('timeline-') or op in ('frame-advance','frame-inputs'):
+                        if op in ('timeline-advance','frame-advance') and (backend or actual)=='rust-dos':
+                            from .rust_dos_timeline import draw_step_limit
+                            draw_step_limit(params.get('sampling','guest-ms'),params.get('max_steps'))
                         from .debug_timeline import validate_edges, validate_schedule, validate_timeline_policy, validate_storage
                         limits={'frames':(0,4096) if op=='timeline-rewind' else (1,128),
                                 'max_frames':(1,4096),'max_captures':(1,65536),'keyframe_interval':(1,128),

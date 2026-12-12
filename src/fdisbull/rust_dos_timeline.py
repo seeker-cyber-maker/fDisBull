@@ -23,6 +23,21 @@ from .rust_dos_probe import RustDOSProbeError
 # breakpoints, and frames_drawn itself is not part of the saved machine.
 _SAMPLE_MS = 1
 _MAX_SAMPLES = 640  # Preserve the old 128 x 5 ms nominal guest-time budget.
+_STEP_LIMIT = 4096
+
+
+def draw_step_limit(sampling, max_steps):
+    if sampling == "guest-ms":
+        if max_steps is not None:
+            raise ValueError("max_steps requires step sampling")
+        return None
+    if sampling != "step":
+        raise ValueError("Draw sampling must be guest-ms or step")
+    if max_steps is None:
+        return 256
+    if type(max_steps) is not int or not 1 <= max_steps <= _STEP_LIMIT:
+        raise ValueError("max_steps must be in 1..4096 per draw")
+    return max_steps
 
 
 class RustDOSTimelineMixin(FrameTimelineSessionMixin):
@@ -161,11 +176,11 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
             self._frame_pending_ops = [r["op"] for r in receipts if not r["delivered"]]
         return receipts
 
-    def _draw_sample(self, step):
+    def _draw_sample(self, step, *, reason="time"):
         """Bind an RGB24 digest and input receipts to one observed CPU stop."""
         status = step["status"]
         stop = status.get("stop") or {}
-        if (status.get("paused") is not True or stop.get("reason") != "time"
+        if (status.get("paused") is not True or stop.get("reason") != reason
                 or stop.get("op") != step["op"] or not status.get("cs_ip")
                 or any(type(status.get(k)) is not int or status[k] < 0
                        for k in ("state_seq", "stop_seq", "icount"))):
@@ -184,7 +199,7 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                 or meta["width"] != geometry.get("width") or meta["height"] != geometry.get("height")
                 or live_video.get("frame") != geometry
                 or (current.get("stop") or {}).get("op") != step["op"]
-                or (current.get("stop") or {}).get("reason") != "time"
+                or (current.get("stop") or {}).get("reason") != reason
                 or current.get("paused") is not True or self._draw_count(current) != drawn
                 or self._guest_ns(current) != self._guest_ns(status)
                 or any(current.get(k) != status.get(k) for k in (
@@ -198,18 +213,70 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                     op=step["op"], input_queue=status["input_queue"], inputs=receipts,
                     exact_renderer_boundary=False)
 
+    def _draw_cpu(self, status, raw):
+        from .rust_dos_boundary import _registers
+
+        if (status.get("paused") is not True or not status.get("cs_ip") or not status.get("cpu_mode")
+                or any(type(status.get(k)) is not int or status[k] < 0 for k in ("state_seq", "stop_seq", "icount"))
+                or any(type(raw.get(k)) is not int or raw[k] != status[k] for k in ("state_seq", "stop_seq"))
+                or (raw.get("system") or {}).get("mode") != status.get("cpu_mode")):
+            raise RustDOSProbeError("Draw step lacks a coherent CPU stop")
+        regs = _registers(raw)
+        if status["cs_ip"] not in (f'{regs["cs"]:04X}:{regs["eip"]:04X}', f'{regs["cs"]:04X}:{regs["eip"]:08X}'):
+            raise RustDOSProbeError("Draw step register PC mismatch")
+        return dict(icount=status["icount"], cpu_mode=status["cpu_mode"], cs_ip=status["cs_ip"],
+                    program=status.get("program"),
+                    registers=regs, guest_ns=self._guest_ns(status), draws=self._draw_count(status),
+                    state_seq=status["state_seq"], stop_seq=status["stop_seq"])
+
+    def _draw_step(self, previous, remaining):
+        from .rust_dos_boundary import _registers
+
+        # A native step may visit only part of a REP instruction. Capture
+        # both stopped register files without interpreting IP as retirement.
+        step = self.probe.step(1, timeout=remaining / 1000, if_state_seq=previous["state_seq"])
+        status = self._raw_status()
+        stop = status.get("stop") or {}
+        if (step.get("paused") is not True or status.get("paused") is not True
+                or type(step.get("op")) is not int or step["op"] <= 0
+                or type(stop.get("op")) is not int or step["op"] != stop["op"]
+                or step.get("reason") != stop.get("reason")
+                or any(type(step.get(k)) is not int for k in ("state_seq", "stop_seq", "icount"))
+                or any(step.get(k) != status.get(k) for k in ("state_seq", "stop_seq", "icount", "cs_ip"))):
+            raise RustDOSProbeError("Unconfirmed draw step")
+        if step.get("reason") != "step":
+            self._interrupt_draw(status, "Draw step interrupted by " + str(step.get("reason")))
+        current = self._draw_cpu(status, self.probe.registers())
+        if not isinstance(step.get("registers"), dict) or _registers(step["registers"]) != current["registers"]:
+            raise RustDOSProbeError("Draw step registers disagree with stopped CPU")
+        if current["program"] != previous["program"]:
+            self._interrupt_draw(status, "DOS program changed during draw step")
+        if (current["icount"] != previous["icount"] + 1 or current["guest_ns"] < previous["guest_ns"]
+                or any(current[k] <= previous[k] for k in ("state_seq", "stop_seq"))):
+            raise RustDOSProbeError("Draw step observations are not adjacent")
+        return dict(op=step["op"], status=status), current
+
     def _timeline_step(self, history=None):
         initial = self._raw_status()
         before = self._draw_count(initial)
         previous = initial
         transition = None
-        for sample in range(1, _MAX_SAMPLES + 1):
+        budget = getattr(self, "_draw_step_limit", None)
+        if budget:
+            cpu = self._draw_cpu(initial, self.probe.registers())
+        reason = "step" if budget else "time"
+        limit = budget or _MAX_SAMPLES
+        for sample in range(1, limit + 1):
             remaining = int((self.probe._request_deadline - time.monotonic()) * 1000)
             if remaining <= 0:
                 raise TimeoutError("Draw observation deadline expired")
-            step = self._run_deterministic(guest_ms=_SAMPLE_MS, timeout_ms=remaining, fast_forward=False)
+            if budget:
+                prior_cpu = cpu
+                step, cpu = self._draw_step(prior_cpu, remaining)
+            else:
+                step = self._run_deterministic(guest_ms=_SAMPLE_MS, timeout_ms=remaining, fast_forward=False)
             status = step["status"]
-            if step["outcome"] != "guest_time":
+            if not budget and step["outcome"] != "guest_time":
                 self._interrupt_draw(status, "Draw observation interrupted by " + step["outcome"])
             after = self._draw_count(status)
             if after - before not in (0, 1) or (transition is not None and after == before):
@@ -225,20 +292,24 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                 transition = dict(last_unchanged_ns=self._guest_ns(previous),
                                   first_changed_ns=self._guest_ns(status),
                                   sample=sample)
-                first = self._draw_sample(step)
+                if budget:
+                    transition.update(previous_stop=prior_cpu, first_stop=cpu, adjacent_native_steps=True,
+                                      instruction_completed=None)
+                first = self._draw_sample(step, reason=reason)
             if status["input_queue"]:
                 continue
-            meta = first if sample == transition["sample"] else self._draw_sample(step)
+            meta = first if sample == transition["sample"] else self._draw_sample(step, reason=reason)
             if history is not None:
                 history["last_native_frame_id"] = meta["frame_id"]
             return dict(unit=self._timeline_unit, completed=True, exact_renderer_boundary=False,
+                        sampling="step" if budget else "guest-ms",
                         state="paused", frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"],
                         frames_drawn_before=before, frames_drawn=after, samples=sample, inputs=meta["inputs"],
                         draw_observation=transition, first_observed=first,
                         input_drain_ns=self._guest_ns(status) - transition["first_changed_ns"],
                         guest_start_ns=self._guest_ns(initial), guest_stop_ns=self._guest_ns(status),
                         state_revision=status["state_seq"], stop_seq=status["stop_seq"], op=step["op"])
-        self._interrupt_draw(status, f"No single draw observed within {_MAX_SAMPLES} deterministic samples")
+        self._interrupt_draw(status, f"No single draw observed within {limit} deterministic samples")
 
     def _timeline_checkpoint(self, history):
         status = self._raw_status()
@@ -289,8 +360,22 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                 raise RustDOSProbeError("Timeline display readback mismatch")
         return dict(restored, display_verified=display is not None, unconfirmed_input_ops=unconfirmed)
 
+    @contextmanager
+    def _draw_sampling(self, sampling, max_steps):
+        previous = getattr(self, "_draw_step_limit", None)
+        self._draw_step_limit = draw_step_limit(sampling, max_steps)
+        try:
+            yield
+        finally:
+            self._draw_step_limit = previous
+
     @timeline_locked
-    def timeline_advance(self, frames=1, inputs=None, timeout_ms=10000):
+    def advance_frames(self, frames=1, timeout_ms=10000, *, sampling="guest-ms", max_steps=None):
+        with self._draw_sampling(sampling, max_steps):
+            return super().advance_frames(frames=frames, timeout_ms=timeout_ms)
+
+    @timeline_locked
+    def timeline_advance(self, frames=1, inputs=None, timeout_ms=10000, *, sampling="guest-ms", max_steps=None):
         validate_schedule(inputs, frames, allow_taps=True)
         for item in inputs or ():
             if item["frame"] == 0 and item["edges"] and self._timeline_require()["current_dirty"]:
@@ -299,7 +384,8 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                      for e in item["edges"]]
             if len(edges) > 2 or self._timeline_edge_ownership(edges, set()):
                 raise ValueError("Rust-DOS timeline checkpoints require paired down/up edges for at most one key per draw")
-        return super().timeline_advance(frames=frames, inputs=inputs, timeout_ms=timeout_ms)
+        with self._draw_sampling(sampling, max_steps):
+            return super().timeline_advance(frames=frames, inputs=inputs, timeout_ms=timeout_ms)
 
     @timeline_locked
     def timeline_rewind(self, frames=1, policy=None, timeout_ms=10000):
@@ -310,5 +396,6 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
     @timeline_locked
     def timeline_status(self):
         return dict(super().timeline_status(), exact_renderer_boundary=False,
+                    sampling_options=["guest-ms", "step"], max_step_samples_per_draw=_STEP_LIMIT,
                     pending_input_receipts=list(getattr(self, "_frame_pending_ops", ())),
                     counter="activity.frames_drawn", sample_ms=_SAMPLE_MS, max_samples_per_draw=_MAX_SAMPLES)

@@ -337,7 +337,11 @@ spelling. The stop preserves the observed pair.
 An unprefixed [16-bit LEA](../../tests/test_rust_dos_frame.py) calculates
 the effective offset without triggering a data stop.
 [ENTER](../../tests/test_rust_dos_enter.py) accepts unprefixed word forms
-with nesting 0 or 1. Only the pushes write memory. Reserving local space
+with nesting 0 through 31. For levels 2 and above, each copied ancestor
+word must lie on the caller's stack at or above the original SP. The
+adapter checks each source word and corresponding push. It rejects
+overlap with the new frame, wrapping and high-bit nesting aliases.
+Only the pushes write memory. Reserving local space
 does not trigger a write. LEAVE reads the saved
 BP at SS:BP, then advances SP past the saved word. The adapter checks the
 full register file including the unchanged upper halves.
@@ -521,7 +525,7 @@ combines recording, rewind and a new search starting at the restored PC.
   freezes execution by default. Use `debug-delta-recover` or a verified
   full checkpoint load before resuming. An explicit experimental policy
   can permit a mixed-state branch. See [the recovery tests](../../tests/test_rust_dos_deltas.py).
-- In deterministic mode `debug-frame-advance` requests 1 guest ms per
+- In deterministic mode `debug-frame-advance` defaults to 1 guest ms per
   sample, up to 640 samples per draw. A successful advance observes exactly one
   increment of `activity.frames_drawn`. The measured pause can be later
   than the draw. Inspect `draw_observation` for the last unchanged and
@@ -539,6 +543,17 @@ combines recording, rewind and a new search starting at the restored PC.
   `inputs[].delivered_ns`. Rewind reports outstanding IDs as
   `unconfirmed_input_ops` and discards them. A complete restore with an
   image verifies dimensions, video mode and the frame hash.
+- To narrow the interval around a draw, pass `"sampling":"step"` to
+  `debug-frame-advance` or `debug-timeline-advance`. The
+  [step sampler](../../tests/test_rust_dos_draw_steps.py) checks both
+  stops around a single draw increment. In `draw_observation`, compare
+  `previous_stop` and `first_stop` for registers, PC, guest time and
+  instruction counter. During REP STOSW the PC can stay fixed while CX
+  and DI change. Instruction completion remains unknown. This mode
+  defaults to 256 native steps per draw. Set `max_steps` from 1 through
+  4096 and use a host timeout that covers all requested draws. A missed
+  draw or an intervening breakpoint stops the request. With the default
+  `"sampling":"guest-ms"`, omit `max_steps`.
 - Runtime observations, input macros, movement, proofs, workflow and text
   actions share the DOS interfaces. Linear RAM bindings require paused
   unpaged conventional memory, expire on restore and refuse manual edits
