@@ -96,22 +96,31 @@ class RustDOSDeterministicMixin:
         return wait_for_operation(self.probe, op, deadline, self._paused_status)
 
 
-def wait_for_operation(probe, op, deadline, pause):
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        return pause()
-    try:
-        stop = probe._json_request(
-            "GET", f"/api/control/wait?op={op}&timeout_ms={int(remaining * 1000)}",
-            timeout=remaining, accept=(200, 504))
-    except RustDOSProbeError:
-        if time.monotonic() < deadline:
-            raise
-        return pause()
-    if type(stop.get("op")) is not int or stop["op"] != op or "superseded_by" in stop:
-        raise RustDOSProbeError("Rust-DOS waited for a different operation")
-    if stop.get("error") == "timed out waiting for the stop":
-        return pause()
+def wait_for_operation(probe, op, deadline, pause, *, history=None):
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return pause()
+        timeout_ms = int(remaining * 1000)
+        sampling = history is not None and history.valid and timeout_ms > 250
+        if sampling:
+            timeout_ms = 250
+        try:
+            stop = probe._json_request(
+                "GET", f"/api/control/wait?op={op}&timeout_ms={timeout_ms}",
+                timeout=remaining, accept=(200, 504))
+        except RustDOSProbeError:
+            if time.monotonic() < deadline:
+                raise
+            return pause()
+        if type(stop.get("op")) is not int or stop["op"] != op or "superseded_by" in stop:
+            raise RustDOSProbeError("Rust-DOS waited for a different operation")
+        if stop.get("error") != "timed out waiting for the stop":
+            break
+        remaining = deadline - time.monotonic()
+        if not sampling or remaining <= 0:
+            return pause()
+        history.collect(probe, timeout=min(2.0, remaining))
     if stop.get("paused") is not True or stop.get("error"):
         raise RustDOSProbeError("Rust-DOS did not confirm a timed stop")
     # The op result is historical. Check that the same stop is still live.

@@ -126,38 +126,70 @@ def snapshot(probe, *, allow_ended=False, expected_stop=None, allow_mode_change=
         raise RustDOSProbeError("Invalid transfer snapshot response") from exc
 
 
-def batching(page, after, start_ns, end_ns):
-    """Report consecutive large guest advances, without host timing or a speed claim."""
-    missing = dict(observed=False, complete=False, records=0, consecutive=0)
-    if not isinstance(page, dict):
-        return missing
-    first, count, ends = page.get("first"), page.get("count"), page.get("end_ms")
-    if (not all(_u64(n) for n in (first, count, after, start_ns, end_ns))
-            or first != after or not start_ns < end_ns or not isinstance(ends, list)
-            or not 0 < len(ends) <= 1024 or count - first != len(ends)):
-        return missing
+class FrameHistory:
+    """Summarize contiguous frame pages using only the previous guest time.
 
-    # /api/frames rounds guest end_ms to hundredths. Compare in those
-    # units so a final sub-instruction overrun does not look like a gap.
-    lower, upper = (start_ns + 5000) // 10000, (end_ns + 5000) // 10000
-    previous = None
-    streak = longest = 0
-    for ms in ends:
-        if type(ms) not in (int, float) or not 0 <= ms < 2**64 / 1_000_000:
-            return missing
-        point = round(ms * 100)
-        if ms != point / 100 or not lower <= point <= upper:
-            return missing
-        # Larger jumps could reflect stalls or missing samples. The first
-        # frame must fit too, but only adjacent frame pairs count as evidence.
-        delta = point - (lower if previous is None else previous)
-        if not 0 < delta <= 14000:
-            return missing
-        if previous is not None:
-            # Eight 16.667 ms frames rounded down to the 10 ms input tick.
-            streak = streak + 1 if 12900 <= delta <= 13100 else 0
-            longest = max(longest, streak)
-        previous = point
-    if previous != upper:
-        return missing
-    return dict(observed=longest >= 2, complete=True, records=len(ends), consecutive=longest)
+    The host keeps a rolling history of 1,024 frames. Sample it while a
+    long operation runs and never infer what happened across a lost page.
+    The first frame must fit, but only adjacent frame pairs count as evidence.
+    """
+
+    def __init__(self, after, start_ns):
+        self.cursor = after
+        self.start_ns = start_ns
+        self.valid = _u64(after) and _u64(start_ns)
+        self.previous = None
+        self.records = self.streak = self.longest = self.pages = 0
+
+    def collect(self, probe, timeout):
+        if not self.valid:
+            return
+        try:
+            self.append(probe.frames(after=self.cursor, timeout=timeout))
+        except RustDOSProbeError:
+            # An optional observation can lose evidence without losing the
+            # machine. Keep waiting for the original operation and verify it.
+            self.valid = False
+
+    def append(self, page):
+        if not self.valid or not isinstance(page, dict):
+            self.valid = False
+            return
+        first, count, ends = page.get("first"), page.get("count"), page.get("end_ms")
+        if (not _u64(first) or not _u64(count) or first != self.cursor
+                or not isinstance(ends, list) or len(ends) > 1024 or count - first != len(ends)):
+            self.valid = False
+            return
+        # /api/frames rounds guest end_ms to hundredths. Use those units
+        # so a final sub-instruction overrun does not look like a gap.
+        lower = (self.start_ns + 5000) // 10000
+        for ms in ends:
+            if type(ms) not in (int, float) or not 0 <= ms < 2**64 / 1_000_000:
+                self.valid = False
+                return
+            point = round(ms * 100)
+            delta = point - (lower if self.previous is None else self.previous)
+            if ms != point / 100 or not 0 < delta <= 14000:
+                self.valid = False
+                return
+            if self.previous is not None:
+                # Eight 16.667 ms frames rounded down to the 10 ms input tick.
+                self.streak = self.streak + 1 if 12900 <= delta <= 13100 else 0
+                self.longest = max(self.longest, self.streak)
+            self.previous = point
+        self.cursor = count
+        self.records += len(ends)
+        self.pages += bool(ends)
+
+    def finish(self, end_ns):
+        if (not self.valid or not _u64(end_ns) or self.start_ns >= end_ns or not self.records
+                or self.previous != (end_ns + 5000) // 10000):
+            return dict(observed=False, complete=False, records=0, consecutive=0)
+        return dict(observed=self.longest >= 2, complete=True, records=self.records, consecutive=self.longest)
+
+
+def batching(page, after, start_ns, end_ns):
+    """Check a single frame page using the same rules as a running worker."""
+    history = FrameHistory(after, start_ns)
+    history.append(page)
+    return history.finish(end_ns)

@@ -176,3 +176,22 @@ def test_native_breakpoint_and_host_timeout(tmp_path):
             timeout = session.run(guest_ms=600000, timeout_ms=100)
             assert timeout["timed_out"] and timeout["status"]["paused"]
             assert session.run(guest_ms=1)["outcome"] == "guest_time"
+
+
+def test_missing_history_does_not_interrupt_or_replay_the_resume(timed):
+    from fdisbull.rust_dos_deterministic import wait_for_operation
+    from fdisbull.rust_dos_transfer import FrameHistory
+    import time
+
+    history = FrameHistory(41, 0)
+    wait = {"op": 8, "error": "timed out waiting for the stop"}
+    timed.probe._json_request.side_effect = [wait, STOP]
+    timed.probe.frames.side_effect = RustDOSProbeError("missing optional window")
+    timed.probe.status.side_effect = [paused(5000000000)]
+    reached = wait_for_operation(timed.probe, 8, time.monotonic() + 3, timed._paused_status, history=history)
+    assert reached["stop_seq"] == 20
+    assert not history.valid and not history.finish(5000000000)["observed"]
+    assert timed.probe._json_request.call_count == 2
+    for call in timed.probe._json_request.call_args_list:
+        assert call.args[0] == "GET" and call.args[1].startswith("/api/control/wait?op=8&")
+    timed._paused_status.assert_not_called()

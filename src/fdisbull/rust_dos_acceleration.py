@@ -15,7 +15,7 @@ from .memory_search_runtime import _locked
 from .operation_budget import request_deadline
 from .rust_dos_probe import RustDOSProbe, RustDOSProbeError
 from .rust_dos_handles import file_handles, possibly_cached, restored_files
-from .rust_dos_transfer import batching, snapshot
+from .rust_dos_transfer import FrameHistory, snapshot
 
 
 MIN_GUEST_MS = 500  # Allow startup and at least two complete 130 ms fast batches.
@@ -284,7 +284,7 @@ def accelerated_interval(session, initial, guest_ms, timeout_ms, target, deadlin
                     ready = worker.status()
                     if snapshot(worker, expected_stop=ready) != begin:
                         raise RustDOSProbeError("Worker differs from original before resume")
-                    cursor = worker.frames(after=0)["count"]
+                    history = FrameHistory(worker.frames(after=0)["count"], begin["guest_ns"])
                     current = worker.status()
                     if (any(current[k] != ready[k] for k in ("state_seq", "stop_seq", "seq"))
                             or current.get("input_queue") != 0 or current.get("quiescent") is not True):
@@ -300,13 +300,17 @@ def accelerated_interval(session, initial, guest_ms, timeout_ms, target, deadlin
                     if (ack.get("ok") is not True or ack.get("paused") is not False
                             or type(op) is not int or op <= 0):
                         raise RustDOSProbeError("Unconfirmed accelerated resume")
-                stopped = wait_for_operation(worker, op, deadline, lambda: _pause(worker))
+                # Long intervals can outlive the native frame history ring.
+                # Query the same operation without a second resume or pause.
+                stopped = wait_for_operation(worker, op, deadline, lambda: _pause(worker),
+                                             history=history if guest_ms > 10_000 else None)
                 # The run deadline bounds execution. Pause, validation,
                 # transfer back and process cleanup have a separate bound.
                 cleanup = time.monotonic() + 15
                 with worker.request_budget(cleanup):
                     end, ended = _worker_result(session, worker, stopped, op, begin, target, points)
-                    observed = batching(worker.frames(after=cursor), cursor, begin["guest_ns"], end["guest_ns"])
+                    history.collect(worker, timeout=2.0)
+                    observed = history.finish(end["guest_ns"])
                     media = _save(session, worker, result, stopped)
                     result_files = file_handles(worker, cleanup)
                     if result_files is None:
@@ -328,7 +332,7 @@ def accelerated_interval(session, initial, guest_ms, timeout_ms, target, deadlin
                     raise RustDOSProbeError("Returned worker state failed verification")
                 session._runtime_epoch = uuid.uuid4().hex
         evidence = dict(method="profile_worker", worker_reaped=True, worker_op=op,
-                        worker_stop=stopped["stop"], batching=observed, execution_points=points,
+                        worker_stop=stopped["stop"], batching=observed, frame_pages=history.pages, execution_points=points,
                         native_toggle=False, disk_restore=False, verified_transfers=2,
                         pacing_evidence="guest_batches" if observed["complete"] else "incomplete_frame_history",
                         initial_ram_sha256=begin["ram_sha256"], final_ram_sha256=final["ram_sha256"],

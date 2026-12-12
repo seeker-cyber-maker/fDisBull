@@ -286,3 +286,34 @@ def test_mode_change_refuses_invalid_extended_system(field, value):
     probe.raw["system"][field] = value
     with pytest.raises(RustDOSProbeError):
         snapshot(probe, allow_mode_change=True)
+
+
+def test_contiguous_frame_history_counts_across_page_boundaries():
+    from fdisbull.rust_dos_transfer import FrameHistory
+
+    history = FrameHistory(41, 0)
+    history.append(dict(first=41, count=43, end_ms=[10, 140]))
+    history.append(dict(first=43, count=43, end_ms=[]))
+    history.append(dict(first=43, count=44, end_ms=[270]))
+    history.append(dict(first=44, count=45, end_ms=[300]))
+    assert (history.cursor, history.pages) == (45, 3)
+    assert history.finish(300000050) == dict(observed=True, complete=True, records=4, consecutive=2)
+
+
+@pytest.mark.parametrize("bad", [
+    dict(first=2, count=4, end_ms=[270, 400]),
+    dict(first=4, count=5, end_ms=[400]),
+    dict(first=3, count=4, end_ms=[250]),
+    dict(first=3, count=4, end_ms=[450]),
+    dict(first=3, count=1028, end_ms=[270 + 10 * i for i in range(1, 1026)]),
+])
+def test_dropped_reordered_or_oversize_history_never_preserves_earlier_success(bad):
+    from fdisbull.rust_dos_transfer import FrameHistory
+
+    history = FrameHistory(0, 0)
+    history.append(dict(first=0, count=3, end_ms=[10, 140, 270]))
+    assert history.finish(270000000)["observed"]
+    history.append(bad)
+    assert not history.valid
+    assert not history.finish(270000000)["observed"]
+    assert not history.finish(400000000)["complete"]

@@ -120,7 +120,11 @@ Read the top-level `outcome` and `acceleration.worker_stop` for the actual
 run. The original process reports a `load` stop. A worker operation ID
 belongs to that worker. `fast_forward_effective` requires two consecutive
 observed fast batches in the emulator's frame history. An early breakpoint
-can arrive before either batch. This checks guest pacing. Starting a second
+can arrive before either batch. On long intervals, the adapter reads
+consecutive pages while waiting for the same operation. If a record is
+lost or the final time differs from the live stop, it reports incomplete
+evidence. Inspect `acceleration.frame_pages` and `acceleration.batching`.
+This checks guest pacing. Starting a second
 process and transferring state can cost more wall time than an ordinary run.
 
 Requests outside 500–600,000 guest ms or with under one second for startup

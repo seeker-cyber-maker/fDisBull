@@ -107,3 +107,32 @@ def test_public_run_rearms_execution_point_and_allows_deletion(tmp_path):
             assert session.run(guest_ms=100)["outcome"] == "guest_time"
             assert snapshot(session.probe)["icount"] > stopped["icount"]
             assert session.memory("1000:0200", length=2)["hex"] != "0000"
+
+
+def test_long_idle_interval_exceeds_native_frame_history_and_resumes_once(tmp_path, monkeypatch):
+    # Wake on interrupts, count wakeups, and wait again. This covers over
+    # 1,024 fast batches without needing a large CPU-bound guest workload.
+    from fdisbull.rust_dos_probe import RustDOSProbe
+
+    with _project(tmp_path, bytes.fromhex("fb f4 40 ebfc")) as p, _debug(p, tmp_path) as d:
+        original = RustDOSProbe._json_request
+        resumes = []
+
+        def observe(probe, method, path, *args, **kwargs):
+            if method == "POST" and path == "/api/control/resume":
+                resumes.append(probe.process.pid)
+            return original(probe, method, path, *args, **kwargs)
+
+        monkeypatch.setattr(RustDOSProbe, "_json_request", observe)
+        start = snapshot(d.probe)
+        result = d.run(guest_ms=150000, fast_forward=True, timeout_ms=30000)
+        assert result["outcome"] == "guest_time" and result["fast_forward_effective"]
+        proof = result["acceleration"]
+        assert proof["batching"]["complete"] and proof["batching"]["records"] > 1024
+        assert proof["frame_pages"] > 1 and proof["worker_reaped"]
+        assert len(resumes) == 1 and resumes[0] != d.probe.process.pid
+        end = snapshot(d.probe)
+        assert end["icount"] > start["icount"]
+        assert end["guest_ns"] // 1_000_000 == start["guest_ns"] // 1_000_000 + 150000
+        assert d.run(guest_ms=50)["outcome"] == "guest_time"
+        assert len(resumes) == 2 and resumes[-1] == d.probe.process.pid
