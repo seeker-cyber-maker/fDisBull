@@ -369,6 +369,9 @@ class ExperimentSessionMixin:
             self.close()  # A partial control restore is not a usable trial starting point.
             raise
 
+    def _experiment_trace(self, result, stored, semantics):
+        return stored['events'], semantics
+
     def _experiment_trial(self, document, restored, deadline, active):
         from .debug_script import execute_script
         remaining = int((deadline - time.monotonic()) * 1000)
@@ -404,14 +407,9 @@ class ExperimentSessionMixin:
                 if hashlib.sha256(data).hexdigest() != row['sha256']:
                     raise ValueError('Stored trace hash mismatch')
                 stored = json.loads(data)
-                semantics = document['trace_semantics']
-                if result.get('kind') == 'layer-trace' and getattr(self, 'backend_name', None) == 'rust-dos':
-                    from .rust_dos_layer_trace import SEMANTICS
-                    if stored.get('trace_semantics') != SEMANTICS:
-                        raise ValueError('Missing layered trace semantics')
-                    semantics = SEMANTICS
+                events, semantics = self._experiment_trace(result, stored, document['trace_semantics'])
                 trial['traces'].append({'step': record['index'], 'artifact': result['artifact'],
-                                        'events': stored['events'], 'semantics': semantics})
+                                        'events': events, 'semantics': semantics})
             if record['op'] in ('screenshot', 'click-frame') and result:
                 frame = result['frame'] if record['op'] == 'click-frame' else result
                 trial['screenshots'].append({'step': record['index'], 'artifact': frame['artifact'], 'sha256': frame['sha256']})

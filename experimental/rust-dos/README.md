@@ -468,6 +468,9 @@ native controls, tracing or layer changes.
   access reports `native_fetch: false`. Inspect `guest_ram_bytes_written`
   for data changes. Choose the layer stack before arming an execution
   point and remove the point before changing that stack.
+  A [paired word example](../../tests/test_rust_dos_layered_words.py)
+  watches only the high byte. It still detects the access when just
+  the low byte changes or the entire word retains its value.
 - While execute layers are active, use bounded runs or steps. Each call
   processes at most 128 transitions per uninterrupted interval. An unknown
   replacement is refused. Changed underlying bytes produce `layer_conflict`.
@@ -495,6 +498,10 @@ native controls, tracing or layer changes.
   in a saved script and compare with `layers: []`. Comparisons include
   the checked target, operands and restart counts. A changed registration
   ID or transport sequence alone does not count as a guest difference.
+  For `view: "before-last"`, the [trial comparison](../../tests/test_rust_dos_trace_comparison.py)
+  also considers the pending register snapshot. It can identify a
+  transient AX difference even if the next instruction clears AX in both
+  runs. This observation remains outside the native event-search prefix.
 
 ## Checkpoints and branches
 

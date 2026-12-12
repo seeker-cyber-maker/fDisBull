@@ -194,6 +194,33 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
             self.close()
         return result
 
+    def _experiment_trace(self, result, stored, semantics):
+        from .debug_semantics import before_last_window
+        from .rust_dos_layer_trace import SEMANTICS
+
+        rows = stored["events"]
+        if result.get("kind") == "layer-trace":
+            if stored.get("trace_semantics") != SEMANTICS:
+                raise ValueError("Missing layered trace semantics")
+            return rows, SEMANTICS
+        # Normalize only the private comparison copy. The stored native
+        # events and their observable branch edges remain unchanged.
+        for row in rows:
+            row["registers"] = _registers(row)
+        if "trace_window" not in stored:
+            return rows, semantics
+        pending = stored["pending"]
+        window = before_last_window(stored["requested_count"] + 1, len(rows), pending,
+                                    source="paused DOS instruction boundary")
+        if window != stored["trace_window"] or result["metadata"].get("trace_window") != window:
+            raise ValueError("Inconsistent pending trace window")
+        if pending is not None:
+            if (pending.get("native_fetch") is not False or pending.get("static_bytes_verified") is not True
+                    or pending["observation"].get("instruction_completed") is not False):
+                raise ValueError("Missing paused instruction evidence")
+            rows = [*rows, pending]
+        return rows, "rust-dos-native-prefix-and-paused-boundary"
+
     def _experiment_trial(self, document, restored, deadline, active):
         outer = self.probe._request_deadline
         if outer is not None:
@@ -205,12 +232,4 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
                                                   if s["op"] == "registers"]:
             for field in ("req", "state_seq", "stop_seq"):
                 registers.pop(field, None)
-        for trace in trial["traces"]:
-            # A layered observation already contains the exact integer
-            # registers from its before-instruction boundary.
-            if trace["semantics"] != self._experiment_trace_semantics:
-                continue
-            for event in trace["events"]:
-                # The shared comparator consumes a nested register snapshot.
-                event["registers"] = _registers(event)
         return trial
