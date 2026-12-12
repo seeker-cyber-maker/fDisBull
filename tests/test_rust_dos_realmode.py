@@ -1,4 +1,5 @@
 """Original DOS COM boundary checks with and without the EMS monitor."""
+import hashlib
 import os
 import subprocess
 import sys
@@ -35,13 +36,45 @@ def test_private_config_cleanup_on_failed_spawn(tmp_path, monkeypatch):
         paths.append(Path(args[args.index("--config") + 1]))
         assert "--no-config" not in args
         assert paths[-1].read_text() == "[emulator]\nems=false\n"
+        assert paths[-1].parent.name == hashlib.sha256(paths[-1].read_bytes()).hexdigest()
         raise OSError("launch failed")
 
     monkeypatch.setattr(subprocess, "Popen", fail)
     probe = RustDOSProbe(sys.executable, tmp_path, real_mode=True, log_path=tmp_path / "custom.log")
     with pytest.raises(RustDOSProbeError, match="launch failed"):
         probe.start()
-    assert not paths[0].parent.exists()
+    assert not paths[0].parent.parent.exists()
+
+
+@pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires stock Rust-DOS")
+def test_real_mode_cold_text_and_rgb_are_independent_of_private_directory(tmp_path):
+    # Without a stable configuration path suffix the shell displays the
+    # session's random directory name before the first guest instruction.
+    game = tmp_path / "guest"
+    game.mkdir()
+    binary = game / "WAIT.COM"
+    binary.write_bytes(bytes.fromhex("fb f4 40 ebfc"))
+    folders, observations = [], []
+    with Project.create(tmp_path / "text.fdb", binary, image="com") as project:
+        for fast in (False, True):
+            with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos",
+                                  deterministic=True, real_mode=True) as session:
+                probe = session.probe
+                folders.append(Path(probe._session_directory.name))
+                assert session.status()["icount"] == 0
+                text = session.screen_text()["text"]
+                frame = session.frame_probe([])["frame_sha256"]
+                assert folders[-1].name not in text
+                result = session.run(guest_ms=1000, fast_forward=fast, timeout_ms=20000)
+                assert result["outcome"] == "guest_time"
+                if fast:
+                    assert result["acceleration"]["method"] == "profile_worker"
+                assert session.screen_text()["text"] == text
+                assert session.frame_probe([])["frame_sha256"] == frame
+                observations.append((text, frame, session.status()["icount"]))
+            assert not folders[-1].exists()
+    assert folders[0] != folders[1] and observations[0] == observations[1]
+    assert list(game.iterdir()) == [binary]
 
 
 @pytest.mark.parametrize("mode", ["v86", None])

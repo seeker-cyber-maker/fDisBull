@@ -11,6 +11,7 @@ directory; the probe never downloads or builds Rust-DOS.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -126,8 +127,11 @@ class RustDOSProbe:
             self._session_directory = tempfile.TemporaryDirectory(prefix='fdisbull-rust-dos-')
         config_args = ['--no-config']
         if self.real_mode or fast:
-            # Both configuration files must stay private to the worker.
-            root = Path(self._session_directory.name).resolve()
+            # Stock Rust-DOS prints a shortened absolute config path on the
+            # guest screen. A content-addressed parent gives the banner a
+            # stable suffix while each process still owns a private tree.
+            settings = ('[emulator]\n' + ('ems=false\n' if self.real_mode else '')).encode('ascii')
+            root = Path(self._session_directory.name).resolve() / hashlib.sha256(settings).hexdigest()
             config = root / ('rust-dos.conf' if fast else 'real.conf')
             if self.game_dir in config.parents:
                 self._session_directory.cleanup()
@@ -150,8 +154,8 @@ class RustDOSProbe:
         arguments.extend(['--log', str(self.log_path)])
         try:
             if self.real_mode or fast:
-                settings = '[emulator]\n' + ('ems=false\n' if self.real_mode else '')
-                config.write_text(settings, encoding='ascii')
+                root.mkdir()
+                config.write_bytes(settings)
             if fast:
                 # A label is inert at the DOS prompt. The bounded WAIT input
                 # keeps launch pacing active without injecting guest keys.

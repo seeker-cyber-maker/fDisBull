@@ -76,6 +76,13 @@ configuration outside the guest mount. Programs that need EMS may behave
 differently. The debugger requires both the status and the stopped CPU to
 report real mode at entry. Later mode changes remain possible.
 
+The DOS startup banner can include the host configuration and mount
+paths. Each private configuration sits beneath a directory named for
+its SHA-256, keeping the displayed suffix stable across fresh launches.
+For text or RGB comparisons, use the same guest directory as well.
+Changing the mount location can change the banner before the first
+instruction runs. The adapter preserves the native pixels and text.
+
 Both CPU environments support both clocks. Use the same environment and
 clock when reopening a checkpoint. A fork selects the recorded environment
 automatically. Neither a saved state nor a launch flag establishes the
