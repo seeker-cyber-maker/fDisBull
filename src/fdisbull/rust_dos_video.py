@@ -19,6 +19,19 @@ def _identity(*fields):
 class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
     _screenshot_barrier_field = "frames_drawn"
 
+    @staticmethod
+    def _pointer_observation(status):
+        """Keep missing native fields distinct from zero and from input requests."""
+        mouse = status.get("mouse")
+        if not isinstance(mouse, dict):
+            mouse = {}
+        x, y, buttons = (mouse.get(k) for k in ("x", "y", "buttons"))
+        position = all(type(v) is int and 0 <= v <= 0xffff for v in (x, y))
+        mask = type(buttons) is int and 0 <= buttons <= 0xff
+        return dict(source="native_status.mouse", position_reported=position, buttons_reported=mask,
+                    guest_xy=[x, y] if position else None, buttons=buttons if mask else None,
+                    state_revision=status.get("state_seq"), guest_consumption_proven=False)
+
     def _display(self, *, require_program=False):
         status = self._raw_status()
         if require_program:

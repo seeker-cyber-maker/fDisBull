@@ -379,6 +379,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         status = self._raw_status()
         return {
             **status,
+            "pointer_observation": self._pointer_observation(status),
             "run": self.run_id,
             "version": self.version["id"],
             "live": not self.closed,

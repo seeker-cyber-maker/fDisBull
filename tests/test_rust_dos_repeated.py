@@ -56,6 +56,16 @@ def test_repeated_refuses_before_dispatch(machine):
     assert int(machine.registers()["ip"], 16) == 0x100 + len(machine._expected_image()) - 4
 
 
+def _match_slices(reference, whole, elements, restart_pcs):
+    # A DOSBox-X CPU slice can stop before the final element. Compare
+    # every observed intermediate state and require all completed operations.
+    assert [row for row in reference if row[0] not in restart_pcs] == whole
+    cursor = 0
+    for row in reference:
+        cursor = elements.index(row, cursor) + 1
+    assert cursor == len(elements)
+
+
 @pytest.mark.skipif(not (os.environ.get("RUST_DOS_BIN") and os.environ.get("FDISBULL_DOSBOX")),
                     reason="requires RUST_DOS_BIN and FDISBULL_DOSBOX")
 def test_paired_rep_copy_fill_and_backwards_copy(tmp_path):
@@ -66,21 +76,33 @@ def test_paired_rep_copy_fill_and_backwards_copy(tmp_path):
     with Project.create(tmp_path / "rep.fdb", target, image="com") as project:
         project.analyze()
         trials = []
-        for backend in ("dosbox", "rust-dos"):
+        for view in ("static", "instruction", "rep-element"):
+            backend = "dosbox" if view == "static" else "rust-dos"
             rust = backend == "rust-dos"
             path = os.environ["RUST_DOS_BIN" if rust else "FDISBULL_DOSBOX"]
             with project.debugger(path, game, backend=backend, deterministic=rust) as d:
-                d.breakpoint("1000:0149", access="w", view="instruction" if rust else "static")
+                d.breakpoint("1000:0148", access="w", length=4, view=view)
                 trial = []
-                for _ in range(3):
-                    assert d.run(timeout_ms=5000)["outcome"] == "breakpoint"
+                for _ in range(7):
+                    assert d.run(timeout_ms=10000)["outcome"] == "breakpoint"
                     regs = d.registers()
                     trial.append((int(regs["instruction_pointer"], 16),
                                   *(int(regs["general"][k], 16) for k in ("ecx", "esi", "edi")),
                                   d.memory("1000:0148", length=4)["hex"]))
+                    if trial[-1][0] == 0x126:
+                        break
                 trials.append(trial)
-        assert trials[0] == trials[1]
-        assert [row[-1] for row in trials[0]] == ["41424378", "34123412", "41424344"]
+        reference, whole, elements = trials
+        assert elements == [
+            (0x10d, 0xabcd0002, 0x141, 0x149, "41424378"),
+            (0x10d, 0xabcd0001, 0x142, 0x14a, "41424378"),
+            (0x10f, 0xabcd0000, 0x143, 0x14b, "41424378"),
+            (0x119, 0xabcd0001, 0x143, 0x148, "41423412"),
+            (0x11b, 0xabcd0000, 0x143, 0x146, "34123412"),
+            (0x124, 0xabcd0001, 0x140, 0x148, "34124344"),
+            (0x126, 0xabcd0000, 0x13e, 0x146, "41424344")]
+        assert whole == [elements[i] for i in (2, 4, 6)]
+        _match_slices(reference, whole, elements, {0x10d, 0x119, 0x124})
 
 
 SEARCH = bytes.fromhex(
@@ -124,20 +146,28 @@ def test_paired_conditional_scans(tmp_path):
     with Project.create(tmp_path / "scan.fdb", target, image="com") as project:
         project.analyze()
         trials = []
-        for backend in ("dosbox", "rust-dos"):
+        for view in ("static", "instruction", "rep-element"):
+            backend = "dosbox" if view == "static" else "rust-dos"
             rust = backend == "rust-dos"
             path = os.environ["RUST_DOS_BIN" if rust else "FDISBULL_DOSBOX"]
             with project.debugger(path, game, backend=backend, deterministic=rust) as d:
-                d.breakpoint("1000:0148", access="r", length=5, view="instruction" if rust else "static")
+                d.breakpoint("1000:0148", access="r", length=5, view=view)
                 trial = []
-                for _ in range(4):
-                    assert d.run(timeout_ms=5000)["outcome"] == "breakpoint"
+                for _ in range(8):
+                    assert d.run(timeout_ms=10000)["outcome"] == "breakpoint"
                     regs = d.registers()
                     trial.append((int(regs["instruction_pointer"], 16),
                                   *(int(regs["general"][k], 16) & 0xffff for k in ("ecx", "esi", "edi"))))
+                    if trial[-1][0] == 0x120:
+                        break
                 trials.append(trial)
-        assert trials[0] == trials[1]
-        assert [row[1] for row in trials[0]] == [2, 2, 2, 2]
+        reference, whole, elements = trials
+        assert elements == [
+            (0x10a, 4, 0x141, 0x149), (0x10a, 3, 0x142, 0x14a), (0x10c, 2, 0x143, 0x14b),
+            (0x115, 4, 0x143, 0x14b), (0x115, 3, 0x143, 0x14a), (0x117, 2, 0x143, 0x149),
+            (0x11f, 2, 0x142, 0x14a), (0x120, 2, 0x142, 0x14c)]
+        assert whole == [elements[i] for i in (2, 5, 6, 7)]
+        _match_slices(reference, whole, elements, {0x10a, 0x115})
 
 
 LOADS = bytes.fromhex(
@@ -180,19 +210,26 @@ def test_paired_repeated_loads_and_empty_strings(tmp_path, program):
                         assert hit["steps"] == 16
                         assert hit["stop_reason"]["data_access"]["mnemonic"] == "MOV"
                     continue
-                for ip, si, eax, direction, data in [
-                    (0x115, 0x183, 0x66778843, "ascending", b"ABC"),
-                    (0x11e, 0x182, 0x66778844, "descending", b"DEF"),
-                    (0x127, 0x186, 0x66774645, "ascending", b"ABCDEF"),
-                    (0x130, 0x17e, 0x66774241, "descending", b"ABCDEF"),
+                for ip, si, values, direction, data in [
+                    (0x115, 0x183, [0x8841, 0x8842, 0x8843], "ascending", b"ABC"),
+                    (0x11e, 0x182, [0x8846, 0x8845, 0x8844], "descending", b"DEF"),
+                    (0x127, 0x186, [0x4241, 0x4443, 0x4645], "ascending", b"ABCDEF"),
+                    (0x130, 0x17e, [0x4645, 0x4443, 0x4241], "descending", b"ABCDEF"),
                 ]:
-                    hit = d.run(timeout_ms=10000)
-                    assert hit["outcome"] == "breakpoint"
-                    regs = d.registers()
-                    assert int(regs["instruction_pointer"], 16) == ip
-                    assert int(regs["general"]["esi"], 16) == 0xaaaa0000 + si
-                    assert int(regs["general"]["eax"], 16) == eax
-                    assert int(regs["general"]["ecx"], 16) == 0xabcd0000
+                    stride = len(data) // 3 * (1 if direction == "ascending" else -1)
+                    remaining = 3
+                    while remaining:
+                        hit = d.run(timeout_ms=10000)
+                        assert hit["outcome"] == "breakpoint"
+                        regs = d.registers()
+                        count = int(regs["general"]["ecx"], 16) - 0xabcd0000
+                        assert 0 <= count < remaining
+                        assert int(regs["instruction_pointer"], 16) == (ip - 2 if count else ip)
+                        assert int(regs["general"]["esi"], 16) == 0xaaaa0000 + si - stride * count
+                        assert int(regs["general"]["eax"], 16) == 0x66770000 + values[2 - count]
+                        if rust:
+                            assert count == 0
+                        remaining = count
                     if rust:
                         op, = hit["stop_reason"]["data_accesses"]
                         assert op["access"] == "r" and op["segment"] == "ds"

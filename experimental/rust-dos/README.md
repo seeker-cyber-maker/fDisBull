@@ -167,6 +167,15 @@ image of the chosen point before submitting the click. For a drag, use
 button lease. The [scene test](../../tests/test_rust_dos_video.py) combines
 pixel and RAM observations with a named action and a checked outcome.
 
+`debug-status` preserves the native `mouse` object and exposes
+`pointer_observation`. Check `position_reported` and `buttons_reported`
+before using `guest_xy` or `buttons`. Stock 1.10.1 at `400c2ee7` reports
+only steering in this object, so the other values remain unknown. The
+[drag test](../../tests/test_rust_dos_input.py) records the DOS driver's
+INT 33h coordinates and button mask in the program itself on both versions.
+An input request uses screenshot pixels and does not prove the guest's
+mouse coordinates.
+
 A deterministic input can return `held: true` while queued. Pass its numeric
 `op` as `operation` to `debug-input-result` after advancing the guest.
 The live session tracks up to 4,096 recent operations. Verify the program's
