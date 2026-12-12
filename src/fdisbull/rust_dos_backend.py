@@ -372,6 +372,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "click_frame": True,
             "click_frame_cell_grid": True,
             "frame_probe": True,
+            "frame_probe_cell_grid": True,
             "scene_actions": True,
             "trace": True,
             "trace_views": {

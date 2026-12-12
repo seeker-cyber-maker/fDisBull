@@ -201,8 +201,32 @@ remain screenshot pixels. The annotation spacing `grid_step` is independent.
 {"id":12,"method":"debug-click-frame","params":{"run":"RUN","x":40,"y":12,"cell_grid":[80,25]}}
 ```
 
+Use the same `cell_grid` with `debug-frame-probe` or the `frame-probe` script
+operation. Each point selects the center of one cell. For a mode 13h
+display, specify the known 320×200 layout. This also works if a backend
+returns a 640×400 capture with doubled pixels.
+
+```jsonl
+{"id":13,"method":"debug-frame-probe","params":{"run":"RUN","points":[[75,107],[107,107]],"cell_grid":[320,200]}}
+```
+
+The result preserves the requested `cell` pair, actual pixel `x` and `y`,
+and raw `rgb` in each sample. With a grid it also reports `rgb6`, the
+high six bits of each channel. For example, the original Snake head
+was [85, 255, 85] in DOSBox-X and [84, 252, 84] in Rust-DOS. Both
+give [21, 63, 21]. This comparison loses the low two bits and cannot
+establish exact RGB equality or identify a palette index.
+
+Rust-DOS samples one checked frame. DOSBox-X first queries the frame
+dimensions, then checks that the session, state revision, mode, frame and
+dimensions still match when the samples arrive. A visible cursor can cover
+game pixels. The [saved Snake route](../../tests/test_rust_dos_portable_snake.py)
+moves it above the board with an extra click, checks the guest mouse event
+count and compares all 600 tile centers to the expected game state. It
+also verifies the game's own mouse coordinates after each control click.
+
 In the [mode 03h comparison](../../tests/test_rust_dos_display_coords.py)
-this targets pixel (324, 200) on a 640×400 Rust-DOS frame and (364, 200)
+the 80×25 click targets pixel (324, 200) on a 640×400 Rust-DOS frame and (364, 200)
 on a 720×400 DOSBox-X frame. Both guest programs report the requested
 cell. Raw INT 33h coordinates differ and an exact cell edge can select
 a neighboring column. The grid is caller-specified. Verify it against the
@@ -650,6 +674,7 @@ and failure handling. Native tests include three repository games.
 | [Five Dice saved script](../../tests/test_rust_dos_portable_dice.py) | Identical commands on DOSBox-X, Rust-DOS V86 and real mode. Twelve 18-byte observations include a rejected fourth roll, scores 29/12/0, total 41 and a separate exit check |
 | [Tic-Tac-Toe](../../tests/test_rust_dos_game_route.py) | Reopened saved script, occupied square refused, 1–0 win repeated after restore |
 | [Snake](../../tests/test_rust_dos_snake.py) | Growth, turn, wall collision, reset and exit in an MZ game |
+| [Snake saved script](../../tests/test_rust_dos_portable_snake.py) | Same keyboard and mouse actions, 36 game bytes and 600 tile centers at eight stops. Six high bits per RGB channel. Separate DOS exit check |
 
 The [two-backend test](../../tests/test_rust_dos_comparison.py) runs the
 same 27 script steps on DOSBox and deterministic Rust-DOS and compares

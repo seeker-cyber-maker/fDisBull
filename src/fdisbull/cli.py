@@ -166,7 +166,7 @@ METHODS = {
     "debug-export-scenes": "Export compatible scene definitions and clean PNG evidence only; scenes,output,[version]",
     "debug-import-scenes": "Atomically import a portable scene bundle with new local IDs; bundle,[version]",
     "debug-scene-observations": "Read persisted checks, collisions and diagnostic captures; [revision,run,limit]",
-    "debug-frame-probe": "Read at most 4096 RGB pixels from one paused display without PNG transfer; run,points",
+    "debug-frame-probe": "Read up to 4096 RGB pixels from one paused display. On DOS, cell_grid=[columns,rows] samples cell centers and adds raw pixel coordinates and six high bits per RGB channel; run,points,[cell_grid]",
     "debug-scene-check": "Check scene identity and optional object availability; run,scene,[object,compact]",
     "debug-scene-assert": "Assert current scene/object or save a diagnostic snapshot; run,scene,[object,compact]",
     "debug-scene-click": "Perform checked real input and verify its bounded outcome; run,scene,object,[handle_popups,timeout_ms,slice_ms,compact]",

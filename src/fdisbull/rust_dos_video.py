@@ -8,6 +8,7 @@ from PIL import Image
 
 from .rust_dos_probe import RustDOSEditConflict, RustDOSProbeError
 from .scenes import SceneSessionMixin
+from .screenshot_grid import describe_probe_cells, probe_centers, validate_probe_cells
 from .screenshot_hooks import ScreenshotHookSessionMixin
 
 
@@ -118,21 +119,27 @@ class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
         del self._mouse_leases[lease]
         return dict(result, lease=lease, consumed=True)
 
-    def frame_probe(self, points):
-        if not isinstance(points, list) or len(points) > 4096:
-            raise ValueError("Probe requires a list of at most 4096 points")
-        for point in points:
-            if (not isinstance(point, (list, tuple)) or len(point) != 2
-                    or any(type(v) is not int or not 0 <= v < 4096 for v in point)):
-                raise ValueError("Invalid frame probe point")
+    def frame_probe(self, points, *, cell_grid=None):
+        if cell_grid is not None:
+            validate_probe_cells(cell_grid, points)
+        else:
+            if not isinstance(points, list) or len(points) > 4096:
+                raise ValueError("Probe requires a list of at most 4096 points")
+            for point in points:
+                if (not isinstance(point, (list, tuple)) or len(point) != 2
+                        or any(type(v) is not int or not 0 <= v < 4096 for v in point)):
+                    raise ValueError("Invalid frame probe point")
         meta, rgb = self._frame()
         samples = []
-        for x, y in points:
+        native = points if cell_grid is None else probe_centers(cell_grid, points, meta)
+        for x, y in native:
             if x >= meta["width"] or y >= meta["height"]:
                 raise ValueError("Probe point outside the captured native frame")
             start = (y * meta["width"] + x) * 3
             samples.append(dict(x=x, y=y, rgb=list(rgb[start:start + 3])))
         result = dict(meta, format="rgb-samples", samples=samples)
+        if cell_grid is not None:
+            result = describe_probe_cells(result, cell_grid, points)
         self._event("frame-probe", result)
         return result
 

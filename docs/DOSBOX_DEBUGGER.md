@@ -269,6 +269,26 @@ Execution breakpoint placement pins the static version and instruction context, 
 
 The current source launches the **original unpatched MZ or explicitly selected COM version** only. It does not silently apply a child project's patches to a game. Use `version:1` when a project's latest version is a child. Runtime evidence remains attached to its launch version and is not copied into patched children.
 
+### Sample the same cells on both DOS backends
+
+When the layout is known, pass `cell_grid=[columns, rows]` to
+`frame_probe` or `click_frame`. This selects the center of each zero-based
+cell. The grid must divide the paused screenshot into whole cells.
+Without a grid, points are native screenshot pixels.
+
+```json
+{"format":"fdisbull-script-1","steps":[
+  {"op":"frame-probe","cell_grid":[320,200],"points":[[37,20]],"as":"sample"}
+]}
+```
+
+On a 320×200 capture the sample is at (37, 20). On a 640×400 capture
+it is at (75, 41). DOSBox-X verifies the same paused revision, frame
+and geometry across the size query and sample. The result preserves
+`samples[0].cell`, the physical `x` and `y`, and the unmodified `rgb` bytes.
+The additional `rgb6` array holds the high six bits of each channel for
+coarser comparisons. See the [Snake example](../experimental/rust-dos/README.md#observe-input-and-frames).
+
 ### Explicit COM profile
 
 Use `fdisbull import GAME.COM PROJECT --image com` (or JSON `import` with `image: "com"`). An extension alone does not identify a COM program; explicit selection is required. Inputs must contain 1–65,280 bytes and cannot have an MZ signature. `--load-segment` identifies the static PSP segment (default `0x1000`). Only the original file bytes are mapped at PSP:0100; the PSP, stack, allocation beyond the file, and later dynamically loaded or overlaid code are not fabricated. Initial SP depends on DOS allocation and is unknown statically. Launch checks CS:IP, the COM startup segment registers, and up to the first 16 file bytes in guest memory; static execution breakpoints separately compare the instruction bytes at placement. The numeric address translation is not evidence that later self-modified or dynamically loaded bytes remain the original code. The selected source hash and original version are required, and long or non-COM guest names use guarded disposable `.COM` aliases. This profile does not statically map additional game executables or resources.

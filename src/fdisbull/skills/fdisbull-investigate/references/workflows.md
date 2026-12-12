@@ -103,6 +103,11 @@ back mounted host files or external services.
   `cell_grid: [80,25]` with zero-based `x` and `y` cell indexes. Check
   the returned pixel target and the guest effect. The two emulators can
   use different character widths and mouse rounding.
+  Use the same grid on `debug-frame-probe` to sample cell centers. For a
+  320×200 DOS game doubled by one backend, compare `samples[i].cell` and
+  `rgb6` across runs. Keep the native `x`, `y` and `rgb` for exact evidence.
+  The six high bits discard color information. A visible mouse cursor can
+  cover a cell, so verify game state independently.
   In draw history compare `first_observed` to the final pause after input
   drains. A single draw count can span two different RGB images.
   Add `--real-mode` to disable EMS and verify real-mode entry. Match both

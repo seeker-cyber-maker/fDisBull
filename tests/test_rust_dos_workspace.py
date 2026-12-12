@@ -88,12 +88,18 @@ def test_native_workspace_pointer_restore(tmp_path, real_mode):
             first, second, outside = [s["rgb"] for s in after["samples"]]
             assert first == second and outside == [0, 0, 0]
             assert first[0] > 100 and max(first[1:]) < 30
+            grid = request("debug-frame-probe", points=[[37, 20]], cell_grid=[320, 200])
+            assert grid["frame_sha256"] == after["frame_sha256"]
+            assert grid["frame_id"] == after["frame_id"]
+            assert grid["samples"] == [dict(x=75, y=41, cell=[37, 20], rgb=second,
+                                            rgb6=[v >> 2 for v in second])]
             return click["op"], after["frame_sha256"]
 
         try:
             launch = receive("launch", True)
             run = launch["run"]
             assert launch["capabilities"]["deterministic"]
+            assert launch["capabilities"]["frame_probe_cell_grid"] is True
             assert launch["capabilities"]["real_mode_requested"] is real_mode
             advance()
             saved = request("debug-save-anchor-stone")

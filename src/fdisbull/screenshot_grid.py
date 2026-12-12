@@ -1,4 +1,4 @@
-"""Optional coordinate annotations, rendered solely from stored screenshot pixels."""
+"""Coordinates for paused display samples, clicks and stored screenshot annotations."""
 import io
 
 from PIL import Image, ImageDraw, ImageFont
@@ -32,6 +32,35 @@ def cell_center(cell_grid, x, y, metadata):
     dx, dy = width // cols, height // rows
     return (x * dx + dx // 2, y * dy + dy // 2,
             dict(column=x, row=y, columns=cols, rows=rows, width=dx, height=dy))
+
+
+def validate_probe_cells(cell_grid, points, *, allow_references=False):
+    """Check literal coordinates before any reads, including saved script preflight."""
+    validate_cell(cell_grid, 0, 0)
+    if allow_references and isinstance(points, str) and points.startswith('$'):
+        return
+    if not isinstance(points, list) or len(points) > 4096:
+        raise ValueError('Probe requires a list of at most 4096 cells')
+    for point in points:
+        if allow_references and isinstance(point, str) and point.startswith('$'):
+            continue
+        if not isinstance(point, (list, tuple)) or len(point) != 2:
+            raise ValueError('Invalid probe cell')
+        validate_cell(cell_grid, *point, allow_references=allow_references)
+
+
+def probe_centers(cell_grid, points, metadata):
+    """Resolve even an empty request against the dimensions of this frame."""
+    if not points:
+        cell_center(cell_grid, 0, 0, metadata)
+    return [list(cell_center(cell_grid, x, y, metadata)[:2]) for x, y in points]
+
+
+def describe_probe_cells(result, cell_grid, points):
+    """Keep the raw sample and its native coordinates alongside the requested cell."""
+    samples = [dict(sample, cell=list(point), rgb6=[v >> 2 for v in sample['rgb']])
+               for point, sample in zip(points, result['samples'], strict=True)]
+    return dict(result, cell_grid=list(cell_grid), samples=samples)
 
 
 def coordinate_grid(data, *, step=32, target=None):
