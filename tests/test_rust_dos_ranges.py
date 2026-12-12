@@ -38,6 +38,9 @@ def test_wide_watch_triggers_once_per_changed_store(tmp_path, real):
                         assert hit["breakpoint_id"] == point["breakpoint_id"]
                         why = hit["stop_reason"]
                         assert why["kind"] == "breakpoint" and why["observation"] == "value_change"
+                        assert hit["stop"]["registers_stage"] == "after-value-change"
+                        assert hit["stop"]["causing_instruction"] is None
+                        assert hit["stop"]["instruction_completed"] is None
                         activity = why["range_change"]
                         assert (activity["before_hex"], activity["after_hex"]) == (prior, data)
                         assert activity["changed_offsets"] == [[2, 3, 4, 5], [3, 4], [7]][index]

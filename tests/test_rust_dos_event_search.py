@@ -10,6 +10,33 @@ from test_rust_dos_history import session_server_fixture as session_server_fixtu
 native = pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
 
 
+@pytest.mark.parametrize("deterministic", [False, True])
+def test_old_trace_contracts_preserve_the_original_timing_and_fetch_limits(deterministic):
+    from fdisbull.debug_semantics import contract
+    from fdisbull.rust_dos_trace import _known_trace_contract
+
+    timed, polled = "rust-dos-deterministic-v1", "rust-dos-debug-v1"
+    profile, wrong = (timed, polled) if deterministic else (polled, timed)
+    previous = dict(format="fdisbull-debug-semantics-1", backend="rust-dos", native_hooks_available=False,
+                    execution_breakpoint_stage="before-instruction",
+                    watchpoint_stage="observed value change, instruction completion unknown",
+                    trace_registers_stage="before-instruction",
+                    trace_completion="observed instruction bytes and registers, completion unknown",
+                    timing=("native guest millisecond boundaries, measured elapsed time, no acceleration"
+                            if deterministic else "polled emulated time with bounded host wait, no acceleration"),
+                    address_context="static DOS addresses use the program entry displacement",
+                    guest_exit_reporting="program_exit stops include child programs, guest_exit returns to the shell")
+    hooks = dict(previous, native_hooks_available=True, hook_dispatch="paused_rpc",
+                 instruction_access_stage="checked scalar operand, native fetch and post-step readback")
+    for value in (previous, hooks, contract("rust-dos", deterministic=deterministic)):
+        original = value.copy()
+        assert _known_trace_contract(value, profile) and _known_trace_contract(value, profile + "-real")
+        assert value == original and not _known_trace_contract(value, wrong)
+        assert not _known_trace_contract(dict(value, trace_completion="retired"), profile)
+        assert not _known_trace_contract(dict(value, native_hooks_available=int(value["native_hooks_available"])), profile)
+        assert not _known_trace_contract(dict(value, extra_key=False), profile)
+
+
 @native
 @pytest.mark.parametrize("deterministic", [False, True])
 @pytest.mark.parametrize("real_mode", [False, True])

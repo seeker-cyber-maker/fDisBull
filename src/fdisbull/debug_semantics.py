@@ -6,12 +6,14 @@ def contract(backend, *, deterministic=False):
         return {'format':'fdisbull-debug-semantics-1','backend':backend,
                 'native_hooks_available':True,
                 'hook_dispatch':'paused_rpc',
-                'instruction_access_stage':'checked scalar operand, native fetch and post-step readback',
+                'instruction_access_stage':'checked operands, native fetch and paused readback unless substituted',
+                'layered_access':'paused substitutions expose original data bytes and consume no native cycles',
+                'rep_restart':'bounded native group with paused CX/IP edits, no interrupt timing guarantee',
                 'execution_breakpoint_stage':'before-instruction',
                 'watchpoint_stage':'observed value change, instruction completion unknown',
                 'trace_registers_stage':'before-instruction',
                 'trace_completion':'observed instruction bytes and registers, completion unknown',
-                'timing':('native guest millisecond boundaries, measured elapsed time, no acceleration'
+                'timing':('native guest millisecond boundaries with optional profile worker, verify observed batching'
                           if deterministic else 'polled emulated time with bounded host wait, no acceleration'),
                 'address_context':'static DOS addresses use the program entry displacement',
                 'guest_exit_reporting':'program_exit stops include child programs, guest_exit returns to the shell'}
@@ -60,6 +62,8 @@ def contract(backend, *, deterministic=False):
 
 
 def normalize_stop(backend,native,*,outcome,stopped_pc=None):
+    if backend == 'rust-dos':
+        return _rust_dos_stop(native, outcome, stopped_pc)
     dos=backend in ('dosbox','dosbox-qemu')
     access=native.get('data_access')
     watch=bool(access) or native.get('kind')=='watchpoint'
@@ -87,6 +91,36 @@ def normalize_stop(backend,native,*,outcome,stopped_pc=None):
         result.update(guest_exit=dict(native['guest_exit']),context='dos-process',
                       registers_stage='after-process-cleanup; target registers unavailable',
                       causing_instruction=None,resume_pc=None,instruction_completed=None)
+    return result
+
+
+def _rust_dos_stop(native, outcome, pc):
+    """Distinguish checked access, value sampling and a paused substitution."""
+    access = native.get('data_access')
+    changed = native.get('observation') == 'value_change' or native.get('kind') == 'watchpoint'
+    trigger = 'watchpoint' if access or changed else outcome
+    result = dict(format='fdisbull-debug-stop-1', trigger=trigger, context='dos-cpu',
+                  native_kind=native.get('native_kind', native.get('kind')),
+                  cpu_mode=native.get('cpu_mode'), causing_instruction=None, resume_pc=pc,
+                  instruction_completed=None, registers_stage='stopped; stage unknown')
+    if outcome in ('guest_exit', 'guest_tsr', 'program_exit') and isinstance(native.get('exit'), dict):
+        result.update(context='dos-process', resume_pc=None,
+                      registers_stage='after-process-cleanup; target registers unavailable')
+        result['program_exit' if outcome == 'program_exit' else 'guest_exit'] = dict(native['exit'])
+    elif access:
+        substituted = access.get('native_fetch') is False
+        result.update(causing_instruction=access.get('instruction'), native_fetch=access.get('native_fetch'),
+                      hardware_bus_observed=False, evidence=access.get('evidence'),
+                      registers_stage='after-paused-substitution' if substituted else 'after-access')
+        if access.get('rep_restart'):
+            result.update(native_restart=False, registers_stage='after-REP-group-and-paused-restart')
+    elif changed:
+        # The watched value can change in the emulator's interrupt handlers.
+        # The stopped PC does not tell us which instruction wrote the value.
+        result.update(registers_stage='after-value-change', hardware_bus_observed=False)
+    elif trigger == 'breakpoint':
+        result.update(registers_stage='before-instruction', instruction_completed=False,
+                      causing_instruction=pc)
     return result
 
 

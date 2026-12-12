@@ -128,10 +128,13 @@ class RustDOSTraceMixin:
         return "verified" if observed == expected else "modified"
 
     @_locked
-    def trace(self, name="trace.json", *, count=512, timeout_ms=10000, fast_forward=False):
+    def trace(self, name="trace.json", *, count=512, timeout_ms=10000, fast_forward=False, view="native"):
         self._require_native_execution()
         self._require_no_ranges()
-        self._require_direct_fetch()
+        if view not in ("native", "layered"):
+            raise ValueError("Rust-DOS trace view must be native or layered")
+        if view == "native":
+            self._require_direct_fetch()
         if type(count) is not int or not 1 <= count <= 10000:
             raise ValueError("count must be between 1 and 10000")
         if type(timeout_ms) is not int or not 1 <= timeout_ms <= 600000:
@@ -146,6 +149,9 @@ class RustDOSTraceMixin:
         if self.probe._request_deadline is not None:
             deadline = min(deadline, self.probe._request_deadline)
         with self.probe.request_budget(deadline):
+            if view == "layered":
+                from .rust_dos_layer_trace import trace_layers
+                return trace_layers(self, name, count, deadline, fast_forward)
             if getattr(self, "real_mode", False):
                 step, raw = self._record_real_fetches(count, deadline)
             else:
@@ -282,6 +288,28 @@ def _native_hex(entry, name, digits):
     return int(value, 16)
 
 
+def _known_trace_contract(record, profile):
+    """Accept exact historical descriptions without upgrading the original evidence."""
+    if not isinstance(record, dict) or type(record.get("native_hooks_available")) is not bool:
+        return False
+    timed = profile.startswith("rust-dos-deterministic-")
+    current = contract("rust-dos", deterministic=timed)
+    if record == current:
+        return True
+    # Earlier versions recorded debugger capabilities alongside the fetch
+    # contract. These releases had the same per-fetch evidence requirements.
+    legacy = {k: v for k, v in current.items() if k not in ("layered_access", "rep_restart")}
+    legacy["instruction_access_stage"] = "checked scalar operand, native fetch and post-step readback"
+    if timed:
+        legacy["timing"] = "native guest millisecond boundaries, measured elapsed time, no acceleration"
+    if record == legacy:
+        return True
+    legacy.pop("hook_dispatch")
+    legacy.pop("instruction_access_stage")
+    legacy["native_hooks_available"] = False
+    return record == legacy
+
+
 def event_document(project, document, mapping):
     """Rebuild event-search input from owned native evidence, never the labels."""
     from .rust_dos_image import RustDOSImageMixin
@@ -297,8 +325,7 @@ def event_document(project, document, mapping):
                                "rust-dos-debug-v1-real", "rust-dos-deterministic-v1-real")
             or not isinstance(pc, str) or not re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{4}", pc)
             or document.get("backend") != "rust-dos"
-            or document.get("observation_contract") != contract(
-                "rust-dos", deterministic=profile.startswith("rust-dos-deterministic-"))):
+            or not _known_trace_contract(document.get("observation_contract"), profile)):
         raise ValueError("Rust-DOS event search requires an owned DOS program entry and trace contract")
     image = RetainedImage()
     image.project = project

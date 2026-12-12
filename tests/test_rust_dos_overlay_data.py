@@ -157,6 +157,10 @@ def test_layered_points_match_data_and_next_execution_with_restore(tmp_path):
         hit = d.step(10)
         assert hit["steps"] == 1 and not hit["completed"] and hit["native_steps"] == 0
         assert hit["status"]["icount"] == initial["icount"]
+        assert hit["stop"]["source"] == "paused_substitution" and not hit["stop"]["native_fetch"]
+        assert hit["stop"]["registers_stage"] == "after-paused-substitution"
+        assert hit["stop"]["native_kind"] is None and "native_stop" not in hit
+        assert int(hit["stop"]["resume_pc"]["offset"], 16) == 0x103
         why = hit["stop_reason"]
         assert why["breakpoint_ids"] == [original["breakpoint_id"], target["breakpoint_id"]]
         assert why["execution_boundary"]["execution_bytes"] == "a38001"

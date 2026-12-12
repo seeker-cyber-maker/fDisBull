@@ -14,18 +14,37 @@ _OPS = {
 _DF = 0x400
 
 
+def string_form(data):
+    """Recognize exact 16-bit address forms, including either 66/REP order."""
+    name = _OPS.get(data[-1]) if data else None
+    if not name:
+        return None
+    prefix = data[:-1]
+    if name in ("CLD", "STD"):
+        return (name, 0, None) if not prefix else None
+    width = 1 if name.endswith("B") else 2
+    if 0x66 in prefix:
+        if width != 2:
+            return None
+        prefix = prefix.replace(b"\x66", b"", 1)
+        name, width = name[:-1] + "D", 4
+    if not prefix:
+        return name, width, None
+    if prefix == b"\xf3" or prefix == b"\xf2" and name.startswith(("CMPS", "SCAS")):
+        return name, width, prefix[0]
+    return None
+
+
 def string_plan(session, ins, data, regs, raw):
     """Return ordered access predictions and the complete expected register state."""
     if not ins.is_string_instruction and ins.mnemonic not in (ix.Mnemonic.CLD, ix.Mnemonic.STD):
         return None
-    compare = data[-1] in (0xa6, 0xa7, 0xae, 0xaf)
-    repeat = len(data) == 2 and (
-        (data[0] == 0xf3 and data[1] in (0xa4, 0xa5, 0xaa, 0xab, 0xac, 0xad))
-        or (compare and data[0] in (0xf2, 0xf3)))
-    name = _OPS.get(data[-1]) if len(data) == 1 or repeat else None
-    if (not name or ins.len != len(data) or ins.code_size != ix.CodeSize.CODE16
-            or ins.mnemonic != getattr(ix.Mnemonic, name)):
+    form = string_form(data)
+    if (not form or ins.len != len(data) or ins.code_size != ix.CodeSize.CODE16
+            or ins.mnemonic != getattr(ix.Mnemonic, form[0])):
         raise UnqualifiedBoundary("Unsupported string operation or prefix")
+    name, width, repeat = form
+    compare = name.startswith(("CMPS", "SCAS"))
     system = raw.get("system") or {}
     mode = system.get("mode")
     try:
@@ -43,7 +62,6 @@ def string_plan(session, ins, data, regs, raw):
         expected["eflags"] = regs["eflags"] & ~_DF if name == "CLD" else regs["eflags"] | _DF
         return [], expected
 
-    width = 1 if name.endswith("B") else 2
     count = regs["ecx"] & 0xffff if repeat else 1
     if count == 0:
         # No address is consumed. The caller still checks the native fetch,
@@ -86,7 +104,7 @@ def string_plan(session, ins, data, regs, raw):
                                 first_offset=start, stop_unit="instruction")
         expected[index] += delta
     if compare:
-        _compare(operands, expected, regs, width, count, delta, data[0] if repeat else None)
+        _compare(operands, expected, regs, width, count, delta, repeat)
     if name.startswith("LODS"):
         # Snapshots are in ascending memory order, even with DF set.
         last = value[-width:] if delta > 0 else value[:width]

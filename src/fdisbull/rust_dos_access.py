@@ -17,7 +17,7 @@ from .rust_dos_trace import _native_hex
 
 
 _MAX_STEPS = 128
-_ACCESS_VIEWS = {"instruction": None, "layered": None, "dosbox-rep": 4, "rep-element": 1}
+_ACCESS_VIEWS = {"instruction": None, "layered": None, "dosbox-rep": 4, "rep-element": 1, "rep-boundary": None}
 _NAMES = {value: key.lower() for key, value in vars(ix.Register).items() if key.isupper()}
 _HIGH_BYTES = {ix.Register.AH, ix.Register.BH, ix.Register.CH, ix.Register.DH}
 _IMMEDIATES = {ix.OpKind.IMMEDIATE8, ix.OpKind.IMMEDIATE16, ix.OpKind.IMMEDIATE32,
@@ -46,7 +46,7 @@ _SHIFTS = {ix.Mnemonic.SHL, ix.Mnemonic.SHR, ix.Mnemonic.SAR, ix.Mnemonic.ROL,
            ix.Mnemonic.ROR, ix.Mnemonic.RCL, ix.Mnemonic.RCR}
 
 
-def _memory_operand(memory, modes, regs, raw):
+def _memory_operand(memory, modes, regs, raw, *, table=False):
     """Resolve one explicit operand using the stopped 16-bit segment cache."""
     size = ix.MemorySizeExt.size(memory.memory_size)
     segment = _NAMES[memory.segment]
@@ -56,7 +56,14 @@ def _memory_operand(memory, modes, regs, raw):
         raise UnqualifiedBoundary("Unsupported data address, segment, width or access mode")
     _segment(raw, segment, regs[segment])
     offset = memory.displacement
+    if table and (memory.base != ix.Register.BX or memory.index != ix.Register.AL or size != 1 or offset):
+        raise UnqualifiedBoundary("Unexpected XLAT table address")
     for reg in (memory.base, memory.index):
+        if table and reg == ix.Register.AL:
+            offset += regs["eax"] & 0xff
+            if offset > 0xffff:
+                raise UnqualifiedBoundary("XLAT index would wrap the DOS offset")
+            continue
         if reg != ix.Register.NONE:
             if reg not in (ix.Register.BX, ix.Register.BP, ix.Register.SI, ix.Register.DI) or memory.scale != 1:
                 raise UnqualifiedBoundary("Unsupported data address register")
@@ -147,7 +154,7 @@ def _implicit_plan(session, ins, data, regs, raw):
     if ins.code in _FAR_WORD:
         from .rust_dos_far import far_plan
         return far_plan(session, ins, data, regs, raw)
-    if ins.mnemonic in (ix.Mnemonic.LEA, ix.Mnemonic.LEAVE):
+    if ins.mnemonic in (ix.Mnemonic.LEA, ix.Mnemonic.ENTER, ix.Mnemonic.LEAVE):
         from .rust_dos_frame import frame_plan
         return frame_plan(session, ins, data, regs, raw)
     if ins.code in (ix.Code.CALL_RM16, ix.Code.JMP_RM16, ix.Code.PUSH_RM16, ix.Code.POP_RM16):
@@ -163,10 +170,7 @@ def _implicit_plan(session, ins, data, regs, raw):
         if plan is not None:
             operand, expected = plan
             return (operand if isinstance(operand, list) else [operand]), expected
-    if ins.mnemonic in (ix.Mnemonic.MOVSB, ix.Mnemonic.MOVSW, ix.Mnemonic.LODSB,
-                        ix.Mnemonic.LODSW, ix.Mnemonic.STOSB, ix.Mnemonic.STOSW,
-                        ix.Mnemonic.CMPSB, ix.Mnemonic.CMPSW, ix.Mnemonic.SCASB,
-                        ix.Mnemonic.SCASW, ix.Mnemonic.CLD, ix.Mnemonic.STD):
+    if ins.is_string_instruction or ins.mnemonic in (ix.Mnemonic.CLD, ix.Mnemonic.STD):
         from .rust_dos_strings import string_plan
         return string_plan(session, ins, data, regs, raw)
     return None
@@ -255,8 +259,36 @@ class RustDOSAccessMixin:
             raise ValueError("Instruction access requires conventional RAM above the BIOS data area")
         return query, project, linear, verification
 
+    def _rep_boundaries(self, requested):
+        """Bind count cuts to analyzed, relocated REP instruction bytes."""
+        if not isinstance(requested, list) or not 1 <= len(requested) <= _MAX_STEPS:
+            raise ValueError("rep_boundaries requires 1..128 address and remaining_cx pairs")
+        seen = set()
+        sites = {}
+        for pair in requested:
+            if (not isinstance(pair, dict) or set(pair) != {"address", "remaining_cx"}
+                    or not isinstance(pair["address"], str) or type(pair["remaining_cx"]) is not int
+                    or not 1 <= pair["remaining_cx"] < 256):
+                raise ValueError("Invalid REP boundary definition")
+            address = pair["address"]
+            remaining = pair["remaining_cx"]
+            if address not in sites:
+                _, project, _, verified = self._access_mapping(address, None, "x", 1, "rep-boundary")
+                data = bytes.fromhex(verified["runtime_bytes"])
+                from .rust_dos_strings import string_form
+                form = string_form(data)
+                if not form or form[2] is None:
+                    raise ValueError("REP boundary requires an analyzed repeated byte, word or dword string instruction")
+                sites[address] = project, form[1]
+            pc, width = sites[address]
+            if (pc, remaining) in seen or width * (remaining + 1) > 256:
+                raise ValueError("Duplicate or out-of-range REP boundary")
+            seen.add((pc, remaining))
+        return [dict(address=hex(pc), remaining_cx=cx)
+                for pc, cx in sorted(seen, key=lambda item: (item[0], -item[1]))]
+
     @_locked
-    def _access_breakpoint(self, address, *, cs, access, length, view):
+    def _access_breakpoint(self, address, *, cs, access, length, view, rep_boundaries=None):
         if access not in ("r", "w", "rw", "x") or type(length) is not int or not 1 <= length <= 256:
             raise ValueError("Instruction access requires r, w, rw or x and a length of 1..256")
         if any(point["view"] != view for point in self._access_points.values()):
@@ -270,6 +302,15 @@ class RustDOSAccessMixin:
         item = dict(breakpoint_id=identifier, address=query, linear=linear, length=length,
                     access=access, view=view, project_address=hex(project) if project is not None else None,
                     hardware_bus_observed=False, **verification)
+        params = dict(address=address, cs=cs, length=length, access=access, view=view)
+        if view == "rep-boundary":
+            first = next(iter(self._access_points.values()), {})
+            saved = first.get("rep_boundaries")
+            plan = self._rep_boundaries(saved if rep_boundaries is None else rep_boundaries)
+            if saved is not None and plan != saved:
+                raise ValueError("Use one REP boundary plan for all points")
+            params["rep_boundaries"] = plan
+            item["rep_boundaries"] = plan
         result = dict(item, run=self.run_id, backend=self.backend_name, breakpoints=[item.copy()],
                       max_steps=_MAX_STEPS, stop_semantics="checked operands and native instruction transition")
         if view == "layered":
@@ -278,8 +319,12 @@ class RustDOSAccessMixin:
         if _ACCESS_VIEWS[view]:
             result.update(stop_semantics="checked REP groups with paused CX/IP edits",
                           native_restart=False, rep_group_size=_ACCESS_VIEWS[view])
+        if view == "rep-boundary":
+            result.update(stop_semantics="requested remaining CX with checked native groups and paused CX/IP edits",
+                          native_restart=False, timing_reproduced=False)
+            result = deepcopy(result)
         self._event("breakpoint" if access == "x" else "data-breakpoint", result)
-        item["params"] = deepcopy(dict(address=address, cs=cs, length=length, access=access, view=view))
+        item["params"] = deepcopy(params)
         self._access_points[identifier] = item
         return result
 
@@ -339,8 +384,9 @@ class RustDOSAccessMixin:
         """
         regs = before["registers"]
         pc = regs["cs"] * 16 + regs["eip"]
+        length = len(bytes.fromhex(before["execution_bytes"]))
         for op in operands:
-            if ("w" in op["access"] and op["linear"] < pc + 2
+            if ("w" in op["access"] and op["linear"] < pc + length
                     and pc < op["linear"] + op["length"]):
                 raise UnqualifiedBoundary("REP restart would overwrite its own instruction")
         if time.monotonic() >= deadline:
@@ -370,7 +416,7 @@ class RustDOSAccessMixin:
             repeat = operands[0].get("repeat")
             if repeat and bool(after["eflags"] & 0x40) != (repeat == "repe"):
                 raise UnqualifiedBoundary("REP comparison terminated before the restart")
-            if (after["ecx"] != regs["ecx"] & 0xffff0000 or after["eip"] != regs["eip"] + 2
+            if (after["ecx"] != regs["ecx"] & 0xffff0000 or after["eip"] != regs["eip"] + length
                     or any(raw.get(k) != step[k] for k in ("state_seq", "stop_seq"))):
                 raise UnqualifiedBoundary("REP group did not consume its bounded count")
             resume = dict(ecx=regs["ecx"] - limit, eip=regs["eip"])
@@ -419,7 +465,18 @@ class RustDOSAccessMixin:
             if old.hex() != operand["before_hex"]:
                 raise UnqualifiedBoundary("Instruction operand changed before dispatch")
             snapshots.append((operand, location, old))
-        if rep_limit and operands and operands[0].get("repeat_count", 0) > rep_limit:
+        if isinstance(rep_limit, list) and operands and operands[0].get("repeat_count"):
+            # Only cut between two visits the original instruction would make.
+            # REPE/REPNE may finish with CX still positive.
+            count = regs["ecx"] & 0xffff
+            final = count - operands[0]["repeat_count"]
+            for boundary in rep_limit:
+                remaining_cx = boundary["remaining_cx"]
+                if boundary["address"] == before["project_address"] and final < remaining_cx < count:
+                    status, visited = self._rep_group(before, operands, deadline, count - remaining_cx)
+                    visited[0]["rep_restart"].update(requested_boundary=boundary.copy(), timing_reproduced=False)
+                    return status, visited
+        elif type(rep_limit) is int and operands and operands[0].get("repeat_count", 0) > rep_limit:
             # DOSBox-X finishes the fifth byte of STOSB in the same group.
             if not (rep_limit == 4 and ins.mnemonic == ix.Mnemonic.STOSB and operands[0]["repeat_count"] == 5):
                 return self._rep_group(before, operands, deadline, rep_limit)
@@ -477,6 +534,8 @@ class RustDOSAccessMixin:
             status = self._access_admit()
             start = self._guest_ns(status)
             view = next(iter(self._access_points.values()))["view"]
+            grouping = (next(iter(self._access_points.values()))["rep_boundaries"]
+                        if view == "rep-boundary" else _ACCESS_VIEWS[view])
             restarts = []
             substitutions = []
             stop = None
@@ -487,12 +546,13 @@ class RustDOSAccessMixin:
                 if (before["state_seq"] != status["state_seq"] or before["stop_seq"] != status["stop_seq"]
                         or status.get("breakpoints") != 0 or status.get("watchpoints") != 0):
                     raise UnqualifiedBoundary("Instruction access lost isolated execution")
-                if view == "layered" and before["execution_bytes"] != before["ram_bytes"]:
+                substitute = view == "layered" and before["execution_bytes"] != before["ram_bytes"]
+                if substitute:
                     status, receipt = self._apply_substitution(before)
                     substitutions.append(receipt)
                     operands = receipt["data_accesses"]
                 else:
-                    status, operands = self._access_transition(before, deadline, rep_limit=_ACCESS_VIEWS[view])
+                    status, operands = self._access_transition(before, deadline, rep_limit=grouping)
                 if operands and "rep_restart" in operands[0]:
                     restarts.append(operands[0]["rep_restart"])
                 elapsed = self._guest_ns(status) - start
@@ -513,12 +573,15 @@ class RustDOSAccessMixin:
                       fast_forward_requested=fast_forward, fast_forward_effective=False,
                       status=status, hook_hits=[], stop_reason=stop,
                       access_view=view, rep_restarts=restarts)
+        if view == "rep-boundary":
+            result.update(rep_boundaries=deepcopy(grouping), timing_reproduced=False, native_restart=False)
         if view == "layered":
             result.update(substitutions=substitutions, native_steps=count - len(substitutions),
+                          last_transition="paused_substitution" if substitute else "native_step",
                           native_fetch_overlay=False, layer_generation=getattr(self, "_layer_generation", 0))
         if stop:
             result["breakpoint_id"] = stop["breakpoint_id"]
         if requested is not None:
             result.update(completed=count == requested, reason=outcome, requested_steps=requested)
-        self._event("step" if requested is not None else "run", result)
+        self._execution_event("step" if requested is not None else "run", result)
         return result

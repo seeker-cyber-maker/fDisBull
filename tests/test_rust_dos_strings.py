@@ -52,7 +52,7 @@ def test_copy_operands_and_reverse_load_store(machine):
 
 
 @pytest.mark.parametrize("code", [
-    "f3 ac", "f2 aa", "26 ac", "67 ad", "66 a5", "f3 fc", "66 a7", "67 ae",
+    "f3 ac", "f2 aa", "26 ac", "67 ad", "66 66 a5", "f3 fc", "67 66 a7", "67 ae",
 ])
 def test_rejects_unqualified_variants(code):
     data = bytes.fromhex(code)

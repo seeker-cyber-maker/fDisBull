@@ -26,7 +26,7 @@ PAIRED = pytest.mark.skipif(not (os.environ.get("RUST_DOS_BIN") and os.environ.g
                             reason="requires RUST_DOS_BIN and FDISBULL_DOSBOX")
 
 
-def _trial(project, game, mode, end_ip, view="dosbox-rep"):
+def _trial(project, game, mode, end_ip, view="dosbox-rep", *, boundaries=None):
     rust = mode != "dosbox"
     backend = "rust-dos" if rust else "dosbox"
     binary = os.environ["RUST_DOS_BIN" if rust else "FDISBULL_DOSBOX"]
@@ -34,7 +34,8 @@ def _trial(project, game, mode, end_ip, view="dosbox-rep"):
     with project.debugger(binary, game, backend=backend, deterministic=rust, real_mode=mode == "real") as d:
         if rust:
             assert d.registers()["native_cpu_mode"] == mode
-        point = d.breakpoint("1000:0180", access="rw", length=64, view=view if rust else "static")
+        extra = {} if boundaries is None else {"rep_boundaries": boundaries}
+        point = d.breakpoint("1000:0180", access="rw", length=64, view=view if rust else "static", **extra)
         for _ in range(32):
             result = d.run(timeout_ms=8000)
             assert result["outcome"] == "breakpoint"
@@ -49,7 +50,15 @@ def _trial(project, game, mode, end_ip, view="dosbox-rep"):
                 if result["rep_restarts"]:
                     restart, = result["rep_restarts"]
                     assert hit["stop_unit"] == "rep_group" and hit["rep_restart"] == restart
-                    size = 1 if view == "rep-element" else 4
+                    assert result["stop"]["registers_stage"] == "after-REP-group-and-paused-restart"
+                    assert not result["stop"]["native_restart"]
+                    if view == "rep-boundary":
+                        assert not result["timing_reproduced"] and not restart["timing_reproduced"]
+                        assert restart["requested_boundary"] == {
+                            "address": hex(0x10000 + ip), "remaining_cx": values[2]}
+                        size = restart["original_cx"] - values[2]
+                    else:
+                        size = 1 if view == "rep-element" else 4
                     assert restart["executed"] == size and restart["native_restart"] is False
                     assert restart["remaining_cx"] == values[2] == restart["original_cx"] - size
                     assert restart["restart_ip"] == ip
@@ -94,6 +103,12 @@ def test_mixed_stop_sequences_including_restarts(tmp_path):
         elements = _trial(project, game, "v86", 0x11b, "rep-element")
         assert len(elements) == 20
         _check_reference(reference, grouped, elements, {0x120, 0x12b})
+        # Use only the PC and remaining count of intermediate stops as
+        # input. Verify the full observed state, including 64 bytes of RAM.
+        cuts = [dict(address=f"1000:{ip:04x}", remaining_cx=regs[2])
+                for ip, regs, _ in reference if ip in (0x120, 0x12b)]
+        for mode in ("v86", "real"):
+            assert _trial(project, game, mode, 0x11b, "rep-boundary", boundaries=cuts) == reference
 
 
 @PAIRED
@@ -201,3 +216,61 @@ def test_rep_group_rejects_drift_after_temporary_count_limit(machine, monkeypatc
     with pytest.raises(UnqualifiedBoundary, match="initial operand prediction"):
         d.run(timeout_ms=5000)
     assert d.closed and d.probe.returncode is not None
+
+
+@pytest.mark.parametrize("machine", [REVERSE], indirect=True)
+def test_count_boundaries_restore_and_do_not_extend_early_compare(machine):
+    d = machine
+    cuts = [dict(address="1000:0116", remaining_cx=3), dict(address="0x10116", remaining_cx=8),
+            dict(address="1000:0120", remaining_cx=1), dict(address="1000:0120", remaining_cx=6)]
+    point = d.breakpoint("1000:0180", access="rw", length=64, view="rep-boundary", rep_boundaries=cuts)
+    assert not point["native_restart"] and not point["timing_reproduced"]
+    point["rep_boundaries"].clear()  # No mutable bindings escape the adapter.
+    cuts[0]["remaining_cx"] = 0
+    other = d.breakpoint("1000:0116", access="x", view="rep-boundary")
+    assert [p["remaining_cx"] for p in other["rep_boundaries"]] == [8, 3, 6, 1]
+    assert d.run()["rep_restarts"] == []  # Arrival at the copy before its first element.
+    d.delete_breakpoint(other)
+    saved = d.save_experiment("cx", script={"format": "fdisbull-script-1", "backend": "rust-dos",
+                                           "steps": [{"op": "run", "expect": "breakpoint"}]})
+    for trial in range(2):
+        if trial:
+            binding = d.restore_experiment(saved["artifact"])["controls"]["breakpoints"][point["breakpoint_id"]]
+            assert binding["breakpoint_id"] != point["breakpoint_id"]
+            assert binding["rep_boundaries"] == other["rep_boundaries"]
+        for ip, count, visited, restart in [(0x116, 8, 1, True), (0x116, 3, 5, True), (0x118, 0, 3, False),
+                                             (0x120, 6, 3, True), (0x122, 3, 3, False)]:
+            stop = d.run(timeout_ms=10000)
+            regs = d.registers()
+            assert (int(regs["ip"], 16), int(regs["ecx"], 16)) == (ip, 0xabcd0000 + count)
+            assert stop["stop_reason"]["data_access"]["repeat_count"] == visited
+            assert bool(stop["rep_restarts"]) == restart
+            assert stop["native_restart"] is False and stop["timing_reproduced"] is False
+
+
+@pytest.mark.parametrize("machine", [REVERSE], indirect=True)
+def test_unqualified_count_plan_is_refused_before_installation(machine):
+    d = machine
+    before = d.status()
+    def point(**options):
+        return d.breakpoint("1000:0180", access="rw", length=64, **options)
+
+    plan = [dict(address="1000:0116", remaining_cx=8)]
+    with pytest.raises(ValueError, match="requires"):
+        point(view="instruction", rep_boundaries=plan)
+    for cuts in (None, [], plan * 129, plan * 2, [{"address": "1000:0116"}],
+                 [dict(address="1000:0116", remaining_cx=True)],
+                 [dict(address="1000:0116", remaining_cx=0)],
+                 [dict(address="1000:0116", remaining_cx=256)],
+                 [dict(address="1000:0100", remaining_cx=2)],
+                 [dict(address="lin:0x9000", remaining_cx=2)],
+                 plan + [dict(address="0x10116", remaining_cx=8)]):
+        with pytest.raises(ValueError):
+            point(view="rep-boundary", rep_boundaries=cuts)
+    assert not d._access_points
+    point(view="rep-boundary", rep_boundaries=plan)
+    with pytest.raises(ValueError, match="one REP"):
+        point(view="rep-boundary", rep_boundaries=[dict(address="1000:0116", remaining_cx=3)])
+    assert len(d._access_points) == 1
+    after = d.status()
+    assert all(before[k] == after[k] for k in ("icount", "state_seq", "stop_seq"))

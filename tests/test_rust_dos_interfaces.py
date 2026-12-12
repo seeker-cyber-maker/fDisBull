@@ -111,3 +111,58 @@ def test_native_foreground_access_and_restore(tmp_path):
         assert send("debug-status", ok=False)["type"] == "ValueError"
     finally:
         workspace.close()
+
+
+@pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
+def test_foreground_rep_count_boundaries_preserve_native_stop_and_restore(tmp_path):
+    game = tmp_path / "guest"
+    game.mkdir()
+    program = game / "COPY.COM"
+    program.write_bytes(bytes.fromhex("be4001 bf4801 b90500 f3a4 ebfe").ljust(64, b"\0")
+                        + b"HELLO...xxxxx")
+    db = tmp_path / "copy.fdb"
+    with Project.create(db, program, image="com") as project:
+        project.analyze()
+
+    workspace = DebugWorkspace()
+    params = {}
+
+    def call(method, **kwargs):
+        payload = dict(method=method, id=method, params={**params, **kwargs})
+        response = respond(json.loads(json.dumps(payload)), str(db), workspace)
+        assert response["ok"] and response["id"] == method, response
+        return response["result"]
+
+    try:
+        launch = call("debug-launch", backend="rust-dos", deterministic=True,
+                      executable=os.environ["RUST_DOS_BIN"], game_dir=str(game))
+        params["run"] = launch["run"]
+        point = call("debug-breakpoint", address="1000:0148", length=5, access="w", view="rep-boundary",
+                     rep_boundaries=[dict(address="1000:0109", remaining_cx=2)])
+        assert not point["timing_reproduced"] and point["rep_boundaries"] == [
+            {"address": "0x10109", "remaining_cx": 2}]
+        plan = {"format": "fdisbull-script-1", "backend": "rust-dos", "steps": [
+            {"op": "run", "as": "cut", "expect": "breakpoint"},
+            {"op": "assert", "value": "$cut.stop.trigger", "equals": "watchpoint"},
+            {"op": "assert", "value": "$cut.stop.native_restart", "equals": False},
+            {"op": "assert", "value": "$cut.native_stop.reason", "equals": "step"},
+            {"op": "memory", "address": "1000:0148", "length": 5, "as": "first"},
+            {"op": "assert", "value": "$first.hex", "equals": b"HELxx".hex()},
+            {"op": "step", "count": 1, "as": "end"},
+            {"op": "assert", "value": "$end.stop.registers_stage", "equals": "after-access"}]}
+        baseline = call("debug-save-experiment", name="partial REP", script=plan)
+        for n in range(2):
+            if n:
+                binding = call("debug-restore-experiment", experiment=baseline["artifact"])
+                replacement = binding["controls"]["breakpoints"][point["breakpoint_id"]]
+                assert replacement["rep_boundaries"] == point["rep_boundaries"]
+                assert replacement["breakpoint_id"] != point["breakpoint_id"]
+            report = call("debug-script", script=plan, timeout_ms=20000)
+            assert report["ok"], report["error"]
+            cut = report["steps"][0]["result"]
+            assert cut["stop"]["native_fetch"] is True and cut["native_restart"] is False
+            assert cut["rep_restarts"][0]["remaining_cx"] == 2
+            assert call("debug-memory", address="1000:0148", length=5)["hex"] == b"HELLO".hex()
+        assert call("debug-stop")["process_reaped"]
+    finally:
+        workspace.close()

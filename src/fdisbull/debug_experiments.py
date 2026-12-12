@@ -96,7 +96,9 @@ def _trace_event(event):
     result = {key: event[key] for key in (
         'project_address', 'project_segmented_address', 'address', 'instruction',
         'bytes', 'ram_bytes', 'execution_bytes', 'registers', 'register_changes', 'completed',
-        'cpu_mode', 'code_bits', 'stack_bits') if key in event}
+        'cpu_mode', 'code_bits', 'stack_bits', 'native_fetch') if key in event}
+    if event.get('native_fetch') is False and 'substitution' in event:
+        result['data_accesses'] = event['substitution']['data_accesses']
     if isinstance(event.get('address'), dict) and event.get('execution_bytes'):
         from iced_x86 import Decoder
         from .debug_semantics import trace_decode_bits
@@ -401,8 +403,15 @@ class ExperimentSessionMixin:
                 data = bytes(row['data'])
                 if hashlib.sha256(data).hexdigest() != row['sha256']:
                     raise ValueError('Stored trace hash mismatch')
+                stored = json.loads(data)
+                semantics = document['trace_semantics']
+                if result.get('kind') == 'layer-trace' and getattr(self, 'backend_name', None) == 'rust-dos':
+                    from .rust_dos_layer_trace import SEMANTICS
+                    if stored.get('trace_semantics') != SEMANTICS:
+                        raise ValueError('Missing layered trace semantics')
+                    semantics = SEMANTICS
                 trial['traces'].append({'step': record['index'], 'artifact': result['artifact'],
-                                        'events': json.loads(data)['events'], 'semantics': document['trace_semantics']})
+                                        'events': stored['events'], 'semantics': semantics})
             if record['op'] in ('screenshot', 'click-frame') and result:
                 frame = result['frame'] if record['op'] == 'click-frame' else result
                 trial['screenshots'].append({'step': record['index'], 'artifact': frame['artifact'], 'sha256': frame['sha256']})

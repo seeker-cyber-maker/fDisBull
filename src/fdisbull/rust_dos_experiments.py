@@ -83,6 +83,10 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
             if (not isinstance(params, dict) or item["breakpoint_id"] != key
                     or any(params.get(k) != item[k] for k in ("access", "length", "view"))):
                 raise ValueError("Untracked Rust-DOS instruction access definition")
+            if item["view"] == "rep-boundary" and (
+                    params.get("rep_boundaries") != item.get("rep_boundaries")
+                    or self._rep_boundaries(params["rep_boundaries"]) != item["rep_boundaries"]):
+                raise ValueError("Rust-DOS REP boundary definition changed")
             query, project, linear, verification = self._access_mapping(
                 params["address"], params["cs"], params["access"], params["length"], params["view"])
             if (query != item["address"] or linear != item["linear"]
@@ -202,6 +206,10 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
             for field in ("req", "state_seq", "stop_seq"):
                 registers.pop(field, None)
         for trace in trial["traces"]:
+            # A layered observation already contains the exact integer
+            # registers from its before-instruction boundary.
+            if trace["semantics"] != self._experiment_trace_semantics:
+                continue
             for event in trace["events"]:
                 # The shared comparator consumes a nested register snapshot.
                 event["registers"] = _registers(event)

@@ -42,6 +42,13 @@ def _hit(session, bp, ip, mode, old, new):
     assert result["status"]["stop"]["reason"] == "step"
     assert int(session.registers()["ip"], 16) == ip
     access = result["stop_reason"]["data_access"]
+    stop = result["stop"]
+    assert stop["format"] == "fdisbull-debug-stop-1" and stop["native_kind"] == "step"
+    assert stop["context"] == "dos-cpu" and stop["trigger"] == "watchpoint"
+    assert stop["registers_stage"] == "after-access" and stop["instruction_completed"] is None
+    assert stop["causing_instruction"] == access["instruction"] and stop["native_fetch"]
+    assert int(stop["resume_pc"]["offset"], 16) == ip
+    assert result["native_stop"] == result["status"]["stop"]
     assert access["access"] == mode and not access["hardware_bus_observed"]
     assert access["before_hex"] == old and access["after_hex"] == new
     assert access["changed"] == (old != new)

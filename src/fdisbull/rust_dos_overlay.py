@@ -13,6 +13,7 @@ from .operation_budget import request_deadline
 from .rust_dos_access import _check_result, _instruction_plan, _segment
 from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
 from .rust_dos_probe import RustDOSProbeError
+from .rust_dos_strings import string_form
 
 
 class LayerConflict(ValueError):
@@ -40,7 +41,8 @@ def _plan_substitution(data, registers, *, session=None, raw=None):
     while index < len(data) and data[index] in (0x26, 0x2e, 0x36, 0x3e, 0x66):
         index += 1
     prefix = data[:index]
-    repeat = ins.is_string_instruction and index == 0 and len(data) == 2
+    form = string_form(data) if ins.is_string_instruction else None
+    repeat = form is not None and form[2] is not None
     if (index == len(data) or data[index] in (0x64, 0x65, 0x67, 0xf0)
             or (data[index] in (0xf2, 0xf3) and not repeat)
             or prefix.count(0x66) > 1 or index - prefix.count(0x66) > int(session is not None)):
@@ -174,6 +176,7 @@ class RustDOSOverlayMixin:
         limit = 128 if count is None else min(count, 128)
         outcome, reason = "instruction_budget", None
         steps = 0
+        last_transition = None
         while steps < limit:
             remaining = int((deadline - time.monotonic()) * 1000)
             if remaining < 1:
@@ -188,6 +191,7 @@ class RustDOSOverlayMixin:
                 raise UnqualifiedBoundary("Stopped guest changed during execute substitution")
             if before["execution_bytes"] != before["ram_bytes"]:
                 status, change = self._apply_substitution(before)
+                last_transition = "paused_substitution"
                 substitutions.append(change)
                 steps += 1
                 pc = self._runtime_linear(status["cs_ip"])
@@ -197,6 +201,7 @@ class RustDOSOverlayMixin:
                     break
             else:
                 step = advance(self, before, timeout_ms=remaining, verify_stops=True)
+                last_transition = "native_step"
                 status = self._raw_status()
                 if not status["paused"] or step["stop_seq"] != status["stop_seq"]:
                     raise UnqualifiedBoundary("Native overlay step lost stop identity")
@@ -214,11 +219,12 @@ class RustDOSOverlayMixin:
                       outcome=outcome, status=status, timed_out=outcome == "timeout", hook_hits=[],
                       stop_reason=reason, steps=steps, native_steps=steps-len(substitutions),
                       substitutions=substitutions, native_fetch_overlay=False, guest_ms=guest_ms,
+                      last_transition=last_transition,
                       requested_guest_ms=guest_ms, guest_elapsed_ms=(self._guest_ns(status)-initial)/1_000_000,
                       host_elapsed_ms=round((time.monotonic()-start)*1000, 3),
                       fast_forward_requested=fast_forward, fast_forward_effective=False)
         self._describe_run_stop(result)
         if count is not None:
             result.update(completed=steps == count, reason=outcome)
-        self._event("step" if count is not None else "run", result)
+        self._execution_event("step" if count is not None else "run", result)
         return result

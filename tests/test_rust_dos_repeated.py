@@ -236,7 +236,7 @@ def test_paired_repeated_loads_and_empty_strings(tmp_path, program):
                         assert op["repeat_count"] == 3 and op["direction"] == direction
                         assert op["before_hex"] == op["after_hex"] == data.hex()
 
-@pytest.mark.parametrize("code", ["f2ac", "f2ad", "67f3ac", "66f3ad", "f3f3ac", "26f3ad"])
+@pytest.mark.parametrize("code", ["f2ac", "f2ad", "67f3ac", "6666f3ad", "f3f3ac", "26f3ad"])
 def test_empty_count_does_not_bypass_prefix_checks(code):
     data = bytes.fromhex(code)
     raw = dict(cr0="00000000", system=dict(mode="real", code32=False))
@@ -245,9 +245,12 @@ def test_empty_count_does_not_bypass_prefix_checks(code):
         string_plan(None, ix.Decoder(16, data).decode(), data, regs, raw)
 
 
-@pytest.mark.parametrize("code", ["f3ac", "f3ad", "f3a4", "f3ab", "f3a7", "f2ae"])
+@pytest.mark.parametrize("code", [
+    "f3ac", "f3ad", "f3a4", "f3ab", "f3a7", "f2ae",
+    "66f3ad", "f366a5", "66f3ab", "f266a7", "66f3af",
+])
 def test_empty_count_never_queries_memory(code):
     data = bytes.fromhex(code)
     raw = dict(cr0="00000000", system=dict(mode="real", code32=False))
     regs = dict(eip=0, eflags=0x446, ecx=0xabcd0000, eax=0x12345678, esi=0xffff, edi=0xffff)
-    assert string_plan(None, ix.Decoder(16, data).decode(), data, regs, raw) == ([], dict(regs, eip=2))
+    assert string_plan(None, ix.Decoder(16, data).decode(), data, regs, raw) == ([], dict(regs, eip=len(data)))

@@ -89,7 +89,7 @@ class RustDOSDeterministicMixin:
             if outcome in ("guest_exit", "guest_tsr"):
                 result["stop_reason"] = dict(kind=outcome, exit=executed["stop"]["exit"])
         self._describe_run_stop(result, observed=executed)
-        self._event("run", result)
+        self._execution_event("run", result)
         return result
 
     def _wait_deterministic(self, op, deadline):

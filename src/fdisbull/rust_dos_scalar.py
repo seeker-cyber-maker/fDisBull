@@ -15,7 +15,7 @@ _SETCC = {getattr(ix.Mnemonic, "SET" + suffix): n for n, suffix in enumerate(
     ("O", "NO", "B", "AE", "E", "NE", "BE", "A", "S", "NS", "P", "NP", "L", "GE", "LE", "G"))}
 _NAMES = {getattr(ix.Mnemonic, name): name for name in (
     "MOV", "MOVSX", "MOVZX", "XCHG", "NOT", "NEG", "INC", "DEC", "MUL", "IMUL", "DIV", "IDIV",
-    "CBW", "CWD", "CWDE", "CDQ", "LAHF", "SAHF", "NOP")}
+    "CBW", "CWD", "CWDE", "CDQ", "LAHF", "SAHF", "NOP", "XLATB")}
 _NAMES.update(_ALU)
 _NAMES.update({name: label for label, name in vars(ix.Mnemonic).items()
                if label.startswith("SET") and name in _SETCC})
@@ -113,6 +113,11 @@ def scalar_result(ins, regs, old=None):
         raise UnqualifiedBoundary("Unsupported scalar instruction for data access")
     if op == "NOP" and not ins.op_count:
         return result, old, 0
+    if op == "XLATB":
+        if old is None or len(old) != 1:
+            raise UnqualifiedBoundary("Expected the original XLAT table byte")
+        _put(result, ix.Register.AL, old[0])
+        return result, old, 0
     if op in ("MUL", "IMUL", "DIV", "IDIV"):
         undefined = _product(op, ins, regs, old, result)
         return result, old, undefined
@@ -179,13 +184,15 @@ def scalar_plan(session, ins, regs, raw):
         return [], expected, undefined
     if len(memories) != 1:
         raise UnqualifiedBoundary("Expected exactly one scalar data operand")
-    if ins.op0_kind != ix.OpKind.MEMORY or op in ("CMP", "TEST", "MUL", "IMUL", "DIV", "IDIV"):
+    if op == "XLATB" and ins.len != 1 + int(ins.has_segment_prefix):
+        raise UnqualifiedBoundary("Unsupported XLAT prefix")
+    if ins.op0_kind != ix.OpKind.MEMORY or op in ("CMP", "TEST", "MUL", "IMUL", "DIV", "IDIV", "XLATB"):
         modes = {ix.OpAccess.READ: "r"}
     elif op == "MOV" or ins.mnemonic in _SETCC:
         modes = {ix.OpAccess.WRITE: "w"}
     else:
         modes = {ix.OpAccess.READ_WRITE: "rw"}
-    operand = _memory_operand(memories[0], modes, regs, raw)
+    operand = _memory_operand(memories[0], modes, regs, raw, table=op == "XLATB")
     linear, size = operand["linear"], operand["length"]
     pc = regs["cs"] * 16 + regs["eip"]
     if "w" in operand["access"] and linear < pc + ins.len and pc < linear + size:

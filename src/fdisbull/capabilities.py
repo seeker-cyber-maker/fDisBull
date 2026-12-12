@@ -287,7 +287,7 @@ def _catalog():
                 "rust_dos_stack.py", "rust_dos_strings.py", "rust_dos_frame.py",
                 "rust_dos_far.py", "rust_dos_scalar.py", "rust_dos_segments.py", "rust_dos_shifts.py",
                 "rust_dos_transfer.py", "rust_dos_acceleration.py", "rust_dos_keyboard.py",
-                "rust_dos_ranges.py", "rust_dos_handles.py",
+                "rust_dos_ranges.py", "rust_dos_handles.py", "rust_dos_layer_trace.py",
                 "rust_dos_access.py", "rust_dos_layers.py", "rust_dos_actions.py", "rust_dos_deltas.py",
                 "rust_dos_experiments.py", "rust_dos_timeline.py", "rust_dos_overlay.py", "rust_dos_viewer.py",
             ],

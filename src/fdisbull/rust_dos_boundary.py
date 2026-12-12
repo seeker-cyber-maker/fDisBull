@@ -73,7 +73,7 @@ def observe(session, *, layered=False):
                                  flags_materialized=True, evidence="paused DOS instruction boundary"))
 
 
-def advance(session, before, *, timeout_ms, retain=False, verify_stops=False):
+def advance(session, before, *, timeout_ms, retain=False, verify_stops=False, capture_page=False):
     """Guard a single step by stop identity and check what was actually fetched."""
     if ((getattr(session, "_cpu_delta_history", None) or {}).get("frozen")
             and not getattr(session, "_cpu_delta_busy", False)):
@@ -114,10 +114,13 @@ def advance(session, before, *, timeout_ms, retain=False, verify_stops=False):
                 or _registers(fetch) != before["registers"]
                 or bytes.fromhex(fetch.get("bytes", "")).hex() != before["execution_bytes"]):
             raise UnqualifiedBoundary("Actual native fetch differs from the paused boundary")
-        if retain:
+        if retain or capture_page:
             fetch.pop("real_boundary", None)
             if before.get("real_boundary"):
                 fetch["real_boundary"] = before["real_boundary"]
+        if capture_page:
+            step["trace_page"] = page
+        if retain:
             artifact = session._store_trace("boundary-fetch.json", 1, step, page)
             step["trace_artifact"] = artifact["artifact"]
         return step

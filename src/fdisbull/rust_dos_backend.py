@@ -337,16 +337,20 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                              "wide_trigger": "coalesced_value_change", "hardware_bus_observed": False},
             "instruction_breakpoints": {
                 "access": ["r", "w", "rw", "x"],
-                "views": ["instruction", "layered", "dosbox-rep", "rep-element"],
+                "views": ["instruction", "layered", "dosbox-rep", "rep-element", "rep-boundary"],
+                "rep_boundary": {"view": "rep-boundary", "max_boundaries": 128,
+                                 "native_restart": False, "source": "requested remaining CX"},
                 "layered": {"native_fetch_overlay": False, "paused_substitutions": True},
                 "execution_targets": "analyzed project instruction at next paused PC",
                 "memory": ["mov", "inc", "dec", "cmp", "test", "add", "adc", "sub", "sbb", "and", "or", "xor",
                            "not", "neg", "xchg", "movzx", "movsx", "mul", "imul", "div", "idiv", "setcc",
-                           "shl", "shr", "sar", "rol", "ror", "rcl", "rcr"],
+                           "shl", "shr", "sar", "rol", "ror", "rcl", "rcr", "xlatb"],
                 "segments16": ["push", "pop ds/es", "mov", "lds", "les"],
                 "far16": ["call", "jmp", "retf"],
-                "stack16": ["push", "pop", "call", "ret", "pushf", "pusha", "popa"],
+                "stack16": ["push", "pop", "call", "ret", "pushf", "pusha", "popa", "enter", "leave"],
+                "enter_levels": [0, 1],
                 "strings16": ["movs", "lods", "stos", "cmps", "scas"],
+                "string_element_bytes": [1, 2, 4],
                 "repeated": ["rep movs", "rep stos", "rep lods", "repe/repne cmps", "repe/repne scas"],
                 "max_string_bytes": 256, "stop_unit": "instruction",
                 "rep_element": {"view": "rep-element", "elements": 1, "native_restart": False},
@@ -363,6 +367,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "frame_probe": True,
             "scene_actions": True,
             "trace": True,
+            "trace_views": {"native": {"max_count": 10000}, "layered": {"max_count": 128,
+                            "native_fetch_overlay": False, "searchable_native_intervals": True}},
             "trace_until": True,
             "save_states": True,
             "full_debug_session": False,
@@ -602,11 +608,14 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             normalized.append(item)
         return normalized
 
-    def breakpoint(self, address, *, cs=None, access="x", length=1, view="static"):
+    def breakpoint(self, address, *, cs=None, access="x", length=1, view="static", rep_boundaries=None):
         if view not in ("static", "execute", *_ACCESS_VIEWS):
-            raise ValueError("Breakpoint view must be static, execute, instruction, layered, dosbox-rep or rep-element")
+            raise ValueError("Use static, execute, instruction, layered, dosbox-rep, rep-element or rep-boundary")
+        if rep_boundaries is not None and view != "rep-boundary":
+            raise ValueError("rep_boundaries requires the rep-boundary view")
         if view in _ACCESS_VIEWS or (access in ("r", "rw") and view == "static"):
             return self._access_breakpoint(address, cs=cs, access=access, length=length,
+                                           rep_boundaries=rep_boundaries,
                                            view="instruction" if view == "static" else view)
         self._require_native_execution()
         if access not in ("x", "r", "w", "rw"):
@@ -909,6 +918,40 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             result["breakpoint_id"] = identifier
             result["watchpoint_id"] = identifier
 
+    def _execution_event(self, operation, result):
+        """Emit the shared DOS stop contract alongside the unaltered native observation."""
+        from .debug_semantics import normalize_stop
+
+        status = result.get("status") or result
+        worker = (result.get("acceleration") or {}).get("worker_stop")
+        paused_edit = result.get("last_transition") == "paused_substitution"
+        raw = worker or ({} if paused_edit else status.get("stop") or {})
+        # A single-step reply already has a raw stop. Keep its fields and
+        # preserve the original record separately for direct comparisons.
+        outcome = result.get("outcome") or result.get("reason")
+        mode = status.get("cpu_mode") or ((result.get("registers") or {}).get("system") or {}).get("mode")
+        pc = None
+        location = status.get("cs_ip")
+        if isinstance(location, str) and re.fullmatch(r"[\da-fA-F]{4}:(?:[\da-fA-F]{4}|[\da-fA-F]{8})", location):
+            cs, ip = location.split(":")
+            pc = dict(space="segmented", segment="0x" + cs, offset="0x" + ip)
+        if (result.get("stop") or {}).get("format") != "fdisbull-debug-stop-1":
+            reason = dict(result.get("stop_reason") or {})
+            reason.update(cpu_mode=mode, native_kind=raw.get("reason"))
+            if outcome in ("guest_exit", "guest_tsr", "program_exit"):
+                reason["exit"] = raw.get("exit")
+            stop = normalize_stop(self.backend_name, reason, outcome=outcome, stopped_pc=pc)
+            stop["source"] = ("paused_substitution" if paused_edit else
+                              "profile_worker" if worker else "owner")
+            if raw:
+                result["native_stop"] = raw
+            result["stop"] = {**(result.get("stop") or {}), **stop}
+        if result.get("hook_hits"):
+            # Actions may have edited the PC. The trigger belongs to the
+            # pre-action stop that the hook saw, even after a redirect.
+            result["stop"]["after_hooks_pc"] = pc
+        self._event(operation, result)
+
     def run(
         self, *, timeout_ms=10000, guest_ms=None, fast_forward=False, stop_on_hook=False
     ):
@@ -925,7 +968,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             return self._run_access(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
         if getattr(self, "_hooks", None):
             result = self._run_with_hooks(guest_ms, timeout_ms, fast_forward, stop_on_hook)
-            self._event("run", result)
+            self._execution_event("run", result)
             return result
         return self._run_once(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
 
@@ -994,7 +1037,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "status": status, "hook_hits": [],
         }
         self._describe_run_stop(result)
-        self._event("run", result)
+        self._execution_event("run", result)
         return result
 
     def wait(self, observations, until, *, guest_ms, slice_ms=50, timeout_ms=10000,
@@ -1054,6 +1097,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                 hits, _ = self._dispatch_rust_hooks(result)
                 if hits:
                     result.update(hook_hits=hits, status=self._raw_status(), outcome="hook")
+                    self._execution_event("hook-step", result)
             return result
         except BaseException as error:
             if getattr(self, "_watch_ranges", None) and not self.closed:
@@ -1095,7 +1139,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                     or status.get("stop_seq") != reply.get("stop_seq")):
                 raise RustDOSProbeError("Program exit changed during step readback")
             result.update(outcome=self._stop_outcome(status, "program_exit"), status=status)
-        self._event("step", result)
+        self._execution_event("step", result)
         return result
 
     def keyboard_type(self, text, *, hold_ms=40, gap_ms=40):

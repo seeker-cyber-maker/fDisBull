@@ -258,6 +258,13 @@ def validate_script(script, *, session=None):
                         offset=params.get('offset',0)
                         if not (isinstance(offset,str) and offset.startswith('$')):
                             bounded(offset,'runtime view offset',0,65535)
+                    if op=='trace' and (backend or actual)=='rust-dos':
+                        view = params.get('view', 'native')
+                        if view not in ('native', 'layered'):
+                            raise ValueError('Rust-DOS trace view must be native or layered')
+                        count = params.get('count', 512)
+                        if not (isinstance(count, str) and count.startswith('$')):
+                            bounded(count, 'trace count', 1, 128 if view == 'layered' else 10000)
                     if op=='step':
                         for key,limits in (('count',(1,10000)),('timeout_ms',(1,600000))):
                             value=params.get(key)

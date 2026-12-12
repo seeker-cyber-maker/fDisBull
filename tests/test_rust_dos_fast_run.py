@@ -37,6 +37,9 @@ def _run_fast(session, reason):
     evidence = result["acceleration"]
     assert evidence["method"] == "profile_worker" and evidence["worker_reaped"] is True
     assert evidence["worker_stop"]["reason"] == reason
+    assert result["stop"]["source"] == "profile_worker"
+    assert result["stop"]["native_kind"] == result["stop"]["reason"] == reason
+    assert result["native_stop"] == evidence["worker_stop"]
     # An early stop may happen before activation, even with a worker.
     expected = reason == "time"
     assert result["fast_forward_effective"] is expected
@@ -96,6 +99,9 @@ def test_public_run_rearms_execution_point_and_allows_deletion(tmp_path):
             point = session.breakpoint("1000:0102")
             result = _run_fast(session, "breakpoint")
             assert result["outcome"] == "breakpoint"
+            assert result["stop"]["instruction_completed"] is False
+            assert result["stop"]["causing_instruction"] == result["stop"]["resume_pc"]
+            assert int(result["stop"]["resume_pc"]["offset"], 16) == 0x102
             assert result["breakpoint_id"] == point["breakpoint_id"]
             stopped = snapshot(session.probe)
             assert stopped["registers"]["eip"] == 0x102
