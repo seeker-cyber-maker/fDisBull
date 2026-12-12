@@ -326,9 +326,12 @@ class RustDOSProbe:
             return budget
 
         self.wait_for_screen_text('C:\\', timeout=remaining())
+        # The boot screen can show the prompt before the startup batch has
+        # finished. Queue once on our fresh process and check the operation
+        # at entry, instead of resending a possibly accepted command.
         reply = self._json_request(
             'POST', '/api/control/run',
-            {'command': command, 'stop_at_entry': True, 'wait': False},
+            {'command': command, 'stop_at_entry': True, 'wait': False, 'queue': True},
             timeout=min(5.0, remaining()), accept=(200, 202))
         if reply.get('ok') is not True:
             raise RustDOSProbeError('Rust-DOS did not accept the start command')

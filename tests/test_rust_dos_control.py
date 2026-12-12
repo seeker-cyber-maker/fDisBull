@@ -133,3 +133,27 @@ def test_native_counted_trace_does_not_run_past_budget(tmp_path):
             assert trace["metadata"]["complete"] and trace["metadata"]["event_count"] == 2
             assert session.registers()["ip"] == "0102"
             assert session.run(timeout_ms=2500)["outcome"] == "guest_exit"
+
+
+@native
+def test_native_vga_frame_round_trip(tmp_path):
+    from PIL import Image
+
+    game = tmp_path / "game"
+    game.mkdir()
+    path = game / "COLOR.COM"
+    # Select VGA mode 13h, fill all 64,000 pixels with color 4, then loop.
+    path.write_bytes(bytes.fromhex("b8 13 00 cd 10 b8 00 a0 8e c0 31 ff b8 04 04 b9 00 7d fc f3 ab eb fe"))
+    with Project.create(tmp_path / "color.fdb", path, image="com") as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
+            assert session.run(guest_ms=250, timeout_ms=3000)["outcome"] == "guest_time"
+            frame = session.screenshot("vga.png")
+        output = tmp_path / "vga.png"
+        project.debug_export(frame["artifact"], output)
+        with Image.open(output) as png:
+            assert png.size == (frame["width"], frame["height"])
+            pixels = png.convert("RGB")
+            for x in (pixels.width // 4, 3 * pixels.width // 4):
+                for y in (pixels.height // 4, 3 * pixels.height // 4):
+                    red, green, blue = pixels.getpixel((x, y))
+                    assert red > 100 and green < 30 and blue < 30, (red, green, blue)

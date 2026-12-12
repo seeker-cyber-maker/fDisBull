@@ -7,12 +7,14 @@ import select
 import signal
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 from fdisbull.project import Project
 
 
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX pipe polling and process groups")
 @pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
 def test_native_debug_cli(tmp_path):
     game = tmp_path / "game"
@@ -28,7 +30,10 @@ def test_native_debug_cli(tmp_path):
         "--backend", "rust-dos", "--game-dir", str(game),
         "--executable", os.environ["RUST_DOS_BIN"], "--boot-timeout-ms", "45000",
     ]
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    env = os.environ.copy()
+    source = str(Path(__file__).resolve().parents[1] / "src")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (source, env.get("PYTHONPATH"))))
+    with subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, start_new_session=True) as process:
         def receive(identifier, *, ok=True):
             assert select.select([process.stdout], [], [], 60)[0], identifier

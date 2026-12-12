@@ -301,6 +301,10 @@ fdisbull debug analysis.fdb --executable /path/to/patched/dosbox-x --game-dir /p
   instructions and register values across actions. Agent headless launches
   disable the quit confirmation and mute audio; visible launch preferences
   remain separate.
+- **Rust-DOS (experimental)** is an [opt-in headless debugger](experimental/rust-dos/README.md)
+  for original DOS COM and MZ projects. It supports checked disassembly
+  breakpoints, guest-time waits, input, text and PNG capture, and machine
+  checkpoints. DOSBox-X remains the default DOS backend.
 - **Windows targets:** the [Windows debugger](docs/WINDOWS_ORIGINAL_RUNTIME_BRIDGE.md)
   adds a Win32 PE32 route and experimental Win16 support alongside PE64.
   A prepared offline Wine/QEMU guest provides actual program stops, scoped

@@ -285,6 +285,11 @@ class Handler(BaseHTTPRequestHandler):
                 json.dumps({"req": state["seq"], "watchpoints": state["watchpoints"]}),
             )
         elif path == "/api/control/run":
+            # Simulate the brief startup interval when the prompt is visible
+            # but a run without queueing would still be refused.
+            if payload.get("queue") is not True:
+                self.reply(409, json.dumps({"ok": False}))
+                return
             state.update(
                 paused=True,
                 cs="1000",
