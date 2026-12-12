@@ -20,6 +20,7 @@ import subprocess
 import threading
 import tempfile
 import time
+from contextlib import contextmanager
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from urllib.parse import quote
@@ -77,6 +78,7 @@ class RustDOSProbe:
         self._lines = []
         self._reader = None
         self._lock = threading.Lock()
+        self._request_deadline = None
         self._log_directory = None
         self.capabilities = {}
 
@@ -161,6 +163,15 @@ class RustDOSProbe:
         with self._lock:
             return '\n'.join(self._lines[-count:])
 
+    @contextmanager
+    def request_budget(self, deadline):
+        previous = self._request_deadline
+        self._request_deadline = deadline
+        try:
+            yield
+        finally:
+            self._request_deadline = previous
+
     def _request(self, method, path, payload=None, *, timeout=10.0,
                  limit=MAX_JSON_BYTES, accept=(200,), if_state_seq=None):
         if self.base_url is None or self.process.poll() is not None:
@@ -185,6 +196,11 @@ class RustDOSProbe:
         # An inactivity timeout alone lets a trickle of header bytes delay a poll
         # forever. Interrupt this connection when its entire request budget ends.
         deadline = time.monotonic() + timeout
+        if self._request_deadline is not None and path != '/api/control/quit':
+            deadline = min(deadline, self._request_deadline)
+            timeout = deadline - time.monotonic()
+            if timeout <= 0:
+                raise RustDOSProbeError('Rust-DOS script deadline expired before dispatch')
         connection = HTTPConnection('127.0.0.1', self._port, timeout=timeout)
         timer = None
         try:

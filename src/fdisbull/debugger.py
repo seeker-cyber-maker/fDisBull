@@ -333,7 +333,7 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
     @property
     def script_operations(self):
         from .debug_script import OPERATIONS, ENGINE_OPERATIONS
-        return (set(OPERATIONS)|{'assert'})-{'write-memory','write-registers'}-set(ENGINE_OPERATIONS)
+        return (set(OPERATIONS)|{'assert'})-{'write-memory','write-registers','screen-text'}-set(ENGINE_OPERATIONS)
 
     """One explicitly owned emulator; closing the project also closes sessions."""
     def __init__(self, project, executable, game_dir, *, version=None,window=False,_on_spawn=None,

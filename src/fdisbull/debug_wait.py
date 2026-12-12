@@ -154,13 +154,16 @@ def wait_until(session, observations, until, *, guest_ms, slice_ms=50, timeout_m
             if time.monotonic() >= deadline:
                 result['outcome'] = 'timeout'
                 break
-            if result['guest_elapsed_ms'] >= guest_ms:
+            # Native clocks can report fractional milliseconds. Run requests
+            # require whole milliseconds and must fit the remaining budget.
+            remaining_ms = int(guest_ms - result['guest_elapsed_ms'])
+            if remaining_ms <= 0:
                 result['outcome'] = 'guest_budget'
                 break
             if len(result['polls']) >= max_polls:
                 result['outcome'] = 'poll_budget'
                 break
-            run = session.run(guest_ms=min(slice_ms, guest_ms-result['guest_elapsed_ms']),
+            run = session.run(guest_ms=min(slice_ms, remaining_ms),
                               timeout_ms=max(1, int((deadline-time.monotonic())*1000)),
                               fast_forward=fast_forward, stop_on_hook=getattr(session, 'native_hooks_available', True))
             result['runs'].append(run)

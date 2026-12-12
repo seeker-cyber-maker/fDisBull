@@ -22,6 +22,7 @@ ENGINE_OPERATIONS = {
 
 OPERATIONS = {
     **ENGINE_OPERATIONS,
+    'screen-text':'screen_text',
     'frame-probe':'frame_probe','scene-check':'scene_check','scene-assert':'scene_assert',
     'scene-click':'scene_click','scene-act':'scene_act','scene-wait':'scene_wait',
     'keyboard.press':'keyboard_press','keyboard.type':'keyboard_type','keyboard.state':'keyboard_state',
@@ -63,7 +64,7 @@ def validate_script(script, *, session=None):
             or set(script)-{'format','steps','backend'} or script['format'] != 'fdisbull-script-1'):
         raise ValueError('Script requires format=fdisbull-script-1 and steps')
     backend=script.get('backend')
-    supported_backends=('wine-qemu','wine-ne','scummvm-agi','scummvm-gob','scummvm-kyra','qemu-machine')
+    supported_backends=('rust-dos','wine-qemu','wine-ne','scummvm-agi','scummvm-gob','scummvm-kyra','qemu-machine')
     if backend is not None and backend not in supported_backends:
         raise ValueError('Unsupported explicit script backend; omit it for the legacy DOS grammar')
     owner=session if session is not None else DebugSession
@@ -74,6 +75,9 @@ def validate_script(script, *, session=None):
     if backend is not None:
         if session is not None:
             if backend!=actual:raise ValueError('Script backend differs from the live debugger')
+        elif backend=='rust-dos':
+            from .rust_dos_backend import RustDOSSession
+            owner=RustDOSSession
         elif backend=='wine-qemu':
             from .wine_debugger import PEDebugSession
             owner=PEDebugSession
@@ -93,6 +97,9 @@ def validate_script(script, *, session=None):
             from .scummvm_debugger import ScummVMAGISession
             owner=ScummVMAGISession
     outcomes={'breakpoint','watchpoint','guest_time','timeout','exited','pause'}
+    if (backend or actual)=='rust-dos':
+        outcomes={'breakpoint','watchpoint','guest_time','timeout','pause',
+                  'program_exit','guest_exit','guest_tsr'}
     if (backend or actual) in ('scummvm-agi','scummvm-gob','scummvm-kyra'):
         outcomes|={'budget','cycle','layer_conflict'}
     if len(json.dumps(script,allow_nan=False).encode()) > 1024*1024:

@@ -193,6 +193,7 @@ class RustDOSSession(RustDOSEditsMixin):
             "pause": True,
             "step": True,
             "screen_text": True,
+            "script": True,
             "keyboard_type": True,
             "screenshot": True,
             "fast_forward": False,
@@ -600,7 +601,7 @@ class RustDOSSession(RustDOSEditsMixin):
         if key not in KEYS:
             raise ValueError("Unknown physical keyboard key")
         mapped = self._key_name(key)
-        leases = getattr(self, "_key_leases", {})
+        leases = getattr(self, "_keyboard_leases", {})
         if mapped in leases.values():
             raise ValueError("Key already has a live lease")
         reply = self.probe.key(mapped, action="down")
@@ -608,12 +609,12 @@ class RustDOSSession(RustDOSEditsMixin):
             raise RustDOSProbeError("Key-down delivery was not acknowledged")
         token = uuid.uuid4().hex
         leases[token] = mapped
-        self._key_leases = leases
+        self._keyboard_leases = leases
         return {"run": self.run_id, "backend": "rust-dos", "key": mapped,
                 "lease": token, "claim": "Physical make queued; game consumption not established."}
 
     def keyboard_key_up(self, lease):
-        leases = getattr(self, "_key_leases", {})
+        leases = getattr(self, "_keyboard_leases", {})
         if not isinstance(lease, str) or lease not in leases:
             raise ValueError("Unknown, consumed or unrelated input lease")
         key = leases[lease]
@@ -628,7 +629,7 @@ class RustDOSSession(RustDOSEditsMixin):
     def keyboard_state(self):
         status = self._raw_status()
         return {"run": self.run_id, "backend": "rust-dos",
-                "keyboard": {"pending_events": None, "owned_keys": list(getattr(self, "_key_leases", {}))},
+                "keyboard": {"pending_events": None, "owned_keys": list(getattr(self, "_keyboard_leases", {}))},
                 "input": status.get("input") or status.get("inputs")}
 
     def click(self, x, y, *, button="left", hold_ms=80):
@@ -675,7 +676,9 @@ class RustDOSSession(RustDOSEditsMixin):
             step = self.step(count, timeout_ms=timeout_ms)
             raw = self.probe.trace_query(last_n=count)
         finally:
-            self.probe.trace_stop()
+            if not self.closed:
+                with self.probe.request_budget(None):
+                    self.probe.trace_stop(timeout=2.0)
         events = raw.get("entries")
         if not isinstance(events, list) or len(events) > count:
             raise RustDOSProbeError("Rust-DOS returned invalid trace entries")
@@ -694,7 +697,7 @@ class RustDOSSession(RustDOSEditsMixin):
         from .external_files import _file_name
 
         _file_name(name)
-        if getattr(self, "_key_leases", {}):
+        if getattr(self, "_keyboard_leases", {}):
             raise ValueError("Release held keys before saving a checkpoint")
         if max_bytes is not None and (type(max_bytes) is not int or not 1 <= max_bytes <= 256 * 1024 * 1024):
             raise ValueError("max_bytes must be between 1 and 256 MiB")
@@ -738,7 +741,7 @@ class RustDOSSession(RustDOSEditsMixin):
                 result = self.probe.load_state(path, strict_match=True)
                 # Native restore clears breakpoints, watchpoints and remote input.
                 # Do not send releases from the previous timeline into the new one.
-                self._key_leases = {}
+                self._keyboard_leases = {}
                 self.probe.arm_exit_stop()
             except BaseException as error:
                 self._close_after_error(error)
@@ -756,6 +759,11 @@ class RustDOSSession(RustDOSEditsMixin):
         return value
 
     def _paused_status(self):
+        # Even an expired script must suspend the guest or reap the process.
+        with self.probe.request_budget(None):
+            return self._confirm_pause()
+
+    def _confirm_pause(self):
         # A real breakpoint, watch or DOS exit may win the race with pause.
         try:
             self.probe.pause(timeout=2.0)
@@ -886,7 +894,8 @@ class RustDOSSession(RustDOSEditsMixin):
             except Exception:
                 self._close_after_error(error)
             raise
-        result = {**reply, "run": self.run_id, "backend": "rust-dos", "state": "paused"}
+        result = {**reply, "run": self.run_id, "backend": "rust-dos", "state": "paused",
+                  "completed": reply.get("reason") == "step"}
         if reply.get("paused") is not True:
             raise RustDOSProbeError("Rust-DOS did not confirm a paused step")
         self._event("step", result)
@@ -899,6 +908,18 @@ class RustDOSSession(RustDOSEditsMixin):
             raise ValueError("Rust-DOS uses native text pacing")
         return self._input_result("keyboard-type", self.probe.type_text(text), length=len(text))
 
+    def script(self, script=None, *, script_id=None, timeout_ms=60000):
+        from .debugger import DebugSession
+        from .operation_budget import request_deadline
+
+        # Reuse the stored-script version and content checks, result bindings,
+        # failure cleanup and artifact format of the foreground DOS workspace.
+        if not self._history:
+            raise ValueError("Scripts require a project database")
+        deadline = request_deadline(self, timeout_ms)
+        with self.probe.request_budget(deadline):
+            return DebugSession.script(self, script, script_id=script_id, timeout_ms=timeout_ms)
+
     def screen_text(self):
         return {
             "run": self.run_id,
@@ -906,7 +927,7 @@ class RustDOSSession(RustDOSEditsMixin):
             "text": self.probe.screen_text(),
         }
 
-    def screenshot(self, name="screenshot.png", *, grid=False, grid_step=32, encoding="png", **_):
+    def screenshot(self, name="screenshot.png", *, grid=False, grid_step=32, encoding="png"):
         from .external_files import _file_name
 
         _file_name(name)

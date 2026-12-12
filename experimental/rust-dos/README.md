@@ -37,6 +37,24 @@ For graphics use the PNG. The text view reads the text-mode screen.
 The project retains the run, events and artifacts after the process exits.
 Use `debug-stop` even after a DOS `guest_exit` to reap the emulator.
 
+## Repeat a route
+
+Before the first run of the COM example, use `debug-script` to check the
+entry address and capture the text in one request. The route and its
+result become project artifacts.
+
+```jsonl
+{"id":6,"method":"debug-script","params":{"run":"RUN","timeout_ms":3000,"script":{"format":"fdisbull-script-1","backend":"rust-dos","steps":[{"op":"registers","as":"entry"},{"op":"assert","value":"$entry.project_address","equals":"0x10100"},{"op":"screen-text"}]}}}
+```
+
+To reuse a script after reopening a project, store its `script` object
+with `debug-save-script` and pass the returned `script_id` to
+`debug-script`. For a run expected to return to the DOS shell, use
+`{"op":"run","expect":"guest_exit","timeout_ms":3000}`. A failed
+script that sent keyboard input closes the emulator to avoid leaving
+keys held. See the [saved script test](../../tests/test_rust_dos_script.py)
+for an end-to-end example.
+
 ## Debugging and limits
 
 - For an analyzed COM instruction at the default entry, pass

@@ -24,6 +24,14 @@ def test_native_debug_cli(tmp_path):
     database = tmp_path / "loop.fdb"
     with Project.create(database, binary, image="com", load_segment=0x1000) as project:
         project.analyze()
+        saved = project.debug_save_script("entry.json", {
+            "format": "fdisbull-script-1", "backend": "rust-dos",
+            "steps": [
+                {"op": "registers", "as": "entry"},
+                {"op": "assert", "value": "$entry.project_address", "equals": "0x10100"},
+                {"op": "screen-text"},
+            ],
+        })
 
     command = [
         sys.executable, "-m", "fdisbull", "debug", str(database),
@@ -55,6 +63,9 @@ def test_native_debug_cli(tmp_path):
             error = request("debug-status", run="not-a-live-run", ok=False)
             assert error["type"] == "ValueError"
             assert request("debug-registers")["project_address"] == "0x10100"
+            report = request("debug-script", script_id=saved["script_id"])
+            assert report["ok"] and report["completed_steps"] == 3
+            assert report["script_sha256"] == saved["sha256"]
             previous_stop = launch["stop_seq"]
             stops = []
             for address in ("0x10100", "1000:0100"):
@@ -104,7 +115,11 @@ def test_native_debug_cli(tmp_path):
         runs = [json.loads(row["evidence"]) for row in events if row["operation"] == "run"]
         assert [event["status"]["stop_seq"] for event in runs] == stops
         assert all(event["outcome"] == "breakpoint" for event in runs)
-        [artifact] = project.debug_artifacts(run=run)["artifacts"]
+        artifacts = project.debug_artifacts(run=run)["artifacts"]
+        assert {row["id"] for row in artifacts} == {
+            report["script_artifact"], report["artifact"], frame["artifact"]
+        }
+        [artifact] = [row for row in artifacts if row["kind"] == "screenshot"]
         assert artifact["id"] == frame["artifact"]
         output = tmp_path / "frame.png"
         project.debug_export(artifact["id"], output)

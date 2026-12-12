@@ -157,3 +157,22 @@ def test_native_vga_frame_round_trip(tmp_path):
                 for y in (pixels.height // 4, 3 * pixels.height // 4):
                     red, green, blue = pixels.getpixel((x, y))
                     assert red > 100 and green < 30 and blue < 30, (red, green, blue)
+
+
+def test_fractional_guest_progress_preserves_integer_run_requests(local_session, monkeypatch):
+    requests = []
+
+    def run(**params):
+        requests.append(params["guest_ms"])
+        assert type(requests[-1]) is int
+        return {"outcome": "guest_time", "guest_elapsed_ms": requests[-1] + 0.25}
+
+    monkeypatch.setattr(local_session, "run", run)
+    wait = local_session.wait(
+        {"ip": {"kind": "register", "path": "ip"}},
+        {"observation": "ip", "equals": 0}, guest_ms=15, slice_ms=10,
+        timeout_screenshot=None,
+    )
+    assert wait["outcome"] == "guest_budget", wait["error"]
+    assert requests == [10, 4]
+    assert wait["guest_elapsed_ms"] == 14.5
