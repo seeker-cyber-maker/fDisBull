@@ -46,15 +46,7 @@ _SHIFTS = {ix.Mnemonic.SHL, ix.Mnemonic.SHR, ix.Mnemonic.SAR, ix.Mnemonic.ROL,
            ix.Mnemonic.ROR, ix.Mnemonic.RCL, ix.Mnemonic.RCR}
 
 
-def _memory_operand(memory, modes, regs, raw, *, table=False):
-    """Resolve one explicit operand using the stopped 16-bit segment cache."""
-    size = ix.MemorySizeExt.size(memory.memory_size)
-    segment = _NAMES[memory.segment]
-    if (memory.access not in modes or size not in (1, 2, 4)
-            or memory.address_size != ix.CodeSize.CODE16 or memory.vsib_size
-            or segment not in ("ds", "ss", "es", "cs")):
-        raise UnqualifiedBoundary("Unsupported data address, segment, width or access mode")
-    _segment(raw, segment, regs[segment])
+def _offset16(memory, regs, size, table):
     offset = memory.displacement
     if table and (memory.base != ix.Register.BX or memory.index != ix.Register.AL or size != 1 or offset):
         raise UnqualifiedBoundary("Unexpected XLAT table address")
@@ -68,7 +60,43 @@ def _memory_operand(memory, modes, regs, raw, *, table=False):
             if reg not in (ix.Register.BX, ix.Register.BP, ix.Register.SI, ix.Register.DI) or memory.scale != 1:
                 raise UnqualifiedBoundary("Unsupported data address register")
             offset += regs[_field(reg)[0]] & 0xffff
-    offset &= 0xffff
+    return offset & 0xffff
+
+
+def _offset32(memory, regs):
+    # Iced supplies the segment from the base (not the index), including
+    # overrides, and the displacement already extended to the address size.
+    offset = memory.displacement
+    if memory.scale not in (1, 2, 4, 8) or memory.index == ix.Register.ESP:
+        raise UnqualifiedBoundary("Unsupported 32-bit data index")
+    for reg, scale in ((memory.base, 1), (memory.index, memory.scale)):
+        if reg != ix.Register.NONE:
+            name, _, width = _field(reg)
+            if width != 4:
+                raise UnqualifiedBoundary("Expected a 32-bit data address register")
+            offset += regs[name] * scale
+    # Wrap at the address size, then check the full result against the
+    # segment limit. A nonzero high word must never alias a low DOS offset.
+    return offset & 0xffffffff
+
+
+def _memory_operand(memory, modes, regs, raw, *, table=False, scalar32=False):
+    """Resolve one explicit operand using the stopped 16-bit segment cache."""
+    size = ix.MemorySizeExt.size(memory.memory_size)
+    segment = _NAMES[memory.segment]
+    if (memory.access not in modes or size not in (1, 2, 4)
+            or memory.vsib_size
+            or segment not in ("ds", "ss", "es", "cs")):
+        raise UnqualifiedBoundary("Unsupported data address, segment, width or access mode")
+    if memory.address_size == ix.CodeSize.CODE16:
+        _segment(raw, segment, regs[segment])
+        offset = _offset16(memory, regs, size, table)
+    elif scalar32 and not table and memory.address_size == ix.CodeSize.CODE32:
+        from .rust_dos_segments import _check_cache
+        _check_cache(raw, segment, regs[segment])
+        offset = _offset32(memory, regs)
+    else:
+        raise UnqualifiedBoundary("Unsupported data address size")
     linear = regs[segment] * 16 + offset
     if offset + size > 0x10000 or linear < 0x500 or linear + size > 0xa0000:
         raise UnqualifiedBoundary("Data operand leaves conventional RAM or crosses a segment boundary")
@@ -189,7 +217,7 @@ def _instruction_plan(session, ins, data, regs, raw):
     if target is not None:
         return [], target, 0
     from .rust_dos_scalar import scalar_plan
-    return scalar_plan(session, ins, regs, raw)
+    return scalar_plan(session, ins, regs, raw, data)
 
 
 def _check_result(expected, after, undefined, memory):

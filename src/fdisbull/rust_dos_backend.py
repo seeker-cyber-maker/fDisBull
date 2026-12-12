@@ -347,6 +347,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                            "not", "neg", "xchg", "movzx", "movsx", "mul", "imul", "div", "idiv", "setcc",
                            "shl", "shr", "sar", "rol", "ror", "rcl", "rcr", "xlatb"],
                 "segments16": ["push", "pop ds/es", "mov", "lds", "les"],
+                "scalar_address_bits": [16, 32],
+                "max_segment_offset": 65535,
                 "far16": ["call", "jmp", "retf"],
                 "stack16": ["push", "pop", "call", "ret", "pushf", "pusha", "popa", "enter", "leave"],
                 "enter_levels": list(range(32)),

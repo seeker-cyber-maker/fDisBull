@@ -301,8 +301,14 @@ only if it reached the requested count.
 Supported [scalar forms](../../tests/test_rust_dos_extended_scalar.py) include
 MOV, INC, DEC, CMP, TEST, ADD, ADC, SUB, SBB, AND, OR, XOR, NOT, NEG,
 XCHG, MOVSX, MOVZX, SETcc, MUL, IMUL, DIV and IDIV. They support
-one explicit 8-, 16- or 32-bit memory operand and 16-bit
-addressing through DS, CS, ES or SS. The collector checks the actual fetch,
+one explicit 8-, 16- or 32-bit memory operand through DS, CS, ES or SS.
+In addition to 16-bit addressing, a single 67h address-size prefix can
+select a [32-bit effective address](../../tests/test_rust_dos_address32.py)
+for a scalar operand. The full offset after base, scaled index and
+displacement arithmetic must fit with its operand inside a verified
+64 KiB DOS segment in conventional RAM. Inspect `address_bits: 32`.
+Implicit operands, shifts and execute substitutions still require
+16-bit addressing. The collector checks the actual fetch,
 full resulting register file, value readback and defined arithmetic flags.
 It refuses zero divisors and quotient overflow before dispatch.
 [Shifts and rotates](../../tests/test_rust_dos_shifts.py) cover SHL, SHR,

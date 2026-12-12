@@ -113,7 +113,9 @@ back mounted host files or external services.
   within the image, segment moves, XLAT, LEA, ENTER levels 0 through 31
   (ancestor words on the caller's stack at or above the initial SP),
   LEAVE, word stack operations,
-  shifts, rotates, selected scalar arithmetic and strings. Check both the
+  shifts, rotates, selected scalar arithmetic and strings. Scalar operands
+  can use a 32-bit effective address within a verified 64 KiB DOS segment.
+  Check both the
   operand and stack slot for memory PUSH, POP and CALL. REP
   copies, loads, fills and comparisons cover byte, word and dword elements
   with 16-bit indexes and up to 256 bytes per operand.

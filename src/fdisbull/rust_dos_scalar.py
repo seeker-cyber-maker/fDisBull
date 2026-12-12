@@ -172,7 +172,7 @@ def scalar_result(ins, regs, old=None):
     return result, old, undefined
 
 
-def scalar_plan(session, ins, regs, raw):
+def scalar_plan(session, ins, regs, raw, data=None):
     op = _NAMES.get(ins.mnemonic)
     if (not op or ins.flow_control != ix.FlowControl.NEXT or ins.has_lock_prefix
             or ins.has_rep_prefix or ins.has_repne_prefix or ins.code_size != ix.CodeSize.CODE16
@@ -192,7 +192,21 @@ def scalar_plan(session, ins, regs, raw):
         modes = {ix.OpAccess.WRITE: "w"}
     else:
         modes = {ix.OpAccess.READ_WRITE: "rw"}
-    operand = _memory_operand(memories[0], modes, regs, raw, table=op == "XLATB")
+    address32 = memories[0].address_size == ix.CodeSize.CODE32
+    if address32:
+        # Restrict 67h to a single explicit scalar operand. Iced folds
+        # redundant prefixes, so check their original bytes as well.
+        if not data or not any(ins.op_kind(i) == ix.OpKind.MEMORY for i in range(ins.op_count)):
+            raise UnqualifiedBoundary("Expected an explicit 32-bit address")
+        n = 0
+        while n < len(data) and data[n] in (0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67):
+            n += 1
+        prefix = data[:n]
+        if prefix.count(0x67) != 1 or prefix.count(0x66) > 1 or n - prefix.count(0x66) > 2:
+            raise UnqualifiedBoundary("Unsupported scalar address prefix")
+    operand = _memory_operand(memories[0], modes, regs, raw, table=op == "XLATB", scalar32=address32)
+    if address32:
+        operand["address_bits"] = 32
     linear, size = operand["linear"], operand["length"]
     pc = regs["cs"] * 16 + regs["eip"]
     if "w" in operand["access"] and linear < pc + ins.len and pc < linear + size:
