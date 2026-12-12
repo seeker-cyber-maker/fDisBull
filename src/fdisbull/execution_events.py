@@ -376,9 +376,9 @@ def _address_context(raw, full, updates, carried, mode, bits):
 
 
 def _pc(raw, backend, mode):
-    # Rust-DOS can establish a paragraph from EFLAGS.VM on this record.
-    # The storage adapter independently verifies the relocated source bytes.
-    paragraph = (mode == 'v86' if backend == 'rust-dos' else mode == 'real')
+    # Rust-DOS stopped snapshots can establish real mode directly. The
+    # native fetch adapter has only EFLAGS.VM to qualify V86 paragraphs.
+    paragraph = mode == 'real' or (backend == 'rust-dos' and mode == 'v86')
     address = raw.get('address')
     pc = {'project': None, 'linear': None, 'segment': None, 'offset': 0}
     if type(address) is dict:

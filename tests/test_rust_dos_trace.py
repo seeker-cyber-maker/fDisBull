@@ -9,7 +9,7 @@ import pytest
 
 from fdisbull.project import Project
 from fdisbull.rust_dos_probe import RustDOSProbeError
-from test_rust_dos_mapping import _project, mapped
+from test_rust_dos_mapping import _project, mapped_fixture as mapped_fixture
 
 
 native = pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")

@@ -19,6 +19,8 @@ from .rust_dos_probe import RustDOSProbe, RustDOSProbeError
 from .rust_dos_edits import RustDOSEditsMixin
 from .rust_dos_search import RustDOSSearchMixin
 from .rust_dos_video import RustDOSVideoMixin
+from .rust_dos_rewind import RustDOSRewindMixin
+from .rust_dos_until import RustDOSUntilMixin
 from .rust_dos_trace import RustDOSTraceMixin
 from .rust_dos_image import RustDOSImageMixin
 from .rust_dos_deterministic import RustDOSDeterministicMixin
@@ -27,7 +29,7 @@ from .rust_dos_checkpoints import RustDOSCheckpointsMixin
 
 class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMixin,
                      RustDOSSearchMixin, RustDOSVideoMixin, RustDOSTraceMixin,
-                     RustDOSDeterministicMixin):
+                     RustDOSDeterministicMixin, RustDOSRewindMixin, RustDOSUntilMixin):
     """One owned rust-dos process started at the target's DOS entry point."""
 
     backend_name = "rust-dos"
@@ -132,6 +134,7 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             )
             with self.probe.request_budget(deadline):
                 self.metadata["verified_entry_bytes"] = self._verify_loaded_entry()
+            self.probe.before_mutation = self._rewind_before_call
             self.metadata["pid"] = self.probe.process.pid
             self.metadata["capabilities"] = self._capabilities()
             self.metadata["initial_stop"] = {
@@ -190,7 +193,9 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
                 "INSERT INTO debug_events(run,created,operation,evidence) VALUES (?,?,?,?)",
                 (self.run_id, now(), operation, project._external_text(json.dumps(evidence))),
             )
-            if isinstance(state, str) and state:
+            # An input receipt has its own pending/done state. Only control
+            # events can update the live session in project history.
+            if operation in ("launch", "resume", "pause", "run", "step") and state in ("paused", "running"):
                 project.db.execute(
                     "UPDATE debug_runs SET state=? WHERE id=? AND ended IS NULL",
                     (state, self.run_id),
@@ -209,6 +214,7 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "memory_rule_tick": True,
             "memory_rule_run": self.deterministic,
             "anchor_stones": True,
+            "rewind": True,
             "write_registers": True,
             "deterministic": self.deterministic,
             "guest_clock": self.probe.capabilities["timing"]["guest_clock"],
@@ -233,6 +239,7 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "frame_probe": True,
             "scene_actions": True,
             "trace": True,
+            "trace_until": True,
             "save_states": True,
             "full_debug_session": False,
         }
@@ -255,6 +262,7 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "state": "paused" if status.get("paused") else "running",
             "capabilities": self.metadata["capabilities"],
             "semantics": contract(self.backend_name, deterministic=self.deterministic),
+            "verified_entry_bytes": self.metadata["verified_entry_bytes"],
             "native_hooks_available": False,
         }
 
@@ -855,6 +863,7 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
                 failures.append(error)
 
         if self.probe is not None:
+            self.probe.before_mutation = None
             cleanup(self.probe.close)
         code = self.probe.returncode if self.probe is not None else None
         result = {"closed": True, "process_reaped": code is not None, "returncode": code}

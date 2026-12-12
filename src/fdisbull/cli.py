@@ -106,7 +106,7 @@ METHODS = {
     "macos-snapshot": "Inspect native macOS displays, target accessibility and menu state without input; bundle_id",
     "macos-session": "Capture a bounded reversible native session; bundle_id,output,[live,status_index,display_id,rect,keys,preference_changes,max_seconds]",
     "macos-session-recover": "Inspect and restore owned pending native session changes; output",
-    "capabilities": "Read-only analysis capability/dependency catalog; [analyze_headless,lldb,java]; no project or tool execution",
+    "capabilities": "Read-only analysis capability/dependency catalog; [analyze_headless,lldb,java,rust_dos]; no project or tool execution",
     "media-modules": "Discover shipped media adapters, APIs, dependencies and limits; no project required",
     "format-modules": "Discover format signatures, header fields and linked reader capabilities; [catalog_path]; no project required",
     "intake-inventory": "Inventory one or many private input roots through the format catalog; paths,[catalog_path,max_files,max_read_bytes,max_binary_bytes]; no extraction or input execution",
@@ -1962,6 +1962,7 @@ def parser():
     c.add_argument("--analyze-headless")
     c.add_argument("--lldb")
     c.add_argument("--java")
+    c.add_argument("--rust-dos", help="Check the specified Rust-DOS executable path without launching it")
     c = sub.add_parser("macos-snapshot", help=METHODS["macos-snapshot"])
     c.add_argument("bundle_id")
     c = sub.add_parser("macos-session", help=METHODS["macos-session"])

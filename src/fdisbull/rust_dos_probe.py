@@ -86,6 +86,7 @@ class RustDOSProbe:
         self._reader = None
         self._lock = threading.Lock()
         self._request_deadline = None
+        self.before_mutation = None
         self._log_directory = None
         self.capabilities = {}
 
@@ -211,6 +212,10 @@ class RustDOSProbe:
             timeout = deadline - time.monotonic()
             if timeout <= 0:
                 raise RustDOSProbeError('Rust-DOS script deadline expired before dispatch')
+        # Invalidate live history before dispatch, even if the reply is lost.
+        if (self.before_mutation is not None and method != 'GET'
+                and path not in ('/api/state/save', '/api/control/quit')):
+            self.before_mutation(f'{method} {path}')
         connection = HTTPConnection('127.0.0.1', self._port, timeout=timeout)
         timer = None
         try:

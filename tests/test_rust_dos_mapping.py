@@ -25,8 +25,8 @@ def _project(directory, mz):
     return Project.create(directory / "test.fdb", path, image="com", load_segment=0x1000)
 
 
-@pytest.fixture
-def mapped(tmp_path):
+@pytest.fixture(name="mapped")
+def mapped_fixture(tmp_path):
     with _project(tmp_path, False) as project:
         project.analyze()
         session = RustDOSSession.__new__(RustDOSSession)

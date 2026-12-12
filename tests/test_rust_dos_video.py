@@ -8,8 +8,8 @@ from fdisbull.debug_script import validate_script
 from fdisbull.project import Project
 from fdisbull.rust_dos_probe import RustDOSProbeError
 from fdisbull.scenes import SceneError
-from test_rust_dos_backend import local_session
-from test_rust_dos_history import fixture_server, target
+from test_rust_dos_backend import local_session_fixture as local_session_fixture
+from test_rust_dos_history import session_server_fixture as session_server_fixture, target
 from test_rust_dos_pointer import PAD
 
 

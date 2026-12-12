@@ -135,8 +135,11 @@ def validate_script(script, *, session=None):
                     if set(params) != {'value','equals'}:
                         raise ValueError('assert requires value and equals')
                 elif op in OPERATIONS:
-                    if op=='trace-until' and (backend or actual) not in (None,'dosbox','dosbox-qemu'):
-                        raise ValueError('Live trace-until requires the DOSBox boundary adapter')
+                    if op=='trace-until':
+                        if (backend or actual) not in (None,'dosbox','dosbox-qemu','rust-dos'):
+                            raise ValueError('Live trace-until requires the DOSBox or Rust-DOS boundary adapter')
+                        if (backend or actual)=='rust-dos' and params.get('action') is not None:
+                            raise ValueError('Rust-DOS trace-until does not dispatch input actions')
                     rust_search = (backend or actual)=='rust-dos' and op in (
                         'memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run')
                     if (rust_search and op=='memory-rule-run' and session is not None

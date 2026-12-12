@@ -113,6 +113,9 @@ class RustDOSTraceMixin:
             if not self.closed:
                 with self.probe.request_budget(None):
                     self.probe.trace_stop(timeout=2.0)
+        return self._store_trace(name, count, step, raw, fast_forward)
+
+    def _store_trace(self, name, count, step, raw, fast_forward=False):
         events = raw.get("entries") if isinstance(raw, dict) else None
         if (not isinstance(events, list) or len(events) > count
                 or any(not isinstance(entry, dict) for entry in events)):

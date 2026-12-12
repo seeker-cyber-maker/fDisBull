@@ -12,8 +12,8 @@ import pytest
 from fdisbull.project import Project
 
 
-@pytest.fixture
-def fixture_server(monkeypatch):
+@pytest.fixture(name="fixture_server")
+def session_server_fixture(monkeypatch):
     server = Path(__file__).parent / "fixtures" / "rust_dos_session_server.py"
     popen = subprocess.Popen
 

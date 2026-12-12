@@ -258,6 +258,31 @@ def _catalog():
             "DOSBox input, qualified RAM and checkpoints. Source maps/layers require real mode. Runtime and target acceptance need qualification.",
         ),
         _entry(
+            "debug.rust-dos",
+            "partial",
+            ["x86-16"],
+            [
+                "cli:debug --backend rust-dos",
+                "json:debug-launch",
+                "json:debug-input-result",
+                "json:debug-frame-probe",
+                "json:debug-trace",
+                "json:debug-trace-until",
+                "json:debug-rewind-record",
+                "json:debug-fork-state",
+            ],
+            [
+                "rust_dos_backend.py", "rust_dos_probe.py", "rust_dos_launch.py",
+                "rust_dos_image.py", "rust_dos_deterministic.py", "rust_dos_trace.py",
+                "rust_dos_video.py", "rust_dos_edits.py", "rust_dos_checkpoints.py",
+                "rust_dos_search.py", "rust_dos_rewind.py", "rust_dos_until.py", "rust_dos_boundary.py",
+            ],
+            ["lief", "iced-x86", "capstone", "Pillow", "rust-dos"],
+            "Headless original COM/MZ sessions with an explicit executable. Optional deterministic guest time. "
+            "Checkpoints verify recorded mounted files and leave disks external. No controlled window or acceleration.",
+            maturity="experimental",
+        ),
+        _entry(
             "debug.qemm-guest",
             "partial",
             ["x86-16", "x86-32"],
@@ -324,7 +349,7 @@ def _catalog():
             ],
             ["memory_search.py", "memory_search_runtime.py", "memory_rules.py"],
             [],
-            "Persistent searches/guarded edits on paused DOSBox/machine. Task lifetime/maps required; allocation reuse unknown.",
+            "Persistent searches and guarded edits on paused DOSBox, machine or Rust-DOS. Rust-DOS requires unpaged conventional RAM and a task ID.",
         ),
         _entry(
             "debug.execution-search",
@@ -596,7 +621,7 @@ def _sources(entries):
     return result
 
 
-def capabilities(*, analyze_headless=None, lldb=None, java=None):
+def capabilities(*, analyze_headless=None, lldb=None, java=None, rust_dos=None):
     """Catalog this imported copy. Detection never establishes backend usability."""
     entries = _catalog()
     dependencies = {key: _python_dependency(*names) for key, names in _PYTHON.items()}
@@ -604,6 +629,7 @@ def capabilities(*, analyze_headless=None, lldb=None, java=None):
         {
             "ghidra-headless": _tool("analyzeHeadless", analyze_headless),
             "lldb": _tool("lldb", lldb),
+            "rust-dos": _tool("rust-dos", rust_dos),
             "java": _tool("java", java),
             "swiftc": _tool("swiftc", None),
             "ffmpeg": _tool("ffmpeg", None),

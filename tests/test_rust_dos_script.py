@@ -8,7 +8,7 @@ import pytest
 from fdisbull.debug_script import validate_script
 from fdisbull.project import Project
 from fdisbull.rust_dos_probe import RustDOSProbeError
-from test_rust_dos_backend import local_session
+from test_rust_dos_backend import local_session_fixture as local_session_fixture
 
 
 def route(*steps):
@@ -16,9 +16,13 @@ def route(*steps):
 
 
 def test_backend_specific_script_validation(local_session):
+    validate_script(route({"op": "rewind-start"}, {"op": "rewind-record"}, {"op": "rewind"}))
+    with pytest.raises(ValueError, match="input actions"):
+        validate_script(route({"op": "step"}, {"op": "trace-until", "until": {},
+                                               "action": {"op": "keyboard.press", "key": "a"}}))
     validate_script(route({"op": "screen-text"}, {"op": "run", "expect": "guest_exit"}))
     with pytest.raises(ValueError, match="Unsupported operation"):
-        validate_script(route({"op": "step"}, {"op": "rewind-start"}))
+        validate_script(route({"op": "step"}, {"op": "delta-start"}))
     with pytest.raises(ValueError, match="backend differs"):
         validate_script({**route({"op": "step"}), "backend": "wine-qemu"}, session=local_session)
     with pytest.raises(ValueError, match="Unsupported operation"):
@@ -62,7 +66,7 @@ def test_native_saved_script_and_failed_input_cleanup(tmp_path):
             assert result["steps"][-1]["result"]["text"].strip()
         with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
             with pytest.raises(ValueError, match="Unsupported operation"):
-                session.script(route({"op": "step"}, {"op": "rewind-start"}))
+                session.script(route({"op": "step"}, {"op": "delta-start"}))
             assert session.registers()["ip"] == "0100"
             failed = session.script(route(
                 {"op": "keyboard.key-down", "key": "a"},
@@ -76,3 +80,33 @@ def test_native_saved_script_and_failed_input_cleanup(tmp_path):
             output = tmp_path / (report["artifact"] + ".json")
             project.debug_export(report["artifact"], output)
             assert json.loads(output.read_bytes())["ok"] is report["ok"]
+
+
+@pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
+def test_saved_route_rewinds_then_stops_before_a_jump(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "LOOP.COM"
+    binary.write_bytes(bytes.fromhex("40 43 41 ebfb"))  # inc ax / inc bx / inc cx / jmp 100h
+    database = tmp_path / "route.fdb"
+    with Project.create(database, binary, image="com") as project:
+        saved = project.debug_save_script("branch.json", route(
+            {"op": "rewind-start", "max_steps": 3},
+            {"op": "rewind-record", "count": 3},
+            {"op": "rewind", "count": 2},
+            {"op": "registers", "as": "restored"},
+            {"op": "assert", "value": "$restored.ip", "equals": "0101"},
+            {"op": "trace-until", "until": {"kind": "mnemonic", "equals": "jmp"},
+             "max_steps": 2, "as": "stop"},
+            {"op": "assert", "value": "$stop.steps", "equals": 2},
+            {"op": "registers", "as": "atjump"},
+            {"op": "assert", "value": "$atjump.ip", "equals": "0103"},
+            {"op": "rewind-status", "as": "history"},
+            {"op": "assert", "value": "$history.valid", "equals": False},
+        ))
+    with Project(database) as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos",
+                              deterministic=True) as session:
+            report = session.script(script_id=saved["script_id"])
+            assert report["ok"], (report["error"], session.status()["stop"]["reason"])
+            assert report["completed_steps"] == 11

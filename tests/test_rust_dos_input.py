@@ -21,10 +21,12 @@ def test_native_input_operations_and_drag(tmp_path):
             button = session.mouse_down(74, 40)
             assert button["held"] and not button["delivered"]
             assert session.input_result(button["op"])["state"] == "pending"
+            assert project.debug_runs()["runs"][0]["state"] == "paused"
             with pytest.raises(ValueError, match="operation"):
                 session.input_result(button["op"] + 100)
             session.run(guest_ms=150)
             assert session.input_result(button["op"])["delivered"]
+            assert project.debug_runs()["runs"][0]["state"] == "paused"
             assert session.memory("1000:0108", length=2)["hex"] == "0100"
             session.mouse_move(246, 152)
             up = session.mouse_up(button["lease"])

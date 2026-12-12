@@ -52,8 +52,8 @@ class FakeProject:
         return int(address, 16), 0
 
 
-@pytest.fixture
-def local_session(tmp_path, monkeypatch):
+@pytest.fixture(name="local_session")
+def local_session_fixture(tmp_path, monkeypatch):
     server = Path(__file__).parent / "fixtures" / "rust_dos_session_server.py"
     popen = subprocess.Popen
     def launch(arguments, **options):

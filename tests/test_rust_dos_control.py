@@ -5,7 +5,7 @@ import pytest
 
 from fdisbull.project import Project
 from fdisbull.rust_dos_probe import RustDOSProbeError
-from test_rust_dos_backend import local_session
+from test_rust_dos_backend import local_session_fixture as local_session_fixture
 
 
 native = pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")

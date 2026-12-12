@@ -6,7 +6,7 @@ import time
 import pytest
 
 from fdisbull.project import Project
-from test_rust_dos_history import fixture_server
+from test_rust_dos_history import session_server_fixture as session_server_fixture
 from test_rust_dos_search import PROGRAM, capture
 
 

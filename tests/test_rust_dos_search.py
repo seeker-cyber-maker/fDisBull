@@ -5,7 +5,7 @@ import os
 import pytest
 
 from fdisbull.project import Project
-from test_rust_dos_history import fixture_server
+from test_rust_dos_history import session_server_fixture as session_server_fixture
 
 
 PROGRAM = bytes.fromhex("fe060701 ebfe 070707")  # inc byte [107h], spin, three counters

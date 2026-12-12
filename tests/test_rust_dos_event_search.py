@@ -4,7 +4,7 @@ import os
 import pytest
 
 from fdisbull.project import Project
-from test_rust_dos_history import fixture_server
+from test_rust_dos_history import session_server_fixture as session_server_fixture
 
 
 native = pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
