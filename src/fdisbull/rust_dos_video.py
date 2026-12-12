@@ -16,8 +16,10 @@ def _identity(*fields):
 
 
 class RustDOSVideoMixin(SceneSessionMixin):
-    def _display(self):
+    def _display(self, *, require_program=False):
         status = self._raw_status()
+        if require_program:
+            self._check_program(status)
         if status.get("paused") is not True:
             raise ValueError("Pause the guest before capturing a frame or sending pointer input")
         video = status.get("video") or {}
@@ -36,8 +38,8 @@ class RustDOSVideoMixin(SceneSessionMixin):
                     emulator_sha256=self.metadata["emulator_sha256"],
                     runtime_profile=self.metadata["runtime_profile"])
 
-    def _frame(self):
-        meta = self._display()
+    def _frame(self, *, require_program=False):
+        meta = self._display(require_program=require_program)
         rgb = self.probe.frame_rgb(state_seq=meta["state_revision"], size=(meta["width"], meta["height"]))
         if len(rgb) != meta["width"] * meta["height"] * 3:
             raise RustDOSProbeError("Rust-DOS frame length differs from the reported dimensions")
@@ -54,7 +56,8 @@ class RustDOSVideoMixin(SceneSessionMixin):
             raise ValueError("hold_ms must be between 1 and 1000")
         if action in ("click", "down") and button in self._mouse_leases.values():
             raise ValueError("Mouse button already has a live lease")
-        meta = self._display() if frame_id is None else self._frame()[0]
+        meta = (self._display(require_program=action != "up") if frame_id is None
+                else self._frame(require_program=True)[0])
         for key, expected in (("mode_id", mode_id), ("frame_id", frame_id)):
             if expected is not None and (type(expected) is not int or expected != meta[key]):
                 raise ValueError("Stale mouse target " + key)

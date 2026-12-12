@@ -137,7 +137,11 @@ def validate_script(script, *, session=None):
                 elif op in OPERATIONS:
                     if op=='trace-until' and (backend or actual) not in (None,'dosbox','dosbox-qemu'):
                         raise ValueError('Live trace-until requires the DOSBox boundary adapter')
-                    rust_search = (backend or actual)=='rust-dos' and op in ('memory-snapshot','memory-apply')
+                    rust_search = (backend or actual)=='rust-dos' and op in (
+                        'memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run')
+                    if (rust_search and op=='memory-rule-run' and session is not None
+                            and not getattr(session,'deterministic',False)):
+                        raise ValueError('Periodic memory rules require deterministic Rust-DOS')
                     if (op in ('memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run','desqview-observe')
                             and (backend or actual) not in (None,'dosbox','dosbox-x','dosbox-qemu','qemu-machine')
                             and not rust_search):
@@ -357,10 +361,10 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if remaining <= 0:
                 raise TimeoutError('Script host-time budget expired')
             params = resolve({k:v for k,v in step.items() if k not in ('op','as','expect')})
-            if step['op'] in ('run','trace','trace-until','step','engine-cycle','rewind-record','delta-record','frame-advance','timeline-advance','timeline-rewind','wait','scene-wait','scene-click','scene-act','macro','move','proof-check','spatial-action'):
+            if step['op'] in ('run','memory-rule-run','trace','trace-until','step','engine-cycle','rewind-record','delta-record','frame-advance','timeline-advance','timeline-rewind','wait','scene-wait','scene-click','scene-act','macro','move','proof-check','spatial-action'):
                 requested=params.get('timeout_ms')
                 if requested is None:requested=remaining
-                params['timeout_ms'] = min(requested,remaining,60000 if step['op'].startswith('scene-') else remaining)
+                params['timeout_ms'] = min(requested,remaining,60000 if step['op'].startswith('scene-') or step['op']=='memory-rule-run' else remaining)
             if step['op']=='assert':
                 if params['value'] != params['equals']:
                     raise ValueError(f"Assertion failed: {params['value']!r} != {params['equals']!r}")

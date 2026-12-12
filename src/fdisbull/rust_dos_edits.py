@@ -36,6 +36,7 @@ def _edit_address(session, address, length):
 class RustDOSEditsMixin:
     def _edit_context(self):
         status = self._raw_status()
+        self._check_program(status)
         if status.get("paused") is not True or status.get("cpu_mode") not in ("real", "v86"):
             raise ValueError("Edits require a paused real-mode or V86 DOS guest")
         seq = status.get("state_seq")

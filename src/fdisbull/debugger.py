@@ -223,6 +223,9 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if hashlib.sha256(data).hexdigest()!=row['sha256']:
             raise ValueError('Stored state hash mismatch')
         metadata=json.loads(row['metadata'])
+        if metadata.get('format')=='rust-dos-native':
+            from .rust_dos_checkpoints import state_info
+            return state_info(row, data, metadata)
         if metadata.get('format')=='scummvm-agi-native-slot-v1':
             return {'artifact':artifact,'version':row['version'],'sha256':row['sha256'],'size':len(data),
                     'metadata':metadata,'exact_vm_checkpoint':False}
@@ -245,7 +248,14 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             raise ValueError('State edits require at most 64 memory edits and a register mapping')
         _file_name(name)
         pe=info['metadata'].get('format')=='fdisbull-qemu-native-1'
-        if pe:
+        rust=info['metadata'].get('format')=='rust-dos-native'
+        if rust:
+            if backend not in (None,'rust-dos'):
+                raise ValueError('Rust-DOS checkpoints require the rust-dos backend')
+            from .rust_dos_checkpoints import validate_edits,apply_edits
+        elif backend=='rust-dos':
+            raise ValueError('Expected a Rust-DOS native checkpoint')
+        elif pe:
             from .wine_state import validate_edits,apply_edits
         else:
             from .debug_state import validate_edits,apply_edits
@@ -253,7 +263,9 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if not memory and not registers:
             raise ValueError('A state fork requires at least one explicit edit')
         options=dict(backend=backend,kernel=kernel,initramfs=initramfs,boot_timeout_ms=boot_timeout_ms,window=window)
-        if pe:
+        if rust:
+            options.update(backend='rust-dos',deterministic=info['deterministic'])
+        elif pe:
             options['state']=artifact
             # A state binds every explicitly uploaded asset, not only its EXE.
             # Reuse that allowlist and let launch reverify each source hash.
@@ -261,7 +273,10 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         elif backend=='dosbox-qemu':
             options['files']=[item['path'] for item in info['metadata'].get('source_files',info['metadata']['files'])]
         with self.debugger(executable,game_dir,version=info['version'],**options) as debug:
-            if not pe:debug.load_state(artifact)
+            if rust:
+                debug.load_state(artifact, expected_sha256=info['sha256'])
+            elif not pe:
+                debug.load_state(artifact)
             edits = apply_edits(debug,memory,registers)
             debug._state_provenance = {'parent_artifact':artifact,'parent_sha256':info['sha256'],'edits':edits,
                                       **({'target_execution_during_edits':False,'guest_services_running':True} if pe else {'guest_execution_during_edits':False})}

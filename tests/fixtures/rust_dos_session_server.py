@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import sys
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -305,6 +306,8 @@ class Handler(BaseHTTPRequestHandler):
             if payload.get("queue") is not True:
                 self.reply(409, json.dumps({"ok": False}))
                 return
+            image = Path(payload["command"]).read_bytes()
+            state["memory"].update(enumerate(image, 0x10100))
             state.update(
                 paused=True,
                 cs="1000",

@@ -130,6 +130,8 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             self._entry_registers = (
                 self.initial_stop.get("registers") or self.probe.registers()
             )
+            with self.probe.request_budget(deadline):
+                self.metadata["verified_entry_bytes"] = self._verify_loaded_entry()
             self.metadata["pid"] = self.probe.process.pid
             self.metadata["capabilities"] = self._capabilities()
             self.metadata["initial_stop"] = {
@@ -204,6 +206,9 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "write_memory": True,
             "memory_snapshot": True,
             "memory_apply": True,
+            "memory_rule_tick": True,
+            "memory_rule_run": self.deterministic,
+            "anchor_stones": True,
             "write_registers": True,
             "deterministic": self.deterministic,
             "guest_clock": self.probe.capabilities["timing"]["guest_clock"],
@@ -344,15 +349,15 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         if isinstance(address, dict):
             space = address.get("space")
             if space == "segmented":
-                segment = int(str(address["segment"]), 16)
-                offset = int(str(address["offset"]), 16)
+                segment = self._runtime_number(address["segment"])
+                offset = self._runtime_number(address["offset"])
                 if not 0 <= segment <= 0xFFFF or not 0 <= offset <= 0x10000 - length:
                     raise ValueError("segmented address is outside 16-bit DOS range")
                 if segment * 16 + offset + length > 0x100000:
                     raise ValueError("Runtime address would require A20 wrapping")
                 return f"{segment:04X}:{offset:04X}", None
             if space == "linear":
-                linear = int(str(address["offset"]), 16)
+                linear = self._runtime_number(address["offset"])
                 if not 0 <= linear <= 0x100000 - length:
                     raise ValueError("linear address is outside 20-bit DOS range")
                 return f"lin:0x{linear:05X}", None
@@ -577,26 +582,40 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         self._event(operation, result)
         return result
 
+    @property
+    def keyboard(self):
+        from .keyboard_input import GuestKeyboard
+        return GuestKeyboard(self)
+
     def keyboard_press(self, key, *, modifiers=(), hold_ms=40, gap_ms=40):
         from .keyboard_input import validate_keyboard
         validate_keyboard(key=key, modifiers=modifiers, hold_ms=hold_ms, gap_ms=gap_ms)
         mapped = self._key_name(key)
         if gap_ms != 40:
             raise ValueError("Rust-DOS does not support custom key gaps")
+        if {mapped, *modifiers}.intersection(getattr(self, "_keyboard_leases", {}).values()):
+            raise ValueError("Press would release a key with a live lease")
+        self._check_program(self._raw_status())
         reply = self.probe.key(mapped, action="press", modifiers=modifiers, hold_ms=hold_ms)
         return self._input_result("keyboard-press", reply, key=mapped)
 
     def keyboard_key_down(self, key):
         from .keyboard_input import KEYS
-        if key not in KEYS:
+        if not isinstance(key, str) or key not in KEYS:
             raise ValueError("Unknown physical keyboard key")
         mapped = self._key_name(key)
         leases = getattr(self, "_keyboard_leases", {})
         if mapped in leases.values():
             raise ValueError("Key already has a live lease")
-        reply = self.probe.key(mapped, action="down")
-        if not self._input_acknowledged(reply):
-            raise RustDOSProbeError("Key-down delivery was not acknowledged")
+        self._check_program(self._raw_status())
+        try:
+            reply = self.probe.key(mapped, action="down")
+            if not self._input_acknowledged(reply):
+                raise RustDOSProbeError("Key-down delivery was not acknowledged")
+        except RustDOSProbeError as error:
+            # A lost acknowledgement could otherwise strand an unowned key.
+            self._close_after_error(error)
+            raise
         token = uuid.uuid4().hex
         leases[token] = mapped
         self._keyboard_leases = leases
@@ -658,7 +677,9 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
 
     @staticmethod
     def _check_program(status):
-        if (status.get("stop") or {}).get("reason") == "program_exit" and not status.get("program"):
+        # A restored exit snapshot has a new stop reason but no program.
+        if status.get("program") == "" or (
+                (status.get("stop") or {}).get("reason") == "program_exit" and not status.get("program")):
             raise ValueError("DOS program has ended; load a checkpoint or stop the session")
 
     @staticmethod
@@ -797,6 +818,9 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         validate_keyboard(text=text, hold_ms=hold_ms, gap_ms=gap_ms)
         if (hold_ms, gap_ms) != (40, 40):
             raise ValueError("Rust-DOS uses native text pacing")
+        if getattr(self, "_keyboard_leases", {}):
+            raise ValueError("Release held keyboard leases before typing text")
+        self._check_program(self._raw_status())
         return self._input_result("keyboard-type", self.probe.type_text(text), length=len(text))
 
     def script(self, script=None, *, script_id=None, timeout_ms=60000):

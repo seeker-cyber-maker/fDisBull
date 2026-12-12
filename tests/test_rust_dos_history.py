@@ -151,3 +151,16 @@ def test_cleanup_failure_preserves_original_error(tmp_path, fixture_server, monk
         assert list(binary.parent.iterdir()) == [binary]
         [record] = project.debug_runs()["runs"]
         assert record["ended"] and record["state"] == "failed"
+
+
+def test_wrong_entry_bytes_refuse_launch_and_clean_alias(tmp_path, fixture_server, monkeypatch):
+    from fdisbull.rust_dos_probe import RustDOSProbe
+
+    binary = target(tmp_path)
+    with Project.create(tmp_path / "entry.fdb", binary, image="com") as project:
+        monkeypatch.setattr(RustDOSProbe, "memory", lambda *args, **kwargs: {"base64": "AAAA"})
+        with pytest.raises(ValueError, match="entry bytes"):
+            project.debugger(fixture_server, binary.parent, backend="rust-dos")
+        assert list(binary.parent.iterdir()) == [binary]
+        assert not project._live_debuggers
+        assert not project.debug_runs()["runs"]

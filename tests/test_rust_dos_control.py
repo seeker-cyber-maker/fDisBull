@@ -176,3 +176,61 @@ def test_fractional_guest_progress_preserves_integer_run_requests(local_session,
     assert wait["outcome"] == "guest_budget", wait["error"]
     assert requests == [10, 4]
     assert wait["guest_elapsed_ms"] == 14.5
+
+
+@pytest.mark.parametrize("key,press,modifiers", [("shift", "a", ["shift"]), ("esc", "escape", [])])
+def test_leased_keys_cannot_be_released_by_other_actions(local_session, key, press, modifiers):
+    keyboard = local_session.keyboard
+    lease = keyboard.key_down(key)["lease"]
+    with pytest.raises(ValueError, match="lease"):
+        keyboard.press(press, modifiers=modifiers)
+    with pytest.raises(ValueError, match="lease"):
+        keyboard.type("A")
+    assert keyboard.key_up(lease)["consumed"]
+    assert keyboard.press(press, modifiers=modifiers)["delivered"]
+
+
+def test_uncertain_key_down_closes_session(local_session, monkeypatch):
+    def lost_reply(*args, **kwargs):
+        raise RustDOSProbeError("lost key response")
+
+    monkeypatch.setattr(local_session.probe, "key", lost_reply)
+    with pytest.raises(RustDOSProbeError, match="lost key response"):
+        local_session.keyboard.key_down("shift")
+    assert local_session.closed
+
+
+def test_integer_runtime_addresses_are_not_hex_strings(local_session):
+    session = local_session
+    segmented = {"space": "segmented", "segment": 4096, "offset": 256}
+    linear = {"space": "linear", "offset": 0x10100}
+    for address in (segmented, linear):
+        assert session.project_address(address) == "0x100"
+        assert session.memory(address, length=2)["hex"] == "ebfe"
+    session.write_memory(segmented, "90", expected_hex="eb")
+    assert session.memory(linear, length=2)["hex"] == "90fe"
+    assert session.memory("lin:10100", length=2)["hex"] == "90fe"
+    with pytest.raises(ValueError):
+        session.memory(dict(linear, offset=True), length=1)
+
+
+@native
+def test_exit_snapshot_cannot_resume_the_shell(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    path = game / "END.COM"
+    path.write_bytes(bytes.fromhex("b8 07 4c cd 21"))
+    with Project.create(tmp_path / "end.fdb", path, image="com") as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
+            entry = session.save_state()
+            assert session.run()["outcome"] == "guest_exit"
+            end = session.save_state()
+            session.load_state(end["artifact"])
+            assert session.status()["program"] == ""
+            assert session.frame_probe([])["frame_sha256"]
+            for action in (session.run, session.step, session.resume, lambda: session.keyboard.press("a"),
+                           lambda: session.click(0, 0), lambda: session.write_registers({"ax": {"expected": 0, "value": 5}})):
+                with pytest.raises(ValueError, match="program has ended"):
+                    action()
+            session.load_state(entry["artifact"])
+            assert session.run()["outcome"] == "guest_exit"

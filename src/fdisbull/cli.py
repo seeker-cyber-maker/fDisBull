@@ -214,7 +214,7 @@ METHODS = {
     "event-search-results": "Verify and page retained event candidates with bounded witnesses; search,[offset,limit]",
     "event-trace-query": "Find historical predicate matches without changing the live stop; trace,predicate,[regions,offset,limit]",
     "debug-memory-rule-tick": "Observe and conditionally edit one rule candidate at a qualified stop; run,rule,[context]",
-    "debug-memory-rule-run": "Execute finite rule ticks with DOSBox guest-time intervals; run,rule,ticks,[interval_ms,timeout_ms]",
+    "debug-memory-rule-run": "Execute finite rule ticks with DOSBox or deterministic Rust-DOS guest-time intervals; run,rule,ticks,[interval_ms,timeout_ms]",
     "desqview-profile": "Pin a caller-owned DOS boot image and selected DESQview MZ/modules; boot_image,[program,modules,qemm,startup]",
     "desqview-probe": "Emit an authored presence-gated cooperative DESQview COM helper; output,[mode,yields,nonce]",
     "desqview-report": "Parse an exact guest-produced DESQview report without inferring freshness; path",
@@ -2429,7 +2429,7 @@ def parser():
             c.add_argument("--name", default="derived.sav")
             c.add_argument("--memory", type=json.loads, default=[])
             c.add_argument("--registers", type=json.loads, default={})
-            c.add_argument("--backend", choices=["dosbox", "dosbox-qemu", "wine-qemu"])
+            c.add_argument("--backend", choices=["dosbox", "dosbox-qemu", "wine-qemu", "rust-dos"])
             c.add_argument("--kernel")
             c.add_argument("--initramfs")
             c.add_argument(

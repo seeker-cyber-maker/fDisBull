@@ -145,6 +145,11 @@ def _selected_mapping(original_capture, scalar_capture, address, width):
     capture adapter; permissions and physical frames remain significant.
     """
     original, current = original_capture['mapping'], scalar_capture['mapping']
+    if original['kind'] == 'rust-dos-unpaged-linear':
+        if (original != current or original_capture['pages'] or scalar_capture['pages']
+                or original_capture['before'] != scalar_capture['before']):
+            raise ValueError('Selected scalar Rust-DOS mapping or paused state changed')
+        return
     if original['kind'] == 'physical-addresses':
         if original != current or original_capture['pages'] or scalar_capture['pages']:
             raise ValueError('Selected scalar physical address domain changed')
@@ -308,7 +313,7 @@ class MemoryRuleSessionMixin:
     @_locked
     @rpc_budget
     def memory_rule_run(self, rule, *, ticks, interval_ms=100, timeout_ms=10000):
-        """Run a finite DOSBox-only sequence, first tick immediately.
+        """Run a finite guest-time sequence, first tick immediately.
 
         Subsequent ticks follow requested guest-time slices, not a real-time
         interrupt or a guaranteed wall-clock frequency. A breakpoint, hook,
@@ -321,8 +326,9 @@ class MemoryRuleSessionMixin:
         backend = getattr(self, 'backend_name', None) or self.metadata.get('backend')
         # The ordinary DOSBox DebugSession predates an explicit backend_name.
         # Named foreign backends and machine contexts must still refuse.
-        if backend not in (None, 'dosbox', 'dosbox-qemu') or hasattr(self, 'vm'):
-            raise ValueError('Periodic guest-time memory rules require the DOSBox backend')
+        rust = backend == 'rust-dos' and getattr(self, 'deterministic', False) is True
+        if (not rust and backend not in (None, 'dosbox', 'dosbox-qemu')) or hasattr(self, 'vm'):
+            raise ValueError('Periodic guest-time memory rules require DOSBox or deterministic Rust-DOS')
         row, configuration = _rule(self.project, rule)
         if row['run'] != self.run_id:
             raise ValueError('Memory rule belongs to a different live run')
@@ -352,13 +358,18 @@ class MemoryRuleSessionMixin:
             waiting = _next(progress, status='pending', phase='execution-pending', reason=None)
             progress_id, waiting = _save(self.project, rule, self.run_id, progress_id, waiting, session=self)
             try:
-                elapsed = self.run(guest_ms=interval_ms, timeout_ms=max(1, remaining),
-                                   fast_forward=False, stop_on_hook=True)
+                if rust:
+                    elapsed = self._rule_guest_slice(interval_ms, remaining)
+                else:
+                    elapsed = self.run(guest_ms=interval_ms, timeout_ms=max(1, remaining),
+                                       fast_forward=False, stop_on_hook=True)
                 if type(elapsed) is not dict or type(elapsed.get('outcome')) is not str:
                     raise ValueError('Guest slice returned no qualified outcome')
                 outcome = elapsed['outcome']
                 if outcome == 'guest_time':
-                    if (elapsed.get('session', {}).get('state') != 'stopped'
+                    paused = (elapsed.get('status', {}).get('paused') is True if rust
+                              else elapsed.get('session', {}).get('state') == 'stopped')
+                    if (not paused
                             or type(elapsed.get('guest_elapsed_ms')) not in (int, float)
                             or not elapsed['guest_elapsed_ms'] >= interval_ms):
                         raise ValueError('Guest slice did not establish its time budget and paused endpoint')
