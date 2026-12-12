@@ -1,0 +1,326 @@
+"""Stand-in rust-dos debug server for the core session adapter tests."""
+
+import base64
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+
+state = {
+    "paused": False,
+    "cs_ip": "F000:1020",
+    "ip": "1020",
+    "cs": "F000",
+    "seq": 0,
+    "stop": None,
+    "program_start": False,
+    "breakpoints": [],
+    "watchpoints": [],
+    "trace": [],
+    "keys": [],
+    "mouse": [],
+}
+
+
+def status():
+    state["seq"] += 1
+    return {
+        "req": state["seq"],
+        "paused": state["paused"],
+        "cpu_state": "Paused" if state["paused"] else "Running",
+        "cpu_mode": "real",
+        "cs_ip": state["cs_ip"],
+        "state_seq": state["seq"],
+        "stop_seq": state["seq"] if state["paused"] else None,
+        "stop": state["stop"],
+        "activity": {"emulated_ns": state["seq"] * 1_000_000},
+        "registers": {"segments": {"cs": state["cs"]}, "ip": state["ip"]},
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code, body, content_type="application/json"):
+        if isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        return json.loads(raw) if raw else {}
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/status":
+            self.reply(200, json.dumps(status()))
+        elif parsed.path == "/api/screen/text":
+            self.reply(200, "C:\\>\n", "text/plain")
+        elif parsed.path == "/api/registers":
+            self.reply(
+                200,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "ax": "0000",
+                        "bx": "0000",
+                        "cx": "0000",
+                        "dx": "0000",
+                        "si": "0200",
+                        "di": "0000",
+                        "bp": "0000",
+                        "sp": "FFFE",
+                        "cs": state["cs"],
+                        "ds": "05AA",
+                        "es": "05AA",
+                        "ss": "05AA",
+                        "fs": "0000",
+                        "gs": "0000",
+                        "ip": state["ip"],
+                        "flags": "3202",
+                        "cpu_mode": "real",
+                    }
+                ),
+            )
+        elif parsed.path == "/api/memory":
+            query = parse_qs(parsed.query)
+            length = int(query.get("len", ["16"])[0])
+            self.reply(
+                200,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "addr": query.get("addr", ["0:0"])[0],
+                        "len": length,
+                        "base64": base64.b64encode(bytes(range(length))).decode(),
+                    }
+                ),
+            )
+        elif parsed.path == "/api/screenshot":
+            png = (
+                b"\x89PNG\r\n\x1a\n"
+                + b"\x00" * 8
+                + (b"\x00\x00\x02\x80\x00\x00\x01\x90")
+            )
+            self.reply(200, png, "image/png")
+        elif parsed.path == "/api/breakpoints":
+            self.reply(
+                200,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "program_start": state["program_start"],
+                        "program_exit": False,
+                        "breakpoints": state["breakpoints"],
+                        "once": [],
+                    }
+                ),
+            )
+        elif parsed.path == "/api/watchpoints":
+            self.reply(
+                200,
+                json.dumps({"req": state["seq"], "watchpoints": state["watchpoints"]}),
+            )
+        elif parsed.path == "/api/trace":
+            query = parse_qs(parsed.query)
+            last_n = int(query.get("last_n", ["512"])[0])
+            self.reply(
+                200,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "count": len(state["trace"][-last_n:]),
+                        "next": state["seq"],
+                        "dropped": 0,
+                        "truncated": False,
+                        "entries": state["trace"][-last_n:],
+                    }
+                ),
+            )
+        elif parsed.path == "/api/version":
+            self.reply(
+                200,
+                json.dumps(
+                    {
+                        "name": "rust-dos",
+                        "version": "1.10.0",
+                        "api_version": 1,
+                        "features": ["program_stops", "input_waits"],
+                    }
+                ),
+            )
+        else:
+            self.reply(404, "not found", "text/plain")
+
+    def do_DELETE(self):
+        parsed = urlparse(self.path)
+        query = parse_qs(parsed.query)
+        if parsed.path == "/api/breakpoints":
+            addr = query.get("addr", [None])[0]
+            if addr is None:
+                state["breakpoints"] = []
+                state["program_start"] = False
+            else:
+                state["breakpoints"] = [
+                    item for item in state["breakpoints"] if item.get("addr") != addr
+                ]
+            state["seq"] += 1
+            self.reply(
+                200,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "program_start": state["program_start"],
+                        "program_exit": False,
+                        "breakpoints": state["breakpoints"],
+                        "once": [],
+                    }
+                ),
+            )
+        elif parsed.path == "/api/watchpoints":
+            addr = query.get("addr", [None])[0]
+            if addr is None:
+                state["watchpoints"] = []
+            else:
+                state["watchpoints"] = [
+                    item for item in state["watchpoints"] if item.get("addr") != addr
+                ]
+            state["seq"] += 1
+            self.reply(
+                200,
+                json.dumps({"req": state["seq"], "watchpoints": state["watchpoints"]}),
+            )
+        else:
+            self.reply(404, "not found", "text/plain")
+
+    def do_POST(self):
+        payload = self.body()
+        path = urlparse(self.path).path
+        state["seq"] += 1
+        if path == "/api/breakpoints":
+            if payload.get("program_start"):
+                state["program_start"] = True
+            addr = payload.get("addr")
+            if addr is not None:
+                state["breakpoints"] = [
+                    item for item in state["breakpoints"] if item.get("addr") != addr
+                ]
+                state["breakpoints"].append(
+                    {"addr": addr, "once": bool(payload.get("once"))}
+                )
+            self.reply(
+                200,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "program_start": state["program_start"],
+                        "program_exit": False,
+                        "breakpoints": state["breakpoints"],
+                        "once": [],
+                    }
+                ),
+            )
+        elif path == "/api/watchpoints":
+            addr = payload["addr"]
+            state["watchpoints"] = [
+                item for item in state["watchpoints"] if item.get("addr") != addr
+            ]
+            state["watchpoints"].append(
+                {"addr": addr, "len": payload.get("len", 1), "value": "0000"}
+            )
+            self.reply(
+                200,
+                json.dumps({"req": state["seq"], "watchpoints": state["watchpoints"]}),
+            )
+        elif path == "/api/control/run":
+            state.update(
+                paused=True,
+                cs="1000",
+                ip="0100",
+                cs_ip="1000:0100",
+                stop={"reason": "program_start"},
+            )
+            self.reply(
+                202,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "ok": True,
+                        "op": state["seq"],
+                        "state_seq": state["seq"],
+                        "stop_seq": None,
+                    }
+                ),
+            )
+        elif path == "/api/control/resume":
+            state.update(paused=False, stop=None)
+            self.reply(
+                202,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "ok": True,
+                        "op": state["seq"],
+                    }
+                ),
+            )
+        elif path == "/api/control/pause":
+            state.update(paused=True, stop={"reason": "pause"})
+            self.reply(200, json.dumps(status()))
+        elif path == "/api/control/step":
+            state.update(paused=True, stop={"reason": "step"})
+            state["ip"] = "0103"
+            state["cs_ip"] = state["cs"] + ":0103"
+            self.reply(
+                200,
+                json.dumps(
+                    {
+                        "req": state["seq"],
+                        "paused": True,
+                        "cs_ip": state["cs_ip"],
+                        "reason": "step",
+                        "registers": {},
+                    }
+                ),
+            )
+        elif path == "/api/input/type":
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+        elif path == "/api/input/key":
+            state["keys"].append(payload)
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+        elif path == "/api/input/mouse":
+            state["mouse"].append(payload)
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+        elif path == "/api/trace":
+            state["trace"] = [
+                {"seq": i, "cs": "1000", "ip": f"{0x0100 + i:04X}"}
+                for i in range(int(payload.get("count", 0)))
+            ]
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+        elif path == "/api/state/save":
+            with open(payload["path"], "wb") as handle:
+                handle.write(b"STATE")
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+        elif path == "/api/state/load":
+            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+        elif path == "/api/control/quit":
+            self.reply(200, json.dumps({"ok": True, "shutting_down": True}))
+            self.server.shutdown()
+        else:
+            self.reply(404, "not found", "text/plain")
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        print(
+            f"Debug server listening on http://127.0.0.1:{server.server_port}/",
+            flush=True,
+        )
+        server.serve_forever(poll_interval=0.01)
+    sys.exit(0)

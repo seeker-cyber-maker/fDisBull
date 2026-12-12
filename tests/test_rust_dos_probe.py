@@ -67,6 +67,15 @@ def test_loopback_and_acknowledged_shutdown(local_probe, monkeypatch):
         probe.status()
 
 
+def test_fast_forward_control(local_probe):
+    probe = local_probe('normal')
+    assert probe.set_fast_forward(True) == {'requested': True}
+    assert probe.set_fast_forward(False) == {'requested': False}
+    with pytest.raises(RustDOSProbeError):
+        probe.set_fast_forward(1)
+    probe.close()
+
+
 def test_redirect_stays_at_original_endpoint(local_probe, tmp_path):
     probe = local_probe('redirect')
     with pytest.raises(RustDOSProbeError, match='302'):

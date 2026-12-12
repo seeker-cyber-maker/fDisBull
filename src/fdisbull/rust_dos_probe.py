@@ -1,9 +1,9 @@
-"""Test-only probe for Rust-DOS as a possible DOSBox-X replacement.
+"""Bounded HTTP client for the Rust-DOS debug server.
 
-This module is intentionally not wired into backend selection. It starts an
-explicitly supplied Rust-DOS executable hidden, on a loopback debug-server
-port, and exposes only the bounded operations a DOS session adapter would
-need: status, text screen, typed input, screenshot and clean shutdown.
+It starts an explicitly supplied Rust-DOS executable hidden, on a loopback
+debug-server port, and exposes the operations the fDisBull session adapter
+needs: status, registers, memory, breakpoints/watchpoints, keyboard and mouse
+input, screenshots, trace, state files and clean shutdown.
 
 Rust-DOS's debug server is unauthenticated and local-only; every URL built
 here is forced to 127.0.0.1. The caller owns the executable and the game
@@ -21,6 +21,7 @@ import threading
 import time
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
+from urllib.parse import quote
 
 DEBUG_SERVER_LINE = re.compile(
     r'Debug server listening on http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/?\s*$')
@@ -150,11 +151,15 @@ class RustDOSProbe:
             return '\n'.join(self._lines[-count:])
 
     def _request(self, method, path, payload=None, *, timeout=10.0,
-                 limit=MAX_JSON_BYTES):
+                 limit=MAX_JSON_BYTES, accept=(200,)):
         if self.base_url is None or self.process.poll() is not None:
             raise RustDOSProbeError('Debug server is not available')
         if not math.isfinite(timeout) or timeout <= 0:
             raise RustDOSProbeError('Request timeout must be positive and finite')
+        accepted = (200,) if accept is None else tuple(accept)
+        if not accepted or any(type(code) is not int or code < 100 or code > 599
+                               for code in accepted):
+            raise RustDOSProbeError('Expected valid accepted HTTP status codes')
         data = None
         headers = {}
         if payload is not None:
@@ -182,7 +187,7 @@ class RustDOSProbe:
             timer.start()
             connection.request(method, path, body=data, headers=headers)
             with connection.getresponse() as response:
-                if response.status != 200:
+                if response.status not in accepted:
                     raise RustDOSProbeError(f'{method} {path} failed: HTTP {response.status}')
                 body = response.read(limit + 1)
                 if time.monotonic() >= deadline:
@@ -199,8 +204,8 @@ class RustDOSProbe:
                 timer.cancel()
             connection.close()
 
-    def _json_request(self, method, path, payload=None, *, timeout):
-        raw = self._request(method, path, payload, timeout=timeout)
+    def _json_request(self, method, path, payload=None, *, timeout, accept=(200,)):
+        raw = self._request(method, path, payload, timeout=timeout, accept=accept)
         try:
             data = json.loads(raw)
         except (UnicodeError, ValueError) as error:
@@ -222,9 +227,175 @@ class RustDOSProbe:
         self._request('POST', '/api/input/type', {'text': text},
                       timeout=timeout)
 
+    def set_fast_forward(self, on, *, timeout=10.0):
+        """Set the debug server's fast-forward source on or off."""
+        if not isinstance(on, bool):
+            raise RustDOSProbeError('set_fast_forward needs a boolean')
+        return self._json_request(
+            'POST', '/api/control/fast_forward', {'on': on}, timeout=timeout)
+
     def screenshot(self, *, timeout=30.0):
         return self._request('GET', '/api/screenshot', timeout=timeout,
                              limit=MAX_SCREENSHOT_BYTES)
+
+    def registers(self, *, timeout=10.0):
+        return self._json_request('GET', '/api/registers', timeout=timeout)
+
+    def memory(self, address, *, length=16, timeout=10.0):
+        if not isinstance(address, str) or not address or any(c in address for c in '\r\n\0&?'):
+            raise RustDOSProbeError('memory needs a simple address string')
+        if type(length) is not int or not 1 <= length <= 65536:
+            raise RustDOSProbeError('memory length must be between 1 and 65536')
+        return self._json_request(
+            'GET', f'/api/memory?addr={address}&len={length}&format=base64',
+            timeout=timeout)
+
+    def breakpoints(self, *, timeout=10.0):
+        return self._json_request('GET', '/api/breakpoints', timeout=timeout)
+
+    def clear_breakpoints(self, *, timeout=10.0):
+        return self._json_request('DELETE', '/api/breakpoints', {},
+                                  timeout=timeout)
+
+    def wait_for_pause(self, *, timeout=30.0, interval=0.05):
+        if not math.isfinite(timeout) or timeout < 0:
+            raise RustDOSProbeError('Pause timeout must be finite and non-negative')
+        if not math.isfinite(interval) or interval <= 0:
+            raise RustDOSProbeError('Pause polling interval must be positive')
+        deadline = time.monotonic() + timeout
+        last = None
+        while (remaining := deadline - time.monotonic()) > 0:
+            if self.base_url is None or self.process.poll() is not None:
+                raise RustDOSProbeError('Rust-DOS is not running: ' + self.tail())
+            last = self.status(timeout=min(2.0, remaining))
+            if last.get('paused') is True or last.get('stop'):
+                return last
+            time.sleep(min(interval, max(0, deadline - time.monotonic())))
+        raise RustDOSProbeError(
+            'Rust-DOS did not stop: ' + json.dumps(last)[:1000])
+
+    def start_program(self, command, *, timeout=30.0):
+        """Start a program and stop at its entry point."""
+        if (not isinstance(command, str) or not command.strip()
+                or any(c in command for c in '\r\n\0')):
+            raise RustDOSProbeError('start_program needs a simple command')
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise RustDOSProbeError('Start timeout must be positive and finite')
+        self.wait_for_screen_text('C:\\', timeout=timeout)
+        self._json_request(
+            'POST', '/api/breakpoints', {'program_start': True},
+            timeout=min(5.0, timeout))
+        try:
+            reply = self._json_request(
+                'POST', '/api/control/run',
+                {'command': command, 'stop_at_entry': True, 'wait': False},
+                timeout=min(5.0, timeout), accept=(200, 202))
+            if reply.get('ok') is not True:
+                raise RustDOSProbeError('Rust-DOS did not accept the start command')
+            return self.wait_for_pause(timeout=timeout)
+        finally:
+            try:
+                self.clear_breakpoints(timeout=min(5.0, timeout))
+            except RustDOSProbeError:
+                pass
+
+    def resume(self, *, timeout=10.0):
+        return self._json_request(
+            'POST', '/api/control/resume', {'wait': False},
+            timeout=timeout, accept=(200, 202))
+
+    def pause(self, *, timeout=10.0):
+        return self._json_request('POST', '/api/control/pause', {},
+                                  timeout=timeout)
+
+    def step(self, count=1, *, timeout=30.0):
+        if type(count) is not int or count < 1:
+            raise RustDOSProbeError('step count must be a positive integer')
+        return self._json_request(
+            'POST', '/api/control/step', {'count': count}, timeout=timeout)
+
+    def add_breakpoint(self, addr, *, once=False, timeout=10.0):
+        if not isinstance(addr, str) or not addr.strip():
+            raise RustDOSProbeError('breakpoint needs an address')
+        return self._json_request(
+            'POST', '/api/breakpoints', {'addr': addr, 'once': bool(once)},
+            timeout=timeout)
+
+    def remove_breakpoint(self, addr=None, *, timeout=10.0):
+        path = '/api/breakpoints'
+        if addr is not None:
+            if not isinstance(addr, str) or not addr:
+                raise RustDOSProbeError('breakpoint removal needs an address')
+            path += '?addr=' + quote(addr, safe='')
+        return self._json_request('DELETE', path, {}, timeout=timeout)
+
+    def watchpoints(self, *, timeout=10.0):
+        return self._json_request('GET', '/api/watchpoints', timeout=timeout)
+
+    def add_watchpoint(self, addr, *, length=1, timeout=10.0):
+        if not isinstance(addr, str) or not addr.strip():
+            raise RustDOSProbeError('watchpoint needs an address')
+        if type(length) is not int or length not in (1, 2, 4):
+            raise RustDOSProbeError('watchpoint length must be 1, 2 or 4')
+        return self._json_request(
+            'POST', '/api/watchpoints', {'addr': addr, 'len': length},
+            timeout=timeout)
+
+    def remove_watchpoint(self, addr=None, *, timeout=10.0):
+        path = '/api/watchpoints'
+        if addr is not None:
+            if not isinstance(addr, str) or not addr:
+                raise RustDOSProbeError('watchpoint removal needs an address')
+            path += '?addr=' + quote(addr, safe='')
+        return self._json_request('DELETE', path, {}, timeout=timeout)
+
+    def key(self, key, *, action='press', modifiers=(), hold_ms=40,
+            timeout=10.0):
+        if action not in ('press', 'down', 'up'):
+            raise RustDOSProbeError('key action must be press, down or up')
+        payload = {'key': key, 'action': action, 'mods': list(modifiers)}
+        if hold_ms is not None:
+            payload['hold_ms'] = hold_ms
+        return self._json_request(
+            'POST', '/api/input/key', payload, timeout=timeout,
+            accept=(200, 202))
+
+    def mouse(self, x, y, *, action='click', button='left', hold_ms=80,
+              timeout=10.0):
+        if action not in ('move', 'click', 'down', 'up'):
+            raise RustDOSProbeError('mouse action must be move, click, down or up')
+        payload = {'x': x, 'y': y, 'action': action, 'button': button,
+                   'hold_ms': hold_ms}
+        return self._json_request(
+            'POST', '/api/input/mouse', payload, timeout=timeout,
+            accept=(200, 202))
+
+    def save_state(self, path, *, timeout=30.0):
+        return self._json_request(
+            'POST', '/api/state/save',
+            {'path': str(path), 'strict_match': False, 'check_files': False},
+            timeout=timeout)
+
+    def load_state(self, path, *, strict_match=True, timeout=30.0):
+        return self._json_request(
+            'POST', '/api/state/load',
+            {'path': str(path), 'strict_match': bool(strict_match),
+             'check_files': False},
+            timeout=timeout)
+
+    def trace_start(self, *, count=512, timeout=10.0):
+        return self._json_request(
+            'POST', '/api/trace', {'count': count, 'clear': True},
+            timeout=timeout)
+
+    def trace_stop(self, *, timeout=10.0):
+        return self._json_request(
+            'POST', '/api/trace', {'count': 0}, timeout=timeout)
+
+    def trace_query(self, *, last_n=512, timeout=10.0):
+        return self._json_request(
+            'GET', f'/api/trace?format=json&last_n={int(last_n)}',
+            timeout=timeout)
 
     def wait_ready(self, timeout=None):
         timeout = self.boot_timeout if timeout is None else timeout

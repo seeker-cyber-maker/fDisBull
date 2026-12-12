@@ -20,13 +20,36 @@ RUST_DOS_BIN=/path/to/rust-dos/target/release/rust-dos \
 The native test creates a fixture directory and starts Rust-DOS with
 `--hidden --mute --no-config --debug-server 127.0.0.1:0`. It waits for
 the DOS prompt, types `PROBE.BAT`, reads the resulting marker and checks
-the dimensions of the text-mode PNG. Shutdown succeeds when the debug
-server acknowledges `/api/control/quit` and the emulator exits with code
-zero. Early exit, forced cleanup and a missing acknowledgement fail the test.
+the dimensions of the text-mode PNG. The probe's `set_fast_forward`
+method drives `POST /api/control/fast_forward` when the supplied binary
+has that debug-server feature. Shutdown succeeds when the debug server
+acknowledges `/api/control/quit` and the emulator exits with code zero.
+Early exit, forced cleanup and a missing acknowledgement fail the test.
 
 With `RUST_DOS_BIN` unset, pytest runs the parser, validation and local
 HTTP fixture checks and skips the native test. The fixture exercises
 direct loopback communication, deadlines, redirects and shutdown failures.
+
+## Core fDisBull session backend
+
+`RustDOSSession` in `src/fdisbull/rust_dos_backend.py` now starts a
+project target at its DOS entry point through the probe's `program_start`
+stop and exposes a bounded session surface: status, registers, memory,
+resume/run, pause, step, screen text, keyboard typing, screenshot and
+acknowledged shutdown. Select it with
+`debug --backend rust-dos`; DOSBox-X remains the default.
+
+The adapter is deliberately smaller than the DOSBox-X `DebugSession`.
+rust-dos 1.10.0 has no debug-server fast-forward or controlled window. It
+does expose execution breakpoints, write watchpoints, keyboard and mouse
+input, an instruction trace and machine-state files; the adapter exposes
+those bounded operations while reporting `full_debug_session: false`.
+State save/load is rust-dos machine state only: it does not restore mounted
+game files, so `disk_restore` is false in its metadata. A requested
+`fast_forward` run advances at normal speed and reports
+`fast_forward_effective: false`. The native test starts a looping COM at
+entry, sets and removes breakpoints/watchpoints, queues keyboard and mouse
+input, captures a state, and verifies the session before shutdown.
 
 ## Historical observation
 
@@ -38,6 +61,6 @@ It captured a 16,156-byte, 640 × 400 RGBA PNG. The full run took 1.515 s.
 
 That run recorded neither the quit acknowledgement nor the exit code,
 so graceful shutdown requires a fresh native run with the current check.
-The fixture measured text-mode input and output. Graphics-mode capture,
-mouse input, save states, game timing, sound, windowed takeover and
-integration with the fDisBull session backend remain untested.
+The fixture measured text-mode input and output. Graphics-mode fidelity,
+disk-restoring state, game timing, sound, windowed takeover and full
+DOSBox-X parity remain separate qualification work.

@@ -2349,6 +2349,7 @@ def parser():
             "scummvm-agi",
             "scummvm-gob",
             "scummvm-kyra",
+            "rust-dos",
         ],
     )
     c.add_argument(

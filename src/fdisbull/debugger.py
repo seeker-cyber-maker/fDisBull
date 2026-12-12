@@ -120,6 +120,16 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                                     boot_timeout_ms=boot_timeout_ms, _on_spawn=_on_spawn)
         if game_id is not None:
             raise ValueError('game_id requires a ScummVM backend')
+        if backend == 'rust-dos':
+            if (any(x is not None for x in (kernel, initramfs, files, state,
+                                           remote_server, spatial_mode))
+                    or window or fair_play):
+                raise ValueError('rust-dos supports only a headless, original DOS launch')
+            from .rust_dos_backend import RustDOSSession
+            return RustDOSSession(
+                self, executable, game_dir, version=version,
+                boot_timeout_ms=boot_timeout_ms, _on_spawn=_on_spawn,
+            )
         if spatial_mode is None: spatial_mode = 'physical' if fair_play else 'assisted'
         validate_mode(spatial_mode, fair_play)
         if (spatial_mode != 'assisted' or fair_play) and (backend not in (None, 'dosbox') or self.meta['format'] in ('PE','NE')):
