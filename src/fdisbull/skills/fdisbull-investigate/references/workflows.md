@@ -87,18 +87,31 @@ back mounted host files or external services.
   rust-dos --executable PATH --game-dir DIRECTORY`. Keep the database outside
   the mount. `--dot-mode` mirrors paused frames through an optional local Tk
   viewer. `--deterministic` enables guest millisecond stops and draw history.
-  Inspect the measured elapsed time. Stock 1.10.0 lacks debug-server acceleration.
+  Inspect the measured elapsed time. For an eligible 500–600,000 guest ms
+  run, `fast_forward: true` can transfer the interval to a temporary worker.
+  The mount stays writable. Read `acceleration.worker_stop` for the worker
+  stop and `outcome` for the run. The original process reports a load.
+  Check `fast_forward_effective` for observed guest batching and
+  `acceleration.reason` for ordinary execution. Timing gains vary.
+  For custom keyboard durations use deterministic mode, inspect the
+  requested and nominal guest ticks in `pacing`, then confirm the op via
+  `debug-input-result`. A zero queue can precede the delivery receipt.
+  In draw history compare `first_observed` to the final pause after input
+  drains. A single draw count can span two different RGB images.
   Add `--real-mode` to disable EMS and verify real-mode entry. Match both
   launch options when restoring a checkpoint. Real-mode traces collect a
   separate CPU sample per fetch, so start with a short count.
-- **Rust-DOS control limits.** Native watches stop on changed values. To
+- **Rust-DOS control limits.** Native watches stop on changed values.
+  Use bounded runs or steps for ranges of up to 256 bytes. On a combined
+  watch, inspect `stop_reason.range_change` and remove the logical ID. To
   include unchanged writes or reads, start near the target instruction and
   use `debug-breakpoint` with `view: "instruction"` and `access: "w"`, `"r"`
   or `"rw"`. Add `"x"` in the same view for an analyzed PC. Remove native
-  controls and layers first. Each bounded run or step checks up to 128
-  transitions. These include direct branches, near calls and returns,
-  indirect near calls and jumps within the image, LEA, LEAVE, word stack
-  operations and selected scalar and string operations. Check both the
+  controls and layers first. For active layers use `view: "layered"` on
+  every checked point. Each bounded run or step checks up to 128
+  transitions. These include direct branches, near and 16:16 far transfers
+  within the image, segment moves, LEA, LEAVE, word stack operations,
+  shifts, rotates, selected scalar arithmetic and strings. Check both the
   operand and stack slot for memory PUSH, POP and CALL. REP
   copies, loads, fills and comparisons cover up to 256 bytes per operand.
   The instruction view stops after the native instruction. For partial REP
@@ -106,9 +119,10 @@ back mounted host files or external services.
   `"rep-element"` to expose each visit. Both modes change CX and IP while
   paused. Check `rep_restarts` for those edits. DOSBox-X CPU slices can
   end a group early. Use `stop_reason.data_accesses` for both sides of a copy
-  and `matched_operand_indices` for the ranges that fired. A register substitution
-  under an execute layer is a debugger action with zero guest cycles. It
-  cannot establish that the CPU fetched patched bytes. Use a RAM layer for a
+  and `matched_operand_indices` for the ranges that fired. A paused execute
+  substitution can read and write checked data in the mapped image. It
+  uses zero guest cycles and reports `native_fetch: false`. Compare
+  `guest_ram_bytes_written` with the data readback. Use a RAM layer for a
   guest-visible patch. A full restore clears controls. Restoring an experiment
   also rebuilds its captured controls and hook counts. For checked points,
   use fresh bindings from `$controls.breakpoints.OLD_ID.breakpoint_id` and

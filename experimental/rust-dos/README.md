@@ -1,9 +1,9 @@
 # Rust-DOS debugger (experimental)
 
 Use `debug --backend rust-dos` with a separately installed Rust-DOS
-executable. DOSBox-X remains the default. The adapter starts one hidden,
+executable. DOSBox-X remains the default. The adapter starts a hidden,
 muted process with a loopback debug server and stops at the DOS program's
-entry point. This path has been exercised with stock Rust-DOS 1.10.0 on
+entry point. This path has been exercised with stock Rust-DOS 1.10.0 and 1.10.1 on
 macOS arm64. The upstream emulator is GPL-2.0-or-later and distributed
 separately.
 
@@ -92,6 +92,46 @@ timeout can interrupt a run at a different point on each attempt.
 `program_exit` can return control to a DOS parent. After `guest_exit`
 you can still inspect the final screen or restore a live checkpoint.
 
+### Request fast-forward
+
+For longer intervals, launch in deterministic mode and opt in per run.
+For example, this requests up to three seconds of guest time.
+
+```jsonl
+{"id":20,"method":"debug-run","params":{"run":"RUN","guest_ms":3000,"timeout_ms":20000,"fast_forward":true}}
+```
+
+The [profile worker](../../src/fdisbull/rust_dos_acceleration.py) uses the
+same executable, game mount and CPU settings in a temporary second process.
+Its private game profile requests a fast wait without sending any keys.
+The original stays paused until the worker stops. Strict saves and loads
+transfer the machine in both directions. The adapter compares guest clocks,
+registers, segment caches and a digest of the first 640 KiB of physical RAM,
+checks the mounted files, and rearms execution breakpoints and the program
+exit stop. It also checks the [open files](../../tests/test_rust_dos_fast_files.py)
+of the two owned processes for matching identities, access modes and
+positions. This uses the system `lsof` on macOS or procfs on Linux.
+If the first transfer cannot establish continuity, the interval stays in
+the original process. Live file checks have been tested on macOS.
+Both processes share the writable game directory. **File changes
+survive a restore.** Use a private copy with no other writers.
+
+Read the top-level `outcome` and `acceleration.worker_stop` for the actual
+run. The original process reports a `load` stop. A worker operation ID
+belongs to that worker. `fast_forward_effective` requires two consecutive
+observed fast batches in the emulator's frame history. An early breakpoint
+can arrive before either batch. This checks guest pacing. Starting a second
+process and transferring state can cost more wall time than an ordinary run.
+
+Requests outside 500–600,000 guest ms or with under one second for startup
+use ordinary execution. So do many active controls, pending input, existing
+trace history and a mounted `AUTOEXEC.BAT`. Check `acceleration.reason` when
+`method` is `ordinary`. When a worker may already have run, an uncertain
+transfer closes the session without replaying the interval. Pause and
+state verification have a separate cleanup allowance after a host timeout.
+See [continuation tests](../../tests/test_rust_dos_fast_run.py) and
+[input delivery tests](../../tests/test_rust_dos_fast_input.py).
+
 ## Repeat a route
 
 Before the first run of the COM example, use `debug-script` to check the
@@ -132,6 +172,13 @@ A deterministic input can return `held: true` while queued. Pass its numeric
 The live session tracks up to 4,096 recent operations. Verify the program's
 response separately with a pixel, register or memory observation. Release
 owned keys before typing text. A press cannot release a leased modifier.
+For [custom deterministic pacing](../../tests/test_rust_dos_paced_input.py),
+pass `hold_ms` and `gap_ms` to the keyboard action. Durations round up to
+10 ms guest ticks. A single guarded batch queues the key and modifier
+edges, with a gap only between strokes. Inspect `pacing` for the nominal
+durations. A busy keyboard controller can add delay. The default 40/40
+settings retain the original input path. A queue count of zero can precede
+the final delivery receipt.
 
 ## Debugging and limits
 
@@ -144,12 +191,22 @@ owned keys before typing text. A press cannot release a leased modifier.
   static byte verification. Address fields supplied as strings are hexadecimal.
   JSON integers keep their numeric value. At launch, `verified_entry_bytes`
   records how many entry bytes matched the relocated image (up to 16,
-  zero for an entry outside the file-backed module). Write watches detect changed values of 1, 2
-  or 4 bytes. A write of the same value can go unnoticed.
+  zero for an entry outside the file-backed module).
+- Write watches detect changes over 1–256 bytes. A write of the same value
+  can go unnoticed. The server supports 1, 2 or 4 bytes directly. For
+  [other lengths](../../tests/test_rust_dos_ranges.py) the adapter combines
+  nonoverlapping native watches in conventional DOS RAM. Use bounded runs
+  or steps. A store across a chunk boundary produces one logical stop.
+  Inspect `stop_reason.range_change` for the previous and current bytes,
+  changed offsets and refreshed native watches. If a store reaches several
+  logical ranges, `range_changes` contains each ID in registration order.
+  Check `execution_breakpoint_ids` for a simultaneous execution point at
+  the paused PC. A step can report both a watch and `completed: true`
+  when it reached the requested count. Delete the whole range by its
+  returned ID. Remove it before native tracing, draw history or rewind.
 - Use `debug-run` and `debug-wait` with bounded guest time and a host
-  timeout. The clock comes from the emulator. Stock 1.10.0 runs at normal
-  speed and reports `fast_forward_effective: false` even when acceleration
-  is requested. Use bounded runs to dispatch paused debugger hooks.
+  timeout. The clock comes from the emulator. Use bounded runs to
+  dispatch paused debugger hooks.
 - Paused 16-bit real-mode and V86 sessions support transient edits.
   `debug-write-memory` requires `address`, `data_hex` and matching
   `expected_hex` for conventional memory from 0x500 through 0x9FFFF.
@@ -214,10 +271,16 @@ share one stop, with IDs in registration order. Inspect
 runs. A multi-step request stops early on a hit and reports `completed`
 only if it reached the requested count.
 
-Supported memory operations are MOV, INC, DEC, CMP, TEST, ADD, ADC, SUB,
-SBB, AND, OR and XOR with one explicit 8-, 16- or 32-bit operand and 16-bit
+Supported [scalar forms](../../tests/test_rust_dos_extended_scalar.py) include
+MOV, INC, DEC, CMP, TEST, ADD, ADC, SUB, SBB, AND, OR, XOR, NOT, NEG,
+XCHG, MOVSX, MOVZX, SETcc, MUL, IMUL, DIV and IDIV. They support
+one explicit 8-, 16- or 32-bit memory operand and 16-bit
 addressing through DS, CS, ES or SS. The collector checks the actual fetch,
-final PC, value readback and defined arithmetic flags. It can follow
+full resulting register file, value readback and defined arithmetic flags.
+It refuses zero divisors and quotient overflow before dispatch.
+[Shifts and rotates](../../tests/test_rust_dos_shifts.py) cover SHL, SHR,
+SAR, ROL, ROR, RCL and RCR by one, a constant or CL. A masked zero count
+does not fire a data point. The collector can follow
 unprefixed 16-bit near jumps, Jcc, JCXZ and LOOP variants with verified
 destinations and carry changes from CLC, STC or CMC.
 For [stack access](../../tests/test_rust_dos_stack.py), it checks direct
@@ -232,6 +295,15 @@ address. Word PUSH and POP also support memory, including indexed operands.
 Inspect `stop_reason.data_accesses` for both transfers in execution order.
 The checked word transfers reject explicit SP, stack wrap, prefixes and
 overlap between the explicit word and the stack slot.
+
+[Segment transfers](../../tests/test_rust_dos_segments.py) include ordinary
+word MOV, PUSH of CS, DS, ES or SS, POP of DS or ES, LDS and LES. The
+collector checks loaded segment caches even when a selector stays the same.
+[Far calls, jumps and returns](../../tests/test_rust_dos_far.py) cover
+checked 16:16 transfers between mapped parts of a DOS image, including
+relocated MZ pointers and RETF with stack cleanup. A checked execution
+point matches the mapped address even when a far return changes the CS:IP
+spelling. The stop preserves the observed pair.
 
 An unprefixed [16-bit LEA](../../tests/test_rust_dos_frame.py) calculates
 the effective offset without triggering a data stop. LEAVE reads the saved
@@ -250,6 +322,7 @@ range can match. Select one view for all checked points in the session.
 | View | Where a repeated instruction can stop |
 | --- | --- |
 | `instruction` | After the [complete native instruction](../../tests/test_rust_dos_repeated.py). No register edits. |
+| `layered` | After a complete native instruction or a checked paused substitution with an active layer. |
 | `dosbox-rep` | After groups of four elements, with a final STOSB group of up to five. This models the tested normal core's usual limit. DOSBox-X can also stop earlier when its CPU slice ends. |
 | `rep-element` | After each visited byte or word. Use this for a narrower watch or to compare a variable DOSBox-X sequence. |
 
@@ -274,7 +347,7 @@ ID to its matching entries. `data_access` selects the first operand matched
 by the earliest registered point that fired. Ranges are in ascending memory
 order even when the direction flag is set. There is no hardware bus trace.
 
-An unsupported operation such as a locked or far transfer ends the search
+An unsupported operation such as a locked instruction or a 32-bit far transfer ends the search
 without stepping that instruction. `instruction_budget` means no match
 within the checked interval. Use `debug-run` or `debug-step` while these
 points are installed. Remove checked points before unrestricted resume,
@@ -288,16 +361,21 @@ native controls, tracing or layer changes.
   teardown. If a guest overwrites an active layer, capture the changed bytes
   before clearing with `active: []` and `conflict: "keep_changed"`.
 - `debug-code` and `debug-capture-code` distinguish the RAM and execute
-  views. With an execute layer, Rust-DOS uses **paused register substitution**
-  for NOP, direct 16-bit jumps, Jcc, JCXZ, LOOP variants, CLC, STC and CMC.
-  General registers support MOV, ADD, ADC, SUB, SBB, AND, OR, XOR, CMP, TEST,
-  INC and DEC with register or immediate sources where applicable.
-  Logical operations preserve the old undefined AF bit and report its mask.
-  This supports `debug-branch` and small `debug-cave` bodies.
-  The adapter checks the underlying bytes and updates registers without
-  writing the replacement to guest RAM. A substituted instruction consumes
+  views. With an execute layer, Rust-DOS uses **paused substitution** for
+  supported instructions. It evaluates the effective opcode while reading
+  ordinary RAM as data, even for [a copy of the instruction's own bytes](../../tests/test_rust_dos_overlay_data.py).
+  Data operands must fit inside the mapped image. Stores use checked RAM
+  edits and cannot overwrite the current code or an active layer. Segment
+  loads and writes under a native watch are refused. Undefined flag bits
+  are preserved and reported by mask. Replacement opcodes stay out of RAM.
+  A substituted instruction consumes
   no native cycles or instruction count. Check `substitutions`, `native_steps`
   and `native_fetch_overlay: false` in the result.
+- Use `view: "layered"` on **all** checked breakpoints to combine RAM or
+  execute layers with reads, writes or execution targets. A substituted
+  access reports `native_fetch: false`. Inspect `guest_ram_bytes_written`
+  for data changes. Choose the layer stack before arming an execution
+  point and remove the point before changing that stack.
 - While execute layers are active, use bounded runs or steps. Each call
   processes at most 128 transitions per uninterrupted interval. An unknown
   replacement is refused. Changed underlying bytes produce `layer_conflict`.
@@ -387,6 +465,10 @@ combines recording, rewind and a new search starting at the restored PC.
   increment of `activity.frames_drawn`. The measured pause can be later
   than the draw. Inspect `draw_observation` for the last unchanged and
   first changed guest times and `input_drain_ns` for any later wait.
+  `first_observed` records the first changed sample's RGB digest, geometry,
+  CPU position, input receipts and clocks. The outer frame fields describe
+  the final pause after draining queued input. The pixels can differ even
+  with the same draw count. Neither pause locates the renderer callback.
   Unchanged refreshes may not count. The
   [timeline tests](../../tests/test_rust_dos_timeline.py) cover full and
   delta storage, native restoration, replay and export. A recorded draw
@@ -441,9 +523,13 @@ memory and register calls, returns and a jump through a table. Additional
 paired programs compare seven stack stops, forward and backward copies,
 fills and conditional scans. The
 [route checks](../../tests/test_rust_dos_interfaces.py) verify shared
-keywords separately from native behavior. General data-access coverage,
-native instruction-fetch overlays, exact renderer stops and debug-server
-fast-forward remain open on stock Rust-DOS 1.10.0.
+keywords separately from native behavior. The
+[Snake route](../../tests/test_rust_dos_game_access.py) checks nine writes
+through movement, growth, scoring and food placement. The
+[Five Dice route](../../tests/test_rust_dos_game_transition.py) checks
+eleven seed, die and roll-count updates before scoring the hand.
+General data-access coverage, native instruction-fetch overlays,
+exact renderer stops and a native fast-forward toggle remain open.
 
 ## Historical observation
 

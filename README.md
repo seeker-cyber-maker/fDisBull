@@ -304,9 +304,14 @@ fdisbull debug analysis.fdb --executable /path/to/patched/dosbox-x --game-dir /p
 - **Rust-DOS (experimental)** is an [opt-in debugger](experimental/rust-dos/README.md)
   for original DOS COM and MZ projects. Run a saved script, inspect a VGA
   frame, compare RAM layers and hooks, and rewind a checked sequence.
+  Watch a range for value changes or check individual reads and writes
+  through supported instructions, including unchanged writes. The
+  [Five Dice comparison](tests/test_rust_dos_game_transition.py) follows
+  a roll through its seed, dice and scorecard updates.
   Use `--real-mode` to disable EMS and check real-mode entry,
   `--deterministic` for guest-time stops and observed draw history, and
-  `--dot-mode` for a watch-only view of paused frames. Test a local
+  `--dot-mode` for a watch-only view of paused frames. Deterministic runs
+  can request fast-forward for eligible intervals. Test a local
   binary with `doctor --backend rust-dos --executable /path/to/rust-dos`.
   DOSBox-X remains the default DOS backend.
 - **Windows targets:** the [Windows debugger](docs/WINDOWS_ORIGINAL_RUNTIME_BRIDGE.md)

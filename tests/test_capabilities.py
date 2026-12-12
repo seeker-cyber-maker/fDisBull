@@ -290,3 +290,7 @@ def test_rust_dos_discovery_is_read_only(tmp_path, capsys, monkeypatch):
     item = catalog(result)["debug.rust-dos"]
     assert item["runtime_validation"] == "not_run" and item["maturity"] == "experimental"
     assert "cli:debug --backend rust-dos" in item["interfaces"]
+    assert {"json:debug-run", "json:debug-breakpoint"} <= set(item["interfaces"])
+    package = Path(__file__).resolve().parents[1] / "src/fdisbull"
+    assert set(item["providers"]) == {p.name for p in package.glob("rust_dos*.py")}
+    assert all(result["sources"][name]["status"] == "read" for name in item["providers"])

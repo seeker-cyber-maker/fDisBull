@@ -82,6 +82,11 @@ def test_native_foreground_access_and_restore(tmp_path):
         launch = send("debug-launch", backend="rust-dos", deterministic=True, fair_play=True,
                       executable=os.environ["RUST_DOS_BIN"], game_dir=str(game))
         params["run"] = launch["run"]
+        capabilities = send("debug-status")["capabilities"]
+        assert capabilities["fast_forward"] and not capabilities["fast_forward_scope"]["native_toggle"]
+        assert capabilities["input"]["guest_tick_ms"] == 10
+        assert "layered" in capabilities["instruction_breakpoints"]["views"]
+        assert not capabilities["code_layers"]["native_fetch_overlay"]
         assert send("debug-contexts")["selected"] == "dos-cpu"
         assert send("debug-spatial-policy")["fair_play"]
         assert send("debug-registers", context="dos-cpu")["ip"] == "0100"
