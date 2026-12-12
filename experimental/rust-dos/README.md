@@ -197,13 +197,20 @@ A deterministic input can return `held: true` while queued. Pass its numeric
 The live session tracks up to 4,096 recent operations. Verify the program's
 response separately with a pixel, register or memory observation. Release
 owned keys before typing text. A press cannot release a leased modifier.
-For [custom deterministic pacing](../../tests/test_rust_dos_paced_input.py),
+The emulator consumes Ctrl+F12 and Ctrl+Shift+S without Alt. The adapter
+refuses these combinations, including those formed with held keys.
+
+For [deterministic pacing](../../tests/test_rust_dos_paced_input.py),
 pass `hold_ms` and `gap_ms` to the keyboard action. Durations round up to
 10 ms guest ticks. A single guarded batch queues the key and modifier
 edges, with a gap only between strokes. Inspect `pacing` for the nominal
-durations. A busy keyboard controller can add delay. The default 40/40
-settings retain the original input path. A queue count of zero can precede
-the final delivery receipt.
+durations. A busy keyboard controller can add delay. Deterministic
+`keyboard.type` schedules the [default 40 ms hold and 40 ms gap](../../tests/test_rust_dos_portable_keys.py)
+as well. It can append default text to an existing queue, in which case
+`queued` counts the entire queue. Custom pacing requires an empty queue.
+For scripts shared with DOSBox-X, let the previous operation finish first.
+A queue count of zero can precede the final delivery receipt. In ordinary
+clock mode, default text uses the native typing service.
 
 ## Debugging and limits
 
@@ -608,6 +615,7 @@ and failure handling. Native tests include three repository games.
 | Program | Observed behavior |
 | --- | --- |
 | [Five Dice](../../tests/test_rust_dos_five_dice.py) | Three turns, score checked against dice, normal exit |
+| [Five Dice saved script](../../tests/test_rust_dos_portable_dice.py) | Identical commands on DOSBox-X, Rust-DOS V86 and real mode. Twelve 18-byte observations include a rejected fourth roll, scores 29/12/0, total 41 and a separate exit check |
 | [Tic-Tac-Toe](../../tests/test_rust_dos_game_route.py) | Reopened saved script, occupied square refused, 1–0 win repeated after restore |
 | [Snake](../../tests/test_rust_dos_snake.py) | Growth, turn, wall collision, reset and exit in an MZ game |
 

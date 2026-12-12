@@ -105,6 +105,16 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
     def _timeline_input_state(self):
         return set(self._timeline_frame_keys()), 32
 
+    def _timeline_edge_ownership(self, edges, held):
+        from .rust_dos_keyboard import validate_guest_chord
+
+        current = set(held)
+        for edge in edges:
+            if edge["pressed"]:
+                validate_guest_chord(edge["key"], current)
+            current = super()._timeline_edge_ownership([edge], current)
+        return current
+
     def _timeline_edges(self, edges, history=None, *, reserved=False, input_state=None):
         validate_edges(edges, allow_taps=True)
         normalized = [dict(key="escape" if e["key"] == "esc" else e["key"], pressed=e["pressed"])

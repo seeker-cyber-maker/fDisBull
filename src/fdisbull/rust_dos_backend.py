@@ -297,6 +297,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "desqview_observe": True,
             "input": {**self.probe.capabilities["input"],
                       "custom_guest_pacing": self.deterministic,
+                      "default_text_pacing": "guest_ticks" if self.deterministic else "native",
+                      "reserved_without_alt": ["ctrl+f12", "ctrl+shift+s"],
                       "guest_tick_ms": _TICK if self.deterministic else None},
             "runtime_memory": True,
             "movement": True,
@@ -792,28 +794,34 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
 
     def keyboard_press(self, key, *, modifiers=(), hold_ms=40, gap_ms=40):
         from .keyboard_input import validate_keyboard
+        from .rust_dos_keyboard import paced_input, validate_guest_chord, validate_pacing
+
         validate_keyboard(key=key, modifiers=modifiers, hold_ms=hold_ms, gap_ms=gap_ms)
         if (hold_ms, gap_ms) != (40, 40):
-            from .rust_dos_keyboard import paced_input, validate_pacing
             params = dict(key=key, modifiers=modifiers, hold_ms=hold_ms, gap_ms=gap_ms)
             validate_pacing(params, deterministic=self.deterministic)
             if self.deterministic:
                 return paced_input(self, **params)
         mapped = self._key_name(key)
-        if {mapped, *modifiers}.intersection(getattr(self, "_keyboard_leases", {}).values()):
+        held = getattr(self, "_keyboard_leases", {}).values()
+        if {mapped, *modifiers}.intersection(held):
             raise ValueError("Press would release a key with a live lease")
+        validate_guest_chord(mapped, {*modifiers, *held})
         self._check_program(self._raw_status())
         reply = self.probe.key(mapped, action="press", modifiers=modifiers, hold_ms=hold_ms)
         return self._input_result("keyboard-press", reply, key=mapped)
 
     def keyboard_key_down(self, key):
         from .keyboard_input import KEYS
+        from .rust_dos_keyboard import validate_guest_chord
+
         if not isinstance(key, str) or key not in KEYS:
             raise ValueError("Unknown physical keyboard key")
         mapped = self._key_name(key)
         leases = getattr(self, "_keyboard_leases", {})
         if mapped in leases.values():
             raise ValueError("Key already has a live lease")
+        validate_guest_chord(mapped, leases.values())
         self._check_program(self._raw_status())
         try:
             reply = self.probe.key(mapped, action="down")
@@ -1154,7 +1162,9 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
     def keyboard_type(self, text, *, hold_ms=40, gap_ms=40):
         from .keyboard_input import validate_keyboard
         validate_keyboard(text=text, hold_ms=hold_ms, gap_ms=gap_ms)
-        if (hold_ms, gap_ms) != (40, 40):
+        # Native /type sends consecutive edges without the requested 40 ms
+        # intervals. Use the same tick scheduling for default and custom text.
+        if self.deterministic or (hold_ms, gap_ms) != (40, 40):
             from .rust_dos_keyboard import paced_input, validate_pacing
             params = dict(text=text, hold_ms=hold_ms, gap_ms=gap_ms)
             validate_pacing(params, deterministic=self.deterministic)

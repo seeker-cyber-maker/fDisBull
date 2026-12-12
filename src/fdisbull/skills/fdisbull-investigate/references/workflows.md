@@ -93,9 +93,12 @@ back mounted host files or external services.
   stop and `outcome` for the run. The original process reports a load.
   Check `fast_forward_effective` for observed guest batching and
   `acceleration.reason` for ordinary execution. Timing gains vary.
-  For custom keyboard durations use deterministic mode, inspect the
+  For deterministic text and custom keyboard durations, inspect the
   requested and nominal guest ticks in `pacing`, then confirm the op via
   `debug-input-result`. A zero queue can precede the delivery receipt.
+  Default deterministic text uses 40 ms holds and gaps. For a portable
+  script, finish a batch before sending another. Ctrl+F12 and Ctrl+Shift+S
+  without Alt are reserved by the emulator.
   In draw history compare `first_observed` to the final pause after input
   drains. A single draw count can span two different RGB images.
   Add `--real-mode` to disable EMS and verify real-mode entry. Match both
@@ -108,6 +111,9 @@ back mounted host files or external services.
   pending observation separately. Only the preceding native fetches
   enter event search. For shared scripts compare `registers.project_address`,
   `registers.general.eax` and `memory.hex` at the chosen stop.
+  For target termination, use a run with `expect: "guest_exit"` or
+  `"guest_tsr"` and check `stop.exit_code`. A Rust-DOS child returning to
+  its parent has a separate `program_exit` stop.
 - **Rust-DOS control limits.** Native watches stop on changed values.
   Use bounded runs or steps for ranges of up to 256 bytes. On a combined
   watch, inspect `stop_reason.range_change` and remove the logical ID. To

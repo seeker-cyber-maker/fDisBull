@@ -120,6 +120,34 @@ def test_refusals_preserve_original_queue(paused):
     session._keyboard_leases.clear()
 
 
+@pytest.mark.parametrize("key,modifiers", [("f12", ["ctrl"]), ("s", ["ctrl", "shift"])])
+def test_emulator_chords_never_become_default_guest_input(paused, key, modifiers):
+    from fdisbull.debug_script import validate_script
+
+    session, _, calls, _ = paused
+    for deterministic in (True, False):
+        session.deterministic = deterministic
+        with pytest.raises(ValueError, match="reserves"):
+            session.keyboard_press(key, modifiers=modifiers)
+        with pytest.raises(ValueError, match="reserves"):
+            validate_script({"format": "fdisbull-script-1", "backend": "rust-dos", "steps": [
+                {"op": "step"}, {"op": "keyboard.press", "key": key, "modifiers": modifiers}]}, session=session)
+        session._keyboard_leases = {m: m for m in modifiers}
+        with pytest.raises(ValueError, match="reserves"):
+            session.keyboard_key_down(key)
+        with pytest.raises(ValueError, match="reserves"):
+            session.keyboard_press(key)
+        session._keyboard_leases.clear()
+    edges = [dict(key=k, pressed=True) for k in [*modifiers, key]]
+    with pytest.raises(ValueError, match="reserves"):
+        session._timeline_edge_ownership(edges, set())
+    with pytest.raises(ValueError, match="reserves"):
+        session._timeline_edge_ownership(edges[-1:], set(modifiers))
+    # Adding Alt means this is no longer the emulator's shortcut.
+    assert session._timeline_edge_ownership(edges, {"alt"}) == {key, *modifiers, "alt"}
+    assert not calls
+
+
 def test_single_guarded_batch_and_no_trailing_gap(paused):
     session, _, calls, reply = paused
     reply["queued"] = 9

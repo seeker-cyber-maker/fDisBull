@@ -85,6 +85,7 @@ def test_native_foreground_access_and_restore(tmp_path):
         capabilities = send("debug-status")["capabilities"]
         assert capabilities["fast_forward"] and not capabilities["fast_forward_scope"]["native_toggle"]
         assert capabilities["input"]["guest_tick_ms"] == 10
+        assert capabilities["input"]["default_text_pacing"] == "guest_ticks"
         assert capabilities["draw_sampling"] == ["guest-ms", "step"]
         assert capabilities["instruction_breakpoints"]["enter_levels"] == list(range(32))
         assert send("debug-timeline-status")["max_step_samples_per_draw"] == 4096
