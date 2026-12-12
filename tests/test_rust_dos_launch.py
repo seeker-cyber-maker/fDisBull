@@ -15,8 +15,12 @@ PROGRAM = bytes.fromhex("b8 2a 4c cd 21")  # Return DOS exit code 42.
 DIGEST = hashlib.sha256(PROGRAM).hexdigest()
 
 
-def test_alias_only_rust_dos_shell_commands():
-    assert dos_guest_name("EXIT.COM", DIGEST, "COM") == "EXIT.COM"
+def test_dos_shell_commands_use_the_appropriate_alias_table():
+    assert dos_guest_name("EXIT.COM", DIGEST, "COM") == f"FB{DIGEST[:6].upper()}.COM"
+    assert dos_guest_name("attrib.exe", DIGEST, "MZ") != "attrib.exe"
+    assert guest_name("attrib.exe", DIGEST, "MZ") == "attrib.exe"
+    assert dos_guest_name("MIXER.COM", DIGEST, "COM") == "MIXER.COM"
+    assert guest_name("MIXER.COM", DIGEST, "COM") != "MIXER.COM"
     assert guest_name("eXit.Com", DIGEST, "COM") == f"FB{DIGEST[:6].upper()}.COM"
     assert guest_name("dir.exe", DIGEST, "MZ") == f"FB{DIGEST[:6].upper()}.EXE"
     for name in ("MODE.COM", "CONFIG.EXE", "EXIT2.COM", "DIRTY.EXE"):
@@ -42,6 +46,26 @@ def test_alias_collision_preserves_existing_file(tmp_path, monkeypatch):
             project.debugger(sys.executable, game, backend="rust-dos")
     assert existing.read_bytes() == b"keep"
     assert path.read_bytes() == PROGRAM
+
+
+@pytest.mark.skipif(not os.environ.get("FDISBULL_DOSBOX"), reason="requires the paired DOSBox-X debugger")
+@pytest.mark.parametrize("name", ["Dir.Com", "Attrib.COM", "Exit2.COM"])
+def test_dosbox_shell_command_preserves_original_target(tmp_path, name):
+    game = tmp_path / "game"
+    game.mkdir()
+    path = game / name
+    path.write_bytes(PROGRAM)
+    identity = path.stat().st_ino
+    with Project.create(tmp_path / "launch.fdb", path, image="com") as project:
+        with project.debugger(os.environ["FDISBULL_DOSBOX"], game) as session:
+            meta = session.metadata
+            assert meta["target_aliased"] == (name != "Exit2.COM")
+            assert meta["source_filename"] == name
+            assert (game / meta["target"]).read_bytes() == PROGRAM
+            stop = session.run(timeout_ms=5000)
+            assert stop["outcome"] == "guest_exit" and stop["stop"]["exit_code"] == 42
+    assert list(game.iterdir()) == [path]
+    assert path.stat().st_ino == identity and path.read_bytes() == PROGRAM
 
 
 @pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")

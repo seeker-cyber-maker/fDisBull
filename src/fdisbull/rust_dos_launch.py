@@ -17,6 +17,4 @@ _BUILTINS = frozenset("""
 
 def guest_name(filename, source_sha256, image_format="MZ"):
     """Force the shared digest alias for commands that shadow a DOS image."""
-    if filename.partition(".")[0].upper() in _BUILTINS:
-        filename = ""  # Force the same fallback as a non-8.3 filename.
-    return _dos_guest_name(filename, source_sha256, image_format)
+    return _dos_guest_name(filename, source_sha256, image_format, commands=_BUILTINS)

@@ -30,6 +30,11 @@ a restore. To inspect dependency paths without starting an emulator, run
 `fdisbull capabilities --rust-dos /path/to/rust-dos`. Look for
 `debug.rust-dos`. Executable detection leaves runtime validation pending.
 
+Both shells can interpret filenames such as `EXIT.COM` as internal
+commands. The launchers use [backend-specific command lists](../../tests/test_rust_dos_launch.py)
+and create a temporary byte-identical DOS name when necessary. A name
+collision stops launch. The imported filename and source hash stay fixed.
+
 ```sh
 fdisbull import /path/to/game/GAME.COM analysis.fdb --image com
 fdisbull analyze analysis.fdb --start 1000:0100 --max-instructions 12
@@ -151,7 +156,12 @@ result become project artifacts.
 To reuse a script after reopening a project, store its `script` object
 with `debug-save-script` and pass the returned `script_id` to
 `debug-script`. For a run expected to return to the DOS shell, use
-`{"op":"run","expect":"guest_exit","timeout_ms":3000}`. A failed
+`{"op":"run","expect":"guest_exit","timeout_ms":3000}`. A DOS script
+with no backend tag can use `guest_exit` or `guest_tsr` on both emulators.
+`stop.exit_code` gives the reported byte and `stop.exit_code_source`
+identifies the original field. Check the native record in `stop.guest_exit`.
+A Rust-DOS child returning to its parent reports `program_exit`.
+Closing the debugger alone provides no guest exit evidence. A failed
 script that sent keyboard input closes the emulator to avoid leaving
 keys held. See the [saved script test](../../tests/test_rust_dos_script.py)
 for an end-to-end example.

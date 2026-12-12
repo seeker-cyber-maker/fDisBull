@@ -98,6 +98,31 @@ def test_native_trace_count_has_different_stop_positions(tmp_path):
     assert _observations(reports["rust-dos"]) == [("0x10106", "0900"), ("0x1010a", "0a00")] * 2
 
 
+@pytest.mark.parametrize("resident", [False, True])
+def test_return_byte_and_process_kind_in_a_saved_route(tmp_path, resident):
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "EXIT.COM"
+    binary.write_bytes(bytes.fromhex("ba2000 b82531 cd21" if resident else "b8254c cd21"))
+    kind = "guest_tsr" if resident else "guest_exit"
+    steps = [
+        {"op": "run", "expect": kind, "as": "end", "timeout_ms": 5000},
+        {"op": "assert", "value": "$end.stop.exit_code", "equals": 37},
+        {"op": "assert", "value": "$end.stop.guest_exit.resident", "equals": resident},
+        {"op": "assert", "value": "$end.stop.context", "equals": "dos-process"},
+    ]
+    database = tmp_path / "exit.fdb"
+    with Project.create(database, binary, image="com") as project:
+        saved = project.debug_save_script("exit.json", {"format": "fdisbull-script-1", "steps": steps})
+    reports = _replay(database, saved, steps)
+    assert list(game.iterdir()) == [binary]
+    for backend, results in reports.items():
+        stop = results[0]["result"]["stop"]
+        field = "code" if backend == "rust-dos" else "requested_exit_code"
+        assert stop["exit_code_source"] == field and stop["guest_exit"][field] == 37
+        assert stop["resume_pc"] is None
+
+
 @pytest.mark.parametrize("real_mode", [False, True])
 def test_saved_trace_until_after_removing_the_execution_point(tmp_path, real_mode):
     advance = [{"op": "trace-until", "until": {"kind": "mnemonic", "equals": "jmp"}, "max_steps": 2}]

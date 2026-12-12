@@ -102,6 +102,8 @@ def validate_script(script, *, session=None):
             from .scummvm_debugger import ScummVMAGISession
             owner=ScummVMAGISession
     outcomes={'breakpoint','watchpoint','guest_time','timeout','exited','pause'}
+    if (backend or actual) in (None, 'dosbox', 'dosbox-qemu'):
+        outcomes |= {'guest_exit', 'guest_tsr'}
     if (backend or actual)=='rust-dos':
         outcomes={'breakpoint','watchpoint','guest_time','timeout','pause',
                   'program_exit','guest_exit','guest_tsr','hook','instruction_budget','layer_conflict'}

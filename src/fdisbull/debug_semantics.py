@@ -61,6 +61,13 @@ def contract(backend, *, deterministic=False):
                                     'distinct from debugger/session shutdown') if dos else 'inspect native exit evidence'}
 
 
+def _dos_exit_code(result, info, field):
+    """Expose the reported DOS return byte and retain the backend's field name."""
+    code = info.get(field)
+    if type(code) is int and 0 <= code <= 255:
+        result.update(exit_code=code, exit_code_source=field)
+
+
 def normalize_stop(backend,native,*,outcome,stopped_pc=None):
     if backend == 'rust-dos':
         return _rust_dos_stop(native, outcome, stopped_pc)
@@ -91,6 +98,7 @@ def normalize_stop(backend,native,*,outcome,stopped_pc=None):
         result.update(guest_exit=dict(native['guest_exit']),context='dos-process',
                       registers_stage='after-process-cleanup; target registers unavailable',
                       causing_instruction=None,resume_pc=None,instruction_completed=None)
+        _dos_exit_code(result, native['guest_exit'], 'requested_exit_code')
     return result
 
 
@@ -107,6 +115,7 @@ def _rust_dos_stop(native, outcome, pc):
         result.update(context='dos-process', resume_pc=None,
                       registers_stage='after-process-cleanup; target registers unavailable')
         result['program_exit' if outcome == 'program_exit' else 'guest_exit'] = dict(native['exit'])
+        _dos_exit_code(result, native['exit'], 'code')
     elif access:
         substituted = access.get('native_fetch') is False
         result.update(causing_instruction=access.get('instruction'), native_fetch=access.get('native_fetch'),

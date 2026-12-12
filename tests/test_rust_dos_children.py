@@ -55,6 +55,7 @@ def test_native_exec_returns_to_parent(tmp_path, action):
                 assert status["program"] == current
                 assert status["stop"]["reason"] == "program_exit"
                 assert result["stop"]["trigger"] == outcome
+                assert result["stop"]["exit_code"] == code and result["stop"]["exit_code_source"] == "code"
                 assert result["stop"]["resume_pc"] is None and result["stop"]["instruction_completed"] is None
                 assert result["stop"]["context"] == "dos-process"
                 assert result["stop"][outcome] == status["stop"]["exit"]

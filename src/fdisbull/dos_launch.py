@@ -7,9 +7,21 @@ import stat
 import tempfile
 
 
-def guest_name(filename, source_sha256, image_format='MZ'):
+# DOSBox-X checks cmd_list when DoCommand reaches the first dot, before
+# resolving a program with a suffix. EXIT.COM can therefore exit the shell
+# without starting the selected guest. Rust-DOS has a different table.
+_DOSBOX_COMMANDS = frozenset("""
+    DIR CD ALIAS ASSOC ATTRIB BREAK CALL CHDIR CLS COPY CHCP CTTY DATE DEL
+    ECHO ERASE EXIT FOR GOTO HISTORY IF LFNFOR LH LOADHIGH MD MKDIR MORE PATH
+    PAUSE PROMPT RD REM REN RENAME RMDIR SET SHIFT SUBST TIME TRUENAME TYPE
+    VER VERIFY VOL POPD PUSHD
+""".split())
+
+
+def guest_name(filename, source_sha256, image_format='MZ', *, commands=_DOSBOX_COMMANDS):
     extensions = r'com' if image_format == 'COM' else r'(?:exe|com)'
-    if re.fullmatch(r'[A-Za-z0-9_-]{1,8}\.' + extensions, filename, re.IGNORECASE):
+    if (filename.partition('.')[0].upper() not in commands
+            and re.fullmatch(r'[A-Za-z0-9_-]{1,8}\.' + extensions, filename, re.IGNORECASE)):
         return filename
     return 'FB' + source_sha256[:6].upper() + ('.COM' if image_format == 'COM' else '.EXE')
 
