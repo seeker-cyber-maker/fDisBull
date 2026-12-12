@@ -184,6 +184,10 @@ class CpuDeltaSessionMixin:
     def _cpu_delta_write_register(self, name, value):
         return self.call('state.set_register', dict(register=name.upper(), value=value))
 
+    def _cpu_delta_write_registers(self, current, changes):
+        for name, value in changes.items():
+            self._cpu_delta_write_register(name, value)
+
     def _cpu_delta_native(self):
         if self.closed:
             raise ValueError('Debugger session is closed')
@@ -545,11 +549,12 @@ class CpuDeltaSessionMixin:
                     attempted = True
                     history['frozen'] = history['partial_restored'] = True
                     self._cpu_delta_write_memory(history, change)
-                for name in sorted(self._delta_registers):
-                    if observed[0][name] != target_cpu[name]:
-                        attempted = True
-                        history['frozen'] = history['partial_restored'] = True
-                        self._cpu_delta_write_register(name, target_cpu[name])
+                changes = {name: target_cpu[name] for name in sorted(self._delta_registers)
+                           if observed[0][name] != target_cpu[name]}
+                if changes:
+                    attempted = True
+                    history['frozen'] = history['partial_restored'] = True
+                    self._cpu_delta_write_registers(observed[0], changes)
                 if self._cpu_delta_observe(history) != selected:
                     raise ValueError('CPU delta complete selected-state readback mismatch')
                 self._cpu_delta_require()
@@ -595,6 +600,9 @@ class CpuDeltaSessionMixin:
                 raise
         return dict(result, history=self.cpu_delta_status())
 
+    def _cpu_delta_load_anchor(self, history):
+        return self.load_state(history['anchor']['artifact'])
+
     def cpu_delta_recover(self):
         # Current CPU mode may be unsupported after an unsuccessful forward trace.
         # Recovery validates the trusted anchor, rather than the current CPU mode.
@@ -612,7 +620,7 @@ class CpuDeltaSessionMixin:
             self._cpu_delta_invalidate('recovery anchor metadata mismatch')
             raise
         with self._cpu_delta_owned():
-            restore = self.load_state(history['anchor']['artifact'])
+            restore = self._cpu_delta_load_anchor(history)
         result = dict(format=FORMAT, run=self.run_id, anchor=deepcopy(history['anchor']), restore=restore,
                       full_native_anchor_loaded=True, history=self.cpu_delta_status())
         self._event('cpu-delta-recover', result)

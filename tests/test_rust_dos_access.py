@@ -1,0 +1,175 @@
+"""Checked Rust-DOS data access tests with original DOS COM instructions."""
+import os
+
+import pytest
+
+from fdisbull.project import Project
+from fdisbull.rust_dos_boundary import UnqualifiedBoundary
+
+
+PROGRAM = bytes.fromhex(
+    "b8 34 12 "             # 0100 MOV AX,1234h
+    "a3 40 01 "             # 0103 unchanged [0140] = AX
+    "bb 40 01 be 02 00 "    # 0106 BX=0140, SI=2
+    "8a 60 fe "             # 010C MOV AH,[BX+SI-2] (low byte into AH)
+    "40 "                   # 010F INC AX
+    "a3 42 01 "             # 0110 MOV [0142],AX
+    "c6 06 40 01 07 "       # 0113 MOV byte [0140],7
+    "66 a1 40 01 "          # 0118 MOV EAX,[0140]
+    "f3 a4 eb fe"           # 011C REP MOVSB must not execute
+).ljust(0x40, b"\0") + bytes.fromhex("34120000")
+
+
+@pytest.fixture
+def machine(tmp_path, request):
+    if not os.environ.get("RUST_DOS_BIN"):
+        pytest.skip("requires RUST_DOS_BIN")
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "ACCESS.COM"
+    binary.write_bytes(getattr(request, "param", PROGRAM))
+    with Project.create(tmp_path / "access.fdb", binary, image="com") as project:
+        project.analyze(max_instructions=32)
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos",
+                              deterministic=True) as session:
+            yield session
+
+
+def _hit(session, bp, ip, mode, old, new):
+    result = session.run(timeout_ms=5000)
+    assert result["outcome"] == "breakpoint"
+    assert result["breakpoint_id"] == bp["breakpoint_id"]
+    assert result["status"]["stop"]["reason"] == "step"
+    assert int(session.registers()["ip"], 16) == ip
+    access = result["stop_reason"]["data_access"]
+    assert access["access"] == mode and not access["hardware_bus_observed"]
+    assert access["before_hex"] == old and access["after_hex"] == new
+    assert access["changed"] == (old != new)
+    return result["stop_reason"]
+
+
+def test_native_unchanged_store_indexed_read_and_write(machine):
+    s = machine
+    watched = s.breakpoint("1000:0141", access="w", view="instruction")
+    read = s.breakpoint("1000:0140", access="r", length=2)
+    both = s.breakpoint("1000:0140", access="rw", length=4, view="instruction")
+    hit = _hit(s, watched, 0x106, "w", "3412", "3412")
+    assert hit["breakpoint_ids"] == [watched["breakpoint_id"], both["breakpoint_id"]]
+    assert hit["data_access"]["project_instruction"] == "0x10103"
+    s.delete_breakpoint(watched)
+    _hit(s, read, 0x10F, "r", "34", "34")
+    assert s.registers()["ax"] == "3434"
+    s.delete_breakpoint(read)
+    _hit(s, both, 0x113, "w", "0000", "3534")
+    _hit(s, both, 0x118, "w", "34", "07")
+    _hit(s, both, 0x11C, "r", "07123534", "07123534")
+    assert s.registers()["eax"].lower() == "34351207"
+    with pytest.raises(UnqualifiedBoundary):
+        s.run()
+    assert s.registers()["ip"].lower() == "011c"
+    s.delete_breakpoint(both)
+    with pytest.raises(ValueError):
+        s.delete_breakpoint(both)
+
+
+def test_isolated_controls_and_restore(machine):
+    s = machine
+    start = s.save_state()
+    native = s.watchpoint("1000:0140")
+    with pytest.raises(ValueError):
+        s.breakpoint("1000:0140", access="r")
+    s.delete_watchpoint(native["watchpoint_id"])
+    point = s.breakpoint("1000:0140", access="rw")
+    with pytest.raises(ValueError):
+        s.watchpoint("1000:0140")
+    with pytest.raises(ValueError):
+        s.breakpoint("1000:0103")
+    s.load_state(start["artifact"])
+    with pytest.raises(ValueError):
+        s.delete_breakpoint(point)
+
+
+@pytest.mark.parametrize("machine", [
+    bytes.fromhex(code + " eb fe") for code in (
+        "f3 a4", "0f 44 06 00 01", "f7 16 00 01", "f0 ff 06 00 01", "f3 fe 0e 00 01", "64 a1 00 01", "a1 ff ff", "cd 21",
+    )
+], indirect=True)
+def test_refuses_unqualified_instruction_before_dispatch(machine):
+    machine.breakpoint("1000:0100", access="rw")
+    before = machine.status()
+    with pytest.raises(UnqualifiedBoundary):
+        machine.run(timeout_ms=2000)
+    after = machine.status()
+    assert after["paused"]
+    for field in ("icount", "state_seq", "stop_seq", "cs_ip"):
+        assert after[field] == before[field]
+
+
+def test_failed_mov_readback_rejected():
+    import iced_x86 as ix
+    from fdisbull.rust_dos_access import _verify_move
+
+    mov = ix.Decoder(16, bytes.fromhex("8a 60 ff")).decode()
+    with pytest.raises(UnqualifiedBoundary, match="readback"):
+        _verify_move(mov, dict(access="r", length=1), {"eax": 0xAA001200},
+                     {"eax": 0x00003400}, b"\x34", b"\x34")
+    mov = ix.Decoder(16, bytes.fromhex("a3 40 01")).decode()
+    with pytest.raises(UnqualifiedBoundary, match="readback"):
+        _verify_move(mov, dict(access="w", length=2), {"eax": 0x1234},
+                     {}, b"\x34\x12", b"\x34\x10")
+
+
+def test_instruction_budget_is_not_a_hit(machine, monkeypatch):
+    from fdisbull import rust_dos_access
+
+    monkeypatch.setattr(rust_dos_access, "_MAX_STEPS", 1)
+    point = machine.breakpoint("1000:0140", access="w", view="instruction")
+    result = machine.run(timeout_ms=5000)
+    assert result["outcome"] == "instruction_budget" and result["steps"] == 1
+    assert result["stop_reason"] is None and machine.registers()["ip"] == "0103"
+    _hit(machine, point, 0x106, "w", "3412", "3412")
+
+
+RMW = bytes.fromhex(
+    "31 c0 2d 01 00 "                # AX = -1, carry set
+    "fe 06 40 01 fe 0e 40 01 "       # INC/DEC byte 7Fh
+    "ff 06 41 01 ff 0e 41 01 "       # INC/DEC word FFFFh
+    "31 c0 "                         # XOR AX,AX clears carry
+    "66 ff 0e 43 01 66 ff 06 43 01 " # DEC/INC dword 80000000h
+    "eb fe"
+).ljust(0x40, b"\0") + bytes.fromhex("7f ffff 00000080")
+
+
+@pytest.mark.parametrize("machine", [RMW], indirect=True)
+def test_memory_inc_dec_hits_both_read_and_write_with_flags(machine):
+    points = [machine.breakpoint("1000:0140", access=mode, length=7, view="instruction")
+              for mode in ("r", "w", "rw")]
+    for mnemonic, ip, old, new, flags in [
+        ("INC", 0x109, "7f", "80", 0x891),
+        ("DEC", 0x10D, "80", "7f", 0x811),
+        ("INC", 0x111, "ffff", "0000", 0x055),
+        ("DEC", 0x115, "0000", "ffff", 0x095),
+        ("DEC", 0x11C, "00000080", "ffffff7f", 0x814),
+        ("INC", 0x121, "ffffff7f", "00000080", 0x894),
+    ]:
+        hit = _hit(machine, points[0], ip, "rw", old, new)
+        assert hit["breakpoint_ids"] == [point["breakpoint_id"] for point in points]
+        data = hit["data_access"]
+        assert data["mnemonic"] == mnemonic
+        assert data["eflags_after"] & 0x8D5 == flags
+        assert data["carry_preserved"] and data["eflags_before"] & 1 == flags & 1
+
+
+def test_inc_rejects_wrong_result_flags_and_register_drift():
+    import iced_x86 as ix
+    from fdisbull.rust_dos_access import _verify_inc_dec
+
+    ins = ix.Decoder(16, bytes.fromhex("fe 06 40 01")).decode()
+    before = dict(eip=0, eflags=3, eax=0)
+    after = dict(eip=4, eflags=0x893, eax=0)
+    _verify_inc_dec(ins, before, after, b"\x7f", b"\x80")
+    with pytest.raises(UnqualifiedBoundary, match="memory readback"):
+        _verify_inc_dec(ins, before, after, b"\x7f", b"\x7f")
+    for changed in (dict(eflags=0x892), dict(eflags=0x93), dict(eax=1), dict(eip=5)):
+        with pytest.raises(UnqualifiedBoundary, match="register or flags"):
+            _verify_inc_dec(ins, before, {**after, **changed}, b"\x7f", b"\x80")

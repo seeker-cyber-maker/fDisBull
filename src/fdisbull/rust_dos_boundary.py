@@ -16,7 +16,7 @@ def _registers(raw):
     return values
 
 
-def observe(session):
+def observe(session, *, layered=False):
     """Read a verified full instruction from one unpaged, 16-bit DOS stop."""
     status = session._raw_status()
     session._check_program(status)
@@ -46,10 +46,13 @@ def observe(session):
     index = int(project, 16) - dos["image_base"]
     length = min(15, 0x10000 - ip, dos["module_size"] - index)
     memory = bytes.fromhex(session.memory(address, length=length)["hex"])
+    ram = memory
+    if layered:
+        memory = session._overlay_view(cs * 16 + ip, ram, ip=ip)
     instruction = Decoder(16, memory, ip=ip).decode()
     observed = memory[:instruction.len]
-    if (instruction.is_invalid or len(observed) != instruction.len
-            or observed != session._expected_image()[index:index + len(observed)]):
+    verified = observed == session._expected_image()[index:index + len(observed)]
+    if instruction.is_invalid or len(observed) != instruction.len or (not layered and not verified):
         raise UnqualifiedBoundary("Invalid, truncated or modified DOS instruction")
     after = session._raw_status()
     if any(after.get(k) != status[k] for k in ("paused", "state_seq", "stop_seq", "icount", "cs_ip")):
@@ -57,13 +60,17 @@ def observe(session):
     return dict(registers=regs, address=address, cpu_mode=mode, code_bits=16,
                 state_seq=status["state_seq"], stop_seq=status["stop_seq"], icount=status["icount"],
                 stop_reason=(status.get("stop") or {}).get("reason"), program=status.get("program"),
-                project_address=project, execution_bytes=observed.hex(), static_bytes_verified=True,
+                project_address=project, execution_bytes=observed.hex(), static_bytes_verified=verified,
+                ram_bytes=ram[:instruction.len].hex(),
                 observation=dict(registers_stage="before-instruction", instruction_completed=False,
                                  flags_materialized=True, evidence="paused DOS instruction boundary"))
 
 
-def advance(session, before, *, timeout_ms, retain=False):
+def advance(session, before, *, timeout_ms, retain=False, verify_stops=False):
     """Guard a single step by stop identity and check what was actually fetched."""
+    if ((getattr(session, "_cpu_delta_history", None) or {}).get("frozen")
+            and not getattr(session, "_cpu_delta_busy", False)):
+        raise UnqualifiedBoundary("CPU delta partial state is frozen, step refused")
     probe = session.probe
     status = session._raw_status()
     trace = status.get("trace") or {}
@@ -84,7 +91,8 @@ def advance(session, before, *, timeout_ms, retain=False):
         if step.get("paused") is not True:
             raise UnqualifiedBoundary("Single step did not confirm pause")
         dispatched = False
-        if step.get("reason") != "step":
+        if step.get("reason") != "step" and not (verify_stops and step.get("reason") in
+                                                 ("breakpoint", "watchpoint")):
             return step
         page = probe.trace_query(last_n=1)
         entries = page.get("entries")

@@ -60,6 +60,7 @@ class RustDOSDeterministicMixin:
             "fast_forward_requested": fast_forward, "fast_forward_effective": False,
             "status": status, "hook_hits": [],
         }
+        self._describe_run_stop(result)
         self._event("run", result)
         return result
 

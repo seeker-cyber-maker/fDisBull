@@ -263,12 +263,18 @@ def _catalog():
             ["x86-16"],
             [
                 "cli:debug --backend rust-dos",
+                "cli:doctor --backend rust-dos",
                 "json:debug-launch",
                 "json:debug-input-result",
                 "json:debug-frame-probe",
                 "json:debug-trace",
                 "json:debug-trace-until",
                 "json:debug-rewind-record",
+                "json:debug-hook",
+                "json:debug-layer-stack",
+                "json:debug-delta-record",
+                "json:debug-timeline-advance",
+                "json:debug-move",
                 "json:debug-fork-state",
             ],
             [
@@ -276,10 +282,12 @@ def _catalog():
                 "rust_dos_image.py", "rust_dos_deterministic.py", "rust_dos_trace.py",
                 "rust_dos_video.py", "rust_dos_edits.py", "rust_dos_checkpoints.py",
                 "rust_dos_search.py", "rust_dos_rewind.py", "rust_dos_until.py", "rust_dos_boundary.py",
+                "rust_dos_access.py", "rust_dos_layers.py", "rust_dos_actions.py", "rust_dos_deltas.py",
+                "rust_dos_experiments.py", "rust_dos_timeline.py", "rust_dos_overlay.py", "rust_dos_viewer.py",
             ],
             ["lief", "iced-x86", "capstone", "Pillow", "rust-dos"],
             "Headless original COM/MZ sessions with an explicit executable. Optional deterministic guest time. "
-            "Checkpoints verify recorded mounted files and leave disks external. No controlled window or acceleration.",
+            "Optional paused-frame viewer. Checkpoints verify mounted files and leave disks external. No acceleration.",
             maturity="experimental",
         ),
         _entry(

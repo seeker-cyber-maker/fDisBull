@@ -84,8 +84,9 @@ def test_fixture_mode_change_after_verified_site(tmp_path, fixture_server, monke
                          bytes="EB FE", eflags="00023202", icount=1)
             # Identical bytes and PC, but a selector without EFLAGS.VM is not a paragraph.
             second = dict(first, eflags="00003202", icount=2)
+            query = session.probe.trace_query
             monkeypatch.setattr(session.probe, "trace_query", lambda **kw: dict(
-                entries=[first, second], count=2, truncated=False, dropped=0))
+                query(**kw), entries=[first, second]))
             trace = session.trace(count=2)["artifact"]
         rows = project.event_search_start(trace)["results"]["rows"]
         assert len(rows) == 1 and rows[0]["hit_count"] == 1

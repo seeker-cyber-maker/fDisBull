@@ -7,7 +7,8 @@ import uuid
 from pathlib import Path
 
 from .anchor_stones import AnchorStoneSessionMixin
-from .rust_dos_edits import _GENERAL, _edit_address, _word
+from .code_layers import groups
+from .rust_dos_edits import _edit_address, register_plan
 from .rust_dos_probe import RustDOSProbeError, RustDOSStateConflict
 
 
@@ -29,12 +30,74 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
         from .external_files import _file_name
 
         _file_name(name)
+        checkpoint = self._capture_native_checkpoint(max_bytes=max_bytes)
+        return self._artifact(name, "state", checkpoint["data"], checkpoint["metadata"])
+
+    def _check_checkpoint_guards(self):
+        if getattr(self, "_spatial_guard_active", False) or getattr(self, "_spatial_guard_failed", False):
+            raise ValueError("Cannot change checkpoints during a temporary or unrestored spatial guard")
+
+    def _checkpoint_layer_bytes(self, state):
+        """Rebuild the physical view from ordered definitions, never from saved byte maps."""
+        if not isinstance(state, dict) or set(state) != {"active", "ram_base", "ram_applied"}:
+            raise ValueError("Invalid checkpoint layer metadata")
+        active = state["active"]
+        if (not isinstance(active, list) or len(active) > 64 or not all(isinstance(i, str) for i in active)
+                or len(set(active)) != len(active)):
+            raise ValueError("Invalid checkpoint layer stack")
+        expected, applied = {}, {}
+        count = 0
+        for identifier in active:
+            layer = self.project.debug_layer_info(identifier)
+            if layer["version"] != self.version["id"] or layer["kind"] not in ("ram", "execute"):
+                raise ValueError("Incompatible checkpoint layer")
+            count += len(layer["patches"])
+            if count > 256:
+                raise ValueError("Checkpoint layers exceed 256 patches")
+            for patch in layer["patches"]:
+                before = bytes.fromhex(patch["expected_hex"])
+                after = bytes.fromhex(patch["data_hex"])
+                if not before or len(before) != len(after):
+                    raise ValueError("Invalid checkpoint layer patch")
+                start, runtime, _ = self._layer_address(patch["address"], length=len(before))
+                if runtime < 0x500:
+                    raise ValueError("Checkpoint layer below conventional DOS RAM")
+                for address, byte in enumerate(before, start):
+                    if expected.setdefault(address, byte) != byte:
+                        raise ValueError("Checkpoint layers disagree on base bytes")
+                if len(expected) > 65536:
+                    raise ValueError("Checkpoint layers exceed 64 KiB")
+                if layer["kind"] == "ram":
+                    applied.update(enumerate(after, start))
+        for key, source in (("ram_base", expected), ("ram_applied", applied)):
+            saved = state[key]
+            if (not isinstance(saved, dict) or len(saved) != len(applied)
+                    or any(type(saved.get(hex(a))) is not int or saved[hex(a)] != source[a] for a in applied)):
+                raise ValueError(f"Checkpoint layer {key} disagrees with project definitions")
+        # Execute-only patches leave their expected bytes visible in physical RAM.
+        return expected | applied
+
+    def _checked_layer_snapshot(self):
+        state = self._layer_state()
+        physical = self._checkpoint_layer_bytes(state)
+        initial = self._search_paused()
+        for part in groups(physical):
+            live = self._view(hex(part[0]), length=len(part), view="ram")
+            if bytes.fromhex(live["hex"]) != bytes(physical[a] for a in part):
+                raise ValueError("Checkpoint layer RAM changed. Clear layers with conflict='keep_changed' before saving")
+        if self._search_paused() != initial:
+            raise ValueError("Guest changed during checkpoint layer validation")
+        return state
+
+    def _capture_native_checkpoint(self, *, max_bytes=None):
+        self._check_checkpoint_guards()
         if getattr(self, "_keyboard_leases", {}):
             raise ValueError("Release held keys before saving a checkpoint")
         if getattr(self, "_mouse_leases", {}):
             raise ValueError("Release held mouse buttons before saving a checkpoint")
         if max_bytes is not None and (type(max_bytes) is not int or not 1 <= max_bytes <= 256 * 1024 * 1024):
             raise ValueError("max_bytes must be between 1 and 256 MiB")
+        layers = self._checked_layer_snapshot() if getattr(self, "_layers", None) else None
         with tempfile.TemporaryDirectory(prefix="fdisbull-rust-dos-state-") as directory:
             path = Path(directory) / "state.sav"
             reply = self.probe.save_state(path)
@@ -52,7 +115,10 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
                     "checkpoint_scope": "Rust-DOS machine state with mounted file checks. Disk contents stay external."}
         if getattr(self, "_state_provenance", None):
             metadata["derivation"] = self._state_provenance
-        return self._artifact(name, "state", data, metadata)
+        if layers is not None:
+            metadata["layer_state"] = layers
+        return dict(data=data, sha256=hashlib.sha256(data).hexdigest(), metadata=metadata,
+                    version=self.version["id"], size=len(data))
 
     def load_state(self, artifact, *, expected_sha256=None):
         project = self.project
@@ -64,18 +130,28 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
         ).fetchone()
         if row is None or row["kind"] != "state" or row["version"] != self.version["id"]:
             raise ValueError("State must belong to the selected project version")
-        metadata = json.loads(row["metadata"])
+        if expected_sha256 is not None and row["sha256"] != expected_sha256:
+            raise ValueError("Rust-DOS checkpoint changed before fork")
+        result = self._restore_native_checkpoint(dict(data=bytes(row["data"]), sha256=row["sha256"],
+                                                      version=row["version"], metadata=json.loads(row["metadata"])))
+        result.update(artifact=artifact)
+        self._event("load-state", result)
+        return result
+
+    def _restore_native_checkpoint(self, checkpoint):
+        self._check_checkpoint_guards()
+        if checkpoint.get("version") != self.version["id"]:
+            raise ValueError("State must belong to the selected project version")
+        metadata = checkpoint["metadata"]
         if not isinstance(metadata, dict) or metadata.get("format") != "rust-dos-native":
             raise ValueError("Expected a Rust-DOS native checkpoint")
         for key in ("backend", "source_sha256", "version_sha256", "emulator_sha256",
                     "runtime_profile", "target", "game_dir"):
             if metadata.get(key) != self.metadata[key]:
                 raise ValueError(f"Rust-DOS checkpoint identity mismatch: {key}")
-        data = bytes(row["data"])
-        if not data or hashlib.sha256(data).hexdigest() != row["sha256"]:
+        data = checkpoint["data"]
+        if not data or hashlib.sha256(data).hexdigest() != checkpoint["sha256"]:
             raise ValueError("Stored state hash mismatch")
-        if expected_sha256 is not None and row["sha256"] != expected_sha256:
-            raise ValueError("Rust-DOS checkpoint changed before fork")
         # Strict loads of old saves can succeed with "unchecked" AFTER
         # changing the machine. Require save-time evidence before dispatch.
         media = metadata.get("mounted_files")
@@ -83,7 +159,9 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
                 or media.get("drive") != "C" or type(media.get("files_recorded")) is not int
                 or media["files_recorded"] <= 0):
             raise ValueError("Rust-DOS checkpoint has no mounted file evidence. Save a new checkpoint")
-        with tempfile.TemporaryDirectory(prefix="fdisbull-rust-dos-state-") as directory:
+        if "layer_state" in metadata:
+            self._checkpoint_layer_bytes(metadata["layer_state"])
+        with self._cpu_delta_full_load(), tempfile.TemporaryDirectory(prefix="fdisbull-rust-dos-state-") as directory:
             path = Path(directory) / "state.sav"
             path.write_bytes(data)
             try:
@@ -95,17 +173,24 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
                 self._runtime_epoch = uuid.uuid4().hex
                 self._keyboard_leases = {}
                 self._input_ops = {}
+                self._frame_input_ops = []
                 self._mouse_leases = {}
+                self._experiment_breakpoints = {}
+                self._hooks = {}
+                self._access_points = {}
+                self._data_breakpoints = set()
                 self.probe.arm_exit_stop()
+                if getattr(self, "_layers", None) or metadata.get("layer_state"):
+                    self._restore_layer_state(metadata.get("layer_state", {}))
             except RustDOSStateConflict:
                 raise
             except BaseException as error:
                 self._close_after_error(error)
                 raise
-        result.update(run=self.run_id, backend="rust-dos", artifact=artifact, disk_restore=False,
+        self._cpu_delta_loaded(metadata.get("delta_experiment"))
+        result.update(run=self.run_id, backend="rust-dos", disk_restore=False,
                       check_files=True, mounted_files=media, program_exit_armed=True,
                       breakpoints_cleared=True, input_leases_cleared=True)
-        self._event("load-state", result)
         return result
 
 
@@ -146,11 +231,8 @@ def validate_edits(memory, registers):
             keys = {"space", "offset", "segment"} if address.get("space") == "segmented" else {"space", "offset"}
             if set(address) != keys or edit.get("cs") is not None:
                 raise ValueError("Specify a single Rust-DOS runtime address without static cs")
-    for name, change in registers.items():
-        if name not in _GENERAL or not isinstance(change, dict) or set(change) != {"expected", "value"}:
-            raise ValueError("Rust-DOS forks accept expected/value edits to ax, bx, cx, dx, si and di")
-        _word(change["expected"])
-        _word(change["value"])
+    if registers:
+        register_plan(registers)
 
 
 def apply_edits(debug, memory, registers):
@@ -160,8 +242,9 @@ def apply_edits(debug, memory, registers):
         # Linear alias checks only prove disjoint RAM in an unpaged guest.
         debug._search_paused()
     _, snapshot = debug._edit_context()
-    for name, change in registers.items():
-        if _word(snapshot[name]) != _word(change["expected"]):
+    expected = register_plan(registers)[0] if registers else {}
+    for name, value in expected.items():
+        if int(snapshot[name], 16) != value:
             raise ValueError(f"State register edit expected value mismatch: {name}")
     plans = []
     ranges = []
@@ -192,8 +275,8 @@ def apply_edits(debug, memory, registers):
         result = debug.write_registers(registers)
         for name in sorted(registers):
             evidence["registers"].append({
-                "register": name, "before": hex(_word(result["before"][name])),
-                "after": hex(_word(result["after"][name])), "verified": True,
+                "register": name, "before": hex(int(result["before"][name], 16)),
+                "after": hex(int(result["after"][name], 16)), "verified": True,
             })
     end = debug._raw_status()
     if (end.get("paused") is not True or type(start.get("icount")) is not int

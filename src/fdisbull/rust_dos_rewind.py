@@ -25,6 +25,8 @@ class RustDOSRewindMixin(RewindSessionMixin):
             raise ValueError("Rust-DOS rewind requires a live project database session")
 
     def _rewind_stopped(self):
+        self._require_native_execution()
+        self._require_direct_fetch()
         status = self._raw_status()
         if (status.get("paused") is not True or status.get("quiescent") is not True
                 or type(status.get("icount")) is not int or self._mouse_leases

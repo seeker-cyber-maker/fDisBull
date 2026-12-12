@@ -104,7 +104,7 @@ def validate_script(script, *, session=None):
     outcomes={'breakpoint','watchpoint','guest_time','timeout','exited','pause'}
     if (backend or actual)=='rust-dos':
         outcomes={'breakpoint','watchpoint','guest_time','timeout','pause',
-                  'program_exit','guest_exit','guest_tsr'}
+                  'program_exit','guest_exit','guest_tsr','hook','instruction_budget','layer_conflict'}
     if (backend or actual) in ('scummvm-agi','scummvm-gob','scummvm-kyra'):
         outcomes|={'budget','cycle','layer_conflict'}
     if len(json.dumps(script,allow_nan=False).encode()) > 1024*1024:
@@ -138,10 +138,8 @@ def validate_script(script, *, session=None):
                     if op=='trace-until':
                         if (backend or actual) not in (None,'dosbox','dosbox-qemu','rust-dos'):
                             raise ValueError('Live trace-until requires the DOSBox or Rust-DOS boundary adapter')
-                        if (backend or actual)=='rust-dos' and params.get('action') is not None:
-                            raise ValueError('Rust-DOS trace-until does not dispatch input actions')
                     rust_search = (backend or actual)=='rust-dos' and op in (
-                        'memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run')
+                        'memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run','desqview-observe')
                     if (rust_search and op=='memory-rule-run' and session is not None
                             and not getattr(session,'deterministic',False)):
                         raise ValueError('Periodic memory rules require deterministic Rust-DOS')
@@ -178,7 +176,10 @@ def validate_script(script, *, session=None):
                             elif isinstance(value,list):
                                 for child in value:literal(child)
                         literal(params)
-                        validate_trace_until(**params)
+                        _, _, action = validate_trace_until(**params)
+                        if ((backend or actual)=='rust-dos' and action and action['op']=='keyboard.press'
+                                and action.get('gap_ms',40)!=40):
+                            raise ValueError('Rust-DOS does not support custom key gaps')
                     if op in ('rewind-start','rewind-record','rewind','delta-start','delta-record','delta-rewind'):
                         limits={'max_steps':(1,128),'max_bytes':(1,256*1024*1024),
                                 'count':(1,128),'timeout_ms':(1,600000)}
@@ -203,9 +204,10 @@ def validate_script(script, *, session=None):
                         for key,value in params.items():
                             if key in limits and not (isinstance(value,str) and value.startswith('$')):
                                 bounded(value,key,*limits[key])
-                        if op=='frame-inputs':validate_edges(params['edges'],allow_references=True)
+                        if op=='frame-inputs':validate_edges(params['edges'],allow_references=True,allow_taps=(backend or actual)=='rust-dos')
                         if op=='timeline-advance' and params.get('inputs') is not None:
-                            validate_schedule(params['inputs'],params.get('frames',1),allow_references=True)
+                            validate_schedule(params['inputs'],params.get('frames',1),allow_references=True,
+                                              allow_taps=(backend or actual)=='rust-dos')
                         if op=='timeline-rewind' and params.get('policy') is not None:
                             validate_timeline_policy(params['policy'],allow_references=True)
                         if op in ('timeline-pin','timeline-image') and 'name' in params:
@@ -226,6 +228,9 @@ def validate_script(script, *, session=None):
                         samples={'key':'a','text':'a','hold_ms':40,'gap_ms':40,'modifiers':[]}
                         checked={k:(samples[k] if isinstance(v,str) and v.startswith('$') else v) for k,v in params.items()}
                         validate_keyboard(**checked)
+                        if (backend or actual)=='rust-dos' and (checked.get('gap_ms',40)!=40 or
+                                op=='keyboard.type' and checked.get('hold_ms',40)!=40):
+                            raise ValueError('Rust-DOS requires native text pacing and the default key gap')
                     if op=='wait':
                         from .debug_wait import validate_wait
                         if getattr(owner,'scene_time_basis',None)=='host':
@@ -313,9 +318,12 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
     restore_operations = {'load-state','load-anchor-stone','rewind','delta-recover','timeline-rewind'}
     def frame_owned_keys():
         from .keyboard_input import KEYS
-        result = session.call('input.keyboard.state')
-        keyboard = result.get('keyboard') if isinstance(result,dict) else None
-        keys = keyboard.get('frame_keys') if isinstance(keyboard,dict) else None
+        if getattr(session, 'backend_name', None) == 'rust-dos':
+            keys = session._timeline_frame_keys()
+        else:
+            result = session.call('input.keyboard.state')
+            keyboard = result.get('keyboard') if isinstance(result,dict) else None
+            keys = keyboard.get('frame_keys') if isinstance(keyboard,dict) else None
         if not isinstance(keys,list) or any(not isinstance(key,str) or key not in KEYS for key in keys):
             raise ValueError('Native frame input ownership is unavailable')
         normalized = {'escape' if key=='esc' else key for key in keys}
@@ -397,7 +405,12 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 raise ValueError('Semantic input did not complete')
             if step['op']=='run':
                 expected = step.get('expect','guest_time' if 'guest_ms' in params else 'breakpoint')
-                if result['outcome'] != expected:
+                # Rust-DOS reports changed values as watchpoints even when the
+                # operator used the DOS breakpoint API. Preserve that outcome.
+                data_break = (getattr(session, 'backend_name', None)=='rust-dos'
+                              and expected=='breakpoint' and result['outcome']=='watchpoint'
+                              and (result.get('stop_reason') or {}).get('kind')=='breakpoint')
+                if result['outcome'] != expected and not data_break:
                     raise ValueError(f"Run expected {expected}, observed {result['outcome']}")
             if step['op']=='trace' and not result['metadata']['complete']:
                 raise ValueError('Trace stopped before the requested event count')

@@ -17,12 +17,11 @@ def route(*steps):
 
 def test_backend_specific_script_validation(local_session):
     validate_script(route({"op": "rewind-start"}, {"op": "rewind-record"}, {"op": "rewind"}))
-    with pytest.raises(ValueError, match="input actions"):
-        validate_script(route({"op": "step"}, {"op": "trace-until", "until": {},
-                                               "action": {"op": "keyboard.press", "key": "a"}}))
+    with pytest.raises(ValueError, match="custom key gaps"):
+        validate_script(route({"op": "step"}, {"op": "trace-until", "until": {"kind": "mnemonic", "equals": "nop"},
+                                               "action": {"op": "keyboard.press", "key": "a", "gap_ms": 20}}))
     validate_script(route({"op": "screen-text"}, {"op": "run", "expect": "guest_exit"}))
-    with pytest.raises(ValueError, match="Unsupported operation"):
-        validate_script(route({"op": "step"}, {"op": "delta-start"}))
+    validate_script(route({"op": "step"}, {"op": "delta-status"}))
     with pytest.raises(ValueError, match="backend differs"):
         validate_script({**route({"op": "step"}), "backend": "wine-qemu"}, session=local_session)
     with pytest.raises(ValueError, match="Unsupported operation"):
@@ -65,8 +64,8 @@ def test_native_saved_script_and_failed_input_cleanup(tmp_path):
             assert result["script_sha256"] == saved["sha256"]
             assert result["steps"][-1]["result"]["text"].strip()
         with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
-            with pytest.raises(ValueError, match="Unsupported operation"):
-                session.script(route({"op": "step"}, {"op": "delta-start"}))
+            with pytest.raises(ValueError, match="ranges|range"):
+                session.script(route({"op": "step"}, {"op": "delta-start", "ranges": []}))
             assert session.registers()["ip"] == "0100"
             failed = session.script(route(
                 {"op": "keyboard.key-down", "key": "a"},
@@ -97,7 +96,8 @@ def test_saved_route_rewinds_then_stops_before_a_jump(tmp_path):
             {"op": "registers", "as": "restored"},
             {"op": "assert", "value": "$restored.ip", "equals": "0101"},
             {"op": "trace-until", "until": {"kind": "mnemonic", "equals": "jmp"},
-             "max_steps": 2, "as": "stop"},
+             "max_steps": 2, "as": "stop", "action": {"op":"keyboard.press","key":"a"}},
+            {"op": "assert", "value": "$stop.action.dispatch", "equals": "queued"},
             {"op": "assert", "value": "$stop.steps", "equals": 2},
             {"op": "registers", "as": "atjump"},
             {"op": "assert", "value": "$atjump.ip", "equals": "0103"},
@@ -109,4 +109,26 @@ def test_saved_route_rewinds_then_stops_before_a_jump(tmp_path):
                               deterministic=True) as session:
             report = session.script(script_id=saved["script_id"])
             assert report["ok"], (report["error"], session.status()["stop"]["reason"])
-            assert report["completed_steps"] == 11
+            assert report["completed_steps"] == 12
+
+
+@pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
+def test_dos_data_break_script_retains_native_stop(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "STORE.COM"
+    binary.write_bytes(bytes.fromhex("c606070107 ebfe 00"))
+    with Project.create(tmp_path / "store.fdb", binary, image="com") as p:
+        with p.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos", deterministic=True) as d:
+            saved = d.save_state()
+            result = d.script(route(
+                dict(op="breakpoint", address="1000:0107", access="w", **{"as": "point"}),
+                {"op": "run", "as": "stop"},
+                {"op": "assert", "value": "$stop.stop_reason.breakpoint_id", "equals": "$point.breakpoint_id"},
+                {"op": "assert", "value": "$stop.outcome", "equals": "watchpoint"},
+                {"op": "delete-breakpoint", "breakpoint_id": "$point.breakpoint_id"}))
+            assert result["ok"], result["error"]
+            d.load_state(saved["artifact"])
+            d.watchpoint("1000:0107")
+            stop = d.run(guest_ms=10)
+            assert stop["outcome"] == stop["stop_reason"]["kind"] == "watchpoint"

@@ -3,10 +3,13 @@
 from collections import Counter
 import json
 import re
+import time
 
 from iced_x86 import Decoder, FlowControl, OpKind
 
 from .debug_semantics import contract
+from .memory_search_runtime import _locked
+from .operation_budget import request_deadline
 from .rust_dos_probe import RustDOSProbeError
 
 
@@ -92,7 +95,10 @@ class RustDOSTraceMixin:
         _branch(entry, following, instruction, cs)
         return "verified" if observed == expected else "modified"
 
+    @_locked
     def trace(self, name="trace.json", *, count=512, timeout_ms=10000, fast_forward=False):
+        self._require_native_execution()
+        self._require_direct_fetch()
         if type(count) is not int or not 1 <= count <= 10000:
             raise ValueError("count must be between 1 and 10000")
         if type(timeout_ms) is not int or not 1 <= timeout_ms <= 600000:
@@ -101,27 +107,77 @@ class RustDOSTraceMixin:
             raise ValueError("fast_forward must be boolean")
         from .external_files import _file_name
         _file_name(name)
-        if self._raw_status().get("paused") is not True:
+        if (getattr(self, "_cpu_delta_history", None) or {}).get("frozen"):
+            raise ValueError("CPU delta partial state is frozen, trace refused")
+        deadline = request_deadline(self, timeout_ms)
+        if self.probe._request_deadline is not None:
+            deadline = min(deadline, self.probe._request_deadline)
+        with self.probe.request_budget(deadline):
+            step, raw = self._record_fetches(count, deadline)
+        return self._store_trace(name, count, step, raw, fast_forward)
+
+    def _record_fetches(self, count, deadline):
+        status = self._raw_status()
+        self._check_program(status)
+        trace = status.get("trace") or {}
+        total = trace.get("total_recorded")
+        if status.get("paused") is not True:
             raise ValueError("Pause the guest before tracing")
-        # The native trace budget only stops recording. A counted step also
-        # stops execution, so a short trace cannot run past its last event.
-        self.probe.trace_start(count=count)
+        if (trace.get("enabled") is not False or trace.get("active") is not False
+                or type(total) is not int or total < 0
+                or any(type(status.get(k)) is not int for k in ("state_seq", "stop_seq"))):
+            raise RustDOSProbeError("Existing native trace or unverified paused state")
+        # A counted trace stops recording only. Guard both arm and counted
+        # execution against the same paused state. Even a lost arm reply may
+        # have enabled the recorder, so cleanup covers the entire transaction.
+        error = None
         try:
-            step = self.step(count, timeout_ms=timeout_ms)
+            arm = self.probe._json_request("POST", "/api/trace", {"count": count, "clear": True},
+                                           timeout=10.0, if_state_seq=status["state_seq"])
+            if (arm.get("enabled") is not True or arm.get("active") is not True
+                    or arm.get("entries") != 0 or arm.get("remaining") != count
+                    or arm.get("total_recorded") != total
+                    or any(arm.get(k) != status[k] for k in ("state_seq", "stop_seq"))):
+                raise RustDOSProbeError("Rust-DOS did not confirm the trace arm at the requested stop")
+            remaining = int((deadline - time.monotonic()) * 1000)
+            if remaining < 1:
+                raise TimeoutError("Rust-DOS trace deadline expired before step")
+            step = self._step_native(count, timeout_ms=remaining, if_state_seq=status["state_seq"])
             raw = self.probe.trace_query(last_n=count)
+        except BaseException as exc:
+            error = exc
+            raise
         finally:
             if not self.closed:
-                with self.probe.request_budget(None):
-                    self.probe.trace_stop(timeout=2.0)
-        return self._store_trace(name, count, step, raw, fast_forward)
+                try:
+                    with self.probe.request_budget(None):
+                        stop = self.probe.trace_stop(timeout=2.0)
+                    if stop.get("enabled") is not False or stop.get("active") is not False:
+                        raise RustDOSProbeError("Rust-DOS did not confirm trace cancellation")
+                except BaseException as cleanup:
+                    self._close_after_error(cleanup)
+                    if error is None:
+                        raise
+                    error.add_note(f"Trace cancellation failed: {cleanup}")
+        if (self.closed or stop.get("entries") != raw.get("count")
+                or stop.get("total_recorded") != raw.get("next")
+                or type(raw.get("count")) is not int or raw.get("next") != total + raw["count"]
+                or any(stop.get(k) != step.get(k) for k in ("state_seq", "stop_seq"))):
+            raise RustDOSProbeError("Rust-DOS returned invalid trace counts or a different stop")
+        return step, raw
 
     def _store_trace(self, name, count, step, raw, fast_forward=False):
         events = raw.get("entries") if isinstance(raw, dict) else None
         if (not isinstance(events, list) or len(events) > count
                 or any(not isinstance(entry, dict) for entry in events)):
             raise RustDOSProbeError("Rust-DOS returned invalid trace entries")
-        complete = (len(events) == count and raw.get("count", len(events)) == len(events)
-                    and not raw.get("truncated") and not raw.get("dropped"))
+        # Single-step rewind captures also pass through this publication gate.
+        if (type(raw.get("count")) is not int or raw["count"] != len(events)
+                or type(raw.get("next")) is not int or raw["next"] < len(events)
+                or any(type(step.get(k)) is not int or type(raw.get(k)) is not int or raw[k] != step[k]
+                       for k in ("state_seq", "stop_seq"))):
+            raise RustDOSProbeError("Rust-DOS returned invalid trace counts or a different stop")
+        complete = len(events) == count and raw.get("truncated") is False and raw.get("dropped") == 0
         counts = Counter()
         for index, entry in enumerate(events):
             following = events[index + 1] if index + 1 < len(events) else None

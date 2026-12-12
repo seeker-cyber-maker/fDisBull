@@ -7,11 +7,16 @@ from .text_projection import serve_stream
 
 def _config(config):
     required = {'format', 'project', 'backend', 'game_dir', 'projection'}
-    allowed = required | {'version', 'state', 'bindings', 'port', 'timeout_ms', 'prepare_guest_ms', 'checkpoint_prepare_guest_ms', 'fair_play', 'spatial_mode'}
+    allowed = required | {'backend_name', 'deterministic', 'version', 'state', 'bindings', 'port', 'timeout_ms', 'prepare_guest_ms', 'checkpoint_prepare_guest_ms', 'fair_play', 'spatial_mode'}
     if not isinstance(config, dict) or not required <= set(config) <= allowed or config['format'] != 'fdisbull-text-host-1':
         raise ValueError('Invalid text host configuration')
     for key in ('project', 'backend', 'game_dir', 'projection'):
         if not isinstance(config[key], str) or not config[key]: raise ValueError('Invalid text host '+key)
+    if config.get('backend_name', 'dosbox') not in ('dosbox', 'rust-dos'):
+        raise ValueError('Unknown text host DOS backend')
+    if ('deterministic' in config and
+            (config.get('backend_name') != 'rust-dos' or type(config['deterministic']) is not bool)):
+        raise ValueError('deterministic requires a Boolean and a Rust-DOS backend')
     if 'state' in config and (not isinstance(config['state'], str) or not config['state']): raise ValueError('Invalid state artifact')
     if type(config.get('fair_play', False)) is not bool: raise ValueError('Invalid fair play policy')
     from .spatial import validate_mode
@@ -44,7 +49,11 @@ def host(config, *, on_listen=None):
     port, timeout = _config(config)
     if on_listen is not None and not callable(on_listen): raise ValueError('on_listen must be callable')
     with Project(config['project']) as project:
-        with project.debugger(config['backend'], config['game_dir'], version=config.get('version')) as session:
+        options = {}
+        if config.get('backend_name') == 'rust-dos':
+            options = dict(backend='rust-dos', deterministic=config.get('deterministic', False),
+                           fair_play=config.get('fair_play', False), spatial_mode=config.get('spatial_mode'))
+        with project.debugger(config['backend'], config['game_dir'], version=config.get('version'), **options) as session:
             session.spatial_policy(config.get('spatial_mode', 'physical' if config.get('fair_play') else 'assisted'),
                                    fair_play=config.get('fair_play', False))
             if hasattr(session, '_event'):
@@ -59,12 +68,8 @@ def host(config, *, on_listen=None):
             preparation = None
             if config.get('prepare_guest_ms', 0):
                 requested = config['prepare_guest_ms']
-                run = session.run(guest_ms=requested, timeout_ms=min(timeout, 30000),
-                                  fast_forward=True, stop_on_hook=True)
-                if (not isinstance(run, dict) or run.get('outcome') != 'guest_time'
-                        or run.get('hook_hits') != [] or type(run.get('guest_elapsed_ms')) is not int
-                        or run['guest_elapsed_ms'] < requested):
-                    raise ValueError('Guest preparation stopped before its declared boundary')
+                from .player_checkpoints import _prepare_guest
+                run = _prepare_guest(session, requested, min(timeout, 30000))
                 preparation = {'requested_guest_ms': requested, 'guest_elapsed_ms': run['guest_elapsed_ms'],
                                'outcome': 'guest_time'}
             backend = session.text_projection(config['projection'], config['game_dir'])

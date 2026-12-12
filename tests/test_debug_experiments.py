@@ -46,6 +46,11 @@ def test_mismatched_capture_counts_fail_closed(field,item,side):
 @pytest.mark.parametrize('field,first,second',[
     ('memory',{'project_address':'0x10020','hex':'00'},{'project_address':'0x10021','hex':'00'}),
     ('memory',{'project_address':'0x10020','hex':'00'},{'project_address':'0x10020','hex':'0000'}),
+    ('memory',{'project_address':None,'address':'0100:0120','hex':'00'},
+              {'project_address':None,'address':'0200:0120','hex':'00'}),
+    ('memory',{'project_address':None,'address':'0x10020','hex':'00'},
+              {'project_address':'0x10020','hex':'00'}),
+    ('memory',{'project_address':None,'hex':'00'},{'project_address':None,'hex':'00'}),
     ('screenshots',{'step':1,'artifact':'a','sha256':'x'},{'step':2,'artifact':'b','sha256':'x'}),
     ('traces',{'step':1,'artifact':'a','events':[],'semantics':'fetch'},{'step':1,'artifact':'b','events':[],'semantics':'completed'}),
     ('observations',{'step':1,'op':'run','value':{}},{'step':1,'op':'registers','value':{}}),
@@ -54,6 +59,17 @@ def test_capture_identity_mismatch_is_not_equality(field,first,second):
     trial={'ok':True,'registers':{},'memory':[],'traces':[],'screenshots':[],'observations':[]}
     with pytest.raises(ValueError,match='capture alignment'):
         compare_trials({**trial,field:[first]},{**trial,field:[second]})
+
+
+def test_runtime_memory_difference_identifies_the_resolved_address():
+    def trial(value):
+        return dict(ok=True, registers={}, traces=[], screenshots=[],
+                    memory=[dict(project_address=None, address='0100:0120', hex=value)])
+
+    assert compare_trials(trial('00'), trial('00'))['observed_difference'] is False
+    diff = compare_trials(trial('00'), trial('01'))
+    assert diff['observed_difference'] is True
+    assert diff['memory'] == [dict(observation=0, address='0100:0120', baseline_hex='00', layer_hex='01')]
 
 
 def test_experiment_listing_is_available_through_the_offline_cli(tmp_path):

@@ -4,7 +4,9 @@
 def contract(backend, *, deterministic=False):
     if backend=='rust-dos':
         return {'format':'fdisbull-debug-semantics-1','backend':backend,
-                'native_hooks_available':False,
+                'native_hooks_available':True,
+                'hook_dispatch':'paused_rpc',
+                'instruction_access_stage':'checked scalar operand, native fetch and post-step readback',
                 'execution_breakpoint_stage':'before-instruction',
                 'watchpoint_stage':'observed value change, instruction completion unknown',
                 'trace_registers_stage':'before-instruction',

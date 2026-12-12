@@ -21,6 +21,8 @@ state = {
     "breakpoints": [],
     "watchpoints": [],
     "trace": [],
+    "trace_total": 0,
+    "trace_remaining": 0,
     "keys": [],
     "mouse": [],
     "register_edits": {},
@@ -44,6 +46,13 @@ def read_memory(address, length):
     return bytes(state["memory"].get(start + i, i % 256) for i in range(length))
 
 
+def trace_status():
+    active = bool(state["trace_remaining"])
+    return dict(active=active, enabled=active, remaining=state["trace_remaining"] or None,
+                entries=len(state["trace"]), total_recorded=state["trace_total"],
+                state_seq=state["seq"], stop_seq=state["seq"])
+
+
 def status():
     if not state["paused"]:
         state["seq"] += 1
@@ -57,6 +66,7 @@ def status():
         "state_seq": state["seq"],
         "stop_seq": state["seq"] if state["paused"] else None,
         "stop": state["stop"],
+        "trace": trace_status(),
         "activity": {"emulated_ns": state["seq"] * 1_000_000},
         "registers": {"segments": {"cs": state["cs"]}, "ip": state["ip"]},
     }
@@ -170,7 +180,8 @@ class Handler(BaseHTTPRequestHandler):
                     {
                         "req": state["seq"],
                         "count": len(state["trace"][-last_n:]),
-                        "next": state["seq"],
+                        "next": state["trace_total"],
+                        "state_seq": state["seq"], "stop_seq": state["seq"],
                         "dropped": 0,
                         "truncated": False,
                         "entries": state["trace"][-last_n:],
@@ -262,7 +273,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/input/mouse" and self.headers.get("If-State-Seq") != str(state["seq"]):
             self.reply(409, json.dumps({"error": "stale"}))
             return
-        state["seq"] += 1
+        if path != "/api/trace":
+            state["seq"] += 1
         if path == "/api/breakpoints":
             if "program_exit" in payload:
                 state["program_exit"] = payload["program_exit"]
@@ -345,6 +357,10 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, json.dumps(status()))
         elif path == "/api/control/step":
             state.update(paused=True, stop={"reason": "step"})
+            n = min(payload["count"], state["trace_remaining"])
+            state["trace"].extend({"seq": i, "cs": "1000", "ip": f"{0x0100 + i:04X}"} for i in range(n))
+            state["trace_total"] += n
+            state["trace_remaining"] -= n
             state["ip"] = "0103"
             state["cs_ip"] = state["cs"] + ":0103"
             self.reply(
@@ -355,6 +371,7 @@ class Handler(BaseHTTPRequestHandler):
                         "paused": True,
                         "cs_ip": state["cs_ip"],
                         "reason": "step",
+                        "state_seq": state["seq"], "stop_seq": state["seq"],
                         "registers": {},
                     }
                 ),
@@ -368,11 +385,10 @@ class Handler(BaseHTTPRequestHandler):
             state["mouse"].append(payload)
             self.reply(200, json.dumps({"req": state["seq"], "ok": True, "done": True}))
         elif path == "/api/trace":
-            state["trace"] = [
-                {"seq": i, "cs": "1000", "ip": f"{0x0100 + i:04X}"}
-                for i in range(int(payload.get("count", 0)))
-            ]
-            self.reply(200, json.dumps({"req": state["seq"], "ok": True}))
+            if payload.get("clear"):
+                state["trace"] = []
+            state["trace_remaining"] = payload["count"]
+            self.reply(200, json.dumps(trace_status()))
         elif path in ("/api/state/save", "/api/state/load"):
             if payload.get("check_files") is not True:
                 return self.reply(400, "{}")

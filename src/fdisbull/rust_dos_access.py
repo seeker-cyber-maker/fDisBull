@@ -1,0 +1,267 @@
+"""Bounded, instruction-qualified DOS data accesses, without a bus tracer.
+
+For one explicit MOV, INC or DEC operand, compare the pre-step source, native
+fetch, fall-through PC and destination readback. Equal values are allowed.
+Only straight-line register arithmetic and NOP can intervene.
+"""
+import time
+import uuid
+
+import iced_x86 as ix
+
+from .memory_search_runtime import _locked
+from .operation_budget import request_deadline
+from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
+from .rust_dos_trace import _native_hex
+
+
+_MAX_STEPS = 128
+_NAMES = {value: key.lower() for key, value in vars(ix.Register).items() if key.isupper()}
+_HIGH_BYTES = {ix.Register.AH, ix.Register.BH, ix.Register.CH, ix.Register.DH}
+_SCALAR = {ix.Mnemonic.MOV, ix.Mnemonic.ADD, ix.Mnemonic.SUB, ix.Mnemonic.INC,
+           ix.Mnemonic.DEC, ix.Mnemonic.XOR, ix.Mnemonic.AND, ix.Mnemonic.OR,
+           ix.Mnemonic.CMP, ix.Mnemonic.TEST}
+_IMMEDIATES = {ix.OpKind.IMMEDIATE8, ix.OpKind.IMMEDIATE16, ix.OpKind.IMMEDIATE32,
+               ix.OpKind.IMMEDIATE8TO16, ix.OpKind.IMMEDIATE8TO32}
+
+
+def _field(reg):
+    full = _NAMES.get(ix.RegisterExt.full_register32(reg))
+    if full not in ("eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp"):
+        raise UnqualifiedBoundary("Instruction access requires a general-purpose register")
+    return full, 8 if reg in _HIGH_BYTES else 0, ix.RegisterExt.size(reg)
+
+
+def _segment(raw, segment, value):
+    cache = raw["system"]["segments"].get(segment, {})
+    if (_native_hex(cache, "base", 8) != value * 16
+            or _native_hex(cache, "limit", 8) != 0xffff):
+        raise UnqualifiedBoundary("Data segment does not have a verified DOS paragraph mapping")
+
+
+def _operand(instruction, regs, raw):
+    memories = list(ix.InstructionInfoFactory().info(instruction).used_memory())
+    if (instruction.has_lock_prefix or instruction.has_rep_prefix or instruction.has_repne_prefix
+            or instruction.flow_control != ix.FlowControl.NEXT):
+        raise UnqualifiedBoundary("Instruction access cannot cross repeated, locked or control instructions")
+    if not memories and instruction.mnemonic == ix.Mnemonic.NOP and not instruction.op_count:
+        return None
+    if instruction.mnemonic not in _SCALAR:
+        raise UnqualifiedBoundary("Instruction access requires scalar MOV, INC, DEC or simple register arithmetic")
+    for n in range(instruction.op_count):
+        kind = instruction.op_kind(n)
+        if kind == ix.OpKind.REGISTER:
+            _field(instruction.op_register(n))
+        elif kind != ix.OpKind.MEMORY and kind not in _IMMEDIATES:
+            raise UnqualifiedBoundary("Unsupported instruction operand")
+    if not memories:
+        return None
+    if instruction.mnemonic == ix.Mnemonic.MOV and instruction.op_count == 2:
+        modes = {ix.OpAccess.READ: "r", ix.OpAccess.WRITE: "w"}
+    elif (instruction.mnemonic in (ix.Mnemonic.INC, ix.Mnemonic.DEC)
+          and instruction.op_count == 1 and instruction.op0_kind == ix.OpKind.MEMORY):
+        modes = {ix.OpAccess.READ_WRITE: "rw"}
+    else:
+        raise UnqualifiedBoundary("Only explicit MOV, INC and DEC memory operands are supported")
+    if len(memories) != 1:
+        raise UnqualifiedBoundary("Expected exactly one memory operand")
+    memory = memories[0]
+    size = ix.MemorySizeExt.size(memory.memory_size)
+    segment = _NAMES[memory.segment]
+    if (memory.access not in modes or size not in (1, 2, 4)
+            or memory.address_size != ix.CodeSize.CODE16 or memory.vsib_size
+            or segment not in ("ds", "ss", "es", "cs")):
+        raise UnqualifiedBoundary("Unsupported data address, segment, width or access mode")
+    _segment(raw, segment, regs[segment])
+    offset = memory.displacement
+    for reg in (memory.base, memory.index):
+        if reg != ix.Register.NONE:
+            if reg not in (ix.Register.BX, ix.Register.BP, ix.Register.SI, ix.Register.DI) or memory.scale != 1:
+                raise UnqualifiedBoundary("Unsupported data address register")
+            offset += regs[_field(reg)[0]] & 0xffff
+    offset &= 0xffff
+    linear = regs[segment] * 16 + offset
+    if offset + size > 0x10000 or linear < 0x500 or linear + size > 0xa0000:
+        raise UnqualifiedBoundary("Data operand leaves conventional RAM or crosses a segment boundary")
+    return dict(access=modes[memory.access], segment=segment, offset=offset, linear=linear, length=size)
+
+
+def _verify_move(ins, operand, before, after, old, new):
+    size = operand["length"]
+    if operand["access"] == "r":
+        name, shift, width = _field(ins.op0_register)
+        mask = ((1 << (size * 8)) - 1) << shift
+        expected = (before[name] & ~mask) | (int.from_bytes(old, "little") << shift)
+        if width != size or after[name] != expected or new != old:
+            raise UnqualifiedBoundary("MOV read or destination register readback mismatch")
+    else:
+        if ins.op1_kind == ix.OpKind.REGISTER:
+            name, shift, width = _field(ins.op1_register)
+            value = before[name] >> shift
+        else:
+            value, width = ins.immediate(1), size
+        if width != size or new != value.to_bytes(4, "little")[:size]:
+            raise UnqualifiedBoundary("MOV write readback mismatch")
+
+
+def _verify_inc_dec(ins, before, after, old, new):
+    increment = ins.mnemonic == ix.Mnemonic.INC
+    sign = 1 << (len(old) * 8 - 1)
+    source = int.from_bytes(old, "little")
+    result = (source + (1 if increment else -1)) & (2 * sign - 1)
+    if new != result.to_bytes(len(old), "little"):
+        raise UnqualifiedBoundary("INC/DEC memory readback mismatch")
+    # Only OF SF ZF AF PF are written. In particular, CF is preserved.
+    flags = before["eflags"] & ~0x8D4
+    if source == (sign - 1 if increment else sign):
+        flags |= 0x800
+    if result & sign:
+        flags |= 0x80
+    if result == 0:
+        flags |= 0x40
+    if (source ^ result) & 0x10:
+        flags |= 0x10
+    if (result & 0xff).bit_count() % 2 == 0:
+        flags |= 4
+    if after != dict(before, eip=ins.next_ip16, eflags=flags):
+        raise UnqualifiedBoundary("INC/DEC register or flags readback mismatch")
+
+
+class RustDOSAccessMixin:
+    def _require_native_execution(self):
+        if getattr(self, "_access_points", None):
+            raise ValueError("Instruction access breakpoints require an isolated bounded run")
+
+    def _access_admit(self):
+        if (getattr(self, "_layers", None) or getattr(self, "_hooks", None)
+                or self._native_control_ids()):
+            raise ValueError("Instruction access requires isolated control without layers, hooks or native points")
+        status = self._raw_status()
+        self._check_program(status)
+        if (status.get("quiescent") is not True or status.get("paused") is not True
+                or getattr(self, "_keyboard_leases", {}) or self._mouse_leases):
+            raise ValueError("Instruction access requires a quiescent paused guest with released input")
+        return status
+
+    @_locked
+    def _access_breakpoint(self, address, *, cs, access, length):
+        if access not in ("r", "w", "rw") or type(length) is not int or not 1 <= length <= 256:
+            raise ValueError("Instruction access requires r, w or rw and a length of 1..256")
+        if len(self._access_points) >= 32:
+            raise ValueError("At most 32 instruction access points are supported")
+        self._access_admit()
+        self._search_paused()
+        query, project = self._address_string(address, cs, length=length)
+        segment, offset = query.split(":")
+        linear = int(offset, 16)
+        if segment not in ("lin", "phys"):
+            linear += int(segment, 16) * 16
+        if linear < 0x500 or linear + length > 0xa0000:
+            raise ValueError("Instruction access requires conventional RAM above the BIOS data area")
+        identifier = "access:" + uuid.uuid4().hex
+        item = dict(breakpoint_id=identifier, address=query, linear=linear, length=length,
+                    access=access, view="instruction", project_address=hex(project) if project is not None else None,
+                    bytes_verified=False, hardware_bus_observed=False)
+        result = dict(item, run=self.run_id, backend=self.backend_name, breakpoints=[item.copy()],
+                      max_steps=_MAX_STEPS, stop_semantics="checked scalar MOV, INC or DEC transition")
+        self._event("data-breakpoint", result)
+        self._access_points[identifier] = item
+        return result
+
+    @_locked
+    def _delete_access_breakpoint(self, identifier):
+        if identifier not in self._access_points:
+            raise ValueError("Unknown instruction access breakpoint")
+        del self._access_points[identifier]
+        result = dict(run=self.run_id, backend=self.backend_name, deleted=identifier)
+        self._event("delete-breakpoint", result)
+        return result
+
+    def _access_transition(self, before, deadline):
+        regs = before["registers"]
+        ins = ix.Decoder(16, bytes.fromhex(before["execution_bytes"]), ip=regs["eip"]).decode()
+        raw = self.probe.registers()
+        if (raw.get("state_seq") != before["state_seq"] or _registers(raw) != regs
+                or regs["eip"] + ins.len > 0xffff):
+            raise UnqualifiedBoundary("Instruction access lost its paused boundary or would wrap IP")
+        operand = _operand(ins, regs, raw)
+        if operand:
+            location = {"space": "linear", "offset": operand["linear"]}
+            old = bytes.fromhex(self.memory(location, length=operand["length"])["hex"])
+        remaining = int((deadline - time.monotonic()) * 1000)
+        if remaining <= 0:
+            raise TimeoutError("Instruction access deadline expired before step")
+        step = advance(self, before, timeout_ms=remaining)
+        if step.get("reason") != "step":
+            raise UnqualifiedBoundary("Instruction access interrupted by another native stop")
+        after = _registers(step["registers"])
+        actual = self.probe.registers()
+        if (after["eip"] != ins.next_ip16 or after["cs"] != regs["cs"] or _registers(actual) != after
+                or actual["system"].get("mode") != before["cpu_mode"]
+                or _native_hex(actual, "cr0", 8) & 0x80000000):
+            raise UnqualifiedBoundary("Instruction access did not reach the expected unpaged fall-through")
+        if operand:
+            segment = operand["segment"]
+            _segment(actual, segment, regs[segment])
+            new = bytes.fromhex(self.memory(location, length=operand["length"])["hex"])
+            if operand["access"] == "rw":
+                _verify_inc_dec(ins, regs, after, old, new)
+                mnemonic = "INC" if ins.mnemonic == ix.Mnemonic.INC else "DEC"
+                operand.update(eflags_before=regs["eflags"], eflags_after=after["eflags"],
+                               carry_preserved=True)
+            else:
+                _verify_move(ins, operand, regs, after, old, new)
+                mnemonic = "MOV"
+            operand.update(before_hex=old.hex(), after_hex=new.hex(), changed=old != new,
+                           instruction=before["address"], project_instruction=before["project_address"],
+                           execution_bytes=before["execution_bytes"], hardware_bus_observed=False,
+                           mnemonic=mnemonic, evidence=f"checked {mnemonic} fetch, operand and fall-through readback")
+        status = self._raw_status()
+        if (status.get("paused") is not True or status.get("program") != before["program"]
+                or status.get("icount") != before["icount"] + 1
+                or any(status.get(k) != step.get(k) or actual.get(k) != step.get(k)
+                       for k in ("state_seq", "stop_seq"))):
+            raise UnqualifiedBoundary("Instruction access endpoint changed during readback")
+        return status, operand
+
+    @_locked
+    def _run_access(self, *, guest_ms, timeout_ms, fast_forward, stop_on_hook):
+        started = time.monotonic()
+        deadline = request_deadline(self, timeout_ms)
+        if self.probe._request_deadline is not None:
+            deadline = min(deadline, self.probe._request_deadline)
+        with self.probe.request_budget(deadline):
+            status = self._access_admit()
+            start = self._guest_ns(status)
+            stop = None
+            outcome = "instruction_budget"
+            for count in range(1, _MAX_STEPS + 1):
+                before = observe(self)
+                if (before["state_seq"] != status["state_seq"] or before["stop_seq"] != status["stop_seq"]
+                        or status.get("breakpoints") != 0 or status.get("watchpoints") != 0):
+                    raise UnqualifiedBoundary("Instruction access lost isolated execution")
+                status, operand = self._access_transition(before, deadline)
+                elapsed = self._guest_ns(status) - start
+                if operand:
+                    matches = [key for key, point in self._access_points.items()
+                               if any(mode in point["access"] for mode in operand["access"])
+                               and point["linear"] < operand["linear"] + operand["length"]
+                               and operand["linear"] < point["linear"] + point["length"]]
+                    if matches:
+                        stop = dict(kind="breakpoint", breakpoint_id=matches[0],
+                                    breakpoint_ids=matches, data_access=operand)
+                        outcome = "breakpoint"
+                        break
+                if guest_ms is not None and elapsed >= guest_ms * 1_000_000:
+                    outcome = "guest_time"
+                    break
+        result = dict(run=self.run_id, backend=self.backend_name, outcome=outcome, state="paused",
+                      timed_out=False, guest_ms=guest_ms, requested_guest_ms=guest_ms,
+                      guest_elapsed_ms=elapsed / 1_000_000, steps=count, max_steps=_MAX_STEPS,
+                      host_elapsed_ms=round((time.monotonic() - started) * 1000, 3),
+                      fast_forward_requested=fast_forward, fast_forward_effective=False,
+                      status=status, hook_hits=[], stop_reason=stop)
+        if stop:
+            result["breakpoint_id"] = stop["breakpoint_id"]
+        self._event("run", result)
+        return result

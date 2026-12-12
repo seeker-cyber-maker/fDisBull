@@ -27,11 +27,13 @@ class RustDOSUntilMixin:
     def trace_until(self, until, *, regions=None, max_steps=1000, timeout_ms=10000,
                     name="trace-until.json", action=None, label="trial"):
         """Compare each paused boundary before granting one guarded native step."""
+        self._require_native_execution()
+        self._require_direct_fetch()
         until, regions, action = validate_trace_until(
             until, regions=regions, max_steps=max_steps, timeout_ms=timeout_ms,
             name=name, action=action, label=label)
-        if action is not None:
-            raise ValueError("Rust-DOS trace-until does not queue actions")
+        if action and action["op"] == "keyboard.press" and action.get("gap_ms", 40) != 40:
+            raise ValueError("Rust-DOS does not support custom key gaps")
         if self.closed or not self._history:
             raise ValueError("Rust-DOS trace-until requires an owned live project")
         started = time.monotonic()
@@ -54,7 +56,9 @@ class RustDOSUntilMixin:
                       outcome="incomplete", max_steps=max_steps, steps=0, attempted_steps=0,
                       budget_unit="verified single fetches; retirement unqualified", timeout_ms=timeout_ms,
                       matched_event=None, current_stop=None, error=None,
-                      action=dict(requested=None, dispatch="not_requested", game_consumption_proven=False))
+                      action=dict(requested=action, dispatch="not_requested" if action is None else "not_dispatched",
+                                  game_consumption_proven=False))
+        interrupted = None
         with self.probe.request_budget(deadline):
             try:
                 active = self._raw_status().get("trace") or {}
@@ -64,15 +68,20 @@ class RustDOSUntilMixin:
                     result["outcome"] = "foreign_stop"
                 else:
                     self._until_collect(document, result, deadline)
-            except Exception as error:
-                result.update(outcome=("timeout" if time.monotonic() >= deadline or isinstance(error, TimeoutError)
+            except BaseException as error:
+                if not isinstance(error, Exception):
+                    interrupted = error
+                if result["action"]["dispatch"] == "dispatching":
+                    result["action"]["dispatch"] = "uncertain"
+                result.update(outcome=("cancelled" if interrupted is not None
+                                       else "timeout" if time.monotonic() >= deadline or isinstance(error, TimeoutError)
                                        else "unqualified_interval" if isinstance(error, UnqualifiedBoundary)
                                        else "error"), matched=False, exact_stop=False, complete=False,
                               error=dict(type=type(error).__name__, message=str(error)[:1024]),
                               closed=self.closed)
         result["host_elapsed_ms"] = round((time.monotonic() - started) * 1000, 3)
         result["observation_count"] = len(document["events"])
-        document.update(collector=result, window=dict(
+        document.update(collector=result, action=result["action"], window=dict(
             closed=result["outcome"] in ("predicate", "step_budget"), reason=result["outcome"]))
         try:
             data = _encoded(document)
@@ -83,8 +92,41 @@ class RustDOSUntilMixin:
             result.update(trace_artifact=artifact["artifact"], trace=artifact)
             self._event("trace-until", result)
         except Exception as error:
+            if interrupted is not None:
+                interrupted.result = result
+                raise interrupted from error
             raise ExecutionTraceError(result, error) from error
+        if interrupted is not None:
+            interrupted.result = result
+            raise interrupted
         return result
+
+    def _until_input(self, result, before):
+        action = result["action"]
+        requested = action["requested"]
+        params = {k: v for k, v in requested.items() if k != "op"}
+        send = self.click if requested["op"] == "click" else self.keyboard_press
+        status = self._raw_status()
+        if status.get("paused") is not True or status.get("state_seq") != before["state_seq"]:
+            raise UnqualifiedBoundary("Rust-DOS stop changed before input dispatch")
+        action["before_state_seq"] = before["state_seq"]
+        self._event("trace-until-input-attempt", dict(label=result["label"], requested=requested))
+        action["dispatch"] = "dispatching"
+        receipt = send(**params)
+        action["receipt"] = receipt
+        if receipt.get("delivered") is not True and not (
+                self.deterministic and receipt.get("held") is True and type(receipt.get("op")) is int
+                and type(receipt.get("queued")) is int and receipt["queued"] > 0):
+            raise UnqualifiedBoundary("Rust-DOS input acknowledgment is incomplete")
+        action["dispatch"] = "queued"
+        # Queuing may advance state_seq. Only use the new token if the guest
+        # is still stopped at the very same observed instruction.
+        fresh = observe(self)
+        action["after_state_seq"] = fresh["state_seq"]
+        if any(fresh[key] != before[key] for key in (
+                "address", "registers", "icount", "program", "cpu_mode", "execution_bytes", "stop_reason")):
+            raise UnqualifiedBoundary("Rust-DOS boundary changed while queuing input")
+        return fresh
 
     def _until_collect(self, document, result, deadline):
         initial = previous = step = None
@@ -118,6 +160,8 @@ class RustDOSUntilMixin:
             if time.monotonic() >= deadline:
                 raise TimeoutError("Rust-DOS trace-until deadline reached")
             if evaluation["matched"] is True:
+                if result["action"]["dispatch"] == "not_dispatched":
+                    result["action"]["dispatch"] = "skipped_initial_match"
                 result.update(outcome="predicate", matched=True, exact_stop=True,
                               complete=True, matched_event=current)
                 return
@@ -127,6 +171,11 @@ class RustDOSUntilMixin:
             if used + MAX_BOUNDARY_BYTES > MAX_TRACE_BYTES:
                 result["outcome"] = "artifact_budget"
                 return
+            if result["action"]["dispatch"] == "not_dispatched":
+                result["current_stop"] = None
+                raw = self._until_input(result, raw)
+                events[0] = result["current_stop"] = raw
+                current = _compile(document, raw, 0)
             remaining = int((deadline - time.monotonic()) * 1000)
             if remaining < 1:
                 raise TimeoutError("No time left for another native step")

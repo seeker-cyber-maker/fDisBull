@@ -1,0 +1,108 @@
+"""Foreground routes must preserve the DOS keyword contract on both backends."""
+
+from inspect import Parameter, signature
+import json
+import os
+from types import SimpleNamespace
+
+import pytest
+
+from fdisbull.cli import METHODS, invoke, parser, respond
+from fdisbull.debugger import DebugSession, DebugWorkspace
+from fdisbull.project import Project
+from fdisbull.rust_dos_backend import RustDOSSession
+
+
+class DispatchRecorder:
+    """Discover the actual workspace target without launching the guest."""
+
+    def __init__(self, path):
+        self.project = SimpleNamespace(path=path)
+
+    def __getattr__(self, name):
+        return lambda **options: (name, options)
+
+
+def test_public_dos_routes_preserve_keywords(tmp_path):
+    db = tmp_path.resolve() / "test.fdb"
+    workspace = DebugWorkspace()
+    workspace.sessions["test"] = DispatchRecorder(db)
+    shared = set()
+    for method, help_text in METHODS.items():
+        if not method.startswith("debug-") or not help_text.split(";")[-1].strip().startswith("run"):
+            continue
+        if method in {"debug-events", "debug-run-async", "debug-run-result", "debug-stop"}:
+            continue  # Offline history, ScummVM-only operations and session teardown.
+        params = dict(project=str(db), run="test")
+        target, _ = invoke(method, params, workspace)
+        if not hasattr(DebugSession, target):
+            continue
+        shared.add(target)
+        reference = signature(getattr(DebugSession, target))
+        rust = signature(getattr(RustDOSSession, target))
+        values = {name: {"field": "room", "op": "eq", "value": 1} if name == "context" else name
+                  for name in reference.parameters if name != "self"}
+        reference.bind(None, **values)
+        rust.bind(None, **values)
+        called, received = invoke(method, dict(params, **values), workspace)
+        assert (called, received) == (target, values), method
+        required = {k: v for k, v in values.items() if reference.parameters[k].default is Parameter.empty}
+        rust.bind(None, **required)
+    assert {"trace_until", "macro", "move", "breakpoint", "run", "memory_snapshot",
+            "timeline_advance", "restore_experiment", "cpu_delta_rewind", "spatial_action"} <= shared
+
+
+def test_fork_boot_budget_is_selectable():
+    args = parser().parse_args(["debug-fork-state", "room.fdb", "entry", "--backend", "rust-dos",
+                                "--executable", "rust-dos", "--game-dir", "game", "--boot-timeout-ms", "30000"])
+    assert args.boot_timeout_ms == 30000 and args.backend == "rust-dos"
+
+
+@pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
+def test_native_foreground_access_and_restore(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    binary = game / "READ.COM"
+    # AX <- [0120], [0122] <- AX, loop. Both MOVs use the original DOS DS.
+    binary.write_bytes(bytes.fromhex("a1 20 01 a3 22 01 eb fe").ljust(32, b"\0") + b"AB\0\0")
+    db = tmp_path / "room.fdb"
+    with Project.create(db, binary, image="com") as project:
+        project.analyze()
+
+    workspace = DebugWorkspace()
+    params = {}
+
+    def send(method, *, ok=True, **options):
+        request = dict(method=method, id=method, params=dict(params, **options))
+        reply = respond(json.loads(json.dumps(request)), str(db), workspace)
+        assert reply["ok"] is ok and reply["id"] == method, reply
+        return reply["result" if ok else "error"]
+
+    try:
+        launch = send("debug-launch", backend="rust-dos", deterministic=True, fair_play=True,
+                      executable=os.environ["RUST_DOS_BIN"], game_dir=str(game))
+        params["run"] = launch["run"]
+        assert send("debug-contexts")["selected"] == "dos-cpu"
+        assert send("debug-spatial-policy")["fair_play"]
+        assert send("debug-registers", context="dos-cpu")["ip"] == "0100"
+        assert send("debug-registers", context="unknown", ok=False)["type"] == "ValueError"
+        checkpoint = send("debug-save-state")
+        for access, address, changed in (("r", "1000:0120", False), ("rw", "1000:0122", True)):
+            point = send("debug-breakpoint", address=address, access=access, length=2, view="instruction")
+            hit = send("debug-run", timeout_ms=5000, stop_on_hook=True)
+            assert hit["outcome"] == "breakpoint" and hit["breakpoint_id"] == point["breakpoint_id"]
+            evidence = hit["stop_reason"]["data_access"]
+            assert evidence["changed"] is changed and evidence["after_hex"] == "4142"
+            assert not evidence["hardware_bus_observed"]
+            send("debug-delete-breakpoint", breakpoint_id=point["breakpoint_id"])
+        assert send("debug-memory", address="1000:0122", length=2)["hex"] == "4142"
+        send("debug-load-state", artifact=checkpoint["artifact"], expected_sha256="0" * 64, ok=False)
+        assert send("debug-memory", address="1000:0122", length=2)["hex"] == "4142"
+        send("debug-load-state", artifact=checkpoint["artifact"], expected_sha256=checkpoint["sha256"])
+        assert send("debug-memory", address="1000:0122", length=2)["hex"] == "0000"
+        watch = send("debug-watchpoint", address="1000:0122", access="w", length=2)
+        send("debug-delete-watchpoint", watchpoint_id=watch["watchpoint_id"])
+        assert send("debug-stop")["process_reaped"]
+        assert send("debug-status", ok=False)["type"] == "ValueError"
+    finally:
+        workspace.close()

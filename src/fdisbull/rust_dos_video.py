@@ -8,6 +8,7 @@ from PIL import Image
 
 from .rust_dos_probe import RustDOSEditConflict, RustDOSProbeError
 from .scenes import SceneSessionMixin
+from .screenshot_hooks import ScreenshotHookSessionMixin
 
 
 def _identity(*fields):
@@ -15,7 +16,9 @@ def _identity(*fields):
     return int(hashlib.sha256(json.dumps(fields).encode()).hexdigest()[:13], 16)
 
 
-class RustDOSVideoMixin(SceneSessionMixin):
+class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
+    _screenshot_barrier_field = "frames_drawn"
+
     def _display(self, *, require_program=False):
         status = self._raw_status()
         if require_program:
@@ -33,6 +36,7 @@ class RustDOSVideoMixin(SceneSessionMixin):
         return dict(width=width, height=height, source_bpp=24, double_width=False,
                     double_height=False, coordinate_space="screenshot_pixels",
                     state_revision=seq, video_mode=mode, backend="rust-dos",
+                    frames_drawn=(status.get("activity") or {}).get("frames_drawn"),
                     mode_id=_identity(video.get("adapter"), mode, width, height),
                     source_sha256=self.metadata["source_sha256"],
                     emulator_sha256=self.metadata["emulator_sha256"],
@@ -131,17 +135,29 @@ class RustDOSVideoMixin(SceneSessionMixin):
                     uncompressed_bytes=len(pixels), sha256=digest, raw_sha256=digest)
         return RGBAFrame(width, height, pixels, digest, meta)
 
-    def screenshot(self, name="screenshot.png", *, grid=False, grid_step=32, hooks=False, encoding="png"):
+    def screenshot(self, name="screenshot.png", *, grid=False, grid_step=32, hooks=True, encoding="png"):
         from .external_files import _file_name
         from .screenshot_grid import validate_step
 
         _file_name(name)
         validate_step(grid_step)
-        if type(grid) is not bool or hooks is not False or encoding != "png":
-            raise ValueError("Rust-DOS requires Boolean grid, PNG encoding and no screenshot hooks")
+        if type(grid) is not bool or type(hooks) is not bool or encoding != "png":
+            raise ValueError("Rust-DOS requires Boolean grid and hook flags and PNG encoding")
         if grid and not hasattr(self.project, "debug_grid"):
             raise ValueError("Screenshot grids require a project database")
+        if not self._history:
+            return self._capture_png(name, grid, grid_step, None)
+        return self._capture_with_hooks(
+            lambda evidence: self._capture_png(name, grid, grid_step, evidence), hooks=hooks)
+
+    def _capture_png(self, name, grid, grid_step, evidence):
         meta, rgb = self._frame()
+        if evidence:
+            if evidence.get("require_fresh_frame"):
+                before, after = evidence["before_frame_id"], meta["frames_drawn"]
+                if type(before) is not int or type(after) is not int or after <= before:
+                    raise ValueError("Screenshot preparation needs a newly observed native draw")
+            meta["screenshot_hooks"] = evidence
         image = Image.frombytes("RGB", (meta["width"], meta["height"]), rgb)
         stream = io.BytesIO()
         image.save(stream, format="PNG")

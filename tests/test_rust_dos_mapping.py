@@ -66,8 +66,6 @@ def test_refuse_invalid_instruction_and_range(mapped):
         mapped.breakpoint("1000:0103")
     with pytest.raises(ValueError, match="outside"):
         mapped.watchpoint("1000:0102", length=2)
-    with pytest.raises(ValueError, match="execution-view"):
-        mapped.breakpoint("1000:0100", view="execute")
     mapped.probe.memory.return_value = {"base64": "zA=="}
     with pytest.raises(RustDOSProbeError, match="bytes differ"):
         mapped.breakpoint("1000:0100")
@@ -116,11 +114,12 @@ def test_watchpoint_identity_and_write_only_access(mapped):
     }
     result = mapped.breakpoint("1000:0100", access="w", length=2)
     assert result["breakpoint_id"] == "wp:05100"
-    mapped.delete_breakpoint(result["breakpoints"][1])
+    assert result["breakpoints"] == [result["watchpoints"][1]]
+    mapped.delete_breakpoint(result["breakpoints"][0])
     mapped.probe.remove_watchpoint.assert_called_once_with("05100")
     for access in ("r", "rw"):
         with pytest.raises(ValueError, match="write-only"):
-            mapped.breakpoint("1000:0100", access=access)
+            mapped.watchpoint("1000:0100", access=access)
 
 
 def test_running_guest_and_unconfirmed_breakpoint(mapped):

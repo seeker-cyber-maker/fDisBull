@@ -2,6 +2,8 @@
 
 import re
 
+from .debug_state import REGISTERS, integer, validate_edits
+from .rust_dos_boundary import _registers
 from .rust_dos_probe import RustDOSEditConflict, RustDOSProbeError
 
 
@@ -14,6 +16,26 @@ def _word(value):
     if type(value) is not int or not 0 <= value <= 0xFFFF:
         raise ValueError("Expected a 16-bit integer or hexadecimal register string")
     return value
+
+
+def register_plan(registers):
+    """Accept the DOSBox fork names and the original Rust-DOS word aliases."""
+    if not isinstance(registers, dict) or not registers:
+        raise ValueError("Register edits require an expected/value mapping")
+    expected, values = {}, {}
+    for name, change in registers.items():
+        if not isinstance(change, dict) or set(change) != {"expected", "value"}:
+            raise ValueError("Each register edit requires expected and value")
+        if name in _GENERAL:
+            if "e"+name in registers:
+                raise ValueError("Overlapping word and dword register edits")
+            parse = _word
+        else:
+            validate_edits([], {name: change})
+            parse = integer
+        expected[name] = parse(change["expected"])
+        values[name] = parse(change["value"])
+    return expected, values
 
 
 def _edit_address(session, address, length):
@@ -79,25 +101,31 @@ class RustDOSEditsMixin:
         return result
 
     def write_registers(self, registers):
-        """Edit only non-stack 16-bit general registers, all in a single request."""
-        if not isinstance(registers, dict) or not registers or set(registers) - _GENERAL:
-            raise ValueError("Register edits accept only ax, bx, cx, dx, si and di")
-        expected, values = {}, {}
-        for name, change in registers.items():
-            if not isinstance(change, dict) or set(change) != {"expected", "value"}:
-                raise ValueError("Each register edit requires expected and value")
-            expected[name] = _word(change["expected"])
-            values[name] = f'{_word(change["value"]):04X}'
+        """Guard competing edits and verify full register aliases on a stock server."""
+        expected, values = register_plan(registers)
         seq, before = self._edit_context()
-        if any(_word(before.get(name)) != value for name, value in expected.items()):
+        if any(name not in before or int(before[name], 16) != value for name, value in expected.items()):
             raise ValueError("Expected register value differs, edit refused")
+        # Legacy protocol fixtures expose only word registers. Wide edits
+        # require the complete native CPU record before any change.
+        wide = "eax" in before or bool(values.keys() & REGISTERS)
+        if wide:
+            target = _registers(before)
+            for key, value in values.items():
+                full = "e"+key if key in _GENERAL or key == "flags" else key
+                target[full] = (target[full] & 0xffff0000 | value) if key != full else value
+        payload = {k: f"{v:04X}" if k in _GENERAL else v for k, v in values.items()}
         try:
-            reply = self.probe.write_registers(values, state_seq=seq)
+            reply = self.probe.write_registers(payload, state_seq=seq)
             _, after = self._edit_context()
-            for name in _GENERAL.union(("bp", "sp", "cs", "ip", "ds", "es", "ss", "fs", "gs", "flags")):
-                target = _word(values.get(name, before.get(name)))
-                if _word(after.get(name)) != target or _word(reply.get(name)) != target:
-                    raise RustDOSProbeError(f"Register edit readback mismatch for {name}")
+            if wide:
+                if _registers(after) != target or _registers(reply) != target:
+                    raise RustDOSProbeError("Register edit readback mismatch")
+            else:
+                for key in _GENERAL.union(("bp", "sp", "cs", "ip", "ds", "es", "ss", "fs", "gs", "flags")):
+                    wanted = values.get(key, _word(before.get(key)))
+                    if _word(after.get(key)) != wanted or _word(reply.get(key)) != wanted:
+                        raise RustDOSProbeError(f"Register edit readback mismatch for {key}")
         except RustDOSEditConflict as error:
             raise ValueError("Paused state changed, register edit refused") from error
         except BaseException as error:

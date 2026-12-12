@@ -88,8 +88,8 @@ def test_exit_or_outside_instruction_never_matches(tmp_path):
 def test_validation(local_session):
     with pytest.raises(ValueError, match="max_steps"):
         local_session.trace_until(JUMP, max_steps=10000)
-    with pytest.raises(ValueError, match="queue"):
-        local_session.trace_until(JUMP, action=dict(op="keyboard.press", key="a"))
+    with pytest.raises(ValueError, match="custom key gaps"):
+        local_session.trace_until(JUMP, action=dict(op="keyboard.press", key="a", gap_ms=20))
 
 
 @native
@@ -119,4 +119,122 @@ def test_outer_timeout_and_existing_controls(tmp_path, monkeypatch):
             monkeypatch.setattr(session.probe, "_json_request", lose_reply)
             result = session.trace_until(JUMP)
             assert result["outcome"] == "timeout" and not result["matched"]
+            assert session.status()["paused"] and not session.status()["trace"]["active"]
+
+
+@native
+@pytest.mark.parametrize("deterministic", [False, True])
+def test_action_dispatched_once_then_bios_consumes_key(tmp_path, deterministic, monkeypatch):
+    # Two NOPs, wait for a BIOS key, store AX in DX, stay in the loop.
+    binary = tmp_path / "KEY.COM"
+    binary.write_bytes(bytes.fromhex("90 90 b400 cd16 89c2 ebfe"))
+    with Project.create(tmp_path / "test.fdb", binary, image="com") as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos",
+                              deterministic=deterministic) as session:
+            send = session.probe.key
+            calls = []
+
+            def count(*args, **kwargs):
+                calls.append(args)
+                return send(*args, **kwargs)
+
+            monkeypatch.setattr(session.probe, "key", count)
+            key = dict(op="keyboard.press", key="a")
+            skip = session.trace_until(dict(kind="mnemonic", equals="nop"), action=key)
+            assert skip["exact_stop"] and skip["action"]["dispatch"] == "skipped_initial_match"
+            zero = session.trace_until(JUMP, action=key, max_steps=0)
+            assert zero["action"]["dispatch"] == "not_dispatched" and not calls
+            hit = session.trace_until(dict(kind="mnemonic", equals="mov"), action=key, max_steps=2)
+            if deterministic or hit["matched"]:
+                assert hit["exact_stop"] and hit["steps"] == 2, hit["error"]
+                assert session.registers()["ip"] == "0102"
+            else:
+                # Ordinary input can interrupt the very next fetch.
+                assert hit["outcome"] == "unqualified_interval" and not hit["exact_stop"]
+                assert hit["error"]["type"] == "UnqualifiedBoundary"
+            action = hit["action"]
+            assert action["dispatch"] == "queued" and not action["game_consumption_proven"]
+            assert calls == [("a",)]
+            if deterministic:
+                assert action["receipt"]["held"] and not action["receipt"]["delivered"]
+            result = session.run(guest_ms=100)
+            assert result["outcome"] == "guest_time"
+            assert session.registers()["dx"] == "1E61"
+            assert calls == [("a",)] and not action["game_consumption_proven"]
+            row = project.db.execute("SELECT data FROM debug_artifacts WHERE id=?",
+                                     (hit["trace_artifact"],)).fetchone()
+            assert json.loads(row["data"])["action"] == action
+
+
+@native
+def test_click_receipt_and_initial_match(tmp_path, monkeypatch):
+    with _project(tmp_path, False) as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos",
+                              deterministic=True) as session:
+            calls = []
+            mouse = session.probe.mouse
+
+            def send(*args, **kwargs):
+                calls.append((args, kwargs["action"]))
+                return mouse(*args, **kwargs)
+
+            monkeypatch.setattr(session.probe, "mouse", send)
+            click = dict(op="click", x=10, y=20)
+            hit = session.trace_until(JUMP, max_steps=1, action=click)
+            assert hit["exact_stop"] and hit["action"]["dispatch"] == "queued", hit["error"]
+            assert not hit["action"]["game_consumption_proven"]
+            again = session.trace_until(JUMP, max_steps=1, action=click)
+            assert again["action"]["dispatch"] == "skipped_initial_match"
+            assert calls == [((10, 20), "click")]
+
+
+@native
+@pytest.mark.parametrize("fault", ["lost_input", "changed_pc", "lost_step", "stale_initial", "cancelled"])
+def test_dispatch_failure_preserves_partial_evidence(tmp_path, monkeypatch, fault):
+    with _project(tmp_path, False) as project:
+        with project.debugger(os.environ["RUST_DOS_BIN"], tmp_path, backend="rust-dos",
+                              deterministic=True) as session:
+            request = session.probe._json_request
+            sent = []
+
+            def intercept(method, path, *args, **kwargs):
+                response = request(method, path, *args, **kwargs)
+                if path == "/api/input/key":
+                    sent.append(response["op"])
+                    if fault == "cancelled":
+                        raise KeyboardInterrupt
+                    if fault == "lost_input":
+                        raise TimeoutError("injected lost input response")
+                    if fault == "changed_pc":
+                        session.step()
+                elif path == "/api/control/step" and fault == "lost_step":
+                    raise TimeoutError("injected lost step response")
+                return response
+
+            monkeypatch.setattr(session.probe, "_json_request", intercept)
+            action = dict(op="keyboard.press", key="a")
+            if fault == "stale_initial":
+                with session.probe.request_budget(0.0):
+                    result = session.trace_until(JUMP, action=action)
+                assert not sent and result["action"]["dispatch"] == "not_dispatched"
+            else:
+                if fault == "cancelled":
+                    with pytest.raises(KeyboardInterrupt) as caught:
+                        session.trace_until(JUMP, action=action)
+                    result = caught.value.result
+                else:
+                    result = session.trace_until(JUMP, action=action)
+                assert len(sent) == 1
+                if fault in ("lost_input", "cancelled"):
+                    assert result["action"]["dispatch"] == "uncertain"
+                else:
+                    assert result["action"]["dispatch"] == "queued"
+                    assert result["action"]["receipt"]["op"] == sent[0]
+                assert result["attempted_steps"] == int(fault == "lost_step")
+            assert result["outcome"] == {"changed_pc": "unqualified_interval", "cancelled": "cancelled"}.get(fault, "timeout")
+            assert not result["exact_stop"] and not result["action"]["game_consumption_proven"]
+            row = project.db.execute("SELECT data FROM debug_artifacts WHERE id=?",
+                                     (result["trace_artifact"],)).fetchone()
+            document = json.loads(row["data"])
+            assert document["action"] == result["action"] and not document["window"]["closed"]
             assert session.status()["paused"] and not session.status()["trace"]["active"]

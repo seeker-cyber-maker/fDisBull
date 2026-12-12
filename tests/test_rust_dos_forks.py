@@ -13,7 +13,9 @@ from fdisbull.rust_dos_probe import RustDOSStateConflict
 
 @pytest.mark.parametrize("change", [
     {"sp": {"expected": 1, "value": 2}},
-    {"eax": {"expected": 1, "value": 2}},
+    {"eax": {"expected": 1, "value": 2}, "ax": {"expected": 1, "value": 3}},
+    {"eip": {"expected": 1, "value": 0x10000}},
+    {"eax": {"expected": 1, "value": 2**32}},
     {"ax": {"value": 1}},
     {"ax": {"expected": 0, "value": 65536}},
 ])
@@ -131,3 +133,26 @@ def test_native_fork_refusals_preserve_parent(tmp_path):
         assert not project._live_debuggers
         assert [r["id"] for r in project.debug_artifacts()["artifacts"]] == [parent["artifact"]]
         assert project.debug_state_info(parent["artifact"])["sha256"] == parent["sha256"]
+
+
+@native
+def test_native_fork_dos_register_widths(tmp_path):
+    executable = os.environ["RUST_DOS_BIN"]
+    binary = source(tmp_path)
+    with Project.create(tmp_path / "wide.fdb", binary, image="com") as project:
+        with project.debugger(executable, binary.parent, backend="rust-dos") as debug:
+            before = debug.registers()
+            parent = debug.save_state()
+        changes = dict(eax=0x12345678, ebp=0x10303020, flags=int(before["flags"], 16) ^ 1,
+                       ds=int(before["ds"], 16)+1, eip=0x103)
+        child = project.debug_fork_state(parent["artifact"], executable, binary.parent,
+            registers={key: dict(expected=int(before[key], 16), value=hex(v)) for key, v in changes.items()})
+        with project.debugger(executable, binary.parent, backend="rust-dos") as debug:
+            debug.load_state(child["artifact"])
+            restored = debug.registers()
+            for key, value in changes.items():
+                assert int(restored[key], 16) == value
+            debug.write_registers({"ax": dict(expected="5678", value="4321")})
+            assert debug.registers()["eax"] == "12344321"
+            debug.load_state(parent["artifact"])
+            assert debug.registers()["ip"] == "0100"

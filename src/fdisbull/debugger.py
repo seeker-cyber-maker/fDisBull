@@ -123,13 +123,12 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if game_id is not None:
             raise ValueError('game_id requires a ScummVM backend')
         if backend == 'rust-dos':
-            if (any(x is not None for x in (kernel, initramfs, files, state,
-                                           remote_server, spatial_mode))
-                    or window or fair_play):
-                raise ValueError('rust-dos supports only a headless, original DOS launch')
+            if any(x is not None for x in (kernel, initramfs, files, state, remote_server)):
+                raise ValueError('rust-dos requires an original DOS launch')
             from .rust_dos_backend import RustDOSSession
             return RustDOSSession(
                 self, executable, game_dir, version=version, deterministic=deterministic,
+                spatial_mode=spatial_mode, fair_play=fair_play, window=window,
                 boot_timeout_ms=boot_timeout_ms, _on_spawn=_on_spawn,
             )
         if spatial_mode is None: spatial_mode = 'physical' if fair_play else 'assisted'
@@ -1310,7 +1309,10 @@ class DebugWorkspace:
         methods.update({'debug-workflow-observe':'workflow_observe','debug-workflow-act':'workflow_act',
                         'debug-text-observe':'text_observe','debug-text-act':'text_act','debug-assisted-travel':'assisted_travel'})
         methods.update({'debug-spatial-policy':'spatial_policy','debug-spatial-action':'spatial_action'})
-        context=params.pop('context',None)
+        # Movement may receive a structured observation predicate under the
+        # same key as the optional execution-context selector.
+        predicate = method == 'debug-move' and isinstance(params.get('context'), dict)
+        context = None if predicate else params.pop('context', None)
         if method=='debug-stop':
             if params:
                 raise ValueError('Unexpected stop options')

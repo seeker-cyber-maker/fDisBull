@@ -14,7 +14,14 @@ import uuid
 from pathlib import Path
 
 from .dos_launch import LaunchAlias
+from .rust_dos_access import RustDOSAccessMixin
 from .rust_dos_launch import guest_name
+from .desqview_runtime import DesqviewSessionMixin
+from .rust_dos_deltas import RustDOSDeltaMixin
+from .rust_dos_layers import RustDOSLayerMixin
+from .rust_dos_actions import RustDOSActionsMixin
+from .rust_dos_experiments import RustDOSExperimentsMixin
+from .rust_dos_timeline import RustDOSTimelineMixin
 from .rust_dos_probe import RustDOSProbe, RustDOSProbeError
 from .rust_dos_edits import RustDOSEditsMixin
 from .rust_dos_search import RustDOSSearchMixin
@@ -27,15 +34,36 @@ from .rust_dos_deterministic import RustDOSDeterministicMixin
 from .rust_dos_checkpoints import RustDOSCheckpointsMixin
 
 
-class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMixin,
+class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMixin,
                      RustDOSSearchMixin, RustDOSVideoMixin, RustDOSTraceMixin,
-                     RustDOSDeterministicMixin, RustDOSRewindMixin, RustDOSUntilMixin):
+                     RustDOSDeterministicMixin, RustDOSRewindMixin, RustDOSUntilMixin,
+                     RustDOSExperimentsMixin, RustDOSTimelineMixin, RustDOSActionsMixin, RustDOSLayerMixin,
+                     RustDOSDeltaMixin, DesqviewSessionMixin):
     """One owned rust-dos process started at the target's DOS entry point."""
 
     backend_name = "rust-dos"
-    native_hooks_available = False
+    native_hooks_available = True
     scene_stopped_state = "paused"
     register_radix = 16
+
+    def contexts(self):
+        return dict(run=self.run_id, selected="dos-cpu", contexts=[
+            dict(id="dos-cpu", kind="dos-cpu", trace_phase="before-instruction, completion unknown")])
+
+    def context(self, name):
+        if name != "dos-cpu":
+            raise ValueError("Rust-DOS exposes a single dos-cpu context")
+        return self
+
+    @property
+    def script_operations(self):
+        from .debug_script import OPERATIONS
+        return {"assert"} | {op for op, func in OPERATIONS.items() if callable(getattr(self, func, None))}
+
+    def _before_mutation(self, method):
+        self._rust_before_mutation(method)
+        if method != "POST /api/state/save" and not method.startswith("GET "):
+            self._timeline_before_call(method)
 
     def __init__(
         self,
@@ -47,6 +75,8 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         boot_timeout_ms=240000,
         window=False,
         deterministic=False,
+        spatial_mode=None,
+        fair_play=False,
         _on_spawn=None,
     ):
         if type(deterministic) is not bool:
@@ -54,8 +84,8 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         self.deterministic = deterministic
         if type(window) is not bool:
             raise ValueError("window must be boolean")
-        if window:
-            raise ValueError("rust-dos currently supports headless sessions only")
+        self._viewer = None
+        self._viewer_error = None
         if type(boot_timeout_ms) is not int or not 1 <= boot_timeout_ms <= 300000:
             raise ValueError("boot_timeout_ms must be between 1 and 300000")
         if project.meta["format"] not in ("MZ", "COM"):
@@ -83,8 +113,11 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         self.target = target
         self.run_id = uuid.uuid4().hex
         self._runtime_epoch = uuid.uuid4().hex
+        self._init_actions(spatial_mode, fair_play)
         self._mouse_leases = {}
         self._input_ops = {}
+        self._access_points = {}
+        self._data_breakpoints = set()
         self.closed = False
         self.metadata = {
             "backend": "rust-dos",
@@ -97,9 +130,9 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "target": target,
             "runtime_profile": "rust-dos-deterministic-v1" if deterministic else "rust-dos-debug-v1",
             "deterministic": deterministic,
-            "window_requested": False,
+            "window_requested": window,
             "fast_forward": False,
-            "native_hooks_available": False,
+            "native_hooks_available": self.native_hooks_available,
         }
         self.probe = None
         self.rpc = None
@@ -122,6 +155,9 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
                     raise RustDOSProbeError("Rust-DOS launch exceeded the startup budget")
                 return budget
 
+            if window:
+                from .rust_dos_viewer import RustDOSViewer
+                self._viewer = RustDOSViewer(timeout=min(5.0, remaining()))
             self.probe.start()
             if _on_spawn is not None:
                 _on_spawn(self.probe.process)
@@ -134,7 +170,21 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             )
             with self.probe.request_budget(deadline):
                 self.metadata["verified_entry_bytes"] = self._verify_loaded_entry()
-            self.probe.before_mutation = self._rewind_before_call
+            self.dos, shift = self._dos_mapping()
+            self.runtime_load = self.dos["load_segment"] + shift
+            self.static_base = self.dos["image_base"]
+            self.delta = shift * 16
+            self.runtime_base = self.static_base + self.delta
+            self.module_size = self.dos["module_size"]
+            self.metadata.update(runtime_load_segment=self.runtime_load,
+                                 static_load_segment=self.dos["load_segment"])
+            self.probe.before_mutation = self._before_mutation
+            self.probe.capabilities["frame_timeline"] = self.deterministic
+            self.probe.capabilities["input"] = {"keyboard_held_leases": True}
+            self.probe.capabilities["code_layers"] = {"ram": True, "execute": False}
+            if self._viewer is not None:
+                with self.probe.request_budget(deadline):
+                    self.metadata["viewer"] = self._viewer.present(*self._frame(), timeout=min(2.0, remaining()))
             self.metadata["pid"] = self.probe.process.pid
             self.metadata["capabilities"] = self._capabilities()
             self.metadata["initial_stop"] = {
@@ -182,6 +232,17 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             error.add_note(f"Rust-DOS cleanup failed: {cleanup_error}")
 
     def _event(self, operation, evidence):
+        if (getattr(self, "_viewer", None) and not self.closed and not self._viewer_error
+                and operation in ("pause", "run", "step", "load-state", "rewind", "timeline-rewind",
+                                  "timeline-advance", "trace-until", "delta-recover")):
+            # The optional spectator consumes paused pixels only. Closing it
+            # cannot turn a successful guest mutation into a failed command.
+            try:
+                view = self._viewer.present(*self._frame(), timeout=2.0)
+                evidence = {**evidence, "viewer": view}
+            except Exception as error:
+                self._viewer_error = str(error) or type(error).__name__
+                evidence = {**evidence, "viewer_error": self._viewer_error}
         if not getattr(self, "_history", False):
             return
         from .project import now
@@ -209,6 +270,23 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "registers": True,
             "memory": True,
             "write_memory": True,
+            "frame_timeline": self.deterministic,
+            "frame_unit": "observed_draw" if self.deterministic else None,
+            "exact_renderer_boundary": False,
+            "code_layers": {"ram": True, "execute": "paused_register_substitution",
+                            "native_fetch_overlay": False, "max_steps": 128},
+            "hooks": "paused_rpc",
+            "screenshot_hooks": True,
+            "cpu_deltas": True,
+            "contexts": ["dos-cpu"],
+            "desqview_observe": True,
+            "input": self.probe.capabilities["input"],
+            "runtime_memory": True,
+            "movement": True,
+            "macros": True,
+            "spatial_policy": True,
+            "text_projection": True,
+            "experiments": True,
             "memory_snapshot": True,
             "memory_apply": True,
             "memory_rule_tick": True,
@@ -229,8 +307,12 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "screenshot": True,
             "fast_forward": False,
             "controlled_window": False,
+            "spectator": "paused_rgb" if self._viewer is not None else None,
             "breakpoints": True,
             "watchpoints": "write",
+            "native_watch_trigger": "value_change",
+            "instruction_breakpoints": {"access": ["r", "w", "rw"], "memory": ["mov", "inc", "dec"],
+                                        "max_steps": 128, "hardware_bus_observed": False},
             "keyboard_press": True,
             "mouse": True,
             "mouse_leases": True,
@@ -258,12 +340,14 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "run": self.run_id,
             "version": self.version["id"],
             "live": not self.closed,
+            "viewer": self._viewer.status() if getattr(self, "_viewer", None) else None,
+            "viewer_error": getattr(self, "_viewer_error", None),
             "backend": "rust-dos",
             "state": "paused" if status.get("paused") else "running",
             "capabilities": self.metadata["capabilities"],
             "semantics": contract(self.backend_name, deterministic=self.deterministic),
             "verified_entry_bytes": self.metadata["verified_entry_bytes"],
-            "native_hooks_available": False,
+            "native_hooks_available": self.native_hooks_available,
         }
 
     def registers(self):
@@ -289,6 +373,8 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         result.update(
             cpu_mode=cpu_mode,
             native_cpu_mode=native_mode,
+            general={name: "0x" + raw[name] for name in
+                     ("eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp") if name in raw},
             segments=segments,
             instruction_pointer=raw.get("ip", "0000"),
             cs=raw.get("cs", segments["cs"]),
@@ -423,13 +509,28 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
                              runtime_bytes=observed, bytes_verified=True,
                              static_bytes_verified=True, verification_view="static")
 
+    def _check_control_owner(self, runtime, prefix=""):
+        # There is only one native point per address. Never give a hook the
+        # ability to delete an independent operator control, or vice versa.
+        for identifier in getattr(self, "_experiment_breakpoints", {}):
+            if identifier.startswith("wp:") != bool(prefix):
+                continue
+            if identifier not in getattr(self, "_hooks", {}) and not getattr(self, "_arming_hook", False):
+                continue
+            if self._runtime_linear(identifier.removeprefix(prefix)) == self._runtime_linear(runtime):
+                raise ValueError("Hook conflicts with an existing debugger point at " + runtime)
+
+    @staticmethod
+    def _runtime_linear(runtime_address):
+        if ":" not in runtime_address:
+            return int(runtime_address, 16)
+        first, last = runtime_address.split(":")
+        return int(last, 16) + (0 if first in ("lin", "phys") else int(first, 16) * 16)
+
     @staticmethod
     def _native_item(items, runtime_address):
         # Stock rust-dos lists addresses in bare linear hex even for CS:IP requests.
-        first, last = runtime_address.split(":")
-        linear = int(last, 16)
-        if first not in ("lin", "phys"):
-            linear += int(first, 16) * 16
+        linear = RustDOSSession._runtime_linear(runtime_address)
         for item in items:
             addr = item["addr"]
             if addr == runtime_address:
@@ -459,8 +560,11 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         return normalized
 
     def breakpoint(self, address, *, cs=None, access="x", length=1, view="static"):
-        if view not in ("static", "execute"):
-            raise ValueError("Breakpoint view must be static or execute")
+        if view not in ("static", "execute", "instruction"):
+            raise ValueError("Breakpoint view must be static, execute or instruction")
+        if view == "instruction" or (access in ("r", "rw") and view == "static"):
+            return self._access_breakpoint(address, cs=cs, access=access, length=length)
+        self._require_native_execution()
         if access not in ("x", "r", "w", "rw"):
             raise ValueError("access must be x, r, w, or rw")
         if type(length) is not int or length < 1:
@@ -468,7 +572,11 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         if access != "x":
             result = self.watchpoint(address, cs=cs, access=access, length=length)
             result["breakpoint_id"] = result.get("watchpoint_id")
-            result["breakpoints"] = result.get("watchpoints", [])
+            if not hasattr(self, "_data_breakpoints"):
+                self._data_breakpoints = set()
+            self._data_breakpoints.add(result["breakpoint_id"])
+            result["breakpoints"] = [item for item in result["watchpoints"]
+                                     if item["breakpoint_id"] == result["breakpoint_id"]]
             return result
         if length != 1:
             raise ValueError("Execution breakpoints use one instruction address")
@@ -476,8 +584,10 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         verification = dict(bytes_verified=False, static_bytes_verified=False, verification_view=None)
         if project_address is not None:
             if view == "execute":
-                raise ValueError("Rust-DOS does not support execution-view disassembly")
-            runtime_address, verification = self._verify_instruction(address, cs, project_address)
+                runtime_address, verification = self._execution_site(address, cs, project_address)
+            else:
+                runtime_address, verification = self._verify_instruction(address, cs, project_address)
+        self._check_control_owner(runtime_address)
         raw = self.probe.add_breakpoint(runtime_address)
         items = self._breakpoint_items(raw, "breakpoints")
         primary = self._native_item(items, runtime_address)
@@ -492,6 +602,8 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "breakpoints": items,
             "native": raw,
         }
+        self._remember_rust_control(primary["breakpoint_id"],
+                                    dict(address=address, cs=cs, access=access, length=length, view=view))
         self._event("breakpoint", result)
         return result
 
@@ -500,20 +612,26 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             breakpoint_id = breakpoint_id.get("breakpoint_id") or breakpoint_id.get("addr")
         if not isinstance(breakpoint_id, str) or not breakpoint_id:
             raise ValueError("breakpoint_id must identify a breakpoint")
+        if breakpoint_id.startswith("access:"):
+            return self._delete_access_breakpoint(breakpoint_id)
         if breakpoint_id.startswith("wp:"):
             return self.delete_watchpoint(breakpoint_id)
         raw = self.probe.remove_breakpoint(breakpoint_id)
         result = {"run": self.run_id, "backend": "rust-dos",
                   "deleted": breakpoint_id, "native": raw}
+        self._forget_rust_control(breakpoint_id)
+        getattr(self, "_hooks", {}).pop(breakpoint_id, None)
         self._event("delete-breakpoint", result)
         return result
 
     def watchpoint(self, address, *, cs=None, access="w", length=1):
+        self._require_native_execution()
         if access != "w":
             raise ValueError("Rust-DOS supports write-only watchpoints")
         if type(length) is not int or length not in (1, 2, 4):
             raise ValueError("watchpoint length must be 1, 2 or 4")
         runtime_address, project_address = self._address_string(address, cs, length=length)
+        self._check_control_owner(runtime_address, "wp:")
         raw = self.probe.add_watchpoint(runtime_address, length=length)
         items = self._breakpoint_items(raw, "watchpoints")
         for item in items:
@@ -532,6 +650,8 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "watchpoints": items,
             "native": raw,
         }
+        self._remember_rust_control(primary["watchpoint_id"],
+                                    dict(address=address, cs=cs, access=access, length=length, view="static"))
         self._event("data-breakpoint", result)
         return result
 
@@ -544,6 +664,9 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         raw = self.probe.remove_watchpoint(address)
         result = {"run": self.run_id, "backend": "rust-dos",
                   "deleted": watchpoint_id, "native": raw}
+        self._forget_rust_control("wp:" + address)
+        getattr(self, "_data_breakpoints", set()).discard("wp:" + address)
+        getattr(self, "_hooks", {}).pop("wp:" + address, None)
         self._event("delete-watchpoint", result)
         return result
 
@@ -643,7 +766,9 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
     def keyboard_state(self):
         status = self._raw_status()
         return {"run": self.run_id, "backend": "rust-dos",
-                "keyboard": {"pending_events": None, "owned_keys": list(getattr(self, "_keyboard_leases", {}))},
+                "keyboard": {"pending_events": status.get("input_queue"),
+                             "owned_keys": len(getattr(self, "_keyboard_leases", {})),
+                             "owned_leases": list(getattr(self, "_keyboard_leases", {}))},
                 "pending_input_events": status.get("input_queue"),
                 "input": status.get("input") or status.get("inputs")}
 
@@ -698,6 +823,25 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             return "guest_tsr" if (stop.get("exit") or {}).get("resident") else "guest_exit"
         return fallback if reason in ("pause", "request", None) else reason
 
+    def _describe_run_stop(self, result):
+        if result.get("stop_reason"):
+            return
+        stop = result["status"].get("stop") or {}
+        outcome = result["outcome"]
+        if outcome == "breakpoint" and stop.get("breakpoint"):
+            identifier = stop["breakpoint"]
+            result["stop_reason"] = dict(kind=outcome, breakpoint_id=identifier,
+                                         registers_stage="before-instruction")
+            result["breakpoint_id"] = identifier
+        elif outcome == "watchpoint" and (stop.get("watch") or {}).get("addr"):
+            identifier = "wp:" + stop["watch"]["addr"]
+            requested = identifier in getattr(self, "_data_breakpoints", set())
+            result["stop_reason"] = dict(kind="breakpoint" if requested else outcome,
+                                         native_kind=outcome, breakpoint_id=identifier,
+                                         observation="value_change", watch=stop["watch"])
+            result["breakpoint_id"] = identifier
+            result["watchpoint_id"] = identifier
+
     def run(
         self, *, timeout_ms=10000, guest_ms=None, fast_forward=False, stop_on_hook=False
     ):
@@ -708,8 +852,20 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             bounded(guest_ms, "guest_ms", 1, 3600000)
         if type(fast_forward) is not bool:
             raise ValueError("fast_forward must be boolean")
-        if stop_on_hook is not False:
-            raise ValueError("rust-dos has no native hooks")
+        if type(stop_on_hook) is not bool:
+            raise ValueError("stop_on_hook must be boolean")
+        if getattr(self, "_access_points", None):
+            return self._run_access(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward,
+                                    stop_on_hook=stop_on_hook)
+        if getattr(self, "_hooks", None):
+            result = self._run_with_hooks(guest_ms, timeout_ms, fast_forward, stop_on_hook)
+            self._event("run", result)
+            return result
+        return self._run_once(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
+
+    def _run_once(self, *, guest_ms, timeout_ms, fast_forward):
+        if getattr(self, "_overlay", None):
+            return self._run_overlay(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward)
         if self.deterministic and guest_ms is not None:
             return self._run_deterministic(guest_ms=guest_ms, timeout_ms=timeout_ms,
                                            fast_forward=fast_forward)
@@ -742,7 +898,7 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         except BaseException as error:
             try:
                 self._paused_status()
-            except Exception as cleanup_error:
+            except BaseException as cleanup_error:
                 error.add_note(f"Could not confirm pause: {cleanup_error}")
                 self._close_after_error(error)
             raise
@@ -760,6 +916,7 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             "fast_forward_requested": fast_forward, "fast_forward_effective": False,
             "status": status, "hook_hits": [],
         }
+        self._describe_run_stop(result)
         self._event("run", result)
         return result
 
@@ -777,6 +934,10 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
         if timeout_ms is not None or guest_ms is not None:
             return self.run(timeout_ms=10000 if timeout_ms is None else timeout_ms, guest_ms=guest_ms)
         self._check_program(self._raw_status())
+        self._require_native_execution()
+        self._require_direct_fetch()
+        if getattr(self, "_hooks", None):
+            raise ValueError("Use a bounded run to dispatch Rust-DOS hooks")
         self.probe.resume()
         status = self.status()
         self._event("resume", status)
@@ -797,21 +958,28 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
     def step(self, count=1, *, timeout_ms=30000):
         from .debugger import bounded
 
+        self._require_native_execution()
         bounded(count, "count", 1, 1000000)
         bounded(timeout_ms, "timeout_ms", 1, 600000)
         self._check_program(self._raw_status())
+        if getattr(self, "_overlay", None):
+            return self._run_overlay(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, count=count)
+        return self._step_native(count, timeout_ms=timeout_ms)
+
+    def _step_native(self, count, *, timeout_ms, if_state_seq=None):
         try:
-            reply = self.probe.step(count, timeout=timeout_ms / 1000)
-        except RustDOSProbeError as error:
+            reply = self.probe.step(count, timeout=timeout_ms / 1000, if_state_seq=if_state_seq)
+            if reply.get("paused") is not True:
+                raise RustDOSProbeError("Rust-DOS did not confirm a paused step")
+        except BaseException as error:
             try:
                 self._paused_status()
-            except Exception:
+            except BaseException as cleanup:
+                error.add_note(f"Could not confirm pause after step: {cleanup}")
                 self._close_after_error(error)
             raise
         result = {**reply, "run": self.run_id, "backend": "rust-dos", "state": "paused",
                   "completed": reply.get("reason") == "step"}
-        if reply.get("paused") is not True:
-            raise RustDOSProbeError("Rust-DOS did not confirm a paused step")
         if reply.get("reason") == "program_exit":
             status = self._raw_status()
             if (status.get("paused") is not True or (status.get("stop") or {}).get("exit") != reply.get("exit")
@@ -867,6 +1035,8 @@ class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMix
             cleanup(self.probe.close)
         code = self.probe.returncode if self.probe is not None else None
         result = {"closed": True, "process_reaped": code is not None, "returncode": code}
+        if getattr(self, "_viewer", None) is not None:
+            result["viewer"] = cleanup(self._viewer.close)
         if self._launch_alias is not None:
             result["alias"] = cleanup(self._launch_alias.close)
         live = getattr(self.project, "_live_debuggers", None)

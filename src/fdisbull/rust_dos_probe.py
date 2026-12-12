@@ -213,8 +213,8 @@ class RustDOSProbe:
             if timeout <= 0:
                 raise RustDOSProbeError('Rust-DOS script deadline expired before dispatch')
         # Invalidate live history before dispatch, even if the reply is lost.
-        if (self.before_mutation is not None and method != 'GET'
-                and path not in ('/api/state/save', '/api/control/quit')):
+        if (self.before_mutation is not None and path != '/api/control/quit'
+                and (method != 'GET' or path.startswith('/api/screenshot'))):
             self.before_mutation(f'{method} {path}')
         connection = HTTPConnection('127.0.0.1', self._port, timeout=timeout)
         timer = None
@@ -408,12 +408,13 @@ class RustDOSProbe:
         return self._json_request('POST', '/api/control/pause', {},
                                   timeout=timeout)
 
-    def step(self, count=1, *, timeout=30.0):
+    def step(self, count=1, *, timeout=30.0, if_state_seq=None):
         if type(count) is not int or count < 1:
             raise RustDOSProbeError('step count must be a positive integer')
         return self._json_request(
             'POST', '/api/control/step',
-            {'count': count, 'timeout_ms': max(1, int(timeout * 1000))}, timeout=timeout)
+            {'count': count, 'timeout_ms': max(1, int(timeout * 1000))},
+            timeout=timeout, if_state_seq=if_state_seq)
 
     def add_breakpoint(self, addr, *, once=False, timeout=10.0):
         if not isinstance(addr, str) or not addr.strip():
