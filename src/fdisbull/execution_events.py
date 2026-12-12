@@ -25,7 +25,7 @@ MAX_PREDICATE_NODES = 64
 MAX_PREDICATE_DEPTH = 8
 MAX_ROW_SAMPLES = 8
 _ADDRESS_MAX = (1 << 64) - 1
-_DOS = {'dosbox', 'dosbox-qemu'}
+_DOS = {'dosbox', 'dosbox-qemu', 'rust-dos'}
 _PE = {'wine-qemu', 'ida-wine-qemu'}
 _COMPARISONS = {'equals', 'not_equals', 'lt', 'le', 'gt', 'ge'}
 _MNEMONICS = {value: name.lower() for name, value in vars(Mnemonic).items()
@@ -376,6 +376,9 @@ def _address_context(raw, full, updates, carried, mode, bits):
 
 
 def _pc(raw, backend, mode):
+    # Rust-DOS can establish a paragraph from EFLAGS.VM on this record.
+    # The storage adapter independently verifies the relocated source bytes.
+    paragraph = (mode == 'v86' if backend == 'rust-dos' else mode == 'real')
     address = raw.get('address')
     pc = {'project': None, 'linear': None, 'segment': None, 'offset': 0}
     if type(address) is dict:
@@ -383,7 +386,7 @@ def _pc(raw, backend, mode):
         if space == 'segmented':
             pc['segment'] = _number(address.get('segment'), 'PC segment', 0xffff)
             pc['offset'] = _number(address.get('offset'), 'PC offset')
-            if mode == 'real':
+            if paragraph:
                 pc['linear'] = pc['segment'] * 16 + pc['offset']
         elif space == 'linear':
             pc['linear'] = pc['offset'] = _number(address.get('offset', address.get('address')), 'linear PC')
@@ -392,7 +395,9 @@ def _pc(raw, backend, mode):
     else:
         pc['linear'] = pc['offset'] = _number(address, 'PC')
     project = raw.get('project_address')
-    if project is not None and (backend in _PE or backend in _DOS and mode == 'real' and pc['segment'] is not None):
+    if backend == 'rust-dos' and raw.get('static_bytes_verified') is not True:
+        project = None
+    if project is not None and (backend in _PE or backend in _DOS and paragraph and pc['segment'] is not None):
         pc['project'] = _number(project, 'project PC')
     return pc
 

@@ -88,6 +88,7 @@ class RustDOSCheckpointsMixin:
                 # Do not send releases from the previous timeline into the new one.
                 self._runtime_epoch = uuid.uuid4().hex
                 self._keyboard_leases = {}
+                self._input_ops = {}
                 self._mouse_leases = {}
                 self.probe.arm_exit_stop()
             except RustDOSStateConflict:

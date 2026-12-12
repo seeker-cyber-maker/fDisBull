@@ -16,7 +16,8 @@ from fdisbull.project import Project
 
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX pipe polling and process groups")
 @pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
-def test_native_debug_cli(tmp_path):
+@pytest.mark.parametrize("deterministic", [False, True])
+def test_native_debug_cli(tmp_path, deterministic):
     game = tmp_path / "game"
     game.mkdir()
     binary = game / "LOOP.COM"
@@ -38,6 +39,8 @@ def test_native_debug_cli(tmp_path):
         "--backend", "rust-dos", "--game-dir", str(game),
         "--executable", os.environ["RUST_DOS_BIN"], "--boot-timeout-ms", "45000",
     ]
+    if deterministic:
+        command.append("--deterministic")
     env = os.environ.copy()
     source = str(Path(__file__).resolve().parents[1] / "src")
     env["PYTHONPATH"] = os.pathsep.join(filter(None, (source, env.get("PYTHONPATH"))))
@@ -60,6 +63,7 @@ def test_native_debug_cli(tmp_path):
             launch = receive("launch")
             assert launch["backend"] == "rust-dos" and launch["state"] == "paused"
             run = launch["run"]
+            assert launch["capabilities"]["deterministic"] is deterministic
             error = request("debug-status", run="not-a-live-run", ok=False)
             assert error["type"] == "ValueError"
             assert request("debug-registers")["project_address"] == "0x10100"
@@ -85,6 +89,18 @@ def test_native_debug_cli(tmp_path):
                 deleted = request("debug-delete-breakpoint", breakpoint_id=bp["breakpoint_id"])
                 assert deleted["deleted"] == bp["breakpoint_id"]
                 assert request("debug-status")["breakpoints"] == 0
+            samples = request("debug-frame-probe", points=[[0, 0], [1, 1]])
+            assert len(samples["samples"]) == 2
+            if deterministic:
+                held = request("debug-mouse-down", x=10, y=20, frame_id=samples["frame_id"])
+                assert held["held"] and not held["delivered"]
+                assert request("debug-input-result", operation=held["op"])["state"] == "pending"
+                assert request("debug-mouse-move", x=30, y=40)["held"]
+                released = request("debug-mouse-up", lease=held["lease"])
+                assert released["held"] and released["consumed"]
+                advance = request("debug-run", guest_ms=250, timeout_ms=3000)
+                assert advance["outcome"] == "guest_time" and advance["deterministic"]
+                assert request("debug-input-result", operation=released["op"])["delivered"]
             screen = request("debug-screen-text")["text"]
             assert isinstance(screen, str) and screen.strip()
             frame = request("debug-screenshot")
@@ -113,6 +129,8 @@ def test_native_debug_cli(tmp_path):
         assert operations[0] == "launch" and operations[-1] == "close"
         assert operations.count("breakpoint") == 2
         runs = [json.loads(row["evidence"]) for row in events if row["operation"] == "run"]
+        if deterministic:
+            assert runs.pop()["outcome"] == "guest_time"
         assert [event["status"]["stop_seq"] for event in runs] == stops
         assert all(event["outcome"] == "breakpoint" for event in runs)
         artifacts = project.debug_artifacts(run=run)["artifacts"]

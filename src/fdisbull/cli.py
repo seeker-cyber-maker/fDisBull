@@ -192,7 +192,7 @@ METHODS = {
     "debug-contexts": "List explicit DOS/process and outer-machine execution contexts; run",
     "debug-pause": "Request a pause in a supported execution context; run,[context,timeout_ms]",
     "debug-resume": "Resume a supported execution context with its declared budgets; run,[context,timeout_ms,guest_ms,max_instructions]",
-    "debug-launch": "Launch a project-bound DOS, Windows, machine, Rust-DOS or experimental ScummVM backend; executable,game_dir,[version,backend,guest_profile,game_id,language,platform,kernel,initramfs,files,boot_timeout_ms,state,remote_server,window,dot_mode,memory_mib,spatial_mode,fair_play]",
+    "debug-launch": "Launch a project-bound DOS, Windows, machine, Rust-DOS or experimental ScummVM backend; executable,game_dir,[version,backend,guest_profile,deterministic,game_id,language,platform,kernel,initramfs,files,boot_timeout_ms,state,remote_server,window,dot_mode,memory_mib,spatial_mode,fair_play]",
     "le-driver-inspect": "Inspect mixed-width LE driver objects and symbolic fixups without process loading; path",
     "le-driver-disasm": "Bounded object-relative LE driver view; path,object_number,[offset,max_instructions,abi]",
     "qemm-config": "Preview or validate an unconditional QEMM CONFIG.SYS without editing files; [config_file,config_sys,qemm_path,options,validate_only]",
@@ -242,6 +242,7 @@ METHODS = {
     "debug-delete-breakpoint": "Delete a live breakpoint; run,breakpoint_id",
     "debug-run": "Run to a breakpoint or bounded guest time, pausing at host timeout; run,[timeout_ms,guest_ms,fast_forward]",
     "debug-click": "Queue a screenshot-pixel mouse click; run,x,y,[button,hold_ms,mode_id,frame_id]",
+    "debug-input-result": "Check a Rust-DOS input operation without resending it; run,operation",
     "debug-mouse-down": "Hold a Rust-DOS mouse button and return a lease; run,x,y,[button,mode_id,frame_id]",
     "debug-mouse-up": "Release an owned Rust-DOS mouse button at its current position; run,lease",
     "debug-mouse-move": "Move the Rust-DOS pointer in screenshot pixels; run,x,y,[mode_id,frame_id]",
@@ -2364,6 +2365,8 @@ def parser():
         "--language",
         help="Explicit Gob language code, for example us (English US) or it",
     )
+    c.add_argument("--deterministic", action="store_true", default=None,
+                   help="Rust-DOS only. Fix the clock and use native guest-time stops.")
     c.add_argument("--platform", help="Explicit Gob game platform, for example dos")
     c.add_argument(
         "--remote-server",

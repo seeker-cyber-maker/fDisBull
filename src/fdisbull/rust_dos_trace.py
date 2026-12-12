@@ -124,7 +124,9 @@ class RustDOSTraceMixin:
             following = events[index + 1] if index + 1 < len(events) else None
             entry["projection"] = self._project_trace_entry(entry, following)
             counts[entry["projection"]] += 1
-        result = {"version": self.version["id"], "observation_contract": contract("rust-dos"),
+        result = {"mapping": trace_mapping(self.metadata),
+                  "version": self.version["id"], "observation_contract": contract(
+                      "rust-dos", deterministic=self.metadata.get("deterministic", False)),
                   "projection_counts": counts, "native_trace": {k: v for k, v in raw.items() if k != "entries"},
                   "run": self.run_id, "backend": "rust-dos",
                   "requested_count": count, "complete": complete,
@@ -135,3 +137,80 @@ class RustDOSTraceMixin:
         return self._artifact(name, "trace", data,
                               {"event_count": len(events), "projection_counts": dict(counts),
                                "complete": result["complete"], "run": self.run_id})
+
+
+def trace_mapping(metadata):
+    """Retain launch identity without host paths or unrelated capabilities."""
+    return {key: metadata.get(key) for key in (
+        "backend", "source_sha256", "version_sha256", "emulator_sha256",
+        "runtime_profile", "target", "initial_stop")}
+
+
+def _native_hex(entry, name, digits):
+    value = entry.get(name)
+    if not isinstance(value, str) or not re.fullmatch(rf"[0-9a-fA-F]{{{digits}}}", value):
+        raise ValueError(f"Invalid native Rust-DOS trace register {name}")
+    return int(value, 16)
+
+
+def event_document(project, document, mapping):
+    """Rebuild event-search input from owned native evidence, never the labels."""
+    from .rust_dos_image import RustDOSImageMixin
+
+    class RetainedImage(RustDOSImageMixin, RustDOSTraceMixin):
+        pass
+
+    entry = mapping.get("initial_stop")
+    pc = entry.get("cs_ip") if isinstance(entry, dict) else None
+    if (project.meta["format"] not in ("COM", "MZ")
+            or mapping.get("runtime_profile") not in ("rust-dos-debug-v1", "rust-dos-deterministic-v1")
+            or not isinstance(pc, str) or not re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{4}", pc)
+            or document.get("backend") != "rust-dos"
+            or document.get("observation_contract") != contract(
+                "rust-dos", deterministic=mapping.get("runtime_profile") == "rust-dos-deterministic-v1")):
+        raise ValueError("Rust-DOS event search requires an owned DOS program entry and trace contract")
+    image = RetainedImage()
+    image.project = project
+    image.version = project.version(document["version"])
+    image._entry_registers = dict(cs=pc[:4], ip=pc[5:])
+    dos, shift = image._dos_mapping()
+    mapping = dict(mapping, static_load_segment=dos["load_segment"],
+                   runtime_load_segment=dos["load_segment"] + shift)
+    entries = document.get("events")
+    native = document.get("native_trace")
+    if (not isinstance(native, dict) or not isinstance(entries, list)
+            or len(entries) > 10000 or any(not isinstance(e, dict) for e in entries)
+            or native.get("count") != len(entries)):
+        raise ValueError("Invalid Rust-DOS native trace window")
+    events = []
+    for index, raw in enumerate(entries):
+        following = entries[index + 1] if index + 1 < len(entries) else None
+        # Recompute from per-fetch registers and bytes, including loader fixups.
+        fetch = {key: raw.get(key) for key in ("cs", "ip", "eip", "code32", "eflags", "bytes", "icount")}
+        projection = image._project_trace_entry(fetch, following)
+        if (raw.get("projection") != projection or raw.get("identity") != fetch["identity"]
+                or raw.get("static_bytes_verified") is not fetch["static_bytes_verified"]
+                or raw.get("project_address") != fetch["project_address"]
+                or raw.get("execution_bytes") != fetch.get("execution_bytes")
+                or raw.get("expected_runtime_bytes") != fetch.get("expected_runtime_bytes")
+                or raw.get("observation") != fetch["observation"]
+                or raw.get("branch") != fetch.get("branch")):
+            raise ValueError("Rust-DOS trace projection differs from native or relocated image evidence")
+        registers = {key: _native_hex(raw, key, 8) for key in (
+            "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "eip")}
+        registers.update({key: _native_hex(raw, key, 4) for key in ("cs", "ds", "es", "ss", "fs", "gs")})
+        address = dict(space="segmented", segment=registers["cs"], offset=registers["eip"])
+        verified = projection == "verified"
+        observation = dict(fetch["observation"], projection=projection, static_bytes_verified=verified)
+        if "branch" in fetch:
+            observation["branch"] = fetch["branch"]
+        events.append(dict(sequence=raw.get("icount"), address=address, registers=registers,
+                           cpu_mode=fetch.get("cpu_mode"), code_bits=fetch.get("code_bits"),
+                           project_address=fetch["project_address"] if verified else None,
+                           static_bytes_verified=verified, observation=observation,
+                           execution_bytes=fetch.get("execution_bytes")))
+    return dict(version=document["version"], mapping=mapping, run=document["run"],
+                observation_contract=document["observation_contract"], events=events,
+                requested_count=document.get("requested_count"),
+                complete=(document.get("complete") is True and native.get("truncated") is False
+                          and native.get("dropped") == 0))

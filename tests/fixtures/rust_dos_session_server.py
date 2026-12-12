@@ -69,6 +69,11 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(body, str):
             body = body.encode()
         self.send_response(code)
+        if content_type == "application/octet-stream":
+            self.send_header("X-Width", "640")
+            self.send_header("X-Height", "400")
+            self.send_header("X-Pixel-Format", "RGB24")
+            self.send_header("X-Debug-State-Seq", str(state["seq"]))
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

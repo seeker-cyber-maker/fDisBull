@@ -33,11 +33,12 @@ class RustDOSVideoMixin(SceneSessionMixin):
                     state_revision=seq, video_mode=mode, backend="rust-dos",
                     mode_id=_identity(video.get("adapter"), mode, width, height),
                     source_sha256=self.metadata["source_sha256"],
-                    emulator_sha256=self.metadata["emulator_sha256"])
+                    emulator_sha256=self.metadata["emulator_sha256"],
+                    runtime_profile=self.metadata["runtime_profile"])
 
     def _frame(self):
         meta = self._display()
-        rgb = self.probe.frame_rgb(state_seq=meta["state_revision"])
+        rgb = self.probe.frame_rgb(state_seq=meta["state_revision"], size=(meta["width"], meta["height"]))
         if len(rgb) != meta["width"] * meta["height"] * 3:
             raise RustDOSProbeError("Rust-DOS frame length differs from the reported dimensions")
         digest = hashlib.sha256(rgb).hexdigest()
@@ -69,7 +70,7 @@ class RustDOSVideoMixin(SceneSessionMixin):
             # An interrupted press could leave the button held without an owner.
             self._close_after_error(error)
             raise
-        if reply.get("done") is not True or reply.get("ok") is not True or reply.get("cancelled"):
+        if not self._input_acknowledged(reply):
             error = RustDOSProbeError("Rust-DOS did not acknowledge pointer input")
             self._close_after_error(error)
             raise error
@@ -115,10 +116,10 @@ class RustDOSVideoMixin(SceneSessionMixin):
         self._event("frame-probe", result)
         return result
 
-    def frame_rgba(self, *, encoding="png"):
+    def frame_rgba(self, *, encoding="rgb24"):
         from .screenshot_codecs import RGBAFrame
-        if encoding not in ("png", "rgb24"):
-            raise ValueError("Rust-DOS frame reads support png or rgb24")
+        if encoding != "rgb24":
+            raise ValueError("Rust-DOS in-memory frame reads use RGB24")
         meta, rgb = self._frame()
         width, height = meta["width"], meta["height"]
         pixels = Image.frombytes("RGB", (width, height), rgb).convert("RGBA").tobytes()

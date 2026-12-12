@@ -84,7 +84,9 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
     def debugger(self, executable, game_dir, *, version=None, backend=None, kernel=None,
                  initramfs=None, files=None, boot_timeout_ms=240000, state=None, remote_server=None, window=False,_on_spawn=None,
                  spatial_mode=None, fair_play=False, memory_mib=None, dot_mode=None, game_id=None, language=None, platform=None,
-                 guest_profile=None):
+                 guest_profile=None, deterministic=False):
+        if type(deterministic) is not bool or (deterministic and backend != 'rust-dos'):
+            raise ValueError('deterministic requires a Boolean and the Rust-DOS backend')
         if guest_profile is not None and backend != 'qemu-machine':
             raise ValueError('guest_profile requires the qemu-machine full-system backend')
         if dot_mode is not None:
@@ -127,7 +129,7 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                 raise ValueError('rust-dos supports only a headless, original DOS launch')
             from .rust_dos_backend import RustDOSSession
             return RustDOSSession(
-                self, executable, game_dir, version=version,
+                self, executable, game_dir, version=version, deterministic=deterministic,
                 boot_timeout_ms=boot_timeout_ms, _on_spawn=_on_spawn,
             )
         if spatial_mode is None: spatial_mode = 'physical' if fair_play else 'assisted'
@@ -1252,6 +1254,7 @@ class DebugWorkspace:
                    'debug-memory-rule-tick':'memory_rule_tick','debug-memory-rule-run':'memory_rule_run',
                    'debug-desqview-observe':'desqview_observe',
                    'debug-memory-translation':'memory_translation','debug-qemm-observe':'qemm_observe',
+                   'debug-input-result':'input_result',
                    'debug-screen-text':'screen_text','debug-mouse-down':'mouse_down',
                    'debug-mouse-up':'mouse_up','debug-mouse-move':'mouse_move',
                    'debug-status':'status','debug-registers':'registers','debug-breakpoint':'breakpoint','debug-delete-breakpoint':'delete_breakpoint',

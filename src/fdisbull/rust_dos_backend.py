@@ -9,21 +9,25 @@ import base64
 import hashlib
 import json
 import re
-import struct
 import time
 import uuid
 from pathlib import Path
 
-from .dos_launch import LaunchAlias, guest_name
+from .dos_launch import LaunchAlias
+from .rust_dos_launch import guest_name
 from .rust_dos_probe import RustDOSProbe, RustDOSProbeError
 from .rust_dos_edits import RustDOSEditsMixin
 from .rust_dos_search import RustDOSSearchMixin
 from .rust_dos_video import RustDOSVideoMixin
 from .rust_dos_trace import RustDOSTraceMixin
+from .rust_dos_image import RustDOSImageMixin
+from .rust_dos_deterministic import RustDOSDeterministicMixin
 from .rust_dos_checkpoints import RustDOSCheckpointsMixin
 
 
-class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMixin, RustDOSVideoMixin, RustDOSTraceMixin):
+class RustDOSSession(RustDOSImageMixin, RustDOSEditsMixin, RustDOSCheckpointsMixin,
+                     RustDOSSearchMixin, RustDOSVideoMixin, RustDOSTraceMixin,
+                     RustDOSDeterministicMixin):
     """One owned rust-dos process started at the target's DOS entry point."""
 
     backend_name = "rust-dos"
@@ -40,8 +44,12 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
         version=None,
         boot_timeout_ms=240000,
         window=False,
+        deterministic=False,
         _on_spawn=None,
     ):
+        if type(deterministic) is not bool:
+            raise ValueError("deterministic must be boolean")
+        self.deterministic = deterministic
         if type(window) is not bool:
             raise ValueError("window must be boolean")
         if window:
@@ -74,6 +82,7 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
         self.run_id = uuid.uuid4().hex
         self._runtime_epoch = uuid.uuid4().hex
         self._mouse_leases = {}
+        self._input_ops = {}
         self.closed = False
         self.metadata = {
             "backend": "rust-dos",
@@ -84,7 +93,8 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
             "emulator_sha256": hashlib.sha256(executable.read_bytes()).hexdigest(),
             "game_dir": str(self.game_dir),
             "target": target,
-            "runtime_profile": "rust-dos-debug-v1",
+            "runtime_profile": "rust-dos-deterministic-v1" if deterministic else "rust-dos-debug-v1",
+            "deterministic": deterministic,
             "window_requested": False,
             "fast_forward": False,
             "native_hooks_available": False,
@@ -98,6 +108,7 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
             self.probe = RustDOSProbe(
                 executable,
                 self.game_dir,
+                deterministic=deterministic,
                 boot_timeout=min(300.0, boot_timeout_ms / 1000.0),
             )
             self.rpc = self.probe
@@ -194,6 +205,7 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
             "memory_snapshot": True,
             "memory_apply": True,
             "write_registers": True,
+            "deterministic": self.deterministic,
             "guest_clock": self.probe.capabilities["timing"]["guest_clock"],
             "program_exit": True,
             "wait": self.probe.capabilities["timing"]["guest_clock"],
@@ -211,6 +223,7 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
             "keyboard_press": True,
             "mouse": True,
             "mouse_leases": True,
+            "input_result": True,
             "click_frame": True,
             "frame_probe": True,
             "scene_actions": True,
@@ -236,7 +249,7 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
             "backend": "rust-dos",
             "state": "paused" if status.get("paused") else "running",
             "capabilities": self.metadata["capabilities"],
-            "semantics": contract(self.backend_name),
+            "semantics": contract(self.backend_name, deterministic=self.deterministic),
             "native_hooks_available": False,
         }
 
@@ -326,52 +339,6 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
             "backend": "rust-dos",
         }
 
-    def _dos_mapping(self):
-        """Compute the original image displacement from the program-entry stop."""
-        if hasattr(self, "_image_mapping"):
-            return self._image_mapping
-        try:
-            dos = self.project._document(self.version["id"])["dos"]
-            entry = self._entry_registers
-            entry_cs = int((entry.get("segments") or entry)["cs"], 16)
-            entry_ip = int(entry.get("ip") or entry.get("instruction_pointer"), 16)
-            com = self.project.meta["format"] == "COM"
-            header = dos["header_fields"]
-            runtime_load = entry_cs - (0 if com else header["e_cs"])
-            expected_ip = 0x100 if com else header["e_ip"]
-            base = dos["image_base"]
-            size = dos["module_size"]
-            shift = runtime_load - dos["load_segment"]
-        except (AttributeError, KeyError, TypeError, ValueError) as error:
-            raise ValueError("Static DOS mapping is unavailable for this project") from error
-        if entry_ip != expected_ip or not (0 if com else 0x10) <= runtime_load <= 0xFFFF:
-            raise ValueError("Runtime entry does not establish a DOS load segment")
-        if base != dos["load_segment"] * 16 + (0x100 if com else 0):
-            raise ValueError("Inconsistent DOS image base")
-        if size <= 0 or base + shift * 16 + size > 0x100000:
-            raise ValueError("Runtime image would require A20 wrapping")
-        self._image_mapping = dos, shift
-        return self._image_mapping
-
-    def project_address(self, address):
-        """Project an explicitly qualified runtime address inside the DOS image."""
-        try:
-            dos, shift = self._dos_mapping()
-            runtime = int(str(address["offset"]), 16)
-            if address["space"] == "segmented":
-                segment = int(str(address["segment"]), 16)
-                if not 0 <= segment <= 0xFFFF or not 0 <= runtime <= 0xFFFF:
-                    return None
-                runtime += segment * 16
-            elif address["space"] != "linear":
-                return None
-            linear = runtime - shift * 16
-            if 0 <= linear - dos["image_base"] < dos["module_size"]:
-                return hex(linear)
-        except (ValueError, TypeError, KeyError):
-            pass
-        return None
-
     def _address_string(self, address, cs=None, *, length=1):
         """Numeric strings, including CS:IP, name project addresses."""
         if isinstance(address, dict):
@@ -417,23 +384,6 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
         if not 0 <= runtime_cs <= 0xFFFF or not 0 <= ip <= 0x10000 - length:
             raise ValueError("Static address translation would wrap the segment")
         return f"{runtime_cs:04X}:{ip:04X}", linear
-
-    def _expected_image(self):
-        if not hasattr(self, "_relocated_image"):
-            dos, shift = self._dos_mapping()
-            base, size = dos["image_base"], dos["module_size"]
-            region = next((r for r in self.project.regions(self.version["id"]) if r.start == base), None)
-            if region is None or len(region.data) < size:
-                raise ValueError("Missing original DOS module bytes")
-            image = bytearray(region.data[:size])
-            for relocation in dos["relocations"]:
-                index = relocation["linear_address"] - base
-                if not 0 <= index <= size - 2:
-                    raise ValueError("Relocation is outside the original mapped DOS module")
-                word = struct.unpack_from("<H", image, index)[0]
-                struct.pack_into("<H", image, index, (word + shift) & 0xFFFF)
-            self._relocated_image = bytes(image)
-        return self._relocated_image
 
     def _verify_instruction(self, address, cs, linear):
         rows = self.project.disassembly(
@@ -591,11 +541,39 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
                  "/": "slash", "\\": "backslash", "`": "backquote", "esc": "escape"}
         return names.get(key, key)
 
+    def _input_acknowledged(self, reply):
+        if reply.get("ok") is not True or reply.get("cancelled"):
+            return False
+        if reply.get("held") is True:
+            return (self.deterministic and type(reply.get("op")) is int
+                    and type(reply.get("queued")) is int and reply["queued"] > 0)
+        return reply.get("done") is True
+
+    def input_result(self, operation):
+        """Query a previously submitted input without running or resending it."""
+        if type(operation) is not int or operation not in self._input_ops:
+            raise ValueError("Unknown or expired Rust-DOS input operation")
+        record = self.probe._json_request("GET", f"/api/ops/{operation}", timeout=2.0)
+        if record.get("op") != operation or record.get("kind") != "input":
+            raise RustDOSProbeError("Rust-DOS input operation identity mismatch")
+        end = record.get("end") or {}
+        delivered = (record.get("state") == "done" and end.get("type") == "input_delivered"
+                     and end.get("cause") == operation and record.get("error") is None)
+        result = dict(run=self.run_id, backend=self.backend_name, operation=operation,
+                      state=record.get("state"), delivered=delivered, native=record)
+        self._event("input-result", result)
+        return result
+
     def _input_result(self, operation, reply, **fields):
         if reply.get("ok") is not True or reply.get("cancelled"):
             raise RustDOSProbeError("Rust-DOS declined input")
+        if type(reply.get("op")) is int:
+            self._input_ops[reply["op"]] = operation
+            if len(self._input_ops) > 4096:
+                self._input_ops.pop(next(iter(self._input_ops)))
         result = {"run": self.run_id, "backend": "rust-dos", "op": reply.get("op"),
-                  "delivered": reply.get("done") is True, **fields}
+                  "delivered": reply.get("done") is True and reply.get("held") is not True,
+                  "held": reply.get("held") is True, "queued": reply.get("queued"), **fields}
         self._event(operation, result)
         return result
 
@@ -617,13 +595,12 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
         if mapped in leases.values():
             raise ValueError("Key already has a live lease")
         reply = self.probe.key(mapped, action="down")
-        if reply.get("done") is not True:
+        if not self._input_acknowledged(reply):
             raise RustDOSProbeError("Key-down delivery was not acknowledged")
         token = uuid.uuid4().hex
         leases[token] = mapped
         self._keyboard_leases = leases
-        return {"run": self.run_id, "backend": "rust-dos", "key": mapped,
-                "lease": token, "claim": "Physical make queued; game consumption not established."}
+        return self._input_result("keyboard-down", reply, key=mapped, lease=token)
 
     def keyboard_key_up(self, lease):
         leases = getattr(self, "_keyboard_leases", {})
@@ -631,17 +608,16 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
             raise ValueError("Unknown, consumed or unrelated input lease")
         key = leases[lease]
         reply = self.probe.key(key, action="up")
-        if reply.get("done") is not True:
+        if not self._input_acknowledged(reply):
             raise RustDOSProbeError("Key-up delivery was not acknowledged")
         del leases[lease]
-        return {"run": self.run_id, "backend": "rust-dos", "key": key,
-                "lease": lease, "consumed": True,
-                "claim": "Physical break queued; release must be observed."}
+        return self._input_result("keyboard-up", reply, key=key, lease=lease, consumed=True)
 
     def keyboard_state(self):
         status = self._raw_status()
         return {"run": self.run_id, "backend": "rust-dos",
                 "keyboard": {"pending_events": None, "owned_keys": list(getattr(self, "_keyboard_leases", {}))},
+                "pending_input_events": status.get("input_queue"),
                 "input": status.get("input") or status.get("inputs")}
 
     def _artifact(self, name, kind, data, metadata):
@@ -705,6 +681,9 @@ class RustDOSSession(RustDOSEditsMixin, RustDOSCheckpointsMixin, RustDOSSearchMi
             raise ValueError("fast_forward must be boolean")
         if stop_on_hook is not False:
             raise ValueError("rust-dos has no native hooks")
+        if self.deterministic and guest_ms is not None:
+            return self._run_deterministic(guest_ms=guest_ms, timeout_ms=timeout_ms,
+                                           fast_forward=fast_forward)
         initial = self._raw_status()
         if initial.get("paused") is not True:
             initial = self._paused_status()

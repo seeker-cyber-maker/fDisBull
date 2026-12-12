@@ -56,7 +56,10 @@ def parse_debug_server_line(line):
 
 class RustDOSProbe:
     def __init__(self, executable, game_dir, *, boot_timeout=30.0,
-                 log_path=None):
+                 log_path=None, deterministic=False):
+        if type(deterministic) is not bool:
+            raise RustDOSProbeError('deterministic must be boolean')
+        self.deterministic = deterministic
         try:
             executable = Path(executable).expanduser().resolve(strict=True)
             game_dir = Path(game_dir).expanduser().resolve(strict=True)
@@ -115,6 +118,9 @@ class RustDOSProbe:
         environment = {key: value for key, value in os.environ.items()
                        if not key.startswith('SDL_')}
         arguments.extend(['--audio-output', 'null'])
+        if self.deterministic:
+            arguments.extend(['--deterministic', '--cycles', '10000',
+                              '--start-time', '1995-04-11 12:34:56'])
         if self.log_path is None:
             self._log_directory = tempfile.TemporaryDirectory(prefix='fdisbull-rust-dos-log-')
             self.log_path = Path(self._log_directory.name) / 'session.log'
@@ -177,7 +183,7 @@ class RustDOSProbe:
             self._request_deadline = previous
 
     def _request(self, method, path, payload=None, *, timeout=10.0,
-                 limit=MAX_JSON_BYTES, accept=(200,), if_state_seq=None):
+                 limit=MAX_JSON_BYTES, accept=(200,), if_state_seq=None, rgb_size=None):
         if self.base_url is None or self.process.poll() is not None:
             raise RustDOSProbeError('Debug server is not available')
         if not math.isfinite(timeout) or timeout <= 0:
@@ -223,9 +229,15 @@ class RustDOSProbe:
             connection.request(method, path, body=data, headers=headers)
             with connection.getresponse() as response:
                 if response.status == 409 and if_state_seq is not None:
-                    raise RustDOSEditConflict(f'{method} {path} rejected the edit precondition')
+                    raise RustDOSEditConflict(f'{method} {path} rejected the state precondition')
                 if response.status not in accepted:
                     raise RustDOSProbeError(f'{method} {path} failed: HTTP {response.status}')
+                if rgb_size is not None:
+                    width, height = rgb_size
+                    expected = {"X-Width": str(width), "X-Height": str(height),
+                                "X-Pixel-Format": "RGB24", "X-Debug-State-Seq": str(if_state_seq)}
+                    if any(response.getheader(key) != value for key, value in expected.items()):
+                        raise RustDOSProbeError("Rust-DOS returned inconsistent RGB frame headers")
                 body = response.read(limit + 1)
                 if time.monotonic() >= deadline:
                     raise RustDOSProbeError(f'{method} {path} timed out')
@@ -279,9 +291,9 @@ class RustDOSProbe:
         return self._request('GET', '/api/screenshot', timeout=timeout,
                              limit=MAX_SCREENSHOT_BYTES)
 
-    def frame_rgb(self, *, state_seq, timeout=10.0):
+    def frame_rgb(self, *, state_seq, size, timeout=10.0):
         return self._request('GET', '/api/screenshot?format=raw', timeout=timeout,
-                             if_state_seq=state_seq, limit=MAX_SCREENSHOT_BYTES)
+                             if_state_seq=state_seq, limit=MAX_SCREENSHOT_BYTES, rgb_size=size)
 
     def registers(self, *, timeout=10.0):
         return self._json_request('GET', '/api/registers', timeout=timeout)
@@ -349,7 +361,8 @@ class RustDOSProbe:
                 raise RustDOSProbeError('Rust-DOS program startup timed out')
             return budget
 
-        self.wait_for_screen_text('C:\\', timeout=remaining())
+        if not self.deterministic:
+            self.wait_for_screen_text('C:\\', timeout=remaining())
         # The boot screen can show the prompt before the startup batch has
         # finished. Queue once on our fresh process and check the operation
         # at entry, instead of resending a possibly accepted command.
@@ -457,7 +470,7 @@ class RustDOSProbe:
     def save_state(self, path, *, timeout=30.0):
         return self._json_request(
             'POST', '/api/state/save',
-            {'path': str(path), 'strict_match': False, 'check_files': True},
+            {'path': str(path), 'strict_match': self.deterministic, 'check_files': True},
             timeout=timeout)
 
     def load_state(self, path, *, strict_match=True, timeout=30.0):
@@ -499,10 +512,18 @@ class RustDOSProbe:
                 raise RustDOSProbeError('Rust-DOS is not running: ' + self.tail())
             try:
                 last = self.status(timeout=min(2.0, remaining))
-                if last.get('paused') is False:
-                    return last
             except RustDOSProbeError as error:
                 last = str(error)
+            else:
+                if self.deterministic:
+                    clock = last.get('deterministic') or {}
+                    if (last.get('paused') is not True or (last.get('stop') or {}).get('reason') != 'startup'
+                            or clock.get('start_time') != '1995-04-11 12:34:56'
+                            or clock.get('input_tick_ms') != 10 or last.get('cycles_per_ms') != 10000):
+                        raise RustDOSProbeError('Rust-DOS did not confirm the deterministic startup profile')
+                    return last
+                if last.get('paused') is False:
+                    return last
             time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         raise RustDOSProbeError('Rust-DOS did not become ready: ' + json.dumps(last))
 

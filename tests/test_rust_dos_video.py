@@ -98,14 +98,15 @@ def _pad_scene(frame):
 
 
 @pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")
-def test_native_named_scene_and_frame_bound_click(tmp_path):
+@pytest.mark.parametrize("deterministic", [False, True])
+def test_native_named_scene_and_frame_bound_click(tmp_path, deterministic):
     game = tmp_path / "game"
     game.mkdir()
     binary = game / "PAD.COM"
     binary.write_bytes(PAD)
     database = tmp_path / "pad.fdb"
     with Project.create(database, binary, image="com") as project:
-        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos") as session:
+        with project.debugger(os.environ["RUST_DOS_BIN"], game, backend="rust-dos", deterministic=deterministic) as session:
             assert session.run(guest_ms=250)["outcome"] == "guest_time"
             state = session.save_state()["artifact"]
             before = session.screenshot()
@@ -115,6 +116,8 @@ def test_native_named_scene_and_frame_bound_click(tmp_path):
             result = session.scene_click(scene, "dot", slice_ms=75)
             assert result["status"] == "matched", result
             assert result["input"]["frame_id"] == checked["frame"]["frame_id"]
+            assert result["input"]["delivered"] is not deterministic
+            assert result["input"]["held"] is deterministic
             red = session.frame_probe([[74, 40]])["samples"][0]["rgb"]
             rgba = session.frame_rgba()
             assert list(rgba.pixel(74, 40)) == red + [255]
@@ -134,5 +137,5 @@ def test_native_named_scene_and_frame_bound_click(tmp_path):
             assert session.frame_rgba().pixels == rgba.pixels
     with Project(database) as project:
         historical = project.debug_scene_observation(result["observation"])
-        assert historical["historical"] and historical["result"]["input"]["delivered"]
+        assert historical["historical"] and historical["result"]["input"] == result["input"]
         assert project.debug_scene_overlay(scene)["kind"] == "scene-overlay"

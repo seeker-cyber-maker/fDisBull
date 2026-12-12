@@ -21,7 +21,7 @@ ENGINE_OPERATIONS = {
 }
 
 RUST_DOS_OPERATIONS = {
-    'screen-text':'screen_text', 'mouse.down':'mouse_down',
+    'input-result':'input_result','screen-text':'screen_text', 'mouse.down':'mouse_down',
     'mouse.up':'mouse_up', 'mouse.move':'mouse_move',
 }
 
