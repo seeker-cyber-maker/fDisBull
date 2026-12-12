@@ -16,7 +16,7 @@ def test_all_inverted_conditional_encodings(flags):
     for n in range(0, 16, 2):
         for code in (bytes([0x70+n, 2]), bytes([15, 0x80+n, 2, 0])):
             inv = bytearray(code)
-            inv[len(code) == 4] ^= 1
+            inv[1 if len(code) == 4 else 0] ^= 1
             assert {_substitution(x, regs)["eip"] for x in (code, inv)} == {0x200+len(code), 0x202+len(code)}
 
 

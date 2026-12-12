@@ -173,3 +173,57 @@ def test_inc_rejects_wrong_result_flags_and_register_drift():
     for changed in (dict(eflags=0x892), dict(eflags=0x93), dict(eax=1), dict(eip=5)):
         with pytest.raises(UnqualifiedBoundary, match="register or flags"):
             _verify_inc_dec(ins, before, {**after, **changed}, b"\x7f", b"\x80")
+
+
+ALU = bytes.fromhex(
+    "bb 40 01 b8 00 80 "     # BX = 0140, AX = 8000
+    "83 3f ff 83 07 ff "     # CMP word [BX],-1 then ADD word [BX],-1
+    "66 83 2f ff "           # SUB dword [BX],-1
+    "0a 27 38 27 3a 27 "     # OR AH,[BX] then CMP in both directions
+    "20 27 f6 07 80 30 27 "  # AND [BX],AH then TEST [BX],80h then XOR [BX],AH
+    "02 27 2a 27 80 0f 7f "  # ADD then SUB AH,[BX] then OR [BX],7Fh
+    "eb fe"
+).ljust(0x40, b"\0") + bytes.fromhex("01000000")
+
+
+@pytest.mark.parametrize("machine", [ALU], indirect=True)
+def test_memory_alu_masked_immediates_and_register_destinations(machine):
+    read, write = [machine.breakpoint("1000:0140", access=mode, view="instruction")
+                   for mode in ("r", "w")]
+    for op, ip, mode, old, new, flags in [
+        ("CMP", 0x109, "r", "0100", "0100", 0x011),
+        ("ADD", 0x10C, "rw", "0100", "0000", 0x055),
+        ("SUB", 0x110, "rw", "00000000", "01000000", 0x011),
+        ("OR", 0x112, "r", "01", "01", 0x084),
+        ("CMP", 0x114, "r", "01", "01", 0x881),
+        ("CMP", 0x116, "r", "01", "01", 0x080),
+        ("AND", 0x118, "rw", "01", "01", 0x000),
+        ("TEST", 0x11B, "r", "01", "01", 0x044),
+        ("XOR", 0x11D, "rw", "01", "80", 0x080),
+        ("ADD", 0x11F, "r", "80", "80", 0x801),
+        ("SUB", 0x121, "r", "80", "80", 0x885),
+        ("OR", 0x124, "rw", "80", "ff", 0x084),
+    ]:
+        hit = _hit(machine, read, ip, mode, old, new)
+        expected = [read] if mode == "r" else [read, write]
+        assert hit["breakpoint_ids"] == [p["breakpoint_id"] for p in expected]
+        data = hit["data_access"]
+        assert data["mnemonic"] == op
+        ignored = 0x10 if op in ("AND", "OR", "XOR", "TEST") else 0
+        assert data["undefined_eflags_mask"] == ignored
+        assert data["eflags_after"] & (0x8D5 & ~ignored) == flags
+    assert machine.registers()["ax"] == "8100"
+
+
+def test_test_operand_ignores_only_undefined_auxiliary_flag():
+    import iced_x86 as ix
+    from fdisbull.rust_dos_access import _verify_alu
+
+    ins = ix.Decoder(16, bytes.fromhex("f6 07 80")).decode()
+    before = dict(eip=0, eflags=0x803)
+    for af in (0, 0x10):
+        after = dict(eip=3, eflags=0x46 | af)
+        assert _verify_alu(ins, before, after, b"\x01", b"\x01") == 0x10
+        for bit in (1, 4, 0x40, 0x80, 0x200, 0x800):
+            with pytest.raises(UnqualifiedBoundary, match="flags readback"):
+                _verify_alu(ins, before, dict(after, eflags=after["eflags"] ^ bit), b"\x01", b"\x01")

@@ -1,8 +1,8 @@
 """Bounded, instruction-qualified DOS data accesses, without a bus tracer.
 
-For one explicit MOV, INC or DEC operand, compare the pre-step source, native
-fetch, fall-through PC and destination readback. Equal values are allowed.
-Only straight-line register arithmetic and NOP can intervene.
+For a supported scalar operand, compare the pre-step source, native fetch,
+fall-through PC and destination readback. Equal values are allowed. A direct
+branch requires a predicted and verified endpoint in the original module.
 """
 import time
 import uuid
@@ -11,7 +11,7 @@ import iced_x86 as ix
 
 from .memory_search_runtime import _locked
 from .operation_budget import request_deadline
-from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
+from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, condition_taken, observe
 from .rust_dos_trace import _native_hex
 
 
@@ -39,6 +39,11 @@ def _segment(raw, segment, value):
         raise UnqualifiedBoundary("Data segment does not have a verified DOS paragraph mapping")
 
 
+_ALU = {ix.Mnemonic.CMP: "CMP", ix.Mnemonic.TEST: "TEST", ix.Mnemonic.ADD: "ADD",
+        ix.Mnemonic.SUB: "SUB", ix.Mnemonic.AND: "AND", ix.Mnemonic.OR: "OR",
+        ix.Mnemonic.XOR: "XOR"}
+
+
 def _operand(instruction, regs, raw):
     memories = list(ix.InstructionInfoFactory().info(instruction).used_memory())
     if (instruction.has_lock_prefix or instruction.has_rep_prefix or instruction.has_repne_prefix
@@ -47,7 +52,7 @@ def _operand(instruction, regs, raw):
     if not memories and instruction.mnemonic == ix.Mnemonic.NOP and not instruction.op_count:
         return None
     if instruction.mnemonic not in _SCALAR:
-        raise UnqualifiedBoundary("Instruction access requires scalar MOV, INC, DEC or simple register arithmetic")
+        raise UnqualifiedBoundary("Unsupported scalar instruction for data access")
     for n in range(instruction.op_count):
         kind = instruction.op_kind(n)
         if kind == ix.OpKind.REGISTER:
@@ -61,8 +66,16 @@ def _operand(instruction, regs, raw):
     elif (instruction.mnemonic in (ix.Mnemonic.INC, ix.Mnemonic.DEC)
           and instruction.op_count == 1 and instruction.op0_kind == ix.OpKind.MEMORY):
         modes = {ix.OpAccess.READ_WRITE: "rw"}
+    elif instruction.mnemonic in _ALU and instruction.op_count == 2:
+        if instruction.op0_kind == ix.OpKind.MEMORY:
+            read_only = instruction.mnemonic in (ix.Mnemonic.CMP, ix.Mnemonic.TEST)
+            modes = {ix.OpAccess.READ: "r"} if read_only else {ix.OpAccess.READ_WRITE: "rw"}
+        elif instruction.op0_kind == ix.OpKind.REGISTER and instruction.op1_kind == ix.OpKind.MEMORY:
+            modes = {ix.OpAccess.READ: "r"}
+        else:
+            raise UnqualifiedBoundary("Expected one explicit memory operand")
     else:
-        raise UnqualifiedBoundary("Only explicit MOV, INC and DEC memory operands are supported")
+        raise UnqualifiedBoundary("Unsupported memory instruction")
     if len(memories) != 1:
         raise UnqualifiedBoundary("Expected exactly one memory operand")
     memory = memories[0]
@@ -94,6 +107,7 @@ def _verify_move(ins, operand, before, after, old, new):
         expected = (before[name] & ~mask) | (int.from_bytes(old, "little") << shift)
         if width != size or after[name] != expected or new != old:
             raise UnqualifiedBoundary("MOV read or destination register readback mismatch")
+        target = {**before, name: expected}
     else:
         if ins.op1_kind == ix.OpKind.REGISTER:
             name, shift, width = _field(ins.op1_register)
@@ -102,6 +116,64 @@ def _verify_move(ins, operand, before, after, old, new):
             value, width = ins.immediate(1), size
         if width != size or new != value.to_bytes(4, "little")[:size]:
             raise UnqualifiedBoundary("MOV write readback mismatch")
+        target = before
+    if after != dict(target, eip=ins.next_ip16):
+        raise UnqualifiedBoundary("MOV register or flags readback mismatch")
+
+
+def _verify_alu(ins, before, after, old, new):
+    op = _ALU[ins.mnemonic]
+    sign = 1 << (len(old) * 8 - 1)
+    mask = 2 * sign - 1
+    memory = int.from_bytes(old, "little")
+    dest_memory = ins.op0_kind == ix.OpKind.MEMORY
+    if ins.op1_kind in _IMMEDIATES:
+        # iced exposes negative sign-extended immediates as unsigned u64.
+        other = ins.immediate(1) & mask
+    else:
+        name, shift, width = _field(ins.op1_register if dest_memory else ins.op0_register)
+        if width != len(old):
+            raise UnqualifiedBoundary("Data and register widths disagree")
+        other = (before[name] >> shift) & mask
+    a, b = (memory, other) if dest_memory else (other, memory)
+    flags = before["eflags"] & ~0x8D5
+    logical = op in ("AND", "OR", "XOR", "TEST")
+    if logical:
+        if op == "OR":
+            result = a | b
+        elif op == "XOR":
+            result = a ^ b
+        else:
+            result = a & b
+        # Only AF is undefined for logical operations. CF and OF must clear.
+        flags |= after["eflags"] & 0x10
+    else:
+        subtract = op in ("CMP", "SUB")
+        full = a - b if subtract else a + b
+        result = full & mask
+        if not 0 <= full <= mask:
+            flags |= 1
+        if (a ^ b ^ result) & 0x10:
+            flags |= 0x10
+        overflow = (a ^ b) if subtract else ~(a ^ b)
+        if overflow & (a ^ result) & sign:
+            flags |= 0x800
+    if result & sign:
+        flags |= 0x80
+    if result == 0:
+        flags |= 0x40
+    if (result & 0xff).bit_count() % 2 == 0:
+        flags |= 4
+    expected = dict(before, eip=ins.next_ip16, eflags=flags)
+    expected_memory = old
+    if op not in ("CMP", "TEST"):
+        if dest_memory:
+            expected_memory = result.to_bytes(len(old), "little")
+        else:
+            expected[name] = (before[name] & ~(mask << shift)) | (result << shift)
+    if new != expected_memory or after != expected:
+        raise UnqualifiedBoundary(f"{op} memory, register or flags readback mismatch")
+    return 0x10 if logical else 0
 
 
 def _verify_inc_dec(ins, before, after, old, new):
@@ -125,6 +197,30 @@ def _verify_inc_dec(ins, before, after, old, new):
         flags |= 4
     if after != dict(before, eip=ins.next_ip16, eflags=flags):
         raise UnqualifiedBoundary("INC/DEC register or flags readback mismatch")
+
+
+def _near_transfer(ins, data, regs):
+    """Predict an unprefixed, 16-bit, intra-segment control transfer."""
+    if ins.flow_control == ix.FlowControl.NEXT:
+        return None
+    if ins.op_count != 1 or ins.op0_kind != ix.OpKind.NEAR_BRANCH16:
+        raise UnqualifiedBoundary("Instruction access cannot cross calls, returns or indirect jumps")
+    op = data[0]
+    expected = regs.copy()
+    if op in (0xeb, 0xe9):
+        taken = True
+    elif 0x70 <= op <= 0x7f or op == 0x0f and len(data) == 4 and 0x80 <= data[1] <= 0x8f:
+        taken = condition_taken(data[1] if op == 0x0f else op, regs["eflags"])
+    elif op == 0xe3:
+        taken = regs["ecx"] & 0xffff == 0
+    elif 0xe0 <= op <= 0xe2:
+        cx = (regs["ecx"] - 1) & 0xffff
+        expected["ecx"] = (regs["ecx"] & 0xffff0000) | cx
+        taken = cx != 0 and (op == 0xe2 or bool(regs["eflags"] & 64) == (op == 0xe1))
+    else:
+        raise UnqualifiedBoundary("Instruction access requires an unprefixed near JMP, Jcc, JCXZ or LOOP")
+    expected["eip"] = ins.near_branch16 if taken else ins.next_ip16
+    return expected
 
 
 class RustDOSAccessMixin:
@@ -163,7 +259,7 @@ class RustDOSAccessMixin:
                     access=access, view="instruction", project_address=hex(project) if project is not None else None,
                     bytes_verified=False, hardware_bus_observed=False)
         result = dict(item, run=self.run_id, backend=self.backend_name, breakpoints=[item.copy()],
-                      max_steps=_MAX_STEPS, stop_semantics="checked scalar MOV, INC or DEC transition")
+                      max_steps=_MAX_STEPS, stop_semantics="checked scalar operand and native instruction transition")
         self._event("data-breakpoint", result)
         self._access_points[identifier] = item
         return result
@@ -184,7 +280,12 @@ class RustDOSAccessMixin:
         if (raw.get("state_seq") != before["state_seq"] or _registers(raw) != regs
                 or regs["eip"] + ins.len > 0xffff):
             raise UnqualifiedBoundary("Instruction access lost its paused boundary or would wrap IP")
-        operand = _operand(ins, regs, raw)
+        branch = _near_transfer(ins, bytes.fromhex(before["execution_bytes"]), regs)
+        if branch:
+            linear = branch["cs"] * 16 + branch["eip"]
+            if not self.runtime_base <= linear < self.runtime_base + self.module_size:
+                raise UnqualifiedBoundary("Instruction access branch would leave the mapped DOS image")
+        operand = None if branch else _operand(ins, regs, raw)
         if operand:
             location = {"space": "linear", "offset": operand["linear"]}
             old = bytes.fromhex(self.memory(location, length=operand["length"])["hex"])
@@ -196,15 +297,23 @@ class RustDOSAccessMixin:
             raise UnqualifiedBoundary("Instruction access interrupted by another native stop")
         after = _registers(step["registers"])
         actual = self.probe.registers()
-        if (after["eip"] != ins.next_ip16 or after["cs"] != regs["cs"] or _registers(actual) != after
+        if branch and after != branch:
+            raise UnqualifiedBoundary("Instruction access branch endpoint or register mismatch")
+        if ((not branch and after["eip"] != ins.next_ip16)
+                or after["cs"] != regs["cs"] or _registers(actual) != after
                 or actual["system"].get("mode") != before["cpu_mode"]
                 or _native_hex(actual, "cr0", 8) & 0x80000000):
-            raise UnqualifiedBoundary("Instruction access did not reach the expected unpaged fall-through")
+            raise UnqualifiedBoundary("Instruction access did not reach the expected unpaged endpoint")
         if operand:
             segment = operand["segment"]
             _segment(actual, segment, regs[segment])
             new = bytes.fromhex(self.memory(location, length=operand["length"])["hex"])
-            if operand["access"] == "rw":
+            if ins.mnemonic in _ALU:
+                mnemonic = _ALU[ins.mnemonic]
+                undefined = _verify_alu(ins, regs, after, old, new)
+                operand.update(eflags_before=regs["eflags"], eflags_after=after["eflags"],
+                               undefined_eflags_mask=undefined)
+            elif operand["access"] == "rw":
                 _verify_inc_dec(ins, regs, after, old, new)
                 mnemonic = "INC" if ins.mnemonic == ix.Mnemonic.INC else "DEC"
                 operand.update(eflags_before=regs["eflags"], eflags_after=after["eflags"],

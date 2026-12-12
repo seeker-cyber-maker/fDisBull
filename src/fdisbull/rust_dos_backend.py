@@ -311,8 +311,11 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSImageMixin, RustDOSEditsMixin, R
             "breakpoints": True,
             "watchpoints": "write",
             "native_watch_trigger": "value_change",
-            "instruction_breakpoints": {"access": ["r", "w", "rw"], "memory": ["mov", "inc", "dec"],
-                                        "max_steps": 128, "hardware_bus_observed": False},
+            "instruction_breakpoints": {
+                "access": ["r", "w", "rw"],
+                "memory": ["mov", "inc", "dec", "cmp", "test", "add", "sub", "and", "or", "xor"],
+                "max_steps": 128, "hardware_bus_observed": False,
+            },
             "keyboard_press": True,
             "mouse": True,
             "mouse_leases": True,

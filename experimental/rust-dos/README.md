@@ -185,11 +185,13 @@ Replace `ACCESS_ID` with the ID from the first reply. A hit includes
 `stop_reason.data_access` with original and final bytes and the causing
 instruction. Reads and combined requests select this mode automatically.
 Each run checks at most 128 scalar instructions in the mapped original
-image. Supported memory operations are MOV, INC and DEC with one explicit
-8-, 16- or 32-bit operand and 16-bit addressing through DS, CS, ES or SS.
-The collector checks the actual fetch, final PC and value readback. INC and
-DEC check flags as well. There is no bus trace. A repeated, locked, string,
-conditional or otherwise unsupported instruction ends the search without
+image. Supported memory operations are MOV, INC, DEC, CMP, TEST, ADD, SUB,
+AND, OR and XOR with one explicit 8-, 16- or 32-bit operand and 16-bit
+addressing through DS, CS, ES or SS. The collector checks the actual fetch,
+final PC, value readback and defined arithmetic flags. It can follow
+unprefixed 16-bit near jumps, Jcc, JCXZ and LOOP variants with verified
+destinations. There is no bus trace. A repeated, locked, string, indirect
+control transfer or otherwise unsupported instruction ends the search without
 stepping that instruction. `instruction_budget` means no match within the
 checked interval. Use bounded `debug-run` while these points are installed.
 
@@ -332,7 +334,9 @@ The [paired MZ regression](../../tests/test_rust_dos_differential.py)
 checks matching PC, EAX, BX and RAM after layer changes, a register hook,
 an immediate substitution, a read, a same-value write and a rewind branch.
 The native value-change watch misses the unchanged write. Instruction mode
-matches the DOSBox-X stop for this program. The
+matches the DOSBox-X stop for this program. A [second paired program](../../tests/test_rust_dos_branches.py)
+follows a counted loop and local jumps. It compares five successive stops
+through a store, compare, add, unchanged AND and increment. The
 [route checks](../../tests/test_rust_dos_interfaces.py) verify shared
 keywords separately from native behavior. General data-access coverage,
 native instruction-fetch overlays, exact renderer stops and debug-server

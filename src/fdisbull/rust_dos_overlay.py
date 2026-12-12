@@ -10,18 +10,12 @@ from iced_x86 import Decoder
 
 from .memory_search_runtime import _locked
 from .operation_budget import request_deadline
-from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
+from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, condition_taken, observe
 from .rust_dos_probe import RustDOSProbeError
 
 
 class LayerConflict(ValueError):
     """A live byte beneath an execute layer changed."""
-
-
-def _condition(code, flags):
-    cf, pf, zf, sf, of = (bool(flags & mask) for mask in (1, 4, 64, 128, 2048))
-    even = (of, cf, zf, cf or zf, sf, pf, sf != of, zf or sf != of)
-    return even[(code & 15) >> 1] != bool(code & 1)
 
 
 def _substitution(data, registers):
@@ -33,7 +27,7 @@ def _substitution(data, registers):
         return result
     if (op in (0xeb, 0xe9) or 0x70 <= op <= 0x7f
             or len(data) == 4 and data[0] == 0x0f and 0x80 <= data[1] <= 0x8f):
-        if op in (0xeb, 0xe9) or _condition(data[1] if op == 0x0f else op, registers["eflags"]):
+        if op in (0xeb, 0xe9) or condition_taken(data[1] if op == 0x0f else op, registers["eflags"]):
             result["eip"] = Decoder(16, data, ip=ip).decode().near_branch16
         return result
     if op == 0xea and len(data) == 5:

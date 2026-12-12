@@ -9,6 +9,12 @@ class UnqualifiedBoundary(ValueError):
     """No exact source-boundary claim can be made from this observation."""
 
 
+def condition_taken(code, flags):
+    cf, pf, zf, sf, of = (bool(flags & mask) for mask in (1, 4, 64, 128, 2048))
+    even = (of, cf, zf, cf or zf, sf, pf, sf != of, zf or sf != of)
+    return even[(code & 15) >> 1] != bool(code & 1)
+
+
 def _registers(raw):
     values = {key: _native_hex(raw, key, 8) for key in (
         "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "eip", "eflags")}
