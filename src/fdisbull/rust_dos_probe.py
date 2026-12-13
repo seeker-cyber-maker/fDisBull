@@ -255,21 +255,32 @@ class RustDOSProbe:
             self.before_mutation(f'{method} {path}')
         connection = HTTPConnection('127.0.0.1', self._port, timeout=timeout)
         timer = None
+        interrupted = False
         try:
             connection.connect()
             sock = connection.sock
 
             def interrupt_read():
+                nonlocal interrupted
+                # Distinguish an absolute deadline from a peer disconnect.
+                interrupted = True
                 try:
                     sock.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
 
-            timer = threading.Timer(max(0, deadline - time.monotonic()), interrupt_read)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RustDOSProbeError(f'{method} {path} timed out before dispatch')
+            timer = threading.Timer(remaining, interrupt_read)
             timer.daemon = True
             timer.start()
+            if interrupted or time.monotonic() >= deadline:
+                raise RustDOSProbeError(f'{method} {path} timed out before dispatch')
             connection.request(method, path, body=data, headers=headers)
             with connection.getresponse() as response:
+                if interrupted or time.monotonic() >= deadline:
+                    raise RustDOSProbeError(f'{method} {path} timed out')
                 if response.status == 409 and if_state_seq is not None:
                     raise RustDOSEditConflict(f'{method} {path} rejected the state precondition')
                 if response.status not in accepted:
@@ -289,6 +300,8 @@ class RustDOSProbe:
                     raise RustDOSProbeError(f'{method} {path} returned an incomplete body')
                 return body
         except (HTTPException, OSError) as error:
+            if interrupted or isinstance(error, TimeoutError):
+                raise RustDOSProbeError(f'{method} {path} timed out') from None
             raise RustDOSProbeError(f'{method} {path} failed: {error}') from None
         finally:
             if timer is not None:

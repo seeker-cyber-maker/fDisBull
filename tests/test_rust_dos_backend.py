@@ -135,7 +135,9 @@ def test_core_session_breakpoints_watchpoints_keyboard_and_mouse(local_session):
 
 def test_core_session_trace_and_state(local_session):
     session = local_session
-    trace = session.trace(count=2, timeout_ms=20)
+    # This is the successful trace contract. The probe deadline tests
+    # exercise a 20 ms budget with a controlled clock and socket.
+    trace = session.trace(count=2)
     assert trace["kind"] == "trace"
     assert trace["metadata"]["event_count"] == 2
     state = session.save_state(max_bytes=1024)
@@ -218,9 +220,9 @@ def test_real_rust_dos_breakpoint_input_and_state(tmp_path):
         session.project.db = db
         loaded = session.load_state(7)
         assert loaded["artifact"] == 7
-        trace = session.trace(count=4, timeout_ms=100)
+        trace = session.trace(count=4)
         assert trace["kind"] == "trace"
-        assert trace["metadata"]["event_count"] >= 1
+        assert trace["metadata"]["event_count"] == 4 and trace["metadata"]["complete"]
     finally:
         if not session.closed:
             session.close()
