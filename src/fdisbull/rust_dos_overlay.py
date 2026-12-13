@@ -13,7 +13,7 @@ from .operation_budget import request_deadline
 from .rust_dos_access import _check_result, _instruction_plan, _segment
 from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
 from .rust_dos_probe import RustDOSProbeError
-from .rust_dos_strings import string_form
+from .rust_dos_strings import string_form, string_plan
 
 
 _SEGMENT_SOURCES = {Code.PUSHW_CS, Code.PUSHW_DS, Code.PUSHW_ES, Code.PUSHW_SS, Code.MOV_RM16_SREG}
@@ -60,7 +60,11 @@ def _plan_substitution(data, registers, *, session=None, raw=None):
                               or not any(ins.op_kind(i) == OpKind.MEMORY for i in range(ins.op_count)))):
         raise UnqualifiedBoundary("Unsupported execute substitution prefix")
     try:
-        operands, expected, undefined = _instruction_plan(session, ins, data, registers, raw)
+        if ins.is_string_instruction:
+            operands, expected = string_plan(session, ins, data, registers, raw, substitution=True)
+            undefined = 0
+        else:
+            operands, expected, undefined = _instruction_plan(session, ins, data, registers, raw)
         if address32 and (len(operands) != 1 or operands[0].get("address_bits") != 32):
             raise UnqualifiedBoundary("Expected one checked 32-bit scalar address")
     except UnqualifiedBoundary as error:
@@ -125,6 +129,11 @@ class RustDOSOverlayMixin:
         if not self.runtime_base <= target < self.runtime_base + self.module_size:
             raise UnqualifiedBoundary("Execute substitution would leave the mapped DOS image")
         self._substitution_ranges(before, operands)
+        initial = self._raw_status()
+        if (initial.get("paused") is not True or any(initial[k] != before[k] for k in
+                ("state_seq", "stop_seq", "icount", "program", "cpu_mode"))):
+            raise UnqualifiedBoundary("Paused state changed before execute substitution")
+        guest_ns = self._guest_ns(initial)
         caches = raw["system"]["segments"]
         seq = before["state_seq"]
         written = 0
@@ -162,6 +171,7 @@ class RustDOSOverlayMixin:
             _segment(raw, "cs", changes.get("cs", regs["cs"]))
             status = self._raw_status()
             if (status.get("paused") is not True or status["icount"] != before["icount"]
+                    or self._guest_ns(status) != guest_ns
                     or status["state_seq"] != raw.get("state_seq") or status["state_seq"] <= seq
                     or status["program"] != before["program"] or status["cpu_mode"] != before["cpu_mode"]
                     or status["stop_seq"] != raw.get("stop_seq") or status["stop_seq"] != before["stop_seq"]):
@@ -175,6 +185,7 @@ class RustDOSOverlayMixin:
         return status, dict(project_address=before["project_address"], ram_bytes=before["ram_bytes"],
                             execution_bytes=before["execution_bytes"], changes=changes,
                             undefined_eflags_mask=undefined, patch_bytes_written=0,
+                            guest_elapsed_ns=0, native_cycles=0, timing_reproduced=False,
                             data_accesses=[op for op in operands if op["access"] != "none"],
                             native_fetch=False, guest_ram_bytes_written=written, generation=self._layer_generation)
 

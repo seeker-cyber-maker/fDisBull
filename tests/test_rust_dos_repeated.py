@@ -236,7 +236,7 @@ def test_paired_repeated_loads_and_empty_strings(tmp_path, program):
                         assert op["repeat_count"] == 3 and op["direction"] == direction
                         assert op["before_hex"] == op["after_hex"] == data.hex()
 
-@pytest.mark.parametrize("code", ["f2ac", "f2ad", "67f3ac", "6666f3ad", "f3f3ac", "26f3ad"])
+@pytest.mark.parametrize("code", ["f2ac", "f2ad", "67f3ac", "6666f3ad", "f3f3ac", "2636f3ad"])
 def test_empty_count_does_not_bypass_prefix_checks(code):
     data = bytes.fromhex(code)
     raw = dict(cr0="00000000", system=dict(mode="real", code32=False))

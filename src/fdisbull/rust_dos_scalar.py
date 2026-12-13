@@ -13,9 +13,10 @@ from .rust_dos_boundary import UnqualifiedBoundary, condition_taken
 
 _SETCC = {getattr(ix.Mnemonic, "SET" + suffix): n for n, suffix in enumerate(
     ("O", "NO", "B", "AE", "E", "NE", "BE", "A", "S", "NS", "P", "NP", "L", "GE", "LE", "G"))}
+_DECIMAL = ("DAA", "DAS", "AAA", "AAS", "AAM", "AAD")
 _NAMES = {getattr(ix.Mnemonic, name): name for name in (
     "MOV", "MOVSX", "MOVZX", "XCHG", "NOT", "NEG", "INC", "DEC", "MUL", "IMUL", "DIV", "IDIV",
-    "CBW", "CWD", "CWDE", "CDQ", "LAHF", "SAHF", "NOP", "XLATB")}
+    "CBW", "CWD", "CWDE", "CDQ", "LAHF", "SAHF", "NOP", "XLATB", *_DECIMAL)}
 _NAMES.update(_ALU)
 _NAMES.update({name: label for label, name in vars(ix.Mnemonic).items()
                if label.startswith("SET") and name in _SETCC})
@@ -105,12 +106,59 @@ def _product(op, ins, regs, old, result):
     return 0xd4
 
 
+def _decimal_adjust(op, ins, regs, result):
+    """Predict unprefixed decimal adjustments and mask only undefined flags."""
+    conversion = op in ("AAM", "AAD")
+    if ins.code_size != ix.CodeSize.CODE16 or ins.len != (2 if conversion else 1):
+        raise UnqualifiedBoundary("Expected an unprefixed DOS decimal adjustment")
+    ax = regs["eax"] & 0xffff
+    al = ax & 0xff
+    flags = regs["eflags"]
+    if conversion:
+        if ins.immediate8 != 10:
+            raise UnqualifiedBoundary("Decimal conversion requires base ten")
+        if op == "AAM":
+            ah, al = divmod(al, 10)
+        else:
+            ah, al = 0, (10 * (ax >> 8) + al) & 0xff
+        _put(result, ix.Register.AX, (ah << 8) | al)
+        undefined = 0x811  # OF, AF, CF
+    else:
+        low = (al & 15) > 9 or bool(flags & 0x10)
+        if op in ("AAA", "AAS"):
+            if low:
+                ax += 0x106 if op == "AAA" else -0x106
+            _put(result, ix.Register.AX, ax & 0xff0f)
+            result["eflags"] = (flags & ~0x11) | (0x11 if low else 0)
+            return 0x8c4  # OF, SF, ZF, PF
+        # Both tests use the original AL. DAS also reports a low-digit
+        # borrow even when the high-digit correction is unnecessary.
+        high = al > 0x99 or bool(flags & 1)
+        carry = high or (op == "DAS" and low and al < 6)
+        correction = (6 if low else 0) + (0x60 if high else 0)
+        al = (al + (correction if op == "DAA" else -correction)) & 0xff
+        _put(result, ix.Register.AL, al)
+        flags = (flags & ~0x11) | (0x10 if low else 0) | int(carry)
+        undefined = 0x800  # OF
+    # AAM sets SF/ZF/PF from the remainder in AL, independent of AH.
+    flags = (flags & ~0xc4) | (al & 0x80)
+    if al == 0:
+        flags |= 0x40
+    if al.bit_count() % 2 == 0:
+        flags |= 4
+    result["eflags"] = flags
+    return undefined
+
+
 def scalar_result(ins, regs, old=None):
     """Return the full predicted registers, final memory bytes and undefined mask."""
     op = _NAMES.get(ins.mnemonic)
     result = dict(regs, eip=ins.next_ip16)
     if op is None:
         raise UnqualifiedBoundary("Unsupported scalar instruction for data access")
+    if op in _DECIMAL:
+        undefined = _decimal_adjust(op, ins, regs, result)
+        return result, old, undefined
     if op == "NOP" and not ins.op_count:
         return result, old, 0
     if op == "XLATB":

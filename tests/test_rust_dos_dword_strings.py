@@ -139,7 +139,7 @@ def test_zero_count_no_access_even_at_invalid_indexes(machine):
 
 @pytest.mark.parametrize("encoded", [
     "6666a5", "6666a7", "6667a7", "f266a5", "66f2ab", "f366a4", "f36666af",
-    "f3f366ad", "66f266a7", "2666a5", "6766af", "66fc", "66fd",
+    "f3f366ad", "66f266a7", "262e66a5", "6766af", "66fc", "66fd",
 ])
 def test_reject_unqualified_dword_variants(encoded):
     data = bytes.fromhex(encoded)

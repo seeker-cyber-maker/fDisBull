@@ -12,6 +12,7 @@ _OPS = {
     0xAC: "LODSB", 0xAD: "LODSW", 0xFC: "CLD", 0xFD: "STD",
 }
 _DF = 0x400
+_SOURCE_PREFIXES = {0x26: "es", 0x2e: "cs", 0x36: "ss", 0x3e: "ds"}
 
 
 def string_form(data):
@@ -22,6 +23,11 @@ def string_form(data):
     prefix = data[:-1]
     if name in ("CLD", "STD"):
         return (name, 0, None) if not prefix else None
+    sources = [byte for byte in prefix if byte in _SOURCE_PREFIXES]
+    if sources:
+        if len(sources) != 1 or not name.startswith(("MOVS", "CMPS", "LODS")):
+            return None
+        prefix = prefix.replace(bytes(sources), b"", 1)
     width = 1 if name.endswith("B") else 2
     if 0x66 in prefix:
         if width != 2:
@@ -35,7 +41,7 @@ def string_form(data):
     return None
 
 
-def string_plan(session, ins, data, regs, raw, *, max_string_bytes=256):
+def string_plan(session, ins, data, regs, raw, *, max_string_bytes=256, substitution=False):
     """Return ordered access predictions and the complete expected register state."""
     if type(max_string_bytes) is not int or not 1 <= max_string_bytes <= 65535:
         raise ValueError("max_string_bytes must be in 1..65535")
@@ -46,6 +52,9 @@ def string_plan(session, ins, data, regs, raw, *, max_string_bytes=256):
             or ins.mnemonic != getattr(ix.Mnemonic, form[0])):
         raise UnqualifiedBoundary("Unsupported string operation or prefix")
     name, width, repeat = form
+    source = next((_SOURCE_PREFIXES[b] for b in data[:-1] if b in _SOURCE_PREFIXES), None)
+    if ins.segment_prefix != (getattr(ix.Register, source.upper()) if source else ix.Register.NONE):
+        raise UnqualifiedBoundary("String source segment differs from its prefix")
     compare = name.startswith(("CMPS", "SCAS"))
     system = raw.get("system") or {}
     mode = system.get("mode")
@@ -79,10 +88,14 @@ def string_plan(session, ins, data, regs, raw, *, max_string_bytes=256):
         expected["ecx"] &= 0xffff0000
     delta = -size if regs["eflags"] & _DF else size
     operands = []
-    for access, segment, index in (("r", "ds", "esi"), ("w", "es", "edi")):
+    for access, segment, index in (("r", source or "ds", "esi"), ("w", "es", "edi")):
         if (access == "r" and name.startswith(("STOS", "SCAS"))) or (access == "w" and name.startswith("LODS")):
             continue
-        _segment(raw, segment, regs[segment])
+        if substitution or source:
+            from .rust_dos_segments import _check_cache
+            _check_cache(raw, segment, regs[segment])
+        else:
+            _segment(raw, segment, regs[segment])
         start = regs[index] & 0xffff
         # Express even descending accesses as an ascending linear RAM range.
         offset = start if delta > 0 else start - size + width
@@ -90,6 +103,8 @@ def string_plan(session, ins, data, regs, raw, *, max_string_bytes=256):
         if (not 0 <= start + delta <= 0xffff or offset + size > 0x10000
                 or linear < 0x500 or linear + size > 0xa0000):
             raise UnqualifiedBoundary("String operand leaves conventional RAM or wraps a 16-bit offset")
+        if substitution and not session.runtime_base <= linear <= session.runtime_base + session.module_size - size:
+            raise UnqualifiedBoundary("String operand would leave the mapped DOS image")
         if not compare and operands and abs(linear - operands[0]["linear"]) < size:
             raise UnqualifiedBoundary("Overlapping MOVS operands are unsupported")
         if compare:
@@ -141,8 +156,10 @@ def _compare(operands, expected, regs, width, count, delta, prefix):
     expected["eflags"] = flags
     if prefix is not None:
         expected["ecx"] = regs["ecx"] - used
-    for op, source in zip(operands, sources):
-        index = "esi" if op["segment"] == "ds" else "edi"
+    # CMPS can read ES:SI and ES:DI. The operand role selects the
+    # index even when both spans have the same segment.
+    indexes = ("esi", "edi") if len(operands) == 2 else ("edi",)
+    for op, source, index in zip(operands, sources, indexes, strict=True):
         size = used * width
         trim = 0 if delta > 0 else (count - used) * width
         expected[index] = regs[index] + (size if delta > 0 else -size)
