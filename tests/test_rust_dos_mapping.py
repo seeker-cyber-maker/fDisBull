@@ -145,3 +145,45 @@ def test_v86_projection_requires_confirmed_paragraph_base(mapped):
     assert regs["cpu_mode"] == "real"
     system["code32"] = True
     assert mapped.registers()["project_address"] is None
+
+
+@pytest.mark.parametrize("mode", ["real", "v86"])
+@pytest.mark.parametrize("fault", ["stale", "stale_status", "mode", "pc", "wide_ip", "nonparagraph",
+                                    "cs_selector", "cache_width", "code_width", "paging", "vm", "ended"])
+def test_full_stop_requires_compatible_cpu_evidence_before_mapping(mapped, mode, fault):
+    status = mapped.probe.status.return_value
+    status.update(cpu_mode=mode, state_seq=9, stop_seq=7, cs_ip="0500:0100", program="LOOP.COM", icount=11)
+    code = dict(base="00005000", selector="0500", limit="0000FFFF", attr="0093")
+    raw = mapped.probe.registers.return_value
+    raw.update(state_seq=9, stop_seq=7, cr0="00000011" if mode == "v86" else "00000010",
+               eip="00000100", eflags="00020202" if mode == "v86" else "00000202",
+               system=dict(mode=mode, code32=False, segments=dict(cs=code)))
+    assert mapped.registers()["project_address"] == "0x10100"
+    if fault == "stale":
+        raw["stop_seq"] += 1
+    elif fault == "stale_status":
+        status["state_seq"] += 1
+    elif fault == "mode":
+        status["cpu_mode"] = "protected"
+    elif fault == "pc":
+        status["cs_ip"] = "0500:0123"
+    elif fault == "wide_ip":
+        raw["eip"] = "00010100"
+    elif fault == "nonparagraph":
+        code["base"] = "00005001"
+    elif fault == "cs_selector":
+        code["selector"] = "0000"
+    elif fault == "cache_width":
+        code["attr"] = "4093"
+    elif fault == "code_width":
+        raw["system"]["code32"] = True
+    elif fault == "paging":
+        raw["cr0"] = "80000011"
+    elif fault == "vm":
+        raw["eflags"] = "00000202" if mode == "v86" else "00020202"
+    else:
+        status["program"] = ""
+    assert mapped.registers()["project_address"] is None
+    with pytest.raises(ValueError, match="real mode"):
+        mapped.breakpoint("1000:0100")
+    mapped.probe.add_breakpoint.assert_not_called()

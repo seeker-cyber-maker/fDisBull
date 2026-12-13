@@ -2,6 +2,39 @@
 import struct
 
 
+def paragraph_stop(raw, status, mode):
+    """A low IP alone cannot qualify a protected, stale or paged stop."""
+    if (mode not in ("real", "v86") or status.get("paused") is not True
+            or status.get("program") == "" or "cs" not in raw or "ip" not in raw):
+        return False
+    system = raw.get("system") or {}
+    if "icount" not in status and "eip" not in raw:
+        # Minimal 16-bit replies lack the full EIP and instruction counter.
+        if mode == "real":
+            return True
+        try:
+            cs = system["segments"]["cs"]
+            return (system.get("code32") is False and int(cs["base"], 16) == int(raw["cs"], 16) * 16
+                    and int(cs["limit"], 16) == 0xffff)
+        except (TypeError, ValueError, KeyError):
+            return False
+    from .rust_dos_trace import _native_hex
+    from .rust_dos_transfer import _cache, _identity
+
+    try:
+        ip = _native_hex(raw, "ip", 4)
+        cs = _native_hex(raw, "cs", 4)
+        code = _cache(system["segments"]["cs"])
+        return (status["cpu_mode"] == system["mode"] == mode and _identity(status) == _identity(raw)
+                and status["cs_ip"] == f"{cs:04X}:{ip:04X}" and _native_hex(raw, "eip", 8) == ip
+                and system["code32"] is False and not code["attr"] & 0x4000
+                and code["selector"] == cs and code["base"] == cs * 16 and code["limit"] == 0xffff
+                and _native_hex(raw, "cr0", 8) & 0x80000001 == int(mode == "v86")
+                and bool(_native_hex(raw, "eflags", 8) & 0x20000) == (mode == "v86"))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
 class RustDOSImageMixin:
     @staticmethod
     def _runtime_number(value):

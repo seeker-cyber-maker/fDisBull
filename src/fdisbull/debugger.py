@@ -357,7 +357,10 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
     @property
     def script_operations(self):
         from .debug_script import OPERATIONS, ENGINE_OPERATIONS, RUST_DOS_OPERATIONS
-        return (set(OPERATIONS)|{'assert'})-{'write-memory','write-registers'}-set(ENGINE_OPERATIONS)-set(RUST_DOS_OPERATIONS)
+        ops = (set(OPERATIONS)|{'assert'})-{'write-memory','write-registers'}-set(ENGINE_OPERATIONS)-set(RUST_DOS_OPERATIONS)
+        if getattr(self, 'metadata', {}).get('backend', 'dosbox') == 'dosbox':
+            ops.add('step')
+        return ops
 
     """One explicitly owned emulator; closing the project also closes sessions."""
     def __init__(self, project, executable, game_dir, *, version=None,window=False,_on_spawn=None,
@@ -520,6 +523,12 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         return {'run':self.run_id,'version':self.version['id'],'live':True,**result,'mapping':self.metadata,
                 'semantics':contract(self.metadata.get('backend','dosbox')),
                 'native_hooks_available':self.native_hooks_available}
+
+    @timeline_locked
+    def step(self, count=1, *, timeout_ms=30000, mode="into"):
+        """Perform bounded native DOSBox-X debugger steps at a stopped CPU."""
+        from .debug_dos_step import dos_step
+        return dos_step(self, count, timeout_ms, mode)
 
     def _timing(self, enabled=None):
         if not self.rpc.capabilities.get('timing',{}).get('fast_forward'):

@@ -405,6 +405,50 @@ substitutions. `native_stop` retains the original native stop when one was
 observed. `status.stop` can describe an earlier pause after a substitution
 or a later state load after worker execution.
 
+## Step into or over a call
+
+Use `debug-step` on the live run or `step` in a saved route.
+The default `mode` is `into`. For a script shared between native
+DOSBox-X and Rust-DOS, use 1–10,000 ordinary steps or a single
+`over` at a verified, unprefixed near CALL in the original 16-bit
+module. Start without active layers, hooks, histories or held inputs.
+
+```jsonl
+{"id":30,"method":"debug-step","params":{"run":"RUN","mode":"over","timeout_ms":5000}}
+{"id":31,"method":"debug-registers","params":{"run":"RUN"}}
+```
+
+Check `completed`, `steps`, `requested_steps` and `outcome`. A call
+can run many guest instructions in one requested unit. Both adapters
+check the fallthrough PC and stack. This confirms the observed return
+boundary. It cannot identify which RET, if any, the guest used.
+A return that adjusts the stack can remain unconfirmed.
+The [nested-call route](../../tests/test_rust_dos_portable_step.py)
+reaches the same pending store in 18 individual steps and one over.
+An operator breakpoint in the inner call keeps both return words
+on the live stack for inspection.
+
+- [Rust-DOS](../../tests/test_rust_dos_step_over.py) checks the initial
+  native fetch and stopped CPU. Inspect `icount_delta` separately.
+  Qualified cases also include a DOS interrupt, LOOP and repeated
+  strings. A native stop called `breakpoint` can describe the temporary
+  return target. Check `outcome` for a simultaneous operator point.
+  A lost reply or timeout after dispatch can leave a native operation
+  running, so the adapter closes that process without trying again.
+- [DOSBox-X](../../tests/test_dos_step.py) uses a named execution point
+  and normal continuation for the call. It checks removal of that point
+  and preservation of the operator controls. A confirmed timeout pause
+  leaves an inspectable stop. If the guest exits with that point armed,
+  DOSBox-X cannot remove it from the terminated guest. The adapter
+  records the exit and closes the owned emulator.
+
+A script stops if the requested step count was incomplete. A breakpoint,
+watchpoint or hook can coincide with a completed count. The route can
+inspect registers and memory there. To continue in the same route,
+declare the expected outcome on that step, for example
+`{"op":"step","mode":"over","expect":"breakpoint"}`. Use `expect:"step"`
+if only an ordinary completion should pass.
+
 ## Choose a data stop
 
 For broad runs use `debug-watchpoint` or `debug-breakpoint` with

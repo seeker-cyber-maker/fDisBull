@@ -120,7 +120,10 @@ def validate_script(script, *, session=None):
             if not isinstance(step,dict) or not isinstance(step.get('op'),str):
                 raise ValueError('Every step requires an op')
             op = step['op']
-            if 'expect' in step and (op!='run' or step['expect'] not in outcomes):
+            if 'expect' in step and op=='step' and (backend or actual) in (None, 'dosbox', 'rust-dos'):
+                if step['expect'] not in ('step', 'watchpoint', 'breakpoint', 'hook'):
+                    raise ValueError('DOS step expect must be step, watchpoint, breakpoint or hook')
+            elif 'expect' in step and (op!='run' or step['expect'] not in outcomes):
                 raise ValueError('expect must be a supported run outcome for this backend')
             if op=='repeat':
                 if set(step) != {'op','count','steps'}:
@@ -293,6 +296,17 @@ def validate_script(script, *, session=None):
                         if not (isinstance(count, str) and count.startswith('$')):
                             bounded(count, 'trace count', 1, 128 if view == 'layered' else 10000)
                     if op=='step':
+                        if (backend or actual) == 'dosbox-qemu':
+                            raise ValueError('The DOSBox-QEMU transport does not expose portable steps')
+                        if (backend or actual) in (None, 'dosbox', 'rust-dos'):
+                            mode = params.get('mode', 'into')
+                            if mode not in ('into', 'over'):
+                                raise ValueError("DOS step mode must be 'into' or 'over'")
+                            count = params.get('count', 1)
+                            if mode == 'over' and count != 1 and not (isinstance(count, str) and count.startswith('$')):
+                                raise ValueError('DOS step over requires a single unit')
+                            if count is None:
+                                raise ValueError('DOS step count must be a positive integer')
                         for key,limits in (('count',(1,10000)),('timeout_ms',(1,600000))):
                             value=params.get(key)
                             if value is not None and not (isinstance(value,str) and value.startswith('$')):
@@ -384,6 +398,9 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
     started = time.monotonic(); deadline = started+timeout_ms/1000
     results = dict(bindings or {}); records = []; failure = None
     owned_before=set(getattr(session,'_keyboard_leases',{}));keyboard_touched=False
+    # A watch can fire at the exact requested step count. Allow a diagnostic
+    # suffix, but do not advance past that stop without an explicit expectation.
+    operator_stop = None
 
     def resolve(value):
         if isinstance(value,str) and value.startswith('$'):
@@ -402,6 +419,9 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
         record = {'index':index,'op':step['op']}
         prior_input_touched = keyboard_touched
         try:
+            if operator_stop and step['op'] not in ('assert', 'registers', 'memory', 'controls', 'hooks'):
+                raise ValueError('Step reached the requested count at an operator '+operator_stop+
+                                 '. Inspect the stop before continuing with a new request')
             remaining = int((deadline-time.monotonic())*1000)
             if remaining <= 0:
                 raise TimeoutError('Script host-time budget expired')
@@ -449,7 +469,15 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if step['op']=='trace' and not result['metadata']['complete']:
                 raise ValueError('Trace stopped before the requested event count')
             if step['op']=='step' and not result.get('completed'):
+                if result.get('backend') in ('dosbox', 'rust-dos'):
+                    raise ValueError('DOS step interrupted before completion: '+str(result.get('outcome', 'unknown')))
                 raise ValueError('Engine step stopped before the requested instruction boundary count')
+            if step['op']=='step' and result.get('backend') in ('dosbox', 'rust-dos'):
+                outcome = result.get('outcome')
+                if 'expect' in step and outcome != step['expect']:
+                    raise ValueError(f"Step expected {step['expect']}, observed {outcome}")
+                if 'expect' not in step and outcome in ('breakpoint', 'watchpoint', 'hook'):
+                    operator_stop = outcome
             if step['op']=='engine-cycle' and result.get('outcome')!='cycle':
                 raise ValueError('Engine did not reach the requested cycle boundary')
             if _after_step is not None:_after_step(step,result)

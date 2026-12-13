@@ -30,7 +30,7 @@ from .rust_dos_video import RustDOSVideoMixin
 from .rust_dos_rewind import RustDOSRewindMixin
 from .rust_dos_until import RustDOSUntilMixin
 from .rust_dos_trace import RustDOSTraceMixin
-from .rust_dos_image import RustDOSImageMixin
+from .rust_dos_image import RustDOSImageMixin, paragraph_stop
 from .rust_dos_deterministic import RustDOSDeterministicMixin
 from .rust_dos_checkpoints import RustDOSCheckpointsMixin
 from .rust_dos_ranges import NATIVE_WIDTHS, RustDOSRangeMixin
@@ -332,6 +332,12 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "run": True,
             "pause": True,
             "step": True,
+            "step_modes": ["into", "over"],
+            "step_over": {"maximum_count": 1, "modes": ["real", "v86"], "code_bits": 16,
+                          "requires": "quiescent, unpaged, original project instruction",
+                          "units": "requested steps", "native_counter": "icount_delta",
+                          "return_check": "fallthrough with unchanged SS:ESP for CALL and INT",
+                          "timeout": "close on uncertain dispatch, no retry"},
             "screen_text": True,
             "script": True,
             "keyboard_type": True,
@@ -444,17 +450,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         status = self.probe.status()
         system = raw.get("system") or {}
         native_mode = system.get("mode") or raw.get("cpu_mode") or status.get("cpu_mode", "unknown")
-        cpu_mode = native_mode
-        # Preserve the native mode alongside the DOS-compatible mode. Only a
-        # confirmed 16-bit V86 paragraph mapping qualifies for source projection.
-        if native_mode == "v86" and system.get("code32") is False:
-            try:
-                code = system["segments"]["cs"]
-                if (int(code["base"], 16) == int(raw["cs"], 16) * 16
-                        and int(code["limit"], 16) == 0xFFFF):
-                    cpu_mode = "real"
-            except (KeyError, TypeError, ValueError):
-                pass
+        qualified = paragraph_stop(raw, status, native_mode)
+        cpu_mode = "real" if qualified else native_mode
         segments = {
             name: raw.get(name, "0000") for name in ("cs", "ds", "es", "ss", "fs", "gs")
         }
@@ -462,6 +459,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         result.update(
             cpu_mode=cpu_mode,
             native_cpu_mode=native_mode,
+            dos_paragraph_qualified=qualified,
             general={name: "0x" + raw[name] for name in
                      ("eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp") if name in raw},
             segments=segments,
@@ -491,7 +489,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         )
         result["paused"] = status.get("paused")
         result["project_address"] = None
-        if cpu_mode == "real" and "cs" in raw and "ip" in raw:
+        if qualified:
             result["project_address"] = self.project_address({
                 "space": "segmented", "segment": raw["cs"], "offset": raw["ip"]
             })
@@ -578,10 +576,10 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                 raise ValueError("Runtime address is outside 20-bit DOS range")
             return f"{prefix.lower()}:0x{linear:05X}", None
         registers = self.registers()
-        if registers["cpu_mode"] != "real":
-            raise ValueError("Static DOS addresses require real mode")
         if registers["paused"] is not True:
             raise ValueError("Static DOS addresses require a paused guest")
+        if not registers["dos_paragraph_qualified"]:
+            raise ValueError("Static DOS addresses require real mode or a verified V86 paragraph mapping")
         linear, selector = self.project._dos_parse_address(address, cs)
         return self._translate_static(linear, selector, length)
 
@@ -998,6 +996,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         """Emit the shared DOS stop contract alongside the unaltered native observation."""
         from .debug_semantics import normalize_stop
 
+        if operation in ("step", "hook-step"):
+            result.setdefault("mode", "into")
         status = result.get("status") or result
         worker = (result.get("acceleration") or {}).get("worker_stop")
         paused_edit = result.get("last_transition") == "paused_substitution"
@@ -1152,11 +1152,19 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         self._event("pause", status)
         return status
 
-    def step(self, count=1, *, timeout_ms=30000):
+    def step(self, count=1, *, timeout_ms=30000, mode="into"):
         from .debugger import bounded
 
         bounded(count, "count", 1, 1000000)
         bounded(timeout_ms, "timeout_ms", 1, 600000)
+        if type(mode) is not str or mode not in ("into", "over"):
+            raise ValueError("step mode must be into or over")
+        if mode == "over":
+            if count != 1:
+                raise ValueError("Step over requires count=1")
+            from .operation_budget import request_deadline
+            from .rust_dos_step import step_over
+            return step_over(self, request_deadline(self, timeout_ms))
         if getattr(self, "_access_points", None):
             return self._run_access(guest_ms=None, timeout_ms=timeout_ms, fast_forward=False, requested=count)
         initial = self._raw_status()
@@ -1181,6 +1189,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             raise
 
     def _step_native(self, count, *, timeout_ms, if_state_seq=None, start_count=None):
+        deadline = time.monotonic() + timeout_ms / 1000
         try:
             reply = self.probe.step(count, timeout=timeout_ms / 1000, if_state_seq=if_state_seq)
             if reply.get("paused") is not True:
@@ -1192,8 +1201,21 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                 error.add_note(f"Could not confirm pause after step: {cleanup}")
                 self._close_after_error(error)
             raise
+        reason = reply.get("reason")
         result = {**reply, "run": self.run_id, "backend": "rust-dos", "state": "paused",
-                  "completed": reply.get("reason") == "step"}
+                  "outcome": reason, "requested_steps": count, "mode": "into",
+                  "completed": reason == "step", "steps": count if reason == "step" else 0}
+        if reason == "step" and start_count is not None:
+            # Trace collection does its own counter, page and cursor checks.
+            # A public counted step also needs a matching current pause.
+            from .rust_dos_step import verify_into
+            try:
+                status = self.probe.status(timeout=deadline - time.monotonic())
+                verify_into(start_count, count, reply, status)
+            except BaseException as error:
+                self._close_after_error(error)
+                raise
+            result.update(status=status, icount_delta=status["icount"] - start_count)
         if reply.get("reason") in ("watchpoint", "breakpoint"):
             status = self._raw_status()
             if (status.get("paused") is not True

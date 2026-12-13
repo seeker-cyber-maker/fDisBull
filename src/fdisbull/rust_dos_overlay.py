@@ -257,6 +257,6 @@ class RustDOSOverlayMixin:
                       fast_forward_requested=fast_forward, fast_forward_effective=False)
         self._describe_run_stop(result)
         if count is not None:
-            result.update(completed=steps == count, reason=outcome)
+            result.update(completed=steps == count, reason=outcome, requested_steps=count)
         self._execution_event("step" if count is not None else "run", result)
         return result

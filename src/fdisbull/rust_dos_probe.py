@@ -467,6 +467,15 @@ class RustDOSProbe:
             {'count': count, 'timeout_ms': max(1, int(timeout * 1000))},
             timeout=timeout, if_state_seq=if_state_seq)
 
+    def step_over(self, *, timeout, if_state_seq):
+        """One guarded operation. A timeout may leave the program running."""
+        if (type(timeout) not in (float, int) or not math.isfinite(timeout) or timeout <= 0
+                or type(if_state_seq) is not int or not 0 <= if_state_seq < 2**64):
+            raise RustDOSProbeError("Step over needs a positive timeout and an observed state sequence")
+        return self._json_request("POST", "/api/control/step_over",
+                                  {"timeout_ms": max(1, int(timeout * 1000))},
+                                  timeout=timeout, if_state_seq=if_state_seq)
+
     def add_breakpoint(self, addr, *, once=False, timeout=10.0):
         if not isinstance(addr, str) or not addr.strip():
             raise RustDOSProbeError('breakpoint needs an address')

@@ -48,7 +48,7 @@ def test_public_dos_routes_preserve_keywords(tmp_path):
         assert (called, received) == (target, values), method
         required = {k: v for k, v in values.items() if reference.parameters[k].default is Parameter.empty}
         rust.bind(None, **required)
-    assert {"trace_until", "macro", "move", "breakpoint", "run", "memory_snapshot",
+    assert {"trace_until", "step", "macro", "move", "breakpoint", "run", "memory_snapshot",
             "timeline_advance", "restore_experiment", "cpu_delta_rewind", "spatial_action"} <= shared
 
 
@@ -56,6 +56,75 @@ def test_fork_boot_budget_is_selectable():
     args = parser().parse_args(["debug-fork-state", "room.fdb", "entry", "--backend", "rust-dos",
                                 "--executable", "rust-dos", "--game-dir", "game", "--boot-timeout-ms", "30000"])
     assert args.boot_timeout_ms == 30000 and args.backend == "rust-dos"
+
+
+@pytest.mark.parametrize("backend", [None, "rust-dos"])
+def test_portable_step_grammar_rejects_ambiguous_requests(backend):
+    from fdisbull.debug_script import validate_script
+    script = {"format": "fdisbull-script-1", "steps": [
+        {"op": "step"}, {"op": "step", "mode": "over"},
+    ]}
+    if backend:
+        script["backend"] = backend
+    validate_script(script)
+    for fields in ({"mode": "out"}, {"count": 2}, {"count": True}, {"count": None},
+                   {"timeout_ms": False}, {"mode": None}):
+        invalid = {"op": "step", "mode": "over", **fields}
+        with pytest.raises(ValueError):
+            validate_script({**script, "steps": [{"op": "step"}, invalid]})
+
+
+def test_step_is_not_inherited_by_an_unqualified_dos_transport():
+    from fdisbull.debug_script import validate_script
+    from fdisbull.dos_qemu import DOSQemuSession
+    other = object.__new__(DOSQemuSession)
+    other.metadata = {"backend": "dosbox-qemu"}
+    assert "step" not in other.script_operations
+    with pytest.raises(ValueError, match="transport"):
+        validate_script({"format": "fdisbull-script-1", "steps": [{"op": "step"}]}, session=other)
+
+
+@pytest.mark.parametrize("backend,executable", [("dosbox", "FDISBULL_DOSBOX"), ("rust-dos", "RUST_DOS_BIN")])
+def test_foreground_step_over_preserves_the_pending_store(tmp_path, backend, executable):
+    if not os.environ.get(executable):
+        pytest.skip("the selected DOS backend is required")
+    game = tmp_path / "guest"
+    game.mkdir()
+    image = game / "SUM.COM"
+    # 0100 MOV AX,9. 0103 CALL 010b. 0106 MOV [0110],AX. 010b INC AX, RET.
+    image.write_bytes(bytes.fromhex("b80900 e80500 a31001 ebfe 40 c3 909090 0000"))
+    db = tmp_path / "sum.fdb"
+    with Project.create(db, image, image="com") as project:
+        project.analyze()
+    workspace = DebugWorkspace()
+    params = {}
+
+    def request(method, *, ok=True, **args):
+        message = {"id": 5, "method": method, "params": {**params, **args}}
+        reply = respond(json.loads(json.dumps(message)), str(db), workspace)
+        assert reply["ok"] is ok and reply["id"] == 5, reply
+        return reply["result" if ok else "error"]
+
+    try:
+        started = request("debug-launch", backend=backend, executable=os.environ[executable],
+                          game_dir=str(game), deterministic=backend == "rust-dos")
+        params["run"] = started["run"]
+        assert request("debug-step", mode="over", count=2, ok=False)["type"] == "ValueError"
+        assert request("debug-registers")["project_address"] == "0x10100"
+        first = request("debug-step")
+        assert first["completed"] is True and first["mode"] == "into" and first["outcome"] == "step"
+        assert first["steps"] == first["requested_steps"] == 1
+        assert request("debug-registers")["project_address"] == "0x10103"
+        step = request("debug-step", mode="over", timeout_ms=5000)
+        assert step["completed"] is True and step["steps"] == 1 and step["mode"] == "over"
+        before = request("debug-registers")
+        assert before["project_address"] == "0x10106" and int(before["general"]["eax"], 16) & 0xffff == 10
+        assert request("debug-memory", address="1000:0110", length=2)["hex"] == "0000"
+        assert request("debug-step", mode="into")["completed"] is True
+        assert request("debug-memory", address="1000:0110", length=2)["hex"] == "0a00"
+        request("debug-stop")
+    finally:
+        workspace.close()
 
 
 @pytest.mark.skipif(not os.environ.get("RUST_DOS_BIN"), reason="requires RUST_DOS_BIN")

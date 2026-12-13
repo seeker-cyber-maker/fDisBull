@@ -130,6 +130,13 @@ back mounted host files or external services.
   and installed memory from 1 MiB to below 16 MiB with A20 enabled.
   Rebind after a restore. For timed rules, a hook interrupts the run
   before the next tick.
+- **Portable DOS steps.** Use `debug-step` or the script operation `step`.
+  The default is `mode: "into"`. Use one `mode: "over"` at a direct near
+  call in verified 16-bit DOS code. Check `completed`, `steps` and
+  `outcome` before proceeding. A matching return PC and stack establish
+  the boundary only. A callee breakpoint can interrupt the operation.
+  Even a completed count can coincide with an operator stop. Inspect it
+  before resuming, or give the step an explicit `expect` in a saved route.
 - **Portable DOS traces.** To leave the last instruction pending on
   DOSBox-X and Rust-DOS, set `view: "before-last"` on `debug-trace`.
   Check `metadata.trace_window.complete` and `pending_project_address`.

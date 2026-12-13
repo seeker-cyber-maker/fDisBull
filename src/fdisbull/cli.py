@@ -69,7 +69,7 @@ AGENT_SKILLS = {
 }
 
 METHODS = {
-    "debug-step": "Step native or engine instructions with the selected backend contract; run,[count,timeout_ms]",
+    "debug-step": "Step native or engine instructions. DOSBox-X and Rust-DOS accept mode into or a single over; run,[count,timeout_ms,mode]",
     "debug-spectator": "Read or enable the owned watch-only Windows dot-mode viewer; run,[enabled]",
     "debug-spectator-frame": "Capture one native paused Windows frame for the watch-only viewer; run",
     "debug-engine-state": "Read paused engine VM state with its own address context; run",
