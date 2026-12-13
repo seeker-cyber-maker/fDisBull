@@ -16,7 +16,8 @@ from .rust_dos_probe import RustDOSProbeError
 from .rust_dos_strings import string_form, string_plan
 
 
-_SEGMENT_SOURCES = {Code.PUSHW_CS, Code.PUSHW_DS, Code.PUSHW_ES, Code.PUSHW_SS, Code.MOV_RM16_SREG}
+_SEGMENT_SOURCES = {Code.PUSHW_CS, Code.PUSHW_DS, Code.PUSHW_ES, Code.PUSHW_SS,
+                    Code.PUSHW_FS, Code.PUSHW_GS, Code.MOV_RM16_SREG}
 
 
 class LayerConflict(ValueError):
@@ -35,7 +36,7 @@ def _plan_substitution(data, registers, *, session=None, raw=None):
     if ins.code in _SEGMENT_SOURCES:
         if session is None or raw is None:
             raise UnqualifiedBoundary("Execute substitution needs a live segment context")
-    elif segments or ins.mnemonic in (Mnemonic.LDS, Mnemonic.LES):
+    elif segments or ins.mnemonic in (Mnemonic.LDS, Mnemonic.LES, Mnemonic.LFS, Mnemonic.LGS):
         raise UnqualifiedBoundary("Unsupported execute substitution segment operand")
     if session is None and (ins.is_string_instruction or ins.mnemonic in (Mnemonic.CLD, Mnemonic.STD)
                             or ins.is_jmp_far or ins.is_call_far):
@@ -46,13 +47,13 @@ def _plan_substitution(data, registers, *, session=None, raw=None):
     # Iced folds duplicate prefixes. Check each size and segment override
     # before dispatch, restricting 67h to a live explicit scalar operand.
     index = 0
-    while index < len(data) and data[index] in (0x26, 0x2e, 0x36, 0x3e, 0x66, 0x67):
+    while index < len(data) and data[index] in (0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67):
         index += 1
     prefix = data[:index]
     address32 = prefix.count(0x67)
     form = string_form(data) if ins.is_string_instruction else None
     repeat = form is not None and form[2] is not None
-    if (index == len(data) or data[index] in (0x64, 0x65, 0xf0)
+    if (index == len(data) or data[index] == 0xf0
             or (data[index] in (0xf2, 0xf3) and not repeat)
             or prefix.count(0x66) > 1 or address32 > 1
             or index - prefix.count(0x66) - address32 > int(session is not None)

@@ -8,16 +8,36 @@ from .rust_dos_scalar import _put, _read_register, _signed
 from .rust_dos_segments import _check_cache
 
 
-def _bit_operand(session, ins, regs, raw, write, size, delta):
+def _bit_encoding(ins, data, memory):
+    """Check original prefixes shared by explicit shifts and bit operations."""
+    n = 0
+    while n < len(data) and data[n] in (0x26, 0x2e, 0x36, 0x3e, 0x66, 0x67):
+        n += 1
+    wide = data[:n].count(0x66)
+    address32 = data[:n].count(0x67)
+    if (ins.code_size != ix.CodeSize.CODE16 or len(data) != ins.len or n == len(data)
+            or wide > 1 or address32 > int(memory) or n - wide - address32 > int(memory)):
+        raise UnqualifiedBoundary("Unsupported bit or shift encoding or prefix")
+    return data[n], bool(wide), bool(address32)
+
+
+def _bit_operand(session, ins, regs, raw, *, write, size, address32, delta=0):
     memories = list(ix.InstructionInfoFactory().info(ins).used_memory())
     if len(memories) != 1:
         raise UnqualifiedBoundary("Expected one bit operand")
     modes = {ix.OpAccess.READ_WRITE: "rw"} if write else {ix.OpAccess.READ: "r"}
-    operand = _memory_operand(memories[0], modes, regs, raw, byte_delta=delta)
-    if operand["length"] != size:
-        raise UnqualifiedBoundary("Unexpected bit operand width")
-    segment = operand["segment"]
-    _check_cache(raw, segment, regs[segment])
+    operand = _memory_operand(memories[0], modes, regs, raw, scalar32=address32, byte_delta=delta)
+    if operand["length"] != size or address32 != (memories[0].address_size == ix.CodeSize.CODE32):
+        raise UnqualifiedBoundary("Unexpected bit operand or address width")
+    if address32:
+        # A negative bit displacement cannot rescue an out-of-segment
+        # 32-bit base. The shared resolver also checks the selected span.
+        if not 0 <= operand["offset"] - delta <= 0xffff:
+            raise UnqualifiedBoundary("Bit base crosses the DOS segment boundary")
+        operand["address_bits"] = 32
+    else:
+        segment = operand["segment"]
+        _check_cache(raw, segment, regs[segment])
     linear = operand["linear"]
     pc = regs["cs"] * 16 + regs["eip"]
     if write and linear < pc + ins.len and pc < linear + size:
@@ -36,14 +56,10 @@ def bit_plan(session, ins, data, regs, raw):
     write = op in ("BTS", "BTR", "BTC")
     source = 1 if scan else 0
     memory = ins.op_kind(source) == ix.OpKind.MEMORY
-    n = 0
-    while n < len(data) and data[n] in (0x26, 0x2e, 0x36, 0x3e, 0x66):
-        n += 1
-    overrides = data[:n].count(0x66)
-    if (not op or ins.code_size != ix.CodeSize.CODE16 or len(data) != ins.len
-            or data[n:n + 1] != b"\x0f" or overrides > 1 or n - overrides > int(memory)):
+    opcode, wide, address32 = _bit_encoding(ins, data, memory)
+    if not op or opcode != 0x0f:
         raise UnqualifiedBoundary("Unsupported bit encoding or prefix")
-    size = 4 if overrides else 2
+    size = 4 if wide else 2
     delta = 0
     if not scan:
         if ins.op1_kind == ix.OpKind.IMMEDIATE8:
@@ -58,7 +74,8 @@ def bit_plan(session, ins, data, regs, raw):
             if memory:
                 delta = element * size
     if memory:
-        operand, value = _bit_operand(session, ins, regs, raw, write, size, delta)
+        operand, value = _bit_operand(session, ins, regs, raw, write=write, size=size,
+                                       address32=address32, delta=delta)
     else:
         value = _read_register(regs, ins.op_register(source))
 

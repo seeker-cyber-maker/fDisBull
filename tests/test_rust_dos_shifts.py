@@ -109,7 +109,7 @@ def test_cl_destination_uses_original_count():
     assert plan == ([], dict(ecx=0x1234ab18, eflags=0x206, eip=0x102), 0x810)
 
 
-@pytest.mark.parametrize("encoded", ["f3d027", "67d127", "6666d127", "26d1e0", "66d027"])
+@pytest.mark.parametrize("encoded", ["f3d027", "6767d127", "6666d127", "26d1e0", "66d027"])
 def test_rejects_unqualified_prefixes(encoded):
     data = bytes.fromhex(encoded)
     with pytest.raises(UnqualifiedBoundary):

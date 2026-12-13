@@ -66,8 +66,10 @@ _SHIFTS = {ix.Mnemonic.SHL, ix.Mnemonic.SHR, ix.Mnemonic.SAR, ix.Mnemonic.ROL,
 _BITS = {getattr(ix.Mnemonic, name): name for name in ("BT", "BTS", "BTR", "BTC", "BSF", "BSR")}
 
 
-def _offset16(memory, regs, size, table):
+def _offset16(memory, regs, size, table, *, displacement_size=None):
     offset = memory.displacement
+    if displacement_size == 1 and offset >= 0x8000:
+        offset -= 0x10000
     if table and (memory.base != ix.Register.BX or memory.index != ix.Register.AL or size != 1 or offset):
         raise UnqualifiedBoundary("Unexpected XLAT table address")
     for reg in (memory.base, memory.index):
@@ -80,13 +82,17 @@ def _offset16(memory, regs, size, table):
             if reg not in (ix.Register.BX, ix.Register.BP, ix.Register.SI, ix.Register.DI) or memory.scale != 1:
                 raise UnqualifiedBoundary("Unsupported data address register")
             offset += regs[_field(reg)[0]] & 0xffff
+    if displacement_size is not None and not 0 <= offset <= 0xffff:
+        raise UnqualifiedBoundary("Extended segment address would wrap")
     return offset & 0xffff
 
 
-def _offset32(memory, regs):
+def _offset32(memory, regs, *, displacement_size=None):
     # Iced supplies the segment from the base (not the index), including
     # overrides, and the displacement already extended to the address size.
     offset = memory.displacement
+    if displacement_size == 1 and offset >= 0x80000000:
+        offset -= 0x100000000
     if memory.scale not in (1, 2, 4, 8) or memory.index == ix.Register.ESP:
         raise UnqualifiedBoundary("Unsupported 32-bit data index")
     for reg, scale in ((memory.base, 1), (memory.index, memory.scale)):
@@ -97,24 +103,36 @@ def _offset32(memory, regs):
             offset += regs[name] * scale
     # Wrap at the address size, then check the full result against the
     # segment limit. A nonzero high word must never alias a low DOS offset.
+    if displacement_size is not None and not 0 <= offset <= 0xffffffff:
+        raise UnqualifiedBoundary("Extended segment address would wrap")
     return offset & 0xffffffff
 
 
-def _memory_operand(memory, modes, regs, raw, *, table=False, scalar32=False, byte_delta=0):
+def _memory_operand(memory, modes, regs, raw, *, table=False, scalar32=False, byte_delta=0,
+                    displacement_size=None):
     """Resolve one explicit operand using the stopped 16-bit segment cache."""
     size = ix.MemorySizeExt.size(memory.memory_size)
     segment = _NAMES[memory.segment]
     if (memory.access not in modes or size not in (1, 2, 4)
             or memory.vsib_size
-            or segment not in ("ds", "ss", "es", "cs")):
+            or segment not in ("ds", "ss", "es", "cs", "fs", "gs") or segment not in regs):
         raise UnqualifiedBoundary("Unsupported data address, segment, width or access mode")
-    if memory.address_size == ix.CodeSize.CODE16:
-        _segment(raw, segment, regs[segment])
-        offset = _offset16(memory, regs, size, table)
-    elif scalar32 and not table and memory.address_size == ix.CodeSize.CODE32:
+    extended = segment in ("fs", "gs")
+    if extended and (displacement_size is None or table):
+        raise UnqualifiedBoundary("Extended segments require explicit scalar operands")
+    if extended or memory.address_size == ix.CodeSize.CODE32:
         from .rust_dos_segments import _check_cache
         _check_cache(raw, segment, regs[segment])
-        offset = _offset32(memory, regs)
+    else:
+        _segment(raw, segment, regs[segment])
+    # FS and GS support only unambiguous, non-wrapping addresses. For
+    # disp8 the decoder has already sign-extended to the address width.
+    if not extended:
+        displacement_size = None
+    if memory.address_size == ix.CodeSize.CODE16:
+        offset = _offset16(memory, regs, size, table, displacement_size=displacement_size)
+    elif scalar32 and not table and memory.address_size == ix.CodeSize.CODE32:
+        offset = _offset32(memory, regs, displacement_size=displacement_size)
     else:
         raise UnqualifiedBoundary("Unsupported data address size")
     # A bit string can select another word relative to the effective address.
@@ -565,6 +583,8 @@ class RustDOSAccessMixin:
             if segment == "ss":
                 from .rust_dos_stack import check_stack_segment
                 check_stack_segment(actual, regs["ss"])
+            elif segment in ("fs", "gs"):
+                _check_cache(actual, segment, after[segment])
             else:
                 # LDS may change its own source segment. Verify the new
                 # cache, and read the original linear address below.

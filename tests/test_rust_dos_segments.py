@@ -72,10 +72,10 @@ def test_paired_segment_accesses(tmp_path, real_mode):
 
 @pytest.mark.parametrize("machine", [
     bytes.fromhex(code + " ebfe").ljust(0x80, b"\0") for code in (
-        "17", "8ed0", "8ee0", "8ce0", "2e1e", "668cd8", "678e18", "26c407",
+        "17", "8ed0", "668ee0", "668ce0", "2e1e", "668cd8", "678e18", "26c407",
         "8e1effff", "c51efdff", "0fb2067001",
     )
-], indirect=True, ids=["pop-ss", "mov-ss", "load-fs", "store-fs", "cs-push", "wide-mov",
+], indirect=True, ids=["pop-ss", "mov-ss", "wide-load-fs", "wide-store-fs", "cs-push", "wide-mov",
                        "wide-address", "es-les", "word-wrap", "pointer-wrap", "lss"])
 def test_unsupported_segment_forms_preserve_stop(machine):
     machine.breakpoint("1000:0170", access="rw", length=16, view="instruction")

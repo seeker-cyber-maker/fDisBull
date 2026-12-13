@@ -12,7 +12,7 @@ _OPS = {
     0xAC: "LODSB", 0xAD: "LODSW", 0xFC: "CLD", 0xFD: "STD",
 }
 _DF = 0x400
-_SOURCE_PREFIXES = {0x26: "es", 0x2e: "cs", 0x36: "ss", 0x3e: "ds"}
+_SOURCE_PREFIXES = {0x26: "es", 0x2e: "cs", 0x36: "ss", 0x3e: "ds", 0x64: "fs", 0x65: "gs"}
 
 
 def string_form(data):
@@ -91,6 +91,8 @@ def string_plan(session, ins, data, regs, raw, *, max_string_bytes=256, substitu
     for access, segment, index in (("r", source or "ds", "esi"), ("w", "es", "edi")):
         if (access == "r" and name.startswith(("STOS", "SCAS"))) or (access == "w" and name.startswith("LODS")):
             continue
+        if segment not in regs:
+            raise UnqualifiedBoundary("Missing string segment register")
         if substitution or source:
             from .rust_dos_segments import _check_cache
             _check_cache(raw, segment, regs[segment])

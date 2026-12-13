@@ -124,7 +124,7 @@ def test_layer_trace_copies_original_code_without_fetch_or_guest_time(tmp_path):
         assert d.registers()["ax"] == "2211"
 
 
-@pytest.mark.parametrize("code", ["2eaa", "36af", "2e2ef3a4", "f32ef3a7", "64ac", "6526a4", "672eac"])
+@pytest.mark.parametrize("code", ["2eaa", "36af", "2e2ef3a4", "f32ef3a7", "6464ac", "6526a4", "672eac"])
 def test_ignore_no_extra_string_prefixes(code):
     assert string_form(bytes.fromhex(code)) is None
 

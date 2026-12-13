@@ -2,14 +2,13 @@
 
 import iced_x86 as ix
 
-from .rust_dos_access import _field, _memory_operand
+from .rust_dos_access import _field
+from .rust_dos_bits import _bit_encoding, _bit_operand
 from .rust_dos_boundary import UnqualifiedBoundary
-from .rust_dos_stack import check_stack_segment
 
 
 _NAMES = {getattr(ix.Mnemonic, name): name
           for name in ("SHL", "SHR", "SAR", "ROL", "ROR", "RCL", "RCR")}
-_PREFIXES = {0x26, 0x2e, 0x36, 0x3e, 0x66}
 
 
 def _shift_result(op, value, width, count, flags):
@@ -76,15 +75,8 @@ def shift_plan(session, ins, data, regs, raw):
     if op is None:
         return None
     memory = ins.op0_kind == ix.OpKind.MEMORY
-    # Allow only a single useful operand-size or segment override of each kind.
-    index = 0
-    while index < len(data) and data[index] in _PREFIXES:
-        index += 1
-    prefixes = data[:index]
-    if (ins.code_size != ix.CodeSize.CODE16 or len(data) != ins.len or index >= len(data)
-            or data[index] not in (0xc0, 0xc1, 0xd0, 0xd1, 0xd2, 0xd3)
-            or prefixes.count(0x66) > 1 or index - prefixes.count(0x66) > int(memory)
-            or 0x66 in prefixes and not data[index] & 1
+    opcode, wide, address32 = _bit_encoding(ins, data, memory)
+    if (opcode not in (0xc0, 0xc1, 0xd0, 0xd1, 0xd2, 0xd3) or wide and not opcode & 1
             or ins.op_count != 2 or not (memory or ins.op0_kind == ix.OpKind.REGISTER)):
         raise UnqualifiedBoundary("Unsupported shift encoding or prefix")
     if ins.op1_kind == ix.OpKind.IMMEDIATE8:
@@ -95,18 +87,8 @@ def shift_plan(session, ins, data, regs, raw):
         raise UnqualifiedBoundary("Unsupported shift count")
 
     if memory:
-        memories = list(ix.InstructionInfoFactory().info(ins).used_memory())
-        if len(memories) != 1:
-            raise UnqualifiedBoundary("Expected one shift operand")
-        operand = _memory_operand(memories[0], {ix.OpAccess.READ_WRITE: "rw"}, regs, raw)
-        if operand["segment"] == "ss":
-            check_stack_segment(raw, regs["ss"])
-        size = operand["length"]
-        old = bytes.fromhex(session.memory({"space": "linear", "offset": operand["linear"]},
-                                           length=size)["hex"])
-        if len(old) != size:
-            raise UnqualifiedBoundary("Incomplete shift operand")
-        value = int.from_bytes(old, "little")
+        size = 4 if wide else 2 if opcode & 1 else 1
+        operand, value = _bit_operand(session, ins, regs, raw, write=True, size=size, address32=address32)
     else:
         name, shift, size = _field(ins.op0_register)
         mask = (1 << (size * 8)) - 1
@@ -117,7 +99,7 @@ def shift_plan(session, ins, data, regs, raw):
     if not memory:
         expected[name] = (regs[name] & ~(mask << shift)) | (value << shift)
         return [], expected, undefined
-    operand.update(mnemonic=op, before_hex=old.hex(), after_hex=value.to_bytes(size, "little").hex(),
+    operand.update(mnemonic=op, after_hex=value.to_bytes(size, "little").hex(),
                    shift_count=count, masked_count=count & 31)
     if not visit:
         operand["access"] = "none"

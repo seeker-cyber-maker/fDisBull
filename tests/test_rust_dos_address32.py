@@ -123,7 +123,7 @@ def test_distinct_segments(code, segment, offset):
 
 @pytest.mark.parametrize("code", [
     "67678b03", "2667368b03", "6666678b03", "64678b03", "65678b03",
-    "f3678b03", "67d123", "67ff33", "678d03", "67ad", "67d7", "678e03",
+    "f3678b03", "67d1e3", "67ff33", "678d03", "67ad", "67d7", "678e03",
     "2e67a300010000", "67a1ffff0000",
 ])
 def test_other_forms_still_refused(code):

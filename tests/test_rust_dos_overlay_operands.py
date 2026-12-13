@@ -129,11 +129,11 @@ def test_ambiguous_or_unsafe_substitution_is_refused_before_any_edit(tmp_path, m
         monkeypatch.setattr(d.probe, "write_registers", forbidden)
         for patch in (
                 "8ed8", "1f", "c5068001", "c4068001",  # segment loads
-                "8ce0", "668cd8", "2e1e", "678c03",  # FS or prefixed segment source
+                "8ee0", "668cd8", "2e1e", "678c03",  # FS load or prefixed segment source
                 "67678b03", "2667368b03", "6766a3fdff0000", "67a380010100",
                 "67a380020000", "67a305010000", "8c060501", "06",  # outside, self, self, stack
                 "67a380010000", "8c068001",  # guarded destination
-                "67ff33", "67a5", "67d123", "67e2fd", "678bc0"):  # non-scalar or no memory
+                "67ff33", "67a5", "67d1e3", "67e2fd", "678bc0"):  # non-scalar or no memory
             d.layer_patch(patch, "1000:0105", kind="execute", expected_hex="90" * (len(patch) // 2),
                           data_hex=patch)
             if patch in ("67a380010000", "8c068001"):

@@ -123,7 +123,7 @@ def test_register_bit_selection_and_scan(code, initial, index, result, flags, un
 
 
 @pytest.mark.parametrize("code", [
-    "f00fab0f", "f20fa30f", "670fa30f", "66660fb307", "262e0fbc07",
+    "f00fab0f", "f20fa30f", "67670fa30f", "66660fb307", "262e0fbc07",
     "640fa30f", "260fa3c8", "0fba2710", "660fba3f20", "0fbcc0", "660fbdc0",
 ])
 def test_reject_prefixes_excess_immediates_and_undefined_destinations(code):

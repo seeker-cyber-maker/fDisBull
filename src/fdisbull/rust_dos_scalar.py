@@ -227,6 +227,17 @@ def scalar_plan(session, ins, regs, raw, data=None):
             or op == "NOP" and ins.op_count):
         raise UnqualifiedBoundary("Unsupported scalar instruction for data access")
     memories = list(ix.InstructionInfoFactory().info(ins).used_memory())
+    # Check the actual prefix bytes, including an FS or GS override
+    # masked by another segment prefix during instruction decoding.
+    n = 0
+    while data and n < len(data) and data[n] in (0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67):
+        n += 1
+    prefix = data[:n] if data else b""
+    extended = ins.segment_prefix in (ix.Register.FS, ix.Register.GS)
+    if (0x64 in prefix or 0x65 in prefix) and not extended:
+        raise UnqualifiedBoundary("Conflicting scalar segment prefixes")
+    if extended and (not memories or op == "XLATB"):
+        raise UnqualifiedBoundary("Extended segments require an explicit memory operand")
     if not memories:
         expected, _, undefined = scalar_result(ins, regs)
         return [], expected, undefined
@@ -241,18 +252,14 @@ def scalar_plan(session, ins, regs, raw, data=None):
     else:
         modes = {ix.OpAccess.READ_WRITE: "rw"}
     address32 = memories[0].address_size == ix.CodeSize.CODE32
-    if address32:
-        # Restrict 67h to a single explicit scalar operand. Iced folds
-        # redundant prefixes, so check their original bytes as well.
+    if address32 or extended:
         if not data or not any(ins.op_kind(i) == ix.OpKind.MEMORY for i in range(ins.op_count)):
-            raise UnqualifiedBoundary("Expected an explicit 32-bit address")
-        n = 0
-        while n < len(data) and data[n] in (0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67):
-            n += 1
-        prefix = data[:n]
-        if prefix.count(0x67) != 1 or prefix.count(0x66) > 1 or n - prefix.count(0x66) > 2:
+            raise UnqualifiedBoundary("Expected an explicit scalar address")
+        if (prefix.count(0x67) != int(address32) or prefix.count(0x66) > 1
+                or n - prefix.count(0x66) - int(address32) > 1):
             raise UnqualifiedBoundary("Unsupported scalar address prefix")
-    operand = _memory_operand(memories[0], modes, regs, raw, table=op == "XLATB", scalar32=address32)
+    operand = _memory_operand(memories[0], modes, regs, raw, table=op == "XLATB", scalar32=address32,
+                              displacement_size=ins.memory_displ_size)
     if address32:
         operand["address_bits"] = 32
     linear, size = operand["linear"], operand["length"]
