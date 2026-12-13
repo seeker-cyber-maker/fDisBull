@@ -206,16 +206,21 @@ def test_rep_group_rejects_drift_after_temporary_count_limit(machine, monkeypatc
     d.breakpoint("1000:0190", length=9, access="w", view="dosbox-rep")
     original = d._access_transition
 
-    def corrupt_receipt(before, deadline, *, rep_limit, max_string_bytes=256):
+    calls = []
+
+    def corrupt_receipt(before, deadline, *, rep_limit, max_string_bytes=256, view=None):
         assert max_string_bytes == 256  # Partial restarts keep the original operand bound.
-        status, items = original(before, deadline, rep_limit=rep_limit, max_string_bytes=max_string_bytes)
-        if not rep_limit:
+        calls.append((view, rep_limit is not None))
+        status, items = original(before, deadline, rep_limit=rep_limit, max_string_bytes=max_string_bytes, view=view)
+        if rep_limit is None:
+            assert view is None  # The inner transition uses the reduced CX without another restart.
             items[0]["before_hex"] = "00" * items[0]["length"]
         return status, items
 
     monkeypatch.setattr(d, "_access_transition", corrupt_receipt)
     with pytest.raises(UnqualifiedBoundary, match="initial operand prediction"):
         d.run(timeout_ms=5000)
+    assert calls[-2:] == [("dosbox-rep", True), (None, False)]
     assert d.closed and d.probe.returncode is not None
 
 
