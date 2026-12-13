@@ -6,7 +6,7 @@ Ordinary instructions use a checked one-fetch native step.
 """
 import time
 
-from iced_x86 import Decoder, FlowControl, InstructionInfoFactory, Mnemonic, RegisterExt
+from iced_x86 import Code, Decoder, FlowControl, InstructionInfoFactory, Mnemonic, OpKind, RegisterExt
 
 from .memory_search_runtime import _locked
 from .operation_budget import request_deadline
@@ -14,6 +14,9 @@ from .rust_dos_access import _check_result, _instruction_plan, _segment
 from .rust_dos_boundary import UnqualifiedBoundary, _registers, advance, observe
 from .rust_dos_probe import RustDOSProbeError
 from .rust_dos_strings import string_form
+
+
+_SEGMENT_SOURCES = {Code.PUSHW_CS, Code.PUSHW_DS, Code.PUSHW_ES, Code.PUSHW_SS, Code.MOV_RM16_SREG}
 
 
 class LayerConflict(ValueError):
@@ -27,7 +30,12 @@ def _plan_substitution(data, registers, *, session=None, raw=None):
     if ins.is_invalid or ins.len != len(data) or ip + len(data) > 0xffff:
         raise UnqualifiedBoundary("Execute substitution needs one complete instruction")
     segments = any(RegisterExt.is_segment_register(ins.op_register(i)) for i in range(ins.op_count))
-    if segments or ins.mnemonic in (Mnemonic.LDS, Mnemonic.LES):
+    # Segment loads can change hidden caches even when the selector
+    # matches. Only source forms checked by segment_plan are admissible.
+    if ins.code in _SEGMENT_SOURCES:
+        if session is None or raw is None:
+            raise UnqualifiedBoundary("Execute substitution needs a live segment context")
+    elif segments or ins.mnemonic in (Mnemonic.LDS, Mnemonic.LES):
         raise UnqualifiedBoundary("Unsupported execute substitution segment operand")
     if session is None and (ins.is_string_instruction or ins.mnemonic in (Mnemonic.CLD, Mnemonic.STD)
                             or ins.is_jmp_far or ins.is_call_far):
@@ -35,20 +43,26 @@ def _plan_substitution(data, registers, *, session=None, raw=None):
     if session is None and (ins.is_stack_instruction or ins.flow_control == FlowControl.INDIRECT_BRANCH
                             or list(InstructionInfoFactory().info(ins).used_memory())):
         raise UnqualifiedBoundary("Execute substitution needs a live memory context")
-    # Redundant prefixes can hide a size or segment change. Accept only a
-    # single operand-size prefix and a single meaningful data segment.
+    # Iced folds duplicate prefixes. Check each size and segment override
+    # before dispatch, restricting 67h to a live explicit scalar operand.
     index = 0
-    while index < len(data) and data[index] in (0x26, 0x2e, 0x36, 0x3e, 0x66):
+    while index < len(data) and data[index] in (0x26, 0x2e, 0x36, 0x3e, 0x66, 0x67):
         index += 1
     prefix = data[:index]
+    address32 = prefix.count(0x67)
     form = string_form(data) if ins.is_string_instruction else None
     repeat = form is not None and form[2] is not None
-    if (index == len(data) or data[index] in (0x64, 0x65, 0x67, 0xf0)
+    if (index == len(data) or data[index] in (0x64, 0x65, 0xf0)
             or (data[index] in (0xf2, 0xf3) and not repeat)
-            or prefix.count(0x66) > 1 or index - prefix.count(0x66) > int(session is not None)):
+            or prefix.count(0x66) > 1 or address32 > 1
+            or index - prefix.count(0x66) - address32 > int(session is not None)
+            or address32 and (session is None or raw is None or segments
+                              or not any(ins.op_kind(i) == OpKind.MEMORY for i in range(ins.op_count)))):
         raise UnqualifiedBoundary("Unsupported execute substitution prefix")
     try:
         operands, expected, undefined = _instruction_plan(session, ins, data, registers, raw)
+        if address32 and (len(operands) != 1 or operands[0].get("address_bits") != 32):
+            raise UnqualifiedBoundary("Expected one checked 32-bit scalar address")
     except UnqualifiedBoundary as error:
         raise UnqualifiedBoundary(f"Execute substitution refused: {error}") from error
     if any(expected.get(k) != registers.get(k) for k in ("ss", "ds", "es", "fs", "gs")):
@@ -111,6 +125,7 @@ class RustDOSOverlayMixin:
         if not self.runtime_base <= target < self.runtime_base + self.module_size:
             raise UnqualifiedBoundary("Execute substitution would leave the mapped DOS image")
         self._substitution_ranges(before, operands)
+        caches = raw["system"]["segments"]
         seq = before["state_seq"]
         written = 0
         try:
@@ -126,6 +141,11 @@ class RustDOSOverlayMixin:
                 written += op["length"]
             self._checked_cpu_write(seq, changes)
             raw = self.probe.registers()
+            # A register edit may only reload CS for a far transfer. Preserve
+            # the complete cache used for each address and selector source.
+            for name, cache in caches.items():
+                if name not in changes and raw["system"]["segments"].get(name) != cache:
+                    raise RustDOSProbeError("Execute substitution changed a segment cache")
             memory = []
             for op in operands:
                 location = {"space": "linear", "offset": op["linear"]}

@@ -138,7 +138,8 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
         # Until the server confirms strict load, leave the live controls alone.
         epoch = self._runtime_epoch
         try:
-            state = self.load_state(checkpoint["artifact"], expected_sha256=checkpoint["sha256"])
+            state = self.load_state(checkpoint["artifact"], expected_sha256=checkpoint["sha256"],
+                                    expected_layers=document["active_layers"])
             if self.layers()["active"] != document["active_layers"]:
                 raise ValueError("Rust-DOS experiment layer stack differs after restore")
             bindings = {"breakpoints": {}, "hooks": {}}

@@ -77,6 +77,14 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
         # Execute-only patches leave their expected bytes visible in physical RAM.
         return expected | applied
 
+    def _layer_binding(self, native_sha256, active):
+        # Native saves contain physical RAM only. Include both project-local
+        # identities and definition hashes in stack order, even for an empty
+        # stack. This is a consistency check, not an authenticated manifest.
+        layers = [(key, self.project.debug_layer_info(key)["sha256"]) for key in active]
+        payload = json.dumps([native_sha256, layers], separators=(",", ":")).encode("utf-8")
+        return dict(format="fdisbull-rust-dos-layer-binding-1", sha256=hashlib.sha256(payload).hexdigest())
+
     def _checked_layer_snapshot(self):
         state = self._layer_state()
         physical = self._checkpoint_layer_bytes(state)
@@ -117,10 +125,12 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
             metadata["derivation"] = self._state_provenance
         if layers is not None:
             metadata["layer_state"] = layers
-        return dict(data=data, sha256=hashlib.sha256(data).hexdigest(), metadata=metadata,
+        digest = hashlib.sha256(data).hexdigest()
+        metadata["layer_binding"] = self._layer_binding(digest, layers["active"] if layers else [])
+        return dict(data=data, sha256=digest, metadata=metadata,
                     version=self.version["id"], size=len(data))
 
-    def load_state(self, artifact, *, expected_sha256=None):
+    def load_state(self, artifact, *, expected_sha256=None, expected_layers=None):
         project = self.project
         if not hasattr(project, "db"):
             raise ValueError("state loading needs a project database")
@@ -132,13 +142,14 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
             raise ValueError("State must belong to the selected project version")
         if expected_sha256 is not None and row["sha256"] != expected_sha256:
             raise ValueError("Rust-DOS checkpoint changed before fork")
-        result = self._restore_native_checkpoint(dict(data=bytes(row["data"]), sha256=row["sha256"],
-                                                      version=row["version"], metadata=json.loads(row["metadata"])))
+        checkpoint = dict(data=bytes(row["data"]), sha256=row["sha256"],
+                          version=row["version"], metadata=json.loads(row["metadata"]))
+        result = self._restore_native_checkpoint(checkpoint, expected_layers=expected_layers)
         result.update(artifact=artifact)
         self._event("load-state", result)
         return result
 
-    def _restore_native_checkpoint(self, checkpoint):
+    def _restore_native_checkpoint(self, checkpoint, *, expected_layers=None):
         self._check_checkpoint_guards()
         if checkpoint.get("version") != self.version["id"]:
             raise ValueError("State must belong to the selected project version")
@@ -163,6 +174,18 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
             raise ValueError("Rust-DOS checkpoint has no mounted file evidence. Save a new checkpoint")
         if "layer_state" in metadata:
             self._checkpoint_layer_bytes(metadata["layer_state"])
+        active = metadata.get("layer_state", {}).get("active", [])
+        if expected_layers is not None and active != expected_layers:
+            raise ValueError("Rust-DOS checkpoint layer order differs from expected_layers")
+        binding = "legacy-unbound"
+        if "layer_binding" in metadata:
+            if metadata["layer_binding"] != self._layer_binding(checkpoint["sha256"], active):
+                raise ValueError("Rust-DOS checkpoint layer binding mismatch")
+            binding = "matched"
+        elif active and expected_layers is None:
+            # Native RAM cannot identify the order of execute-only layers.
+            # A legacy experiment records its order outside the checkpoint.
+            raise ValueError("Legacy Rust-DOS checkpoint with active layers requires independent expected_layers")
         with self._cpu_delta_full_load(), tempfile.TemporaryDirectory(prefix="fdisbull-rust-dos-state-") as directory:
             path = Path(directory) / "state.sav"
             path.write_bytes(data)
@@ -193,7 +216,7 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
         self._cpu_delta_loaded(metadata.get("delta_experiment"))
         result.update(run=self.run_id, backend="rust-dos", disk_restore=False,
                       check_files=True, mounted_files=media, program_exit_armed=True,
-                      breakpoints_cleared=True, input_leases_cleared=True)
+                      breakpoints_cleared=True, input_leases_cleared=True, layer_binding=binding)
         return result
 
 

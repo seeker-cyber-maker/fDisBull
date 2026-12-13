@@ -28,7 +28,13 @@ def _native(session, before, deadline):
     if (page.get("state_seq") != status.get("state_seq")
             or any(type(page.get(k)) is not int for k in ("state_seq", "stop_seq", "next"))):
         raise UnqualifiedBoundary("Native layer trace page changed before observation")
-    after = _registers(step["registers"])
+    # Server-side step registers supply the change list. Confirm the
+    # entire stopped endpoint before recording it or substituting there.
+    stopped = session.probe.registers()
+    after = _registers(stopped)
+    if (any(stopped.get(k) != status[k] for k in ("state_seq", "stop_seq"))
+            or not isinstance(step.get("registers"), dict) or _registers(step["registers"]) != after):
+        raise UnqualifiedBoundary("Layer trace native endpoint differs from stopped CPU")
     changes = {k: v for k, v in after.items() if v != before["registers"][k]}
     return status, step, page, changes
 

@@ -131,7 +131,7 @@ def test_other_forms_still_refused(code):
         _plan(code)
 
 
-def test_execute_substitution_still_refused():
+def test_execute_substitution_requires_live_segment_context():
     from fdisbull.rust_dos_overlay import _plan_substitution
     with pytest.raises(UnqualifiedBoundary, match="prefix"):
         _plan_substitution(bytes.fromhex("678b03"), {"eip": 0x100}, session=object())
