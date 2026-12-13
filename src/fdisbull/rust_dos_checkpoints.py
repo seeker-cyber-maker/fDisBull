@@ -10,6 +10,57 @@ from .anchor_stones import AnchorStoneSessionMixin
 from .code_layers import groups
 from .rust_dos_edits import _edit_address, register_plan
 from .rust_dos_probe import RustDOSProbeError, RustDOSStateConflict
+from .rust_dos_boundary import _registers
+from .rust_dos_trace import _native_hex
+from .rust_dos_transfer import _cache, _extended_system, _identity, _u64
+
+
+def _protected_cpu(probe, receipt):
+    """Bind one protected CPU observation to this local native save/load stop.
+
+    Exclude operation and stop IDs from the portable comparison. CS is a
+    selector here. The raw guest PC does not identify a DOS project address.
+    """
+    try:
+        status = probe.status()
+        mode = status["cpu_mode"]
+        if mode in ("real", "v86"):
+            if "state_seq" in receipt and status["state_seq"] != receipt["state_seq"]:
+                raise RustDOSProbeError("Checkpoint state changed before mode readback")
+            return None
+        if mode != "protected" or status["paused"] is not True:
+            raise RustDOSProbeError("Unconfirmed protected checkpoint mode or pause")
+        stop = _identity(receipt)
+        raw = probe.registers()
+        regs = _registers(raw)
+        system = raw["system"]
+        segments = {name: _cache(system["segments"][name]) for name in ("cs", "ss", "ds", "es", "fs", "gs")}
+        cr0 = _native_hex(raw, "cr0", 8)
+        eip = regs["eip"]
+        digits = 8 if eip > 0xffff else 4
+        ns = status["activity"]["emulated_ns"]
+        if (_identity(status) != stop or _identity(raw) != stop or system["mode"] != mode
+                or not (cr0 & 1) or regs["eflags"] & 0x20000
+                or system["code32"] is not bool(segments["cs"]["attr"] & 0x4000)
+                or any(cache["selector"] != regs[name] for name, cache in segments.items())
+                or _native_hex(raw, "ip", 4) != eip & 0xffff
+                or status["cs_ip"] != f'{regs["cs"]:04X}:{eip:0{digits}X}'
+                or not _u64(status["icount"]) or not isinstance(status["program"], str)
+                or not _u64(ns) or not _u64(receipt["header"]["emulated_ns"])
+                or receipt["header"]["emulated_ns"] != ns):
+            raise RustDOSProbeError("Inconsistent protected checkpoint CPU or clock")
+        current = probe.status()
+        if (_identity(current) != stop or current["paused"] is not True
+                or current["activity"]["emulated_ns"] != ns
+                or any(current[key] != status[key] for key in ("cpu_mode", "program", "cs_ip", "icount"))):
+            raise RustDOSProbeError("Protected checkpoint changed during readback")
+        return dict(cpu_mode=mode, program=status["program"], cs_ip=status["cs_ip"],
+                    icount=status["icount"], guest_ns=ns, registers=regs, segments=segments,
+                    cr0=cr0, paging_enabled=bool(cr0 & 0x80000000), system=_extended_system(system))
+    except RustDOSProbeError:
+        raise
+    except (KeyError, AttributeError, TypeError, ValueError) as error:
+        raise RustDOSProbeError("Invalid protected checkpoint observation") from error
 
 
 class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
@@ -77,13 +128,18 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
         # Execute-only patches leave their expected bytes visible in physical RAM.
         return expected | applied
 
-    def _layer_binding(self, native_sha256, active):
+    def _layer_binding(self, native_sha256, active, protected_cpu=None):
         # Native saves contain physical RAM only. Include both project-local
         # identities and definition hashes in stack order, even for an empty
-        # stack. This is a consistency check, not an authenticated manifest.
+        # stack. Version 2 also binds the protected CPU evidence. The digest
+        # checks consistency only. It does not authenticate the metadata.
         layers = [(key, self.project.debug_layer_info(key)["sha256"]) for key in active]
-        payload = json.dumps([native_sha256, layers], separators=(",", ":")).encode("utf-8")
-        return dict(format="fdisbull-rust-dos-layer-binding-1", sha256=hashlib.sha256(payload).hexdigest())
+        fields = [native_sha256, layers]
+        if protected_cpu is not None:
+            fields.append(protected_cpu)
+        payload = json.dumps(fields, separators=(",", ":"), sort_keys=True, allow_nan=False).encode("utf-8")
+        version = 2 if protected_cpu is not None else 1
+        return dict(format=f"fdisbull-rust-dos-layer-binding-{version}", sha256=hashlib.sha256(payload).hexdigest())
 
     def _checked_layer_snapshot(self):
         state = self._layer_state()
@@ -112,6 +168,9 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
             if reply.get("saved") != str(path) or reply.get("error"):
                 raise RustDOSProbeError("Rust-DOS did not confirm the checkpoint save")
             media = self._checked_drive(reply)
+            protected_cpu = _protected_cpu(self.probe, reply)
+            if protected_cpu is not None and layers is not None:
+                raise RustDOSProbeError("Protected checkpoints cannot retain DOS layers")
             with path.open("rb") as stream:
                 data = stream.read() if max_bytes is None else stream.read(max_bytes + 1)
         if not data:
@@ -126,7 +185,9 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
         if layers is not None:
             metadata["layer_state"] = layers
         digest = hashlib.sha256(data).hexdigest()
-        metadata["layer_binding"] = self._layer_binding(digest, layers["active"] if layers else [])
+        if protected_cpu is not None:
+            metadata["protected_cpu"] = protected_cpu
+        metadata["layer_binding"] = self._layer_binding(digest, layers["active"] if layers else [], protected_cpu)
         return dict(data=data, sha256=digest, metadata=metadata,
                     version=self.version["id"], size=len(data))
 
@@ -177,9 +238,14 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
         active = metadata.get("layer_state", {}).get("active", [])
         if expected_layers is not None and active != expected_layers:
             raise ValueError("Rust-DOS checkpoint layer order differs from expected_layers")
+        protected_cpu = metadata.get("protected_cpu")
+        if "protected_cpu" in metadata and (
+                not isinstance(protected_cpu, dict) or protected_cpu.get("cpu_mode") != "protected"
+                or "layer_binding" not in metadata or "layer_state" in metadata):
+            raise ValueError("Invalid protected CPU binding or DOS layers on protected checkpoint")
         binding = "legacy-unbound"
         if "layer_binding" in metadata:
-            if metadata["layer_binding"] != self._layer_binding(checkpoint["sha256"], active):
+            if metadata["layer_binding"] != self._layer_binding(checkpoint["sha256"], active, protected_cpu):
                 raise ValueError("Rust-DOS checkpoint layer binding mismatch")
             binding = "matched"
         elif active and expected_layers is None:
@@ -193,6 +259,14 @@ class RustDOSCheckpointsMixin(AnchorStoneSessionMixin):
                 result = self.probe.load_state(path, strict_match=True)
                 if self._checked_drive(result) != media or result.get("differences"):
                     raise RustDOSProbeError("Rust-DOS checkpoint file evidence mismatch")
+                observed = _protected_cpu(self.probe, result)
+                if protected_cpu is not None and observed != protected_cpu:
+                    raise RustDOSProbeError("Protected checkpoint CPU readback mismatch")
+                if observed is not None:
+                    if active:
+                        raise RustDOSProbeError("Protected checkpoint cannot restore DOS layers")
+                    result.update(protected_cpu=observed,
+                                  protected_cpu_readback="matched" if protected_cpu else "legacy-unverified")
                 # Native restore clears breakpoints, watchpoints and remote input.
                 # Do not send releases from the previous timeline into the new one.
                 self._runtime_epoch = uuid.uuid4().hex

@@ -28,6 +28,57 @@ def _real_snapshot(status, raw):
                 code32=system["code32"], base=code["base"], limit=code["limit"])
 
 
+def _protected_snapshot(status, raw):
+    """Observe PE, VM, CS and paging at the paused boundary before one native fetch."""
+    from .rust_dos_boundary import _registers
+
+    try:
+        system = raw["system"]
+        code = system["segments"]["cs"]
+        if (status.get("paused") is not True or status.get("cpu_mode") != "protected"
+                or any(type(raw.get(k)) is not int or raw[k] != status[k]
+                       for k in ("state_seq", "stop_seq"))):
+            raise ValueError("Different protected stop")
+        snapshot = dict(registers=_registers(raw), icount=status["icount"], cs_ip=status["cs_ip"],
+                        state_seq=status["state_seq"], stop_seq=status["stop_seq"], mode=system["mode"],
+                        code32=system["code32"], cpl=system["cpl"], cr0=raw["cr0"],
+                        cr3=system["cr3"], cr4=system["cr4"],
+                        cs={key: code[key] for key in ("selector", "attr", "base", "limit")})
+        _protected_context(snapshot, dict(raw, code32=system["code32"], icount=status["icount"]))
+        return snapshot
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise RustDOSProbeError("Unverified protected-mode stop or system registers") from exc
+
+
+def _protected_context(snapshot, entry):
+    """Bind the full fetch PC and registers to one independently observed protected stop."""
+    from .rust_dos_boundary import _registers
+
+    regs = _registers(entry)
+    pc = regs["eip"]
+    width = 8 if pc > 0xffff else 4
+    code = {k: _native_hex(snapshot["cs"], k, n)
+            for k, n in (("selector", 4), ("attr", 4), ("base", 8), ("limit", 8))}
+    cr0 = _native_hex(snapshot, "cr0", 8)
+    # PE may be set before the first far jump reloads the old 16-bit CS
+    # cache. Never turn that transient selector into a DOS paragraph.
+    if (snapshot.get("mode") != "protected" or not cr0 & 1 or regs["eflags"] & 0x20000
+            or type(snapshot.get("cpl")) is not int or not 0 <= snapshot["cpl"] <= 3
+            or any(type(snapshot.get(k)) is not int or snapshot[k] < 0
+                   for k in ("state_seq", "stop_seq", "icount"))
+            or snapshot.get("cs_ip") != f'{regs["cs"]:04X}:{pc:0{width}X}'
+            or snapshot.get("code32") is not bool(code["attr"] & 0x4000)
+            or entry.get("code32") is not snapshot["code32"] or code["selector"] != regs["cs"]
+            or _native_hex(entry, "ip", 4) != pc & 0xffff or pc > code["limit"]
+            or type(entry.get("icount")) is not int or entry["icount"] != snapshot["icount"]
+            or snapshot.get("registers") != regs or any(type(v) is not int for v in snapshot["registers"].values())
+            or entry.get("real_boundary") is not None):
+        raise ValueError("Protected trace projection differs from the paired stop")
+    return dict(cpu_mode="protected", code_bits=32 if snapshot["code32"] else 16, cpl=snapshot["cpl"],
+                paging_enabled=bool(cr0 & 0x80000000), cr0=cr0, cr3=_native_hex(snapshot, "cr3", 8),
+                cr4=_native_hex(snapshot, "cr4", 8), cs=code)
+
+
 def _qualified_real(entry):
     # In particular a cleared VM bit alone does not establish real mode.
     from .rust_dos_boundary import _registers
@@ -46,7 +97,7 @@ def _qualified_real(entry):
 
 def _dos_pc(entry):
     # Never extrapolate the launch mode across interrupts or mode switches.
-    if entry.get("code32") is not False:
+    if entry.get("protected_boundary") is not None or entry.get("code32") is not False:
         return None
     for key, width in (("cs", 4), ("ip", 4), ("eip", 8), ("eflags", 8)):
         value = entry.get(key)
@@ -94,6 +145,23 @@ class RustDOSTraceMixin:
                      static_bytes_verified=False,
                      observation=dict(registers_stage="before-instruction",
                                       instruction_completed=None, evidence="native fetch"))
+        if entry.get("protected_boundary") is not None:
+            try:
+                context = _protected_context(entry["protected_boundary"], entry)
+                code = bytes.fromhex(entry["bytes"])
+                bits = context["code_bits"]
+                ip = _native_hex(entry, "eip", 8)
+                ins = Decoder(bits, code, ip=ip).decode()
+                if not 1 <= len(code) <= 15 or ins.is_invalid or ins.len != len(code) or (
+                        ip + len(code) - 1 > context["cs"]["limit"]):
+                    raise ValueError("Invalid protected fetch extent")
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise RustDOSProbeError("Protected trace projection differs from native evidence") from exc
+            address = dict(space="segmented", segment=entry["cs"], offset=entry["eip"])
+            entry.update(address=address, address_context=context, cpu_mode="protected",
+                         code_bits=bits, execution_bytes=code.hex())
+            identity["runtime_address"] = address
+            return "protected-unmapped"
         pc = _dos_pc(entry)
         if pc is None:
             return "unqualified-mode-or-pc"
@@ -155,8 +223,8 @@ class RustDOSTraceMixin:
             prefix = count - 1 if view == "before-last" else count
             if not prefix:
                 step, raw = self._empty_trace_prefix()
-            elif getattr(self, "real_mode", False):
-                step, raw = self._record_real_fetches(prefix, deadline)
+            elif getattr(self, "real_mode", False) or self._raw_status().get("cpu_mode") == "protected":
+                step, raw = self._record_stopped_fetches(prefix, deadline)
             else:
                 step, raw = self._record_fetches(prefix, deadline)
             pending = self._pending_instruction(step, raw, prefix) if view == "before-last" else None
@@ -204,7 +272,7 @@ class RustDOSTraceMixin:
                 raise RustDOSProbeError("Nonconsecutive native trace before pending instruction")
         return dict(current, native_fetch=False)
 
-    def _record_real_fetches(self, count, deadline):
+    def _record_stopped_fetches(self, count, deadline):
         """Join individually guarded pages while preserving a single request deadline."""
         entries = []
         step = None
@@ -216,7 +284,7 @@ class RustDOSTraceMixin:
                     or page["count"] != len(page["entries"]) or page["count"] > 1
                     or (next_sequence is not None and page["next"] != next_sequence + page["count"])
                     or any(page.get(k) != step.get(k) for k in ("state_seq", "stop_seq"))):
-                raise RustDOSProbeError("Invalid native real-mode trace page")
+                raise RustDOSProbeError("Invalid native single-step trace page")
             next_sequence = page["next"]
             entries.extend(page["entries"])
             if (page["dropped"] or page["truncated"] or not page["count"]
@@ -237,8 +305,12 @@ class RustDOSTraceMixin:
             raise RustDOSProbeError("Existing native trace or unverified paused state")
         if previous and any(previous.get(k) != status.get(k) for k in ("state_seq", "stop_seq", "icount")):
             raise RustDOSProbeError("Paused stop changed between native trace pages")
-        boundary = None
-        if getattr(self, "real_mode", False) and status.get("cpu_mode") == "real":
+        boundary = protected = None
+        if status.get("cpu_mode") == "protected":
+            if count != 1:
+                raise RustDOSProbeError("Protected traces require individual paused boundaries")
+            protected = _protected_snapshot(status, self.probe.registers())
+        elif getattr(self, "real_mode", False) and status.get("cpu_mode") == "real":
             boundary = _real_snapshot(status, self.probe.registers())
         # A counted trace stops recording only. Guard both arm and counted
         # execution against the same paused state. Even a lost arm reply may
@@ -283,7 +355,19 @@ class RustDOSTraceMixin:
         for entry in raw["entries"]:
             if not isinstance(entry, dict):
                 raise RustDOSProbeError("Rust-DOS returned invalid trace entries")
-            entry.pop("real_boundary", None)
+            for key in ("real_boundary", "protected_boundary", "cpu_mode", "code_bits", "address",
+                        "address_context", "execution_bytes", "expected_runtime_bytes", "branch"):
+                entry.pop(key, None)
+        if protected and raw["entries"]:
+            if (step.get("reason") == "step" and (type(step.get("icount")) is not int
+                    or step["icount"] != protected["icount"] + 1)):
+                raise RustDOSProbeError("Protected trace step does not follow its paused boundary")
+            fetch = raw["entries"][0]
+            try:
+                _protected_context(protected, fetch)
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise RustDOSProbeError("Protected native fetch differs from the paused boundary") from exc
+            fetch["protected_boundary"] = protected
         if boundary and raw.get("entries"):
             raw["entries"][0]["real_boundary"] = boundary
         return step, raw
@@ -303,6 +387,8 @@ class RustDOSTraceMixin:
         counts = Counter()
         for index, entry in enumerate(events):
             following = events[index + 1] if index + 1 < len(events) else None
+            if entry.get("protected_boundary") is not None and raw.get("collection") != "single-step-pages":
+                raise RustDOSProbeError("Unpaired protected trace boundary")
             entry["projection"] = self._project_trace_entry(entry, following)
             counts[entry["projection"]] += 1
         result = {"mapping": trace_mapping(self.metadata),
@@ -397,9 +483,13 @@ def event_document(project, document, mapping):
         following = entries[index + 1] if index + 1 < len(entries) else None
         # Recompute from per-fetch registers and bytes, including loader fixups.
         fetch = {key: raw.get(key) for key in (
-            "cs", "ip", "eip", "code32", "eflags", "bytes", "icount", "real_boundary",
+            "cs", "ip", "eip", "code32", "eflags", "bytes", "icount", "real_boundary", "protected_boundary",
             "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "ds", "es", "ss", "fs", "gs")}
         projection = image._project_trace_entry(fetch, following)
+        if projection == "protected-unmapped" and (native.get("collection") != "single-step-pages"
+                or any(raw.get(k) != fetch.get(k) for k in (
+                    "address", "address_context", "cpu_mode", "code_bits", "project_segmented_address"))):
+            raise ValueError("Protected trace projection differs from observed address context")
         if (raw.get("projection") != projection or raw.get("identity") != fetch["identity"]
                 or raw.get("static_bytes_verified") is not fetch["static_bytes_verified"]
                 or raw.get("project_address") != fetch["project_address"]
@@ -420,7 +510,7 @@ def event_document(project, document, mapping):
                            cpu_mode=fetch.get("cpu_mode"), code_bits=fetch.get("code_bits"),
                            project_address=fetch["project_address"] if verified else None,
                            static_bytes_verified=verified, observation=observation,
-                           execution_bytes=fetch.get("execution_bytes")))
+                           address_context=fetch.get("address_context"), execution_bytes=fetch.get("execution_bytes")))
     return dict(version=document["version"], mapping=mapping, run=document["run"],
                 observation_contract=document["observation_contract"], events=events,
                 requested_count=document.get("requested_count"),
