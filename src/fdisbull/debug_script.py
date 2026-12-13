@@ -63,6 +63,14 @@ OPERATIONS = {
 }
 
 
+def _check_hook_expectation(step, params, *, allow_references=False):
+    if step['op'] != 'run' or step.get('expect') != 'hook':
+        return
+    stop = params.get('stop_on_hook')
+    if stop is not True and not (allow_references and isinstance(stop, str) and stop.startswith('$')):
+        raise ValueError('A run expecting a hook requires stop_on_hook=true')
+
+
 def validate_script(script, *, session=None):
     from .debugger import DebugSession
     if (not isinstance(script,dict) or not {'format','steps'}<=set(script)
@@ -103,7 +111,7 @@ def validate_script(script, *, session=None):
             owner=ScummVMAGISession
     outcomes={'breakpoint','watchpoint','guest_time','timeout','exited','pause'}
     if (backend or actual) in (None, 'dosbox', 'dosbox-qemu'):
-        outcomes |= {'guest_exit', 'guest_tsr'}
+        outcomes |= {'guest_exit', 'guest_tsr', 'hook'}
     if (backend or actual)=='rust-dos':
         outcomes={'breakpoint','watchpoint','guest_time','timeout','pause',
                   'program_exit','guest_exit','guest_tsr','hook','instruction_budget','layer_conflict'}
@@ -125,6 +133,7 @@ def validate_script(script, *, session=None):
                     raise ValueError('DOS step expect must be step, watchpoint, breakpoint or hook')
             elif 'expect' in step and (op!='run' or step['expect'] not in outcomes):
                 raise ValueError('expect must be a supported run outcome for this backend')
+            _check_hook_expectation(step, step, allow_references=True)
             if op=='repeat':
                 if set(step) != {'op','count','steps'}:
                     raise ValueError('repeat requires count and steps')
@@ -431,6 +440,7 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if remaining <= 0:
                 raise TimeoutError('Script host-time budget expired')
             params = resolve({k:v for k,v in step.items() if k not in ('op','as','expect')})
+            _check_hook_expectation(step, params)
             if step['op'] in ('run','memory-rule-run','trace','trace-until','step','engine-cycle','rewind-record','delta-record','frame-advance','timeline-advance','timeline-rewind','wait','scene-wait','scene-click','scene-act','macro','move','proof-check','spatial-action'):
                 requested=params.get('timeout_ms')
                 if requested is None:requested=remaining

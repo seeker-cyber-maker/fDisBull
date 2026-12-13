@@ -235,7 +235,7 @@ METHODS = {
     "debug-capture-code": "Save a temporal code view as an immutable project artifact; run,address,[cs,length,view,name]",
     "debug-branch": "Invert or force an observed 16-bit Jcc using an execution layer; run,name,address,[mode,activate]",
     "debug-cave": "Create an execution-only code cave with normalized far return; run,name,address,code_hex,return_to,[activate]",
-    "debug-hook": "Attach bounded declarative actions to a breakpoint; run,address,actions,[once,max_hits,cs,access,length]",
+    "debug-hook": "Attach bounded declarative actions to a breakpoint. On DOS, use debug-run with stop_on_hook=true to inspect stop.causing_instruction and stop.resume_pc after a redirect; run,address,actions,[once,max_hits,cs,access,length]",
     "debug-hooks": "Inspect active breakpoint actions and hit counts; run",
     "debug-delete-hook": "Remove an owned hook and its native breakpoints; run,hook",
     "debug-breakpoint": "Translate an execution or data access breakpoint. Rust-DOS views instruction, layered, dosbox-rep, rep-element and rep-boundary check x, r, w or rw. The instruction view accepts max_steps 1..10000 and max_string_bytes 1..65535; run,address,[cs,access,length,view,rep_boundaries,max_steps,max_string_bytes]",

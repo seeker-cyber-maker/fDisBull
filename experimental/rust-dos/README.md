@@ -34,8 +34,8 @@ database outside the mount. Changing SQLite files can otherwise invalidate
 a restore.
 
 During long traces the adapter can reuse one idle HTTP/1.1 connection
-per emulator. A pause can still interrupt an outstanding wait through
-a separate connection. The [transport checks](../../tests/test_rust_dos_keepalive.py)
+per emulator. A pause request can use a separate connection while
+another reply is pending. The [transport checks](../../tests/test_rust_dos_keepalive.py)
 cover stale sockets, incomplete replies, deadlines and shutdown. The
 client replaces a known closed socket before dispatch. If a reply goes
 missing after a step, edit or input request, delivery can be uncertain.
@@ -781,6 +781,14 @@ native controls, tracing or layer changes.
   register edits. Use `stop_on_hook: true` to inspect the result before
   resuming. A hook cannot claim an existing operator point. Screenshot
   hooks can temporarily suspend selected layers and require a fresh draw.
+
+  To inspect a redirect in a [saved script on either DOS debugger](../../tests/test_rust_dos_portable_hook.py),
+  use `{"op":"run","stop_on_hook":true,"expect":"hook"}`. Compare
+  `stop.causing_instruction` with `stop.resume_pc`. An execution hook
+  records the original breakpoint and can leave the guest paused at
+  a different instruction. Consult `hook_hits` for each action and
+  read the current registers before continuing. A missing readback
+  leaves the resume PC unknown.
 - `debug-save-experiment`, `debug-restore-experiment` and
   `debug-compare-experiment` combine a checkpoint with native controls,
   hook hit counts, an optional script and aligned observations. The

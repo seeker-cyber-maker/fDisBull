@@ -1014,7 +1014,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
 
     def _execution_event(self, operation, result):
         """Emit the shared DOS stop contract alongside the unaltered native observation."""
-        from .debug_semantics import normalize_stop
+        from .debug_semantics import after_dos_hooks, normalize_stop
 
         if operation in ("step", "hook-step"):
             result.setdefault("mode", "into")
@@ -1045,7 +1045,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         if result.get("hook_hits"):
             # Actions may have edited the PC. The trigger belongs to the
             # pre-action stop that the hook saw, even after a redirect.
-            result["stop"]["after_hooks_pc"] = pc
+            result["stop"] = after_dos_hooks(result["stop"], pc)
         self._event(operation, result)
 
     def run(

@@ -75,6 +75,10 @@ def normalize_stop(backend,native,*,outcome,stopped_pc=None):
     access=native.get('data_access')
     watch=bool(access) or native.get('kind')=='watchpoint'
     trigger='watchpoint' if watch else outcome
+    if dos and outcome=='hook' and not watch and native.get('kind')=='breakpoint':
+        # The hook is the reason for returning control to the caller.
+        # Its execution breakpoint still identifies the pending instruction.
+        trigger='breakpoint'
     stage='stopped; stage unknown';completed=None;cause=None
     if dos and access:
         # The pending access is consumed at the next normal-core check. REP
@@ -85,21 +89,32 @@ def normalize_stop(backend,native,*,outcome,stopped_pc=None):
         stage='before-instruction';completed=False;cause=native.get('address')
     elif trigger=='breakpoint':
         stage='before-instruction';completed=False;cause=native.get('address')
-    resume_pc = stopped_pc if dos and access else native.get('address')
+    resume_pc = stopped_pc if dos and (access or outcome=='hook') else native.get('address')
     result = {'format':'fdisbull-debug-stop-1','trigger':trigger,'native_kind':native.get('kind'),
             'causing_instruction':cause,'resume_pc':resume_pc,
             'instruction_completed':completed,'registers_stage':stage,
             'context':'dos-cpu' if dos else 'process' if backend in ('wine-qemu','ida-wine-qemu') else 'machine'}
     if dos:
         result['cpu_mode']=native.get('cpu_mode')
-    if dos and native.get('kind') in ('guest_exit','guest_tsr') and isinstance(native.get('guest_exit'),dict):
+    if dos and native.get('kind') in ('guest_exit','guest_tsr'):
         # DOS has restored the parent context. It is not a final instruction or
         # register snapshot of the terminated target, and TSR is not normal exit.
-        result.update(guest_exit=dict(native['guest_exit']),context='dos-process',
+        result.update(context='dos-process',
                       registers_stage='after-process-cleanup; target registers unavailable',
                       causing_instruction=None,resume_pc=None,instruction_completed=None)
-        _dos_exit_code(result, native['guest_exit'], 'requested_exit_code')
+        if isinstance(native.get('guest_exit'),dict):
+            result['guest_exit'] = dict(native['guest_exit'])
+            _dos_exit_code(result, native['guest_exit'], 'requested_exit_code')
     return result
+
+
+def after_dos_hooks(stop, pc):
+    """Keep the original trigger and report where execution can resume after edits."""
+    # An earlier hook can be followed by a child exit. Do not expose the
+    # restored parent's registers as the terminated program's PC.
+    if stop.get('context') == 'dos-process':
+        pc = None
+    return dict(stop, after_hooks_pc=pc, resume_pc=pc)
 
 
 def _rust_dos_stop(native, outcome, pc):
@@ -111,11 +126,12 @@ def _rust_dos_stop(native, outcome, pc):
                   native_kind=native.get('native_kind', native.get('kind')),
                   cpu_mode=native.get('cpu_mode'), causing_instruction=None, resume_pc=pc,
                   instruction_completed=None, registers_stage='stopped; stage unknown')
-    if outcome in ('guest_exit', 'guest_tsr', 'program_exit') and isinstance(native.get('exit'), dict):
+    if outcome in ('guest_exit', 'guest_tsr', 'program_exit'):
         result.update(context='dos-process', resume_pc=None,
                       registers_stage='after-process-cleanup; target registers unavailable')
-        result['program_exit' if outcome == 'program_exit' else 'guest_exit'] = dict(native['exit'])
-        _dos_exit_code(result, native['exit'], 'code')
+        if isinstance(native.get('exit'), dict):
+            result['program_exit' if outcome == 'program_exit' else 'guest_exit'] = dict(native['exit'])
+            _dos_exit_code(result, native['exit'], 'code')
     elif access:
         substituted = access.get('native_fetch') is False
         result.update(causing_instruction=access.get('instruction'), native_fetch=access.get('native_fetch'),

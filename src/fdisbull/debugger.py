@@ -649,7 +649,7 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             "session": result,
         }
         evidence["hook_hits"] = hook_hits
-        from .debug_semantics import normalize_stop
+        from .debug_semantics import after_dos_hooks, normalize_stop
 
         stopped_pc = None
         stopped_registers = None
@@ -679,6 +679,8 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             outcome=outcome,
             stopped_pc=stopped_pc,
         )
+        if hook_hits:
+            evidence["stop"] = after_dos_hooks(evidence["stop"], stopped_pc)
         self._event("run", evidence)
         return evidence
 
