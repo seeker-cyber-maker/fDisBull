@@ -16,6 +16,8 @@ def route(*steps):
 
 
 def test_backend_specific_script_validation(local_session):
+    with pytest.raises(ValueError, match="encoding"):
+        validate_script(route({"op": "step"}, {"op": "screenshot", "encoding": "jpeg"}), session=local_session)
     validate_script(route({"op": "rewind-start"}, {"op": "rewind-record"}, {"op": "rewind"}))
     paced = route({"op": "step"}, {"op": "trace-until", "until": {"kind": "mnemonic", "equals": "nop"},
                                    "action": {"op": "keyboard.press", "key": "a", "gap_ms": 20}})

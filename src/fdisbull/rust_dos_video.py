@@ -8,6 +8,7 @@ from PIL import Image
 
 from .rust_dos_probe import RustDOSEditConflict, RustDOSProbeError
 from .scenes import SceneSessionMixin
+from .screenshot_codecs import ENCODINGS, RGBAFrame
 from .screenshot_grid import describe_probe_cells, probe_centers, validate_probe_cells
 from .screenshot_hooks import ScreenshotHookSessionMixin
 
@@ -15,6 +16,30 @@ from .screenshot_hooks import ScreenshotHookSessionMixin
 def _identity(*fields):
     # Opaque, JSON-safe tokens. Full hashes are retained alongside the IDs.
     return int(hashlib.sha256(json.dumps(fields).encode()).hexdigest()[:13], 16)
+
+
+def _capture_image(meta, rgb, encoding):
+    """Produce the requested lossless image from a single raw RGB24 frame."""
+    meta.update(requested_encoding=encoding, native_transport_encoding="rgb24")
+    image = Image.frombytes("RGB", (meta["width"], meta["height"]), rgb)
+    if encoding == "png-indexed":
+        colors = image.getcolors(maxcolors=256)
+        if colors is None:
+            raise ValueError("Lossless png-indexed requires at most 256 distinct RGB colors")
+        # Construct the exact palette, including low-bit differences. Never
+        # quantize, dither or silently substitute a true-color PNG.
+        palette = sorted(bytes(color) for _, color in colors)
+        lookup = {color: i for i, color in enumerate(palette)}
+        indices = bytes(lookup[rgb[i:i + 3]] for i in range(0, len(rgb), 3))
+        image = Image.frombytes("P", image.size, indices)
+        image.putpalette(b"".join(palette))
+        meta["palette_colors"] = len(palette)
+    elif encoding == "rgba-zstd":
+        # DOSBox-X decompresses its RGBA wire data before archiving PNG.
+        # Stock Rust-DOS already supplied uncompressed RGB. Supply the same
+        # opaque RGBA image directly, without claiming Zstd transport.
+        image = image.convert("RGBA")
+    return image
 
 
 class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
@@ -144,12 +169,12 @@ class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
         return result
 
     def frame_rgba(self, *, encoding="rgb24"):
-        from .screenshot_codecs import RGBAFrame
-        if encoding != "rgb24":
-            raise ValueError("Rust-DOS in-memory frame reads use RGB24")
+        if encoding not in ("rgb24", *ENCODINGS):
+            raise ValueError("Frame encoding must be rgb24, png, png-indexed or rgba-zstd")
         meta, rgb = self._frame()
         width, height = meta["width"], meta["height"]
-        pixels = Image.frombytes("RGB", (width, height), rgb).convert("RGBA").tobytes()
+        image = _capture_image(meta, rgb, encoding)
+        pixels = (image if image.mode == "RGBA" else image.convert("RGBA")).tobytes()
         digest = hashlib.sha256(pixels).hexdigest()
         meta.update(format="rgba", encoding="rgba", pixel_format="RGBA8", stride=width * 4,
                     uncompressed_bytes=len(pixels), sha256=digest, raw_sha256=digest)
@@ -161,16 +186,18 @@ class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
 
         _file_name(name)
         validate_step(grid_step)
-        if type(grid) is not bool or type(hooks) is not bool or encoding != "png":
-            raise ValueError("Rust-DOS requires Boolean grid and hook flags and PNG encoding")
+        if type(grid) is not bool or type(hooks) is not bool:
+            raise ValueError("Rust-DOS requires Boolean grid and hook flags")
+        if encoding not in ENCODINGS:
+            raise ValueError("Screenshot encoding must be png, png-indexed or rgba-zstd")
         if grid and not hasattr(self.project, "debug_grid"):
             raise ValueError("Screenshot grids require a project database")
         if not self._history:
-            return self._capture_png(name, grid, grid_step, None)
+            return self._capture_png(name, grid, grid_step, None, encoding)
         return self._capture_with_hooks(
-            lambda evidence: self._capture_png(name, grid, grid_step, evidence), hooks=hooks)
+            lambda evidence: self._capture_png(name, grid, grid_step, evidence, encoding), hooks=hooks)
 
-    def _capture_png(self, name, grid, grid_step, evidence):
+    def _capture_png(self, name, grid, grid_step, evidence, encoding):
         meta, rgb = self._frame()
         if evidence:
             if evidence.get("require_fresh_frame"):
@@ -178,11 +205,12 @@ class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
                 if type(before) is not int or type(after) is not int or after <= before:
                     raise ValueError("Screenshot preparation needs a newly observed native draw")
             meta["screenshot_hooks"] = evidence
-        image = Image.frombytes("RGB", (meta["width"], meta["height"]), rgb)
+        image = _capture_image(meta, rgb, encoding)
         stream = io.BytesIO()
-        image.save(stream, format="PNG")
+        image.save(stream, format="PNG", compress_level=1 if encoding == "rgba-zstd" else -1)
         png = stream.getvalue()
-        meta.update(format="png", encoding="png", sha256=hashlib.sha256(png).hexdigest())
+        meta.update(format="png", encoding="png-indexed" if image.mode == "P" else "png",
+                    sha256=hashlib.sha256(png).hexdigest())
         raw = self._artifact(name[:248] + ".raw.png" if grid else name, "screenshot", png, meta)
         if grid:
             return self.project.debug_grid(raw["artifact"], name=name, step=grid_step)

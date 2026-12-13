@@ -273,6 +273,11 @@ def validate_script(script, *, session=None):
                         offset=params.get('offset',0)
                         if not (isinstance(offset,str) and offset.startswith('$')):
                             bounded(offset,'runtime view offset',0,65535)
+                    if op=='screenshot' and (backend or actual) in (None, 'dosbox', 'dosbox-qemu', 'rust-dos'):
+                        from .screenshot_codecs import ENCODINGS
+                        encoding = params.get('encoding', 'png')
+                        if encoding not in ENCODINGS and not (isinstance(encoding, str) and encoding.startswith('$')):
+                            raise ValueError('Screenshot encoding must be png, png-indexed or rgba-zstd')
                     if op=='click-frame' and params.get('cell_grid') is not None:
                         from .screenshot_grid import validate_cell
                         validate_cell(params['cell_grid'], params['x'], params['y'], allow_references=True)

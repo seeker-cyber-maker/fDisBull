@@ -342,7 +342,13 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             if image.size!=(metadata['width'],metadata['height']):
                 raise ValueError('Stored screenshot dimensions differ from metadata')
         grid.update(source_artifact=artifact,source_sha256=row['sha256'])
-        metadata.update(coordinate_grid=grid,sha256=hashlib.sha256(rendered).hexdigest())
+        # The grid is a new RGB PNG even when the original used a palette.
+        if 'encoding' in metadata:
+            grid['source_encoding'] = metadata['encoding']
+        if 'palette_colors' in metadata:
+            grid['source_palette_colors'] = metadata.pop('palette_colors')
+        metadata.update(coordinate_grid=grid,format='png',encoding='png',
+                        sha256=hashlib.sha256(rendered).hexdigest())
         return self._debug_artifact(row['run'],name,'screenshot-grid',rendered,metadata)
 
 
