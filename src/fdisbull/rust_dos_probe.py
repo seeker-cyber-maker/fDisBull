@@ -16,6 +16,7 @@ import json
 import math
 import os
 import re
+import select
 import socket
 import subprocess
 import threading
@@ -95,7 +96,10 @@ class RustDOSProbe:
         self._lines = []
         self._reader = None
         self._lock = threading.Lock()
-        self._request_deadline = None
+        self._http_lock = threading.Lock()
+        self._idle_connection = None
+        self._closing = False
+        self._budgets = threading.local()
         self.before_mutation = None
         self._session_directory = None
         self.capabilities = {'real_mode_requested': real_mode}
@@ -211,19 +215,54 @@ class RustDOSProbe:
         with self._lock:
             return '\n'.join(self._lines[-count:])
 
+    @property
+    def _request_deadline(self):
+        return getattr(self._budgets, 'deadline', None)
+
     @contextmanager
     def request_budget(self, deadline):
         previous = self._request_deadline
-        self._request_deadline = deadline
+        self._budgets.deadline = deadline
         try:
             yield
         finally:
-            self._request_deadline = previous
+            self._budgets.deadline = previous
+
+    def _take_connection(self, quitting):
+        # One idle HTTP/1.1 connection per owned process. Never hold the
+        # cache lock across I/O. A pause must be able to interrupt a wait.
+        with self._http_lock:
+            if self._closed or (self._closing and not quitting):
+                raise RustDOSProbeError('Debug server is shutting down')
+            idle = self._idle_connection
+            self._idle_connection = None
+        if idle is not None:
+            sock = idle.sock
+            try:
+                # Readable before sending means EOF or unexpected input.
+                # This is the only point where a stale socket is replaced.
+                if (sock is not None and idle.port == self._port
+                        and not select.select([sock], [], [], 0)[0]):
+                    return idle
+            except (OSError, ValueError):
+                pass
+            idle.close()
+        return None
+
+    def _release_connection(self, connection, reusable):
+        if reusable and connection.sock is not None:
+            with self._http_lock:
+                if not self._closed and not self._closing and self._idle_connection is None:
+                    self._idle_connection = connection
+                    return
+        connection.close()
 
     def _request(self, method, path, payload=None, *, timeout=10.0,
                  limit=MAX_JSON_BYTES, accept=(200,), if_state_seq=None, rgb_size=None):
         if self.base_url is None or self.process.poll() is not None:
             raise RustDOSProbeError('Debug server is not available')
+        if self._closing and path != '/api/control/quit':
+            raise RustDOSProbeError('Debug server is shutting down')
         if not math.isfinite(timeout) or timeout <= 0:
             raise RustDOSProbeError('Request timeout must be positive and finite')
         accepted = (200,) if accept is None else tuple(accept)
@@ -253,11 +292,22 @@ class RustDOSProbe:
         if (self.before_mutation is not None and path != '/api/control/quit'
                 and (method != 'GET' or path.startswith('/api/screenshot'))):
             self.before_mutation(f'{method} {path}')
-        connection = HTTPConnection('127.0.0.1', self._port, timeout=timeout)
+        quitting = path == '/api/control/quit'
+        if quitting:
+            headers['Connection'] = 'close'
+        connection = self._take_connection(quitting)
+        reusable = interrupted = False
         timer = None
-        interrupted = False
         try:
-            connection.connect()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RustDOSProbeError(f'{method} {path} timed out before dispatch')
+            if connection is None:
+                connection = HTTPConnection('127.0.0.1', self._port, timeout=remaining)
+                connection.connect()
+                # A lost response might follow a successful mutation. Never
+                # reconnect within this request or send the operation twice.
+                connection.auto_open = 0
             sock = connection.sock
 
             def interrupt_read():
@@ -272,11 +322,15 @@ class RustDOSProbe:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise RustDOSProbeError(f'{method} {path} timed out before dispatch')
-            timer = threading.Timer(remaining, interrupt_read)
-            timer.daemon = True
-            timer.start()
+            sock.settimeout(remaining)
+            alarm = threading.Timer(remaining, interrupt_read)
+            alarm.daemon = True
+            alarm.start()
+            timer = alarm
             if interrupted or time.monotonic() >= deadline:
                 raise RustDOSProbeError(f'{method} {path} timed out before dispatch')
+            if self._closed or (self._closing and not quitting):
+                raise RustDOSProbeError('Debug server is shutting down')
             connection.request(method, path, body=data, headers=headers)
             with connection.getresponse() as response:
                 if interrupted or time.monotonic() >= deadline:
@@ -298,15 +352,22 @@ class RustDOSProbe:
                     raise RustDOSProbeError(f'{method} {path} exceeded its byte budget')
                 if response.length:
                     raise RustDOSProbeError(f'{method} {path} returned an incomplete body')
-                return body
+                complete = (response.version == 11 and not response.will_close and response.isclosed()
+                            and (response.length == 0 or response.chunked))
+            reusable = complete and not quitting
+            return body
         except (HTTPException, OSError) as error:
             if interrupted or isinstance(error, TimeoutError):
                 raise RustDOSProbeError(f'{method} {path} timed out') from None
             raise RustDOSProbeError(f'{method} {path} failed: {error}') from None
         finally:
+            # cancel() alone cannot stop an already executing callback.
+            # Retire it before making the socket available to a later call.
             if timer is not None:
                 timer.cancel()
-            connection.close()
+                timer.join()
+            if connection is not None:
+                self._release_connection(connection, reusable and not interrupted)
 
     def _json_request(self, method, path, payload=None, *, timeout, accept=(200,), if_state_seq=None,
                       limit=MAX_JSON_BYTES):
@@ -621,9 +682,18 @@ class RustDOSProbe:
         raise RustDOSProbeError('Screen never showed ' + repr(needle) + ': ' + text[-500:])
 
     def _reap(self):
-        self._closed = True
+        with self._http_lock:
+            self._closed = True
+            idle = self._idle_connection
+            self._idle_connection = None
         process = self.process
         try:
+            if idle is not None:
+                try:
+                    idle.close()
+                except OSError:
+                    # A failed socket close must not prevent child cleanup.
+                    pass
             if process.poll() is None:
                 process.terminate()
                 try:
@@ -641,8 +711,12 @@ class RustDOSProbe:
 
     def close(self, *, timeout=10.0):
         """Require an acknowledged debug-server quit and a normal child exit."""
-        if self.process is None or self._closed:
-            return
+        with self._http_lock:
+            if self.process is None or self._closed:
+                return
+            if self._closing:
+                raise RustDOSProbeError('Rust-DOS shutdown is already in progress')
+            self._closing = True
         try:
             if not math.isfinite(timeout) or timeout <= 0:
                 raise RustDOSProbeError('Shutdown timeout must be positive and finite')

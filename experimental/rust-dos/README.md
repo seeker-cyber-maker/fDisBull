@@ -31,7 +31,17 @@ Use a private, writable copy of the program directory. The original COM
 or MZ executable must be directly inside it and match the imported file's
 SHA-256. The emulator can change files in that directory. Keep the project
 database outside the mount. Changing SQLite files can otherwise invalidate
-a restore. To inspect dependency paths without starting an emulator, run
+a restore.
+
+During long traces the adapter can reuse one idle HTTP/1.1 connection
+per emulator. A pause can still interrupt an outstanding wait through
+a separate connection. The [transport checks](../../tests/test_rust_dos_keepalive.py)
+cover stale sockets, incomplete replies, deadlines and shutdown. The
+client replaces a known closed socket before dispatch. If a reply goes
+missing after a step, edit or input request, delivery can be uncertain.
+The transport does not automatically send the request again.
+
+To inspect dependency paths without starting an emulator, run
 `fdisbull capabilities --rust-dos /path/to/rust-dos`. Look for
 `debug.rust-dos`. Executable detection leaves runtime validation pending.
 
@@ -546,6 +556,9 @@ both limits. The watched range itself remains 1–256 bytes.
 
 - `max_steps` accepts 1–10,000 instructions. The result
   `instruction_budget` leaves the guest paused without a matching stop.
+  The [search limit test](../../tests/test_rust_dos_access_blocks.py)
+  stops before an unchanged write at 9,999 instructions. A limit of 10,000
+  includes the write and leaves the following read pending.
   The host timeout remains in effect. With a limit above 128 and no
   guest time request, the debugger can group up to 128 register-only
   operations and local branches per native step request. It stops the

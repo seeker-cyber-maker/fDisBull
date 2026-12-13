@@ -69,6 +69,40 @@ def test_data_stop_beyond_default_limit(tmp_path, mode):
     assert trials[0][-1] == (0x110, 512, 512, 0, "0002")
 
 
+@pytest.mark.parametrize(("mode", "limit"), [("real", 10_000), ("v86", 9_999)])
+def test_unchanged_write_at_search_ceiling(tmp_path, mode, limit):
+    # Three setup instructions and 4,998 INC/LOOP pairs leave the store pending.
+    code = bytes.fromhex(
+        "b9 86 13 b8 00 00 bb 00 00 "  # CX = 4998, AX = BX = 0
+        "40 e2 fd a3 40 01 8b 1e 40 01 eb fe"
+    ).ljust(64, b"\0") + bytes.fromhex("8613")
+    with _session(tmp_path, "dosbox", code) as ref:
+        ref.breakpoint("1000:0140", access="rw", length=2)
+        expected = []
+        for _ in range(2):
+            assert ref.run()["outcome"] == "breakpoint"
+            expected.append(_reading(ref))
+    assert expected == [(0x10f, 4998, 0, 0, "8613"), (0x113, 4998, 4998, 0, "8613")]
+    with _session(tmp_path, mode, code) as d:
+        point = d.breakpoint("1000:0140", access="rw", length=2, view="instruction", max_steps=limit)
+        stop = d.run(timeout_ms=90_000)
+        assert stop["batched_steps"] == 9_999
+        if limit == 9_999:
+            assert stop["outcome"] == "instruction_budget" and stop["steps"] == limit
+            assert _reading(d) == (0x10c, 4998, 0, 0, "8613")
+            stop = d.run()
+        assert stop["steps"] == (1 if limit == 9_999 else 10_000)
+        for index, kind in enumerate(("w", "r")):
+            if index:
+                stop = d.run()
+                assert stop["steps"] == 1
+            assert stop["outcome"] == "breakpoint" and stop["breakpoint_id"] == point["breakpoint_id"]
+            access = stop["stop_reason"]["data_access"]
+            assert access["access"] == kind and not access["changed"]
+            assert access["native_fetch"] and not access["hardware_bus_observed"]
+            assert _reading(d) == expected[index]
+
+
 @pytest.mark.parametrize("mode", ["v86", "real"])
 def test_intermediate_limits_and_execution_points(tmp_path, mode):
     with _session(tmp_path, mode) as d:
