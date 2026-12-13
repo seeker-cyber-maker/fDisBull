@@ -282,6 +282,9 @@ class FrameTimelineSessionMixin:
             raise ValueError('Frame timeline cannot mix legacy queued or leased keyboard input')
         _require_released_mouse(self.call('input.mouse.state').get('mouse', {}))
 
+    def _timeline_start_admit(self):
+        self._timeline_admit()
+
     def _timeline_bytes(self, history):
         return sum(p['bytes'] for p in history['points']) + sum(len(_encoded(i)) for i in history['inputs'])
 
@@ -495,7 +498,7 @@ class FrameTimelineSessionMixin:
         if (getattr(self, '_frame_timeline', None) or {}).get('mixed_frozen'):
             raise ValueError('Recover the frozen timeline mixed state before starting a new timeline')
         with self._timeline_owned():
-            self._timeline_admit()
+            self._timeline_start_admit()
             self._timeline_invalidate('new frame timeline started')
             for name in ('_cpu_delta_invalidate', '_rewind_invalidate'):
                 if hasattr(self, name):

@@ -8,6 +8,7 @@ later writes, and an unchanged refresh need not count at all.
 
 import base64
 from contextlib import contextmanager
+from copy import deepcopy
 import io
 import time
 
@@ -24,6 +25,17 @@ from .rust_dos_probe import RustDOSProbeError
 _SAMPLE_MS = 1
 _MAX_SAMPLES = 640  # Preserve the old 128 x 5 ms nominal guest-time budget.
 _STEP_LIMIT = 4096
+
+
+def validate_draw_image(observation):
+    if observation not in ("checkpoint", "first_observed"):
+        raise ValueError("Draw image observation must be checkpoint or first_observed")
+
+
+def _png(meta, rgb):
+    png = io.BytesIO()
+    Image.frombytes("RGB", (meta["width"], meta["height"]), rgb).save(png, "PNG")
+    return png.getvalue()
 
 
 def draw_step_limit(sampling, max_steps):
@@ -90,6 +102,7 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
     def _timeline_admit(self):
         self._require_native_execution()
         self._require_no_ranges()
+        self._check_checkpoint_guards()
         if (getattr(self, "_cpu_delta_history", None) or {}).get("frozen"):
             raise ValueError("CPU delta partial state is frozen, frame operation refused")
         status = self._raw_status()
@@ -101,6 +114,19 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
             raise ValueError("Rust-DOS draw observation needs a paused guest without hooks, layers or other leases")
         if status.get("input_queue") and not getattr(self, "_frame_input_ops", ()):
             raise ValueError("Drain queued input before draw observation")
+        return status
+
+    def _timeline_start_admit(self):
+        # A queued tap can advance or be discarded by a dirty rewind. Refuse
+        # to replace that history before the initial checkpoint is eligible.
+        status = self._timeline_admit()
+        if getattr(self, "_keyboard_leases", {}):
+            raise ValueError("Release held keys before saving a checkpoint")
+        queued = status.get("input_queue")
+        if type(queued) is not int or queued != 0 or getattr(self, "_frame_input_ops", ()):
+            raise ValueError("Drain queued frame input before starting a new timeline")
+        if status.get("quiescent") is not True:
+            raise ValueError("Timeline capture requires a quiescent stop")
 
     def _timeline_input_state(self):
         return set(self._timeline_frame_keys()), 32
@@ -198,7 +224,7 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
         # A pending queue can drain several samples later. Observe it here
         # without changing ownership or marking later receipts as follow-ups.
         receipts = self._draw_input_receipts(status, consume=not status["input_queue"])
-        meta, _ = self._frame()
+        meta, rgb = self._frame()
         current = self._raw_status()
         drawn = self._draw_count(status)
         video = status.get("video") or {}
@@ -215,13 +241,14 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                 or any(current.get(k) != status.get(k) for k in (
                     "state_seq", "stop_seq", "icount", "cs_ip", "cpu_mode", "program", "input_queue"))):
             raise RustDOSProbeError("Draw changed during screenshot")
-        return dict(frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"], pixel_format="RGB24",
-                    width=meta["width"], height=meta["height"], video_mode=meta["video_mode"],
-                    frames_drawn=drawn, guest_ns=self._guest_ns(status), cs_ip=status["cs_ip"],
-                    cpu_mode=status["cpu_mode"], program=status["program"],
-                    icount=status["icount"], state_revision=status["state_seq"], stop_seq=status["stop_seq"],
-                    op=step["op"], input_queue=status["input_queue"], inputs=receipts,
-                    exact_renderer_boundary=False)
+        sample = dict(frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"], pixel_format="RGB24",
+                      width=meta["width"], height=meta["height"], video_mode=meta["video_mode"],
+                      frames_drawn=drawn, guest_ns=self._guest_ns(status), cs_ip=status["cs_ip"],
+                      cpu_mode=status["cpu_mode"], program=status["program"],
+                      icount=status["icount"], state_revision=status["state_seq"], stop_seq=status["stop_seq"],
+                      op=step["op"], input_queue=status["input_queue"], inputs=receipts,
+                      exact_renderer_boundary=False)
+        return sample, (meta, rgb)
 
     def _draw_cpu(self, status, raw):
         from .rust_dos_boundary import _registers
@@ -305,20 +332,25 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                 if budget:
                     transition.update(previous_stop=prior_cpu, first_stop=cpu, adjacent_native_steps=True,
                                       instruction_completed=None)
-                first = self._draw_sample(step, reason=reason)
+                first, capture = self._draw_sample(step, reason=reason)
             if status["input_queue"]:
                 continue
-            meta = first if sample == transition["sample"] else self._draw_sample(step, reason=reason)
+            meta = first if sample == transition["sample"] else self._draw_sample(step, reason=reason)[0]
             if history is not None:
                 history["last_native_frame_id"] = meta["frame_id"]
-            return dict(unit=self._timeline_unit, completed=True, exact_renderer_boundary=False,
-                        sampling="step" if budget else "guest-ms",
-                        state="paused", frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"],
-                        frames_drawn_before=before, frames_drawn=after, samples=sample, inputs=meta["inputs"],
-                        draw_observation=transition, first_observed=first,
-                        input_drain_ns=self._guest_ns(status) - transition["first_changed_ns"],
-                        guest_start_ns=self._guest_ns(initial), guest_stop_ns=self._guest_ns(status),
-                        state_revision=status["state_seq"], stop_seq=status["stop_seq"], op=step["op"])
+            result = dict(unit=self._timeline_unit, completed=True, exact_renderer_boundary=False,
+                          sampling="step" if budget else "guest-ms",
+                          state="paused", frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"],
+                          frames_drawn_before=before, frames_drawn=after, samples=sample, inputs=meta["inputs"],
+                          draw_observation=transition, first_observed=first,
+                          input_drain_ns=self._guest_ns(status) - transition["first_changed_ns"],
+                          guest_start_ns=self._guest_ns(initial), guest_stop_ns=self._guest_ns(status),
+                          state_revision=status["state_seq"], stop_seq=status["stop_seq"], op=step["op"])
+            if history is not None:
+                # Private handoff to _timeline_capture. Never serialize pixels
+                # into the event log or keep an extra image on the session.
+                result["_first_capture"] = capture
+            return result
         self._interrupt_draw(status, f"No single draw observed within {limit} deterministic samples")
 
     def _timeline_checkpoint(self, history):
@@ -337,11 +369,74 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
 
     def _timeline_screenshot(self):
         meta, rgb = self._frame()
-        png = io.BytesIO()
-        Image.frombytes("RGB", (meta["width"], meta["height"]), rgb).save(png, "PNG")
-        data = png.getvalue()
+        data = _png(meta, rgb)
         return dict(meta, format="png", encoding="png", sha256=_sha(data),
                     png_base64=base64.b64encode(data).decode(), exact_renderer_boundary=False)
+
+    def _timeline_capture(self, history, *, boundary=None):
+        if boundary is None:
+            return super()._timeline_capture(history)
+        meta, rgb = boundary.pop("_first_capture")
+        point = super()._timeline_capture(history, boundary=boundary)
+        # Only the final pause has a checkpoint. Keep the first stop's
+        # independent identity even when both pauses show identical pixels.
+        first = boundary["first_observed"]
+        final = point["image_metadata"]
+        if (final["frame_sha256"] != boundary["frame_sha256"]
+                or meta["frame_sha256"] != first["frame_sha256"] or _sha(rgb) != first["frame_sha256"]):
+            raise RustDOSProbeError("Timeline draw pixel identity mismatch")
+        same_pixels = all(meta[k] == final[k] for k in ("width", "height", "frame_sha256"))
+        extra = None if same_pixels else _png(meta, rgb)
+        info = dict(meta, **deepcopy(first), format="png", encoding="png",
+                    sha256=final["sha256"] if same_pixels else _sha(extra),
+                    checkpoint_stop=boundary["samples"] == boundary["draw_observation"]["sample"])
+        # The optional PNG shares the existing per-point image allowance.
+        # Preserve the ordinary checkpoint if only that image fits.
+        required = len(point["image"]) + len(_encoded(final)) + len(extra or b"") + len(_encoded(info))
+        first["image_retained"] = required <= history["max_image_bytes"]
+        if first["image_retained"]:
+            point["first_metadata"] = info
+            if extra is not None:
+                point["first_image"] = extra
+            point["envelope_sha256"] = _sha(_encoded(self._timeline_envelope(point)))
+            point["bytes"] = self._timeline_point_bytes(point)
+        return point
+
+    def _timeline_envelope(self, point):
+        envelope = super()._timeline_envelope(point)
+        if "first_metadata" in point:
+            envelope["first_metadata"] = point["first_metadata"]
+        if "first_image" in point:
+            envelope["first_image_sha256"] = _sha(point["first_image"])
+        return envelope
+
+    @staticmethod
+    def _first_image_bytes(point):
+        if "first_metadata" not in point:
+            return 0
+        return len(point.get("first_image", b"")) + len(_encoded(point["first_metadata"]))
+
+    def _timeline_point_bytes(self, point):
+        return super()._timeline_point_bytes(point) + self._first_image_bytes(point)
+
+    @timeline_locked
+    def timeline_image(self, name="timeline-frame.png", *, observation="checkpoint"):
+        validate_draw_image(observation)
+        if observation == "checkpoint":
+            return super().timeline_image(name)
+        history = self._timeline_require()
+        point = history["points"][history["cursor"]]
+        self._timeline_check_point(point)
+        if point["kind"] != self._timeline_kind:
+            raise ValueError("No observed draw at the initial timeline point")
+        info = point.get("first_metadata")
+        if info is None:
+            raise ValueError("First observed image was not retained within max_image_bytes")
+        current = info["checkpoint_stop"] and not history["current_dirty"]
+        metadata = dict(deepcopy(info), timeline=history["id"], point=point["id"],
+                        observation=observation, checkpoint_sha256=point["checkpoint"]["sha256"],
+                        stored_frame=True, historical_reference=not current, current_machine=current)
+        return self._artifact(name, "screenshot", point.get("first_image", point["image"]), metadata)
 
     def _timeline_materialize(self, history, point):
         checkpoint = super()._timeline_materialize(history, point)
@@ -405,7 +500,18 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
 
     @timeline_locked
     def timeline_status(self):
-        return dict(super().timeline_status(), exact_renderer_boundary=False,
+        status = super().timeline_status()
+        history = getattr(self, "_frame_timeline", None)
+        if history is not None:
+            for row, point in zip(status["points"], history["points"]):
+                extra = self._first_image_bytes(point)
+                row["first_image_retained"] = "first_metadata" in point
+                row["additional_image_size"] = len(point.get("first_image", b""))
+                row["image_bytes"] += extra
+                status["image_bytes_used"] += extra
+                status["image_payload_bytes"] += row["additional_image_size"]
+        return dict(status, exact_renderer_boundary=False,
+                    image_observations=["checkpoint", "first_observed"],
                     sampling_options=["guest-ms", "step"], max_step_samples_per_draw=_STEP_LIMIT,
                     pending_input_receipts=list(getattr(self, "_frame_pending_ops", ())),
                     counter="activity.frames_drawn", sample_ms=_SAMPLE_MS, max_samples_per_draw=_MAX_SAMPLES)
