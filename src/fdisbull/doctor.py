@@ -140,6 +140,40 @@ def _rust_dos_wide_watch(debug):
                 **{k: change[k] for k in ('length', 'before_hex', 'after_hex', 'changed_offsets', 'hardware_bus_observed')})
 
 
+def _rust_dos_video_step(debug):
+    # The unchanged MZ entry starts with MOV AX,0013 / INT 10h / PUSH CS.
+    # Keep PUSH CS pending so both SS and the entire ESP remain comparable.
+    move = debug.step(mode='into', timeout_ms=10000)
+    before = debug.registers()
+    _require(move['outcome'] == 'step' and move['completed'] and move['steps'] == 1
+             and before['project_address'] == '0x10003' and before['ax'] == '0013',
+             'Video mode selection did not stop at the authored INT 10h')
+    over = debug.step(mode='over', timeout_ms=10000)
+    after = debug.registers()
+    _require(over['outcome'] == 'step' and over['completed'] and over['steps'] == 1
+             and over['native_fetch'] and over['execution_bytes'] == 'cd10'
+             and over['icount_delta'] > 0 and over['fallthrough_ip'] == 5
+             and after['project_address'] == '0x10005'
+             and all(before[k] == after[k] for k in ('cs', 'ss', 'esp')),
+             'Expected the INT 10h continuation with an unchanged stack')
+    return dict(instruction=over['execution_bytes'], native_fetch=True, icount_delta=over['icount_delta'],
+                before=before['project_address'], after=after['project_address'], stack_preserved=True)
+
+
+def _rust_dos_vga_samples(debug, screenshot):
+    # The program clears the screen on entering mode 13h and writes no
+    # pixels in its idle loop. Compare guest bytes and the capture separately.
+    samples = debug.frame_probe([[0, 0], [319, 199]], cell_grid=[320, 200], mode13h=True)
+    meta, plane = screenshot['metadata'], samples['mode13h']
+    _require(all(samples[k] == meta[k] for k in ('state_revision', 'mode_id', 'frame_id', 'frame_sha256'))
+             and [p['vram_offset'] for p in samples['samples']] == [0, 63999]
+             and all(p['vram_byte'] == 0 and p['rgb'] == [0, 0, 0] for p in samples['samples'])
+             and plane['sha256'] == hashlib.sha256(bytes(64000)).hexdigest(),
+             'Paused VGA memory or screenshot differs from the cleared video fixture')
+    return dict(vram_sha256=plane['sha256'], frame_sha256=samples['frame_sha256'],
+                samples=samples['samples'], dac=plane['dac'], frame_relation=plane['frame_relation'])
+
+
 def _rust_dos_test(debug, step, report):
     # The MZ program above stores 1111h before the NOP at 0012h, followed by
     # MOV AX,3 at 0013h. Observe the next PC separately from the fetch trace.
@@ -163,6 +197,8 @@ def _rust_dos_test(debug, step, report):
 
     report['pacing'] = step('deterministic fast request and guest batching', lambda: _rust_dos_pacing(debug))
     step('restore entry after pacing', restore_entry)
+    report['video_step'] = step('step over BIOS video mode selection', lambda: _rust_dos_video_step(debug))
+    step('restore entry after BIOS video step', restore_entry)
     report['counter_access'] = step('checked counter read and same-value store', lambda: _rust_dos_counter_access(debug))
     report['substitution'] = step('paused execute substitution', lambda: _rust_dos_substitution(debug))
     step('restore entry after substitution', restore_entry)
@@ -212,6 +248,8 @@ def _rust_dos_test(debug, step, report):
 
     step('deterministic guest time', advance)
     frame = step('screenshot', lambda: debug.screenshot('frame.png'))
+    report['mode13h'] = step('VGA memory and display samples', lambda: _rust_dos_vga_samples(debug, frame))
+
     def mouse():
         click = debug.click_frame(80, 80, name='click.png', grid_step=8, hold_ms=30)
         result = debug.run(guest_ms=150, timeout_ms=10000)

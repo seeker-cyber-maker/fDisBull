@@ -1,5 +1,6 @@
 """Only authored DOS fixtures may be used for debugger acceptance."""
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -41,6 +42,16 @@ def test_rust_dos_doctor_cli(tmp_path):
         assert pacing["method"] == "profile_worker" and pacing["worker_reaped"]
         assert pacing["verified_transfers"] == 2
         assert pacing["batching_observed"] is (pacing["complete"] and pacing["consecutive"] >= 2)
+    over = report["video_step"]
+    assert over["instruction"] == "cd10" and over["native_fetch"] and over["icount_delta"] > 0
+    assert over["stack_preserved"] and (over["before"], over["after"]) == ("0x10003", "0x10005")
+    video = report["mode13h"]
+    assert video["vram_sha256"] == sha256(bytes(64000)).hexdigest()
+    assert video["frame_relation"] == "independent" and len(video["frame_sha256"]) == 64
+    assert [s["vram_offset"] for s in video["samples"]] == [0, 63999]
+    assert all(s["vram_byte"] == 0 and s["rgb"] == [0, 0, 0] for s in video["samples"])
+    if video["dac"]:
+        assert all(s["dac_matches_rgb"] is True for s in video["samples"])
     checked = report["counter_access"]
     assert checked["view"] == "instruction" and not checked["hardware_bus_observed"]
     assert checked["seeded_counter_hex"] == "1111"
@@ -65,7 +76,7 @@ def test_rust_dos_doctor_cli(tmp_path):
     assert (target / "frame.png").read_bytes().startswith(b"\x89PNG")
     saved = json.loads((target / "receipt.json").read_text())
     assert saved["status"] == "passed"
-    for key in ("checks", "pacing", "counter_access", "substitution", "wide_watch", "artifacts"):
+    for key in ("checks", "pacing", "video_step", "mode13h", "counter_access", "substitution", "wide_watch", "artifacts"):
         assert saved[key] == report[key]
 
 

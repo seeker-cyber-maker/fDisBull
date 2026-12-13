@@ -290,3 +290,93 @@ def test_terminal_stop_wins_timeout_race(tmp_path, monkeypatch, exit_guest):
         assert not result["return_point"]["cleanup_pause_requested"]
         if not exit_guest:
             assert result["breakpoint_id"] == bp["breakpoint_id"] and _ip(d) == 0x10a
+
+
+def test_bios_video_and_mouse_returns_use_normal_continue(tmp_path, monkeypatch):
+    # Switch to mode 13h, query the mode, then read the DOS mouse.
+    # Both stores are deliberately pending at their respective returns.
+    code = ("b81300 cd10 b8000f cd10 a33001 "
+            "bbffff b9ffff baffff b80300 cd33 891e3201 ebfe")
+    with _guest(tmp_path, code) as d:
+        call = d.rpc.call
+        requests = []
+
+        def record(method, *args, **kwargs):
+            requests.append(method)
+            return call(method, *args, **kwargs)
+
+        monkeypatch.setattr(d.rpc, "call", record)
+        for count, vector, ip in ((1, 0x10, 0x105), (1, 0x10, 0x10a), (5, 0x33, 0x11b)):
+            assert d.step(count)["completed"]
+            before = d.registers()
+            with pytest.raises(ValueError):
+                d.step(mode="into")
+            assert before == d.registers()
+            requests.clear()
+            result = d.step(mode="over", timeout_ms=5000)
+            assert result["completed"] and result["steps"] == 1 and result["outcome"] == "step"
+            assert requests.count("execution.continue") == 1 and "execution.step" not in requests
+            assert result["interrupt"] == dict(vector=vector, ax=int(before["general"]["eax"], 16) & 0xffff)
+            assert result["return_point"]["released_by"] == "breakpoints.delete"
+            assert result["stop_reason"]["breakpoint_id"] == result["return_point"]["breakpoint_id"]
+            assert d.controls()["breakpoints"] == []
+            after = result["registers"]
+            assert after == d.registers() and _ip(d) == ip
+            assert after["state_revision"] == before["state_revision"] + 3
+            assert after["segments"]["cs"] == before["segments"]["cs"]
+            assert after["segments"]["ss"] == before["segments"]["ss"]
+            assert after["general"]["esp"] == before["general"]["esp"]
+            if ip == 0x10a:
+                assert int(after["general"]["eax"], 16) & 0xff == 0x13
+                assert d.memory("1000:0130", length=2)["hex"] == "9090"
+            if vector == 0x33:
+                assert d.memory("1000:0130", length=1)["hex"] == "13"
+                assert d.memory("1000:0132", length=2)["hex"] == "9090"
+                assert all(int(after["general"][name], 16) & 0xffff != 0xffff for name in ("ebx", "ecx", "edx"))
+        assert d.step()["completed"]
+        buttons = int(after["general"]["ebx"], 16) & 0xffff
+        assert d.memory("1000:0132", length=2)["hex"] == buttons.to_bytes(2, "little").hex()
+
+
+@pytest.mark.parametrize("setup,opcode", [("b8000f", "cd10"), ("b80300", "cd33")])
+def test_interrupt_return_control_ownership_and_no_hidden_stop(tmp_path, setup, opcode):
+    # Loop over the query and its continuation again under normal run.
+    with _guest(tmp_path, setup + opcode + "43 ebf8") as d:
+        d.step()
+        conflict = d.breakpoint("1000:0105")
+        before = d.call("session.status")
+        with pytest.raises(ValueError, match="return point conflicts"):
+            d.step(mode="over")
+        assert d.call("session.status") == before
+        d.delete_breakpoint(conflict["breakpoint_id"])
+        operator = d.breakpoint("1000:0106")
+        saved = d.controls()
+        hit = d.step(mode="over")
+        assert hit["completed"] and d.controls() == saved and _ip(d) == 0x105
+        run = d.run(guest_ms=50)
+        assert run["outcome"] == "breakpoint"
+        assert run["session"]["stop_reason"]["breakpoint_id"] == operator["breakpoint_id"]
+        d.delete_breakpoint(operator["breakpoint_id"])
+        assert d.run(guest_ms=10)["outcome"] == "guest_time"
+
+
+@pytest.mark.parametrize("code,count", [
+    ("b80300 cd10", 1),             # Other mode set
+    ("b80000 cd33", 1),             # Mouse reset
+    ("b80301 cd33", 1),             # Wrong high byte of AX
+    ("b81300 66cd10", 1),           # Operand-size override
+    ("b80300 2ecd33", 1),           # Segment prefix
+    ("b81300 cd11", 1),             # Another vector
+    ("b81300 bc0400 cd10", 2),      # Interrupt frame would wrap SP
+    ("b80300 bc0901 cd33", 2),      # Interrupt frame would overwrite INT and return site
+    ("b81300 c606090110 cd21", 2),  # Guest changed CD 21 to CD 10
+    ("b81300 eb39" + "90"*57 + "cd10", 2),  # No file-backed fallthrough
+])
+def test_interrupt_over_rejects_unqualified_site_or_service(tmp_path, code, count):
+    with _guest(tmp_path, code) as d:
+        assert d.step(count)["completed"]
+        before = d.call("session.status")
+        with pytest.raises(ValueError):
+            d.step(mode="over")
+        assert d.call("session.status") == before
+        assert d.controls()["breakpoints"] == []

@@ -50,8 +50,10 @@ def _dosbox(session, frame):
 
     state = check(session.call("session.status"))
     cpu = check(session.call("state.get_registers"))
+    context = cpu.get("address_context")
     if (state.get("state") != "stopped" or cpu.get("cpu_mode") != "real"
-            or (cpu.get("address_context") or {}).get("paging_enabled") is not False
+            or not isinstance(context, dict) or context.get("cpu_mode") != "real"
+            or context.get("paging_enabled") is not False
             or memory(0x449, 1) != b"\x13"):
         raise ValueError("Mode 13h needs a stopped unpaged real-mode guest and BIOS mode 13h")
     data = memory(0xa0000, _SIZE)
@@ -87,14 +89,23 @@ def _dac(reply, identity):
 
 
 def _rust(session, frame):
+    from .rust_dos_deterministic import require_same_draw_stop
     from .rust_dos_image import paragraph_stop
+    from .rust_dos_transfer import _u64
 
     before = session._raw_status()
     identity = _stop(before)
-    if (type(frame.get("state_revision")) is not int or frame["state_revision"] != identity[0]
-            or type(frame.get("frames_drawn")) is not int
+    video = before.get("video")
+    geometry = video.get("frame") if isinstance(video, dict) else None
+    # Require the complete stock stop. With no icount, paragraph_stop can
+    # accept legacy CS:IP-only displays lacking CR0 and a revision binding.
+    if (not _u64(before.get("icount")) or not before.get("program")
+            or not _u64(frame.get("state_revision")) or frame["state_revision"] != identity[0]
+            or not _u64(frame.get("frames_drawn"))
             or (before.get("activity") or {}).get("frames_drawn") != frame["frames_drawn"]
-            or (before.get("video") or {}).get("mode") != 0x13 or frame.get("video_mode") != 0x13
+            or not isinstance(geometry, dict) or geometry.get("width") != frame["width"]
+            or geometry.get("height") != frame["height"]
+            or video.get("mode") != 0x13 or frame.get("video_mode") != 0x13
             or not paragraph_stop(session.probe.registers(), before, before.get("cpu_mode"))):
         raise ValueError("Mode 13h needs a paused unpaged DOS guest and BIOS mode 13h")
 
@@ -115,10 +126,9 @@ def _rust(session, frame):
     if "vga_dac" in features:
         dac = _dac(session.probe._json_request("GET", "/api/vga/dac", timeout=5), identity)
     after = session._raw_status()
-    if (after.get("paused") is not True or _stop(after) != identity
-            or any(before.get(k) != after.get(k) for k in ("program", "icount", "cs_ip", "cpu_mode", "video"))
-            or (after.get("activity") or {}).get("frames_drawn") != frame.get("frames_drawn")):
-        raise ValueError("Mode 13h Rust-DOS stop changed during memory read")
+    require_same_draw_stop(before, after, "mode 13h memory read")
+    if before["video"] != after["video"]:
+        raise ValueError("Mode 13h Rust-DOS display changed during memory read")
     return data, dac
 
 

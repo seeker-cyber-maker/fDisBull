@@ -69,7 +69,7 @@ AGENT_SKILLS = {
 }
 
 METHODS = {
-    "debug-step": "Step native or engine instructions. DOSBox-X and Rust-DOS accept mode into or a single over; run,[count,timeout_ms,mode]",
+    "debug-step": "Step native or engine instructions. DOSBox-X and Rust-DOS accept mode into or a single over. Shared over covers a direct near CALL, INT 10h set 13h or query mode, and INT 33h query position; run,[count,timeout_ms,mode]",
     "debug-spectator": "Read or enable the owned watch-only Windows dot-mode viewer; run,[enabled]",
     "debug-spectator-frame": "Capture one native paused Windows frame for the watch-only viewer; run",
     "debug-engine-state": "Read paused engine VM state with its own address context; run",

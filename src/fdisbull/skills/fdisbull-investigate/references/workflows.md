@@ -136,11 +136,15 @@ back mounted host files or external services.
   before the next tick.
 - **Portable DOS steps.** Use `debug-step` or the script operation `step`.
   The default is `mode: "into"`. Use one `mode: "over"` at a direct near
-  call in verified 16-bit DOS code. Check `completed`, `steps` and
+  call in verified 16-bit DOS code. The shared interrupt cases are
+  `INT 10h` to set mode 13h or query the video mode, and `INT 33h` to
+  query mouse state. Check `completed`, `steps` and
   `outcome` before proceeding. A matching return PC and stack establish
   the boundary only. A callee breakpoint can interrupt the operation.
   Even a completed count can coincide with an operator stop. Inspect it
   before resuming, or give the step an explicit `expect` in a saved route.
+  When `coincident_operator_stop` is true, a hook and an independent
+  control both fired. Inspect the pause and use a new request to resume.
 - **Portable DOS traces.** To leave the last instruction pending on
   DOSBox-X and Rust-DOS, set `view: "before-last"` on `debug-trace`.
   Check `metadata.trace_window.complete` and `pending_project_address`.

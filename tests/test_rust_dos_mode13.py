@@ -76,7 +76,7 @@ def reference(monkeypatch):
         if name == "session.status":
             return dict(identity, state="stopped")
         if name == "state.get_registers":
-            return dict(identity, cpu_mode="real", address_context={"paging_enabled": False})
+            return dict(identity, cpu_mode="real", address_context={"cpu_mode": "real", "paging_enabled": False})
         assert name == "memory.read"
         data = b"\x13" if params["length"] == 1 else plane
         return dict(identity, address=params["address"], view="ram", byte_count=len(data),
@@ -169,10 +169,14 @@ def test_same_visible_color_has_two_guest_indices(tmp_path):
 def rust_video(monkeypatch):
     d = Rust()
     paused = dict(state_seq=8, stop_seq=6, paused=True, program="COLOR.COM", cpu_mode="real",
-                  activity=dict(frames_drawn=7), video=dict(mode=19), cs_ip="1000:0100")
+                  activity=dict(frames_drawn=7, emulated_ns=2000000), icount=1500, input_queue=0,
+                  video=dict(mode=19, frame=dict(width=640, height=400)), cs_ip="1000:0100")
     d._raw_status = Mock(return_value=paused)
     d.probe = Mock()
-    d.probe.registers.return_value = dict(cs="1000", ip="0100")
+    code = dict(selector="1000", attr="0093", base="00010000", limit="0000FFFF")
+    d.probe.registers.return_value = dict(state_seq=8, stop_seq=6, cs="1000", ip="0100",
+                                          eip="00000100", cr0="00000010", eflags="00000202",
+                                          system=dict(mode="real", code32=False, segments={"cs": code}))
     plane = bytes([20]) * 64000
 
     def memory(address, length):
@@ -239,3 +243,49 @@ def test_palette_read_is_independent_of_frame(rust_video):
     assert (sample["vram_byte"], sample["dac_index"]) == (20, 4)
     assert sample["dac_matches_rgb"] is False
     assert sample["rgb"] == [84, 252, 84] and sample["dac_rgb"] == [129, 255, 128]
+
+
+def test_minimal_registers_cannot_override_evidence_of_paging(rust_video):
+    # paragraph_stop accepts legacy CS:IP-only records for display. That
+    # fallback cannot qualify the extra memory reads or a conflicting CR0.
+    rust_video._raw_status.return_value.pop("icount", None)
+    rust_video.probe.registers.return_value = dict(cs="1000", ip="0100", cr0="80000001",
+                                                 state_seq=9, stop_seq=8, system=dict(mode="protected"))
+    with pytest.raises(ValueError):
+        rust_video.frame_probe(POINTS, cell_grid=GRID, mode13h=True)
+    rust_video.probe.memory.assert_not_called()
+    assert not rust_video.events
+
+
+def test_rgb_geometry_must_match_paused_video_before_vram_read(rust_video):
+    rust_video._raw_status.return_value["video"]["frame"] = dict(width=320, height=200)
+    with pytest.raises(ValueError):
+        rust_video.frame_probe(POINTS, cell_grid=GRID, mode13h=True)
+    rust_video.probe.memory.assert_not_called()
+    assert not rust_video.events
+
+
+def test_guest_clock_cannot_change_mid_probe(rust_video):
+    before = rust_video._raw_status.return_value
+    after = dict(before, activity=dict(before["activity"], emulated_ns=3000000))
+    rust_video._raw_status.side_effect = [before, after]
+    with pytest.raises(ValueError):
+        rust_video.frame_probe(POINTS, cell_grid=GRID, mode13h=True)
+    assert not rust_video.events
+
+
+def test_dosbox_rejects_contradictory_address_context(reference, monkeypatch):
+    call = reference.call
+
+    def changed(name, params=None):
+        reply = call(name, params)
+        if name == "state.get_registers":
+            reply["address_context"]["cpu_mode"] = "protected"
+        if name == "memory.read":
+            pytest.fail("contradictory CPU modes reached memory.read")
+        return reply
+
+    monkeypatch.setattr(reference, "call", changed)
+    with pytest.raises(ValueError):
+        reference.frame_probe(POINTS, cell_grid=GRID, mode13h=True)
+    assert not reference.events

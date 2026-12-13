@@ -13,6 +13,11 @@ Run the built-in doctor with a fresh output directory. Its disposable MZ
 program checks a data read, a seeded same-value write, a split value-change
 watch, a paused execute substitution and a deterministic fast-forward
 request. Inspect `pacing` for observed guest batches or the fallback reason.
+The [installed doctor](../../tests/test_rust_dos_doctor.py) also steps
+over the program's INT 10h video setup and restores the entry state.
+Its `video_step` records the continuation and counter delta. After an
+independent run, `mode13h` records the cleared video memory digest
+and two corner samples from the same pause as the saved frame.
 The doctor restores the entry state before the original breakpoint, trace,
 edit, restore and mouse checks. It exports a receipt, trace and two PNGs.
 
@@ -455,6 +460,24 @@ reaches the same pending store in 18 individual steps and one over.
 An operator breakpoint in the inner call keeps both return words
 on the live stack for inspection.
 
+Both debuggers also accept a single `over` at these original,
+unprefixed interrupts. Check the service register before stepping.
+
+| Instruction | Required value | Operation |
+| --- | --- | --- |
+| `INT 10h` | `AX=0013h` | Set VGA mode 13h |
+| `INT 10h` | `AH=0Fh` | Query current video mode |
+| `INT 33h` | `AX=0003h` | Query mouse buttons and position |
+
+The [shared video script](../../tests/test_rust_dos_portable_video.py)
+checks three continuations, observes the pending mouse store, then
+compares a VGA memory byte with the corresponding pixel. It checks
+coordinates against each guest's own registers. DOSBox-X checks the
+stack frame range and runs to a named continuation for these services.
+Inspect `interrupt.vector` and `interrupt.ax` on its result. The
+evidence does not identify an IRET or establish which handler ran.
+DOSBox-X still refuses a low-level `into` at software interrupts.
+
 - [Rust-DOS](../../tests/test_rust_dos_step_over.py) checks the initial
   native fetch and stopped CPU. Inspect `icount_delta` separately.
   Qualified cases also include a DOS interrupt, LOOP and repeated
@@ -556,7 +579,7 @@ Checked execute substitutions can use the same explicit scalar addresses.
 The [indexed shift and bit tests](../../tests/test_rust_dos_indexed_bits.py)
 exercise 67h addressing with scales, segment overrides and signed bit
 displacements. The nominal bit base and complete selected element must
-both fit the segment. String indexes still use 16-bit addressing.
+both fit the segment. See below for the separate string address rules.
 For native steps the collector checks the actual fetch,
 full resulting register file, value readback and defined arithmetic flags.
 It refuses zero divisors and quotient overflow before dispatch.
@@ -619,11 +642,21 @@ full register file including the unchanged upper halves.
 
 The [string checks](../../tests/test_rust_dos_strings.py) cover CLD, STD
 and byte, word or [dword](../../tests/test_rust_dos_dword_strings.py)
-MOVS, LODS, STOS, CMPS and SCAS. Indexes and counts remain 16-bit.
+MOVS, LODS, STOS, CMPS and SCAS. By default the indexes and counts use 16 bits.
 One [source segment override](../../tests/test_rust_dos_string_sources.py)
 can select CS, DS, SS, ES, FS or GS on MOVS, LODS and CMPS. The destination
 still uses ES. With ES on both sides of CMPS the two offsets advance
 independently.
+
+In the ordinary `instruction` view a single 67h address-size prefix
+selects [32-bit string indexes](../../tests/test_rust_dos_string_index.py).
+The decoder uses the full ESI or EDI and, on a repeat, the full ECX.
+Without REP, the instruction leaves ECX unchanged.
+Inspect `address_bits: 32` on each reported operand. Indexes, their final
+values and the full possible ranges still need to fit the checked
+64 KiB DOS segments. This case excludes segment overrides, overlapping
+operands, execute layers and debugger-assisted REP restarts.
+
 For dwords the operand-size prefix can precede or follow REP. Supported repeats are
 REP on MOVS, LODS and STOS and REPE or REPNE on CMPS and SCAS. A zero
 count advances IP without matching any data. Operands must stay within

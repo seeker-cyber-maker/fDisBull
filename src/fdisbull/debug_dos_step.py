@@ -53,13 +53,19 @@ def _prepare(d, mode, previous):
     # mode switch, REP group, far transfer or unqualified indirect call.
     branch = ins.flow_control in (ix.FlowControl.CONDITIONAL_BRANCH, ix.FlowControl.UNCONDITIONAL_BRANCH)
     near_call = ins.code == ix.Code.CALL_REL16 and data[0] == 0xe8
+    # Admit only mode 13h, current video mode, and mouse position/buttons.
+    # Inspect the original unprefixed INT and live AX, never the vector alone.
+    ax = int(regs["general"]["eax"], 16) & 0xffff
+    interrupt = (mode == "over" and ins.code == ix.Code.INT_IMM8 and ins.len == 2
+                 and ((ins.immediate8 == 0x10 and (ax == 0x13 or ax >> 8 == 0x0f))
+                      or (ins.immediate8 == 0x33 and ax == 3)))
     if (index < 0 or ins.is_invalid or ip + ins.len > 0xffff or regs.get("stack_bits") != 16
             or data[:ins.len] != d.expected[index:index + ins.len]
             or ins.is_privileged or ins.has_rep_prefix or ins.has_repne_prefix or ins.has_lock_prefix
             or int(regs["flags"], 16) & 0x100
             or ins.mnemonic in (ix.Mnemonic.POPF, ix.Mnemonic.POPFD, ix.Mnemonic.LSS)
             or (ins.op0_register == ix.Register.SS and ins.mnemonic in (ix.Mnemonic.MOV, ix.Mnemonic.POP))
-            or not (ins.flow_control == ix.FlowControl.NEXT or near_call or ins.code == ix.Code.RETNW
+            or not (ins.flow_control == ix.FlowControl.NEXT or near_call or interrupt or ins.code == ix.Code.RETNW
                     or branch and ins.op0_kind == ix.OpKind.NEAR_BRANCH16)
             or mode == "over" and (ins.is_loop or ins.is_loopcc)):
         raise _Unsupported("DOS step requires an ordinary mapped real-mode instruction")
@@ -70,10 +76,18 @@ def _prepare(d, mode, previous):
                 or not 0 <= index - ip + ins.near_branch16 < d.module_size):
             raise _Unsupported("DOS CALL needs an ordinary stack and mapped near target")
     points = _inventory(d, revision)
-    if near_call and mode == "over":
+    if mode == "over" and (near_call or interrupt):
         if index + ins.len >= d.module_size:
-            raise ValueError("DOS step-over needs a mapped call target and return site")
+            raise ValueError("DOS step-over needs a mapped return site")
         target = int(regs["segments"]["cs"], 16) * 16 + ins.next_ip16
+        if interrupt:
+            # FLAGS, CS and IP are three words. Keep the whole frame in
+            # conventional RAM and clear of the INT and return instruction.
+            sp = int(regs["general"]["esp"], 16) & 0xffff
+            top = int(regs["segments"]["ss"], 16) * 16 + sp
+            if (sp < 6 or top - 6 < 0x500 or top > 0xa0000
+                    or (top - 6 < target + 15 and top > target - ins.len)):
+                raise _Unsupported("DOS interrupt needs a safe real-mode stack frame")
         if any(p["segment"] * 16 + p["offset"] == target for p in points.values()):
             raise ValueError("DOS step-over return point conflicts with an existing execution point")
     elif points:
@@ -242,7 +256,7 @@ def dos_step(d, count, timeout_ms, mode):
                 if deadline - time.monotonic() < 0.015:
                     raise RpcAdmissionTimeout("No time to dispatch DOS step")
                 try:
-                    if mode == "over" and ins.code == ix.Code.CALL_REL16:
+                    if mode == "over" and ins.code in (ix.Code.CALL_REL16, ix.Code.INT_IMM8):
                         outcome, status, regs, point = _over(d, before, revision, ins, points)
                     else:
                         outcome, status, regs, point = _single(d, before, revision, ins)
@@ -278,7 +292,11 @@ def dos_step(d, count, timeout_ms, mode):
                   stop=normalize_stop("dosbox", reason, outcome=outcome), hook_hits=[])
     if point:
         result["return_point"] = point
-        result["evidence"] = "run to owned continuation and check CS:IP and SS:ESP; RET execution unobserved"
+        if ins.code == ix.Code.INT_IMM8:
+            result["interrupt"] = dict(vector=ins.immediate8, ax=int(before["general"]["eax"], 16) & 0xffff)
+            result["evidence"] = "Checks CS:IP and SS:ESP at the owned continuation if reached. IRET execution is unobserved."
+        else:
+            result["evidence"] = "Checks CS:IP and SS:ESP at the owned continuation if reached. RET execution is unobserved."
     if outcome == "breakpoint":
         result["breakpoint_id"] = reason["breakpoint_id"]
     d._event("step", result)

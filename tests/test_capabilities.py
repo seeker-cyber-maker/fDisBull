@@ -292,5 +292,11 @@ def test_rust_dos_discovery_is_read_only(tmp_path, capsys, monkeypatch):
     assert "cli:debug --backend rust-dos" in item["interfaces"]
     assert {"json:debug-run", "json:debug-breakpoint"} <= set(item["interfaces"])
     package = Path(__file__).resolve().parents[1] / "src/fdisbull"
-    assert set(item["providers"]) == {p.name for p in package.glob("rust_dos*.py")}
+    # Both DOS debuggers read paused VGA bytes through the shared module.
+    shared = "dos_mode13.py"
+    assert set(item["providers"]) == {p.name for p in package.glob("rust_dos*.py")} | {shared}
+    reference = catalog(result)["debug.dos"]
+    assert shared in reference["providers"]
+    for debugger in (item, reference):
+        assert "json:debug-frame-probe" in debugger["interfaces"]
     assert all(result["sources"][name]["status"] == "read" for name in item["providers"])
