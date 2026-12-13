@@ -70,6 +70,46 @@ def test_native_restore_invalidates_manual_rule(tmp_path):
 
 
 @native
+def test_recording_hook_ends_the_guest_interval_before_a_second_tick(tmp_path):
+    from test_rust_dos_layers import machine, start
+
+    with machine(tmp_path, PROGRAM.hex()) as project, start(project, tmp_path) as session:
+        rule = make_rule(session, max_applications=1)
+        session.hook("1000:0104", actions=[dict(op="layers", layers=[])])
+        result = session.memory_rule_run(rule, ticks=2, interval_ms=2)
+        assert result["outcome"] == "hook"
+        assert result["completed_ticks"] == 1 and result["progress"]["attempts"] == 0
+        assert session.memory("DS:0106", length=3)["hex"] == "070807"
+        assert session.memory_rule_tick(rule)["applied"]
+        assert session.memory("DS:0106", length=3)["hex"] == "076307"
+
+
+def test_rule_refuses_a_later_stop_with_the_same_selected_bytes(tmp_path, fixture_server, monkeypatch):
+    game = tmp_path / "game"
+    game.mkdir()
+    path = game / "INC.COM"
+    path.write_bytes(PROGRAM)
+    with Project.create(tmp_path / "rules.fdb", path, image="com") as project:
+        with project.debugger(fixture_server, game, backend="rust-dos") as session:
+            start = int(session.registers()["cs"], 16) * 16 + 0x106
+            search = project.memory_search_start(capture(session, start))
+            rule = project.memory_rule_create(search["artifact"], offset=1, value=99)["artifact"]
+            original = session.memory_apply
+            before = session.memory("lin:" + hex(start), length=3)["hex"]
+
+            def moved(plan):
+                session.probe.resume()
+                session.probe.pause()
+                return original(plan)
+
+            monkeypatch.setattr(session, "memory_apply", moved)
+            result = session.memory_rule_tick(rule)
+            assert result["status"] == "disabled" and not result["applied"]
+            assert "stopped observation" in result["error"]
+            assert not session.closed and session.memory("lin:" + hex(start), length=3)["hex"] == before
+
+
+@native
 def test_native_exit_preempts_next_tick(tmp_path):
     game = tmp_path / "game"
     game.mkdir()
@@ -147,8 +187,8 @@ def test_rule_rounds_fractional_start_up_and_rejects_short_elapsed_time(monkeypa
     monkeypatch.setattr(session, "_raw_status", lambda: dict(
         paused=True, deterministic=True, activity=dict(emulated_ns=start)))
 
-    def short_run(*, guest_ms, timeout_ms):
-        assert guest_ms == 3 and timeout_ms == 1000
+    def short_run(*, guest_ms, timeout_ms, stop_on_hook):
+        assert guest_ms == 3 and timeout_ms == 1000 and stop_on_hook is True
         return dict(outcome="guest_time", guest_start_ns=start, deterministic=True,
                     status=dict(paused=True, activity=dict(emulated_ns=2_000_000)))
 

@@ -43,10 +43,13 @@ def test_binding_lifetime_proof_and_policy(room):
     assert result["ok"], result.get("error")
     proof = result["steps"][-1]["result"]
     assert proof["id"] and proof["result"]["status"] in ("equivalent_under_assumptions", "unknown")
-    for start, space in ((0x4ff, "linear"), (0x9ffff, "linear"), (0x500, "physical")):
+    for start, space in ((0x4ff, "linear"), (0x9ffff, "linear"), (0x4ff, "physical")):
         with pytest.raises(ValueError, match="conventional"):
             session.bind_runtime_memory("invalid", start, length=4, expected_hex="01",
                                         provenance="range test", space=space)
+    session.bind_runtime_memory("physical", session.runtime_base + 0x100, length=4,
+                                expected_hex="4142", provenance="Authored actor RAM", space="physical")
+    assert session.runtime_memory("physical", length=4)["hex"] == "41420101"
     checkpoint = session.save_state()
     with pytest.raises(ValueError, match="expected bytes"):
         session.write_runtime_memory("actor", "05", expected_hex="00", offset=2)

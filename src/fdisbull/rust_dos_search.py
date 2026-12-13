@@ -1,7 +1,7 @@
-"""Private scalar searches over unpaged, conventional Rust-DOS linear RAM.
+"""Scalar searches over explicit physical or verified linear guest RAM.
 
 One controller owns the stopped guest. The caller identifies the task lifetime.
-No allocation tracking, A20-dependent addresses, device memory or disk snapshots.
+No allocation tracking, speculative page walks, device memory or disk snapshots.
 Checkpoint restore starts a new capture epoch even when RAM bytes match.
 """
 
@@ -13,6 +13,16 @@ from .operation_budget import rpc_budget
 
 
 class RustDOSSearchMixin(MemorySearchSessionMixin, MemoryRuleSessionMixin):
+    def _memory_stop(self):
+        """The wider RAM domain does not qualify DOS code, layers or register edits."""
+        if not getattr(self, "_history", False):
+            raise ValueError("Rust-DOS searches require a project database")
+        status = self._raw_status()
+        if status.get("cpu_mode") == "protected" or "memory" in status:
+            from .rust_dos_ram import ram_stop
+            return ram_stop(self, status)
+        return self._search_paused()
+
     def _search_paused(self):
         if not getattr(self, "_history", False):
             raise ValueError("Rust-DOS searches require a project database")
@@ -32,6 +42,16 @@ class RustDOSSearchMixin(MemorySearchSessionMixin, MemoryRuleSessionMixin):
                     cr0=cr0, program=status.get("program"), cs=registers.get("cs"), ip=registers.get("ip"))
 
     def _search_mapping(self, address, length, space, observed):
+        if space == "linear" and observed.get("address_context", {}).get("paging_enabled"):
+            # Only a search snapshot carries page-table observations. Bindings
+            # have no such evidence and still require a flat or physical view.
+            from .rust_dos_ram import page_mapping
+            return page_mapping(self, observed, address, length)
+        if "address_context" in observed or "ram_bytes" in observed:
+            from .rust_dos_ram import qualify
+            context = dict(observed.get("address_context", observed), program=observed["program"])
+            domain = qualify(context, space, address, length)
+            return dict(kind="rust-dos-guest-ram", domain=domain, allocation_identity="unqualified"), []
         if space != "linear" or address < 0x500 or address + length > 0xA0000:
             raise ValueError("Rust-DOS searches require linear conventional RAM in 0x500..0x9ffff")
         # No in-range address sets bit 20. CR0.PG was observed clear, so no
@@ -41,10 +61,23 @@ class RustDOSSearchMixin(MemorySearchSessionMixin, MemoryRuleSessionMixin):
                     allocation_identity="unqualified"), []
 
     def _search_read(self, address, length, space):
+        status = self._raw_status()
+        if space == "physical" or status.get("cpu_mode") == "protected" or "memory" in status:
+            from .rust_dos_ram import ram_stop, read_ram
+            return read_ram(self, address, length, space, stop=ram_stop(self, status))
         result = self.memory(dict(space=space, offset=hex(address)), length=length)
         return bytes.fromhex(result["hex"])
 
-    def _search_write(self, address, replacement, expected, observed):
+    @staticmethod
+    def _check_search_edit(capture, address, length):
+        if capture["pages"]:
+            from .rust_dos_ram import selected_pages
+            selected_pages(capture["pages"], address, length)
+
+    def _search_write(self, address, replacement, expected, observed, space, pages=()):
+        if space == "physical" or observed["cpu_mode"] == "protected" or "address_context" in observed:
+            from .rust_dos_ram import write_ram
+            return write_ram(self, address, replacement, expected, space, observed["state_seq"], pages=pages)
         self._write_memory_checked(dict(space="linear", offset=hex(address)),
                                    replacement.hex(), expected_hex=expected.hex(),
                                    capture_seq=observed["state_seq"])
@@ -68,7 +101,7 @@ class RustDOSSearchMixin(MemorySearchSessionMixin, MemoryRuleSessionMixin):
             raise ValueError("Rust-DOS rules need a paused deterministic guest")
         before = self._guest_ns(status)
         duration = interval_ms + int(before % 1_000_000 != 0)
-        elapsed = self.run(guest_ms=duration, timeout_ms=timeout_ms)
+        elapsed = self.run(guest_ms=duration, timeout_ms=timeout_ms, stop_on_hook=True)
         if elapsed["outcome"] == "guest_time":
             if (elapsed.get("guest_start_ns") != before or elapsed.get("deterministic") is not True
                     or self._guest_ns(elapsed["status"]) - before < interval_ms * 1_000_000):

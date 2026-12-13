@@ -6,7 +6,7 @@ import json
 import re
 import uuid
 
-from .scene_values import ObservationReads, scalar_type
+from .scene_values import ObservationReads
 from .debug_timeline import timeline_locked
 
 
@@ -39,6 +39,9 @@ def _memory_context(status,space):
     """
     if space not in ('linear','physical'):raise ValueError('Runtime address space must be linear or physical')
     if status.get('backend') == 'rust-dos':
+        if 'ram_bytes' in status['observation_address_context']:
+            from .rust_dos_ram import ram_domain
+            return ram_domain(status['observation_address_context'], space)
         if space != 'linear':
             raise ValueError('Rust-DOS bindings require conventional linear RAM')
         return dict(space=space, **status['observation_address_context'])
@@ -65,6 +68,8 @@ def _memory_context(status,space):
 
 
 def _same_stop(before,after):
+    if before.get('observed_stop') != after.get('observed_stop'):
+        raise ValueError('Runtime observation changed stopped CPU')
     for key in ('state_revision','frame_id','mode_id','observation_cpu_mode','observation_address_context'):
         if key in before and key in after and before[key]!=after[key]:raise ValueError('Runtime observation '+key+' changed')
 
@@ -149,7 +154,7 @@ class RuntimeObservationMixin:
         if self._runtime_epoch!=identity['epoch'] or self.run_id!=identity['run'] or self.version['id']!=identity['version'] or self.runtime_load!=identity['runtime_load'] or self.metadata.get('source_sha256')!=identity['source_sha256'] or self.metadata.get('version_sha256')!=identity['version_sha256']:
             raise ValueError('Runtime binding context changed')
         result={'binding':item['id'],'name':item['name'],'offset':offset,'length':length,'hex':data.hex(),
-                'identity':dict(identity),'witness_hex':witness.hex(),'expected_hex':item['expected_hex'],'mask_hex':item['mask_hex']}
+                'identity':deepcopy(identity),'witness_hex':witness.hex(),'expected_hex':item['expected_hex'],'mask_hex':item['mask_hex']}
         self._event('runtime-memory-read',result)
         return result
 
@@ -178,13 +183,17 @@ class RuntimeObservationMixin:
         self._event('runtime-memory-write-attempt',receipt)
         try:
             if native_stop is not None:
-                self._write_memory_checked(address, data.hex(), expected_hex=expected.hex(),
-                                           capture_seq=before['state_revision'])
+                stop = dict(state_seq=before['state_revision'], cpu_mode=before['observation_cpu_mode'])
+                if 'observed_stop' in before:
+                    stop['address_context'] = before['observation_address_context']
+                confirmed = self._search_write(item['address'] + offset, data, expected, stop, address['space'])
             else:
                 self.call('memory.write',{'address':address,'expected_sha256':hashlib.sha256(expected).hexdigest(),
                                           'data_base64':base64.b64encode(data).decode()})
             actual=_read(self,item['address']+offset,len(data),address['space'])
             after=_paused(self)
+            if native_stop is not None and confirmed is not None:
+                _same_stop(self._runtime_observation(confirmed), after)
             if (_memory_context(after,address['space'])!=item['identity']['memory_context']
                     or after['observation_cpu_mode']!=before['observation_cpu_mode']
                     or after['observation_address_context']!=before['observation_address_context']
@@ -197,6 +206,8 @@ class RuntimeObservationMixin:
             if any(item['identity'][key]!=value for key,value in current_identity.items()) or item['id'] not in self._runtime_bindings:
                 raise ValueError('Runtime RAM binding changed during the write')
             witness=_read(self,item['address'],len(bytes.fromhex(item['expected_hex'])),address['space'])
+            if native_stop is not None:
+                _same_stop(after, _paused(self))
             mask=bytes.fromhex(item['mask_hex']);identity=bytes.fromhex(item['expected_hex'])
             valid=not any((a&m)!=(b&m) for a,b,m in zip(witness,identity,mask,strict=True))
         except BaseException as error:

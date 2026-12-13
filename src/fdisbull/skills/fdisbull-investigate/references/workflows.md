@@ -110,9 +110,26 @@ back mounted host files or external services.
   cover a cell, so verify game state independently.
   In draw history compare `first_observed` to the final pause after input
   drains. A single draw count can span two different RGB images.
+  A saved screenshot can request `png-indexed` for at most 256 colors.
+  Rust-DOS serves RGB24 even when a shared script requests `rgba-zstd`.
+  The latter archives an opaque RGBA PNG. Keep original screenshots.
+  Grid overlays are separate RGB images.
   Add `--real-mode` to disable EMS and verify real-mode entry. Match both
   launch options when restoring a checkpoint. Real-mode traces collect a
   separate CPU sample per fetch, so start with a short count.
+- **Protected-mode stops in Rust-DOS.** Check `debug-registers` for
+  `cpu_mode`, full `instruction_pointer` and `address_context`. CS is a
+  selector. Use short native traces to inspect `protected-unmapped`
+  fetches by selector and EIP, mnemonic or registers. The verified
+  stops have no DOS project address. On restore, check the value of
+  `protected_cpu_readback` before attributing a prior CPU state.
+  Use a witnessed physical binding when paging is on. A linear binding
+  requires paging off. For a paged `debug-memory-snapshot`, specify a
+  `task_id` and inspect `capture.pages`. Only ordinary 386 4 KiB pages
+  with verified physical bytes qualify. Guest RAM spans 0x500–0x9FFFF
+  and installed memory from 1 MiB to below 16 MiB with A20 enabled.
+  Rebind after a restore. For timed rules, a hook interrupts the run
+  before the next tick.
 - **Portable DOS traces.** To leave the last instruction pending on
   DOSBox-X and Rust-DOS, set `view: "before-last"` on `debug-trace`.
   Check `metadata.trace_window.complete` and `pending_project_address`.
@@ -136,7 +153,10 @@ back mounted host files or external services.
   Local loops can use checked register batches. Inspect `batched_steps`.
   Supported cases include local and 16:16 far transfers, bit operations,
   ENTER, LEAVE, word and dword stack operations, arithmetic and strings.
-  Explicit scalar addresses can be 32-bit within a verified 64 KiB segment.
+  Scalar, shift and bit operands can use 32-bit addresses within a
+  verified 64 KiB segment. Checked FS and GS accesses include scalar
+  operands and MOVS, LODS and CMPS sources. Check the reported indices
+  before attributing an access to a repeated operation.
   The instruction view stops after the native instruction. For partial REP
   stops use `view: "dosbox-rep"` for the usual four-element groups or
   `"rep-element"` to expose each visit. For explicit remaining counts use

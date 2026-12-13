@@ -175,6 +175,17 @@ for an end-to-end example.
 
 ## Observe input and frames
 
+For [portable screenshots](../../tests/test_rust_dos_screenshot_encodings.py)
+use `debug-screenshot` with `encoding` set to `png`, `png-indexed` or
+`rgba-zstd`. On Rust-DOS all three start with a checked RGB24 frame.
+The indexed option keeps at most 256 exact colors and refuses larger
+palettes. A request for `rgba-zstd` archives an opaque RGBA PNG like
+the DOSBox-X decoder. The Rust-DOS transport stays uncompressed.
+Inspect `requested_encoding`, `native_transport_encoding` and `encoding`
+to distinguish the request, transfer and artifact. A labeled grid is a
+separate RGB PNG. Its `coordinate_grid` records the source hash and
+encoding. Keep the original for pixel comparisons.
+
 `debug-frame-probe` accepts up to 4,096 screenshot pixel coordinates on a
 paused guest. The adapter checks the native RGB24 frame dimensions, length
 and state sequence. Here is a probe for the [drawing test](../../tests/test_rust_dos_workspace.py).
@@ -324,14 +335,63 @@ clock mode, default text uses the native typing service.
   `native_fetch: false`. Only its native prefix contributes to
   `metadata.event_count`, event search and observed branch edges.
 - To [search live RAM](../../tests/test_rust_dos_search.py), pass a linear
-  range and explicit `task_id` to `debug-memory-snapshot` on an unpaged
-  guest in conventional RAM. Use `memory-search-start`, take another
+  range and explicit `task_id` to `debug-memory-snapshot`. Use
+  `memory-search-start`, take another
   snapshot, then `memory-search-refine` and `memory-search-results`.
   A selected candidate can supply a one-shot edit plan or a finite rule.
   `debug-memory-rule-tick` checks it once at a stop. In deterministic mode,
   `debug-memory-rule-run` starts immediately, rounds subsequent intervals
   up to meet the requested duration and checks the elapsed guest time
-  before each new tick. An intervening exit or other stop ends the run.
+  before each new tick. An intervening hook, exit or other stop ends the
+  run. A rule refuses to write after a change of pause, even if all
+  the bytes selected by the rule still match.
+
+## Inspect a protected-mode guest
+
+Start the original COM or MZ image in DOS. If it enters protected mode,
+read `debug-registers` and check `cpu_mode`, `address_context.code_bits`,
+`paging_enabled`, `a20_enabled` and the full `instruction_pointer`.
+CS is now a selector. DOS paragraph addresses, source breakpoints and
+the checked 16-bit instruction view cannot establish protected code sites.
+
+- For a [native trace](../../tests/test_rust_dos_protected_trace.py), use
+  a small `count`. A real-mode launch or a trace started in protected
+  mode pairs individual fetches with stopped CPUs. A mode switch can
+  leave a 16-bit protected fetch before a jump installs a 32-bit code
+  segment. Check each event's `code_bits`, selector and EIP. A verified
+  `protected-unmapped` row can answer mnemonic, segmented-PC and register
+  queries after restart. Its project address, source site and instruction
+  completion remain unknown. A bulk V86 trace cannot establish a protected
+  mode from fetch records alone.
+- Use `debug-bind-runtime-memory` with `space: "physical"` when you have
+  independently identified the guest RAM and a byte witness. A
+  [linear binding](../../tests/test_rust_dos_protected_binding.py) requires
+  paging off. The witness, program and capture epoch must still match at
+  each read. After a checkpoint load, establish a fresh binding. Use
+  `debug-write-runtime-memory` with the expected bytes for guarded live
+  edits. A verified receipt requires the native reply, data and final
+  witness to agree at the same pause. This edit leaves the static image
+  alone.
+- For [paged linear snapshots](../../tests/test_rust_dos_protected_ram.py),
+  give `debug-memory-snapshot` a `task_id`. The adapter reads two levels of
+  386 page tables and checks the data through each physical frame and
+  the linear view. Look at `capture.pages`. A subsequent search edit
+  rechecks the mapping and bytes. It refuses read-only frames, aliases
+  within the observed region and the page tables used for that region.
+  Large pages, PAE, missing pages and paging with A20 off are unsupported.
+  A snapshot cannot identify the lifetime of an allocation.
+
+These RAM operations cover conventional addresses 0x500 through 0x9FFFF
+and installed extended RAM from 1 MiB up to 16 MiB, exclusive. Extended
+RAM requires A20 enabled and either a physical address or a protected
+linear address. A paged address must translate entirely into qualified
+RAM. Physical reads use guest addresses. DOSBox-X and Rust-DOS can load
+the same program at different physical addresses.
+
+The [two-frame program](../../tests/test_rust_dos_protected_binding.py)
+places one doubleword across two nonadjacent pages. Its own response
+checks the edited value. The test also verifies that the untouched
+physical neighbor still contains its sentinel.
 
 ## Read a stop
 
@@ -410,13 +470,18 @@ Supported [scalar forms](../../tests/test_rust_dos_extended_scalar.py) include
 MOV, INC, DEC, CMP, TEST, ADD, ADC, SUB, SBB, AND, OR, XOR, NOT, NEG,
 XCHG, MOVSX, MOVZX, SETcc, MUL, IMUL, DIV and IDIV. They support
 one explicit 8-, 16- or 32-bit memory operand through DS, CS, ES or SS.
+Qualified [FS and GS overrides](../../tests/test_rust_dos_fs_gs.py) can
+select ordinary scalar operands inside verified DOS segments.
 In addition to 16-bit addressing, a single 67h address-size prefix can
 select a [32-bit effective address](../../tests/test_rust_dos_address32.py)
 for a scalar operand. The full offset after base, scaled index and
 displacement arithmetic must fit with its operand inside a verified
 64 KiB DOS segment in conventional RAM. Inspect `address_bits: 32`.
 Checked execute substitutions can use the same explicit scalar addresses.
-Implicit operands and shifts still require 16-bit addressing.
+The [indexed shift and bit tests](../../tests/test_rust_dos_indexed_bits.py)
+exercise 67h addressing with scales, segment overrides and signed bit
+displacements. The nominal bit base and complete selected element must
+both fit the segment. String indexes still use 16-bit addressing.
 For native steps the collector checks the actual fetch,
 full resulting register file, value readback and defined arithmetic flags.
 It refuses zero divisors and quotient overflow before dispatch.
@@ -429,8 +494,12 @@ destinations and carry changes from CLC, STC or CMC.
 BTR and BTC. A signed bit offset in a register can select a preceding
 or following word or dword. An unchanged set or reset still counts as
 a write. Immediate offsets must fit the operand. BSF and BSR require a
-nonzero source. These operations require 16-bit addressing and reject
-LOCK and index adjustments that would wrap.
+nonzero source. These operations reject LOCK and index adjustments
+that would wrap the selected DOS segment.
+[Decimal adjustments](../../tests/test_rust_dos_decimal.py) include
+unprefixed DAA, DAS, AAA and AAS and base-ten AAM and AAD. Each runs
+outside register batches. The adapter checks only architecturally
+defined flag bits and preserves undefined bits during substitutions.
 [XLAT](../../tests/test_rust_dos_xlat.py) reads the byte indexed by BX
 and the original AL, preserving the other bytes of EAX and all flags.
 For [stack access](../../tests/test_rust_dos_stack.py), it checks direct
@@ -452,8 +521,9 @@ The checked word transfers reject explicit SP, stack wrap, prefixes and
 overlap between the explicit word and the stack slot.
 
 [Segment transfers](../../tests/test_rust_dos_segments.py) include ordinary
-word MOV, PUSH of CS, DS, ES or SS, POP of DS or ES, LDS and LES. The
-collector checks loaded segment caches even when a selector stays the same.
+word MOV, PUSH of all six segment registers, POP of DS, ES, FS or GS,
+LDS, LES, LFS and LGS. The collector checks loaded segment caches even
+when a selector stays the same. Segment loads require a native step.
 [Far calls, jumps and returns](../../tests/test_rust_dos_far.py) cover
 checked 16:16 transfers between mapped parts of a DOS image, including
 relocated MZ pointers and RETF with stack cleanup. A checked execution
@@ -475,6 +545,10 @@ full register file including the unchanged upper halves.
 The [string checks](../../tests/test_rust_dos_strings.py) cover CLD, STD
 and byte, word or [dword](../../tests/test_rust_dos_dword_strings.py)
 MOVS, LODS, STOS, CMPS and SCAS. Indexes and counts remain 16-bit.
+One [source segment override](../../tests/test_rust_dos_string_sources.py)
+can select CS, DS, SS, ES, FS or GS on MOVS, LODS and CMPS. The destination
+still uses ES. With ES on both sides of CMPS the two offsets advance
+independently.
 For dwords the operand-size prefix can precede or follow REP. Supported repeats are
 REP on MOVS, LODS and STOS and REPE or REPNE on CMPS and SCAS. A zero
 count advances IP without matching any data. Operands must stay within
@@ -551,12 +625,16 @@ native controls, tracing or layer changes.
   Data operands must fit inside the mapped image. Stores use checked RAM
   edits and cannot overwrite the current code or an active layer. Checked
   [segment sources](../../tests/test_rust_dos_overlay_operands.py) include
-  unprefixed word MOV and PUSH from CS, DS, ES or SS. Segment
+  unprefixed word MOV and PUSH from CS, DS, ES, SS, FS or GS. Segment
   loads and writes under a native watch are refused. Undefined flag bits
   are preserved and reported by mask. Replacement opcodes stay out of RAM.
   A substituted instruction consumes
   no native cycles or instruction count. Check `substitutions`, `native_steps`
   and `native_fetch_overlay: false` in the result.
+  For substituted strings the 256-byte limit covers the full potential
+  range of each operand, even if a comparison would finish early.
+  A completed substitution verifies that the guest clock and native
+  instruction count stayed fixed. It cannot reproduce native timing.
 - Use `view: "layered"` on **all** checked breakpoints to combine RAM or
   execute layers with reads, writes or execution targets. A substituted
   access reports `native_fetch: false`. Inspect `guest_ram_bytes_written`
@@ -615,6 +693,15 @@ use `debug-load-state` with `expected_layers` set to an independently
 recorded array of IDs in activation order. A saved experiment supplies
 its own recorded order. Older saves without active layers do not need it.
 
+[Protected-mode saves](../../tests/test_rust_dos_protected_checkpoints.py)
+also bind the observed CPU and system registers to the native digest.
+The loader checks full EIP, CS and segment caches, descriptor tables,
+control registers, paging state, guest clock and instruction count.
+Inspect `protected_cpu_readback`. A match reports `matched`. A legacy
+payload lacking comparable metadata reports `legacy-unverified`.
+The binding checks consistency. Removing all new metadata can make
+an edited checkpoint indistinguishable from a legacy one.
+
 Rust-DOS checks recorded mounted files during restore. A changed, missing
 or added regular file can invalidate a checkpoint. Older unchecked saves
 are refused. Native file enumeration can omit unreadable entries and
@@ -648,6 +735,12 @@ consumption. An initial match or zero budget sends nothing. An interrupt
 can invalidate the predicted fetch and end the interval early.
 The stored `trace-until` artifact describes observed stops. Use a separate
 `debug-trace` for offline fetch searches.
+
+On DOSBox-X a [released execution point](../../tests/test_rust_dos_portable_route.py)
+can remain visible in `last_stop`. An immediate trace can start there
+after confirming the session, successful deletion, stopped revision,
+breakpoint inventory and PC. Check `released_breakpoint_id`. A different
+or still-armed point retains its normal stop behavior.
 
 For [live rewind](../../tests/test_rust_dos_rewind.py), release input and
 pause on an instruction in the original DOS module. Start a fresh history
@@ -712,9 +805,10 @@ combines recording, rewind and a new search starting at the restored PC.
   draw or an intervening breakpoint stops the request. With the default
   `"sampling":"guest-ms"`, omit `max_steps`.
 - Runtime observations, input macros, movement, proofs, workflow and text
-  actions share the DOS interfaces. Linear RAM bindings require paused
-  unpaged conventional memory, expire on restore and refuse manual edits
-  under active layers. Fair play locks spatial actions to physical input.
+  actions share the DOS interfaces. Explicit RAM bindings expire on
+  restore and refuse manual edits under active layers. See
+  [protected guests](#inspect-a-protected-mode-guest) for address limits.
+  Fair play locks spatial actions to physical input.
   See [movement](../../tests/test_rust_dos_actions.py) and
   [spatial policies](../../tests/test_rust_dos_actions_spatial.py).
 - `debug-desqview-observe` reads an authored helper report. Its absence
@@ -731,12 +825,17 @@ Set `FDISBULL_TEST_RUST_DOS_VIEWER=1` to include the optional local window
 test. Without `RUST_DOS_BIN` the native cases skip. The optional comparison
 requires both executables. Local HTTP fixtures cover protocol, deadlines
 and failure handling. Native tests include three repository games.
+Set `FDISBULL_AS` and `FDISBULL_LD` to a matching GNU x86 assembler and
+linker to include the optional paged `PMMOUSE.COM` checks. Some GNU PE
+toolchains also need `FDISBULL_OBJCOPY`. The two-frame test runs with
+its own authored guest without an external assembler.
 
 | Program | Observed behavior |
 | --- | --- |
 | [Five Dice](../../tests/test_rust_dos_five_dice.py) | Three turns, score checked against dice, normal exit |
 | [Five Dice saved script](../../tests/test_rust_dos_portable_dice.py) | Identical commands on DOSBox-X, Rust-DOS V86 and real mode. Twelve 18-byte observations include a rejected fourth roll, scores 29/12/0, total 41 and a separate exit check |
 | [Tic-Tac-Toe](../../tests/test_rust_dos_game_route.py) | Reopened saved script, occupied square refused, 1–0 win repeated after restore |
+| [Tic-Tac-Toe branches](../../tests/test_rust_dos_portable_tictactoe.py) | One 155-step script, four parser paths, 21 board observations and three endings from the same saved position. A fresh process reopens each backend's own save |
 | [Snake](../../tests/test_rust_dos_snake.py) | Growth, turn, wall collision, reset and exit in an MZ game |
 | [Snake saved script](../../tests/test_rust_dos_portable_snake.py) | Same keyboard and mouse actions, 36 game bytes and 600 tile centers at eight stops. Six high bits per RGB channel. Separate DOS exit check |
 

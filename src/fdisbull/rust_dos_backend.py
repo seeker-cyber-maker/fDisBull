@@ -275,6 +275,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
     def _capabilities(self):
         from .rust_dos_acceleration import MAX_GUEST_MS, MIN_GUEST_MS
         from .rust_dos_keyboard import _TICK
+        from .screenshot_codecs import ENCODINGS
 
         return {
             "backend": "rust-dos",
@@ -286,6 +287,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "frame_timeline": self.deterministic,
             "frame_unit": "observed_draw" if self.deterministic else None,
             "draw_sampling": ["guest-ms", "step"] if self.deterministic else [],
+            "timeline_images": ["checkpoint", "first_observed"] if self.deterministic else [],
             "exact_renderer_boundary": False,
             "code_layers": {"ram": True, "execute": "paused_substitution",
                             "data_operands": "checked mapped RAM", "native_fetch_overlay": False,
@@ -303,6 +305,13 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                       "reserved_without_alt": ["ctrl+f12", "ctrl+shift+s"],
                       "guest_tick_ms": _TICK if self.deterministic else None},
             "runtime_memory": True,
+            "runtime_ram": {
+                "bindings": ["physical", "unpaged-linear"],
+                "snapshot_pages": "386 non-PAE 4 KiB with matching physical bytes",
+                "conventional": [0x500, 0x9ffff], "extended_max_exclusive": 0x1000000,
+                "extended_requires": ["installed RAM", "A20 enabled", "physical or protected linear"],
+                "protected_source_mapping": False,
+            },
             "movement": True,
             "macros": True,
             "spatial_policy": True,
@@ -327,6 +336,9 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "script": True,
             "keyboard_type": True,
             "screenshot": True,
+            "screenshot_encodings": list(ENCODINGS),
+            "screenshot_transport": "rgb24",
+            "max_indexed_colors": 256,
             "fast_forward": self.deterministic,
             "fast_forward_scope": {
                 "method": "profile_worker", "requires_deterministic": True,
@@ -351,9 +363,12 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                            "not", "neg", "xchg", "movzx", "movsx", "mul", "imul", "div", "idiv", "setcc",
                            "shl", "shr", "sar", "rol", "ror", "rcl", "rcr", "xlatb",
                            "bt", "bts", "btr", "btc", "bsf", "bsr"],
-                "bit_operands": {"address_bits": 16, "widths": [16, 32], "nonzero_scan": True,
+                "bit_operands": {"address_bits": [16, 32], "widths": [16, 32], "nonzero_scan": True,
                                  "signed_register_offsets": True, "locked": False},
-                "segments16": ["push", "pop ds/es", "mov", "lds", "les"],
+                "shift_address_bits": [16, 32],
+                "segments16": ["push", "pop ds/es/fs/gs", "mov", "lds", "les", "lfs", "lgs"],
+                "string_sources": ["cs", "ds", "es", "ss", "fs", "gs"],
+                "decimal_adjust": ["daa", "das", "aaa", "aas", "aam 10", "aad 10"],
                 "scalar_address_bits": [16, 32],
                 "max_segment_offset": 65535,
                 "far16": ["call", "jmp", "retf"],
@@ -392,6 +407,9 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                             "searchable_native_intervals": True},
             },
             "trace_until": True,
+            "protected_trace": {"evidence": "paired stopped CPU and native fetch", "code_bits": [16, 32],
+                                "project_address": False, "source_site": False},
+            "protected_checkpoint": "CPU and system register readback for bound saves",
             "save_states": True,
             "full_debug_session": False,
         }
@@ -479,11 +497,35 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             })
         else:
             result["source_mapping"] = "No qualified real-mode DOS instruction pointer"
+            if native_mode == "protected" and status.get("paused") is True and status.get("program"):
+                from .rust_dos_ram import ram_stop
+                stop = ram_stop(self, status, raw)
+                context = stop["address_context"]
+                result.update(address_context=context, code_bits=context["code_bits"],
+                              stack_bits=context["stack_bits"], instruction_pointer=raw["eip"])
         return result
 
     def memory(self, address, *, cs=None, length=16):
         if type(length) is not int or not 1 <= length <= 65536:
             raise ValueError("length must be between 1 and 65536")
+        explicit = address if isinstance(address, dict) else None
+        if isinstance(address, str) and address.strip().lower().startswith(("lin:", "phys:")):
+            prefix, offset = address.strip().lower().split(":", 1)
+            explicit = dict(space="physical" if prefix == "phys" else "linear", offset=offset)
+        if explicit and explicit.get("space") in ("linear", "physical"):
+            offset = self._runtime_number(explicit["offset"])
+            status = self._raw_status()
+            if (status.get("cpu_mode") == "protected" or offset + length > 0x100000
+                    or (isinstance(address, dict) and explicit["space"] == "physical")):
+                if cs is not None or "segment" in explicit:
+                    raise ValueError("Explicit RAM addresses cannot use a DOS selector")
+                from .rust_dos_ram import ram_stop, read_ram
+                stop = ram_stop(self, status)
+                data = read_ram(self, offset, length, explicit["space"], stop=stop)
+                return dict(address=dict(space=explicit["space"], offset=hex(offset)), project_address=None,
+                            state_seq=stop["state_seq"], stop_seq=stop["stop_seq"],
+                            length=length, data_base64=base64.b64encode(data).decode("ascii"),
+                            hex=data.hex(), backend="rust-dos")
         # Project CS:IP and runtime segment registers are distinct address spaces.
         if isinstance(address, str) and re.fullmatch(r"(?i)[cdefgs]s:[0-9a-f]{1,4}", address):
             if cs is not None:
@@ -514,6 +556,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         if isinstance(address, dict):
             space = address.get("space")
             if space == "segmented":
+                if self._raw_status().get("cpu_mode") == "protected":
+                    raise ValueError("Protected selectors are not DOS paragraphs. Use explicit guest RAM")
                 segment = self._runtime_number(address["segment"])
                 offset = self._runtime_number(address["offset"])
                 if not 0 <= segment <= 0xFFFF or not 0 <= offset <= 0x10000 - length:

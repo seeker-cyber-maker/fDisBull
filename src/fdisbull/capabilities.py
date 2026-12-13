@@ -260,7 +260,7 @@ def _catalog():
         _entry(
             "debug.rust-dos",
             "partial",
-            ["x86-16"],
+            ["x86-16", "x86-32"],
             [
                 "cli:debug --backend rust-dos",
                 "cli:doctor --backend rust-dos",
@@ -269,6 +269,10 @@ def _catalog():
                 "json:debug-breakpoint",
                 "json:debug-input-result",
                 "json:debug-frame-probe",
+                "json:debug-screenshot",
+                "json:debug-timeline-image",
+                "json:debug-bind-runtime-memory",
+                "json:debug-memory-snapshot",
                 "json:debug-trace",
                 "json:debug-trace-until",
                 "json:debug-rewind-record",
@@ -285,6 +289,7 @@ def _catalog():
                 "rust_dos_video.py", "rust_dos_edits.py", "rust_dos_checkpoints.py",
                 "rust_dos_search.py", "rust_dos_rewind.py", "rust_dos_until.py", "rust_dos_boundary.py",
                 "rust_dos_stack.py", "rust_dos_strings.py", "rust_dos_frame.py",
+                "rust_dos_bits.py", "rust_dos_blocks.py", "rust_dos_ram.py",
                 "rust_dos_far.py", "rust_dos_scalar.py", "rust_dos_segments.py", "rust_dos_shifts.py",
                 "rust_dos_transfer.py", "rust_dos_acceleration.py", "rust_dos_keyboard.py",
                 "rust_dos_ranges.py", "rust_dos_handles.py", "rust_dos_layer_trace.py",
@@ -293,7 +298,8 @@ def _catalog():
             ],
             ["lief", "iced-x86", "capstone", "Pillow", "rust-dos"],
             "Headless original COM/MZ sessions with an explicit executable. Optional real mode and deterministic guest time. "
-            "Optional paused-frame viewer, checked instruction accesses and conditional fast-forward. "
+            "Checked 16-bit DOS accesses, paused-frame viewer and conditional fast-forward. "
+            "Protected-mode CPU fetches and guest RAM have no DOS source mapping. "
             "Checkpoints verify mounted files and leave disks external.",
             maturity="experimental",
         ),
@@ -364,7 +370,8 @@ def _catalog():
             ],
             ["memory_search.py", "memory_search_runtime.py", "memory_rules.py"],
             [],
-            "Persistent searches and guarded edits on paused DOSBox, machine or Rust-DOS. Rust-DOS requires unpaged conventional RAM and a task ID.",
+            "Persistent searches and guarded edits on paused DOSBox, machine or Rust-DOS. Linear snapshots need a task ID. "
+            "Rust-DOS accepts ordinary physical RAM and verifies supported 386 page mappings for linear snapshots.",
         ),
         _entry(
             "debug.execution-search",

@@ -58,8 +58,14 @@ class RustDOSActionsMixin(SpatialSessionMixin, TextProjectionSessionMixin,
             self._binding_epoch = self._runtime_epoch
         return self._runtime_bindings
 
-    def _runtime_observation(self):
-        stop = self._search_paused()
+    def _runtime_observation(self, stop=None):
+        if stop is None:
+            stop = self._memory_stop()
+        if "address_context" in stop:
+            return dict(state="paused", state_revision=stop["state_seq"],
+                        observation_cpu_mode=stop["cpu_mode"], backend="rust-dos",
+                        observed_stop={k: stop[k] for k in ("stop_seq", "icount", "cs", "eip")},
+                        observation_address_context=dict(stop["address_context"], program=stop["program"]))
         return dict(state="paused", state_revision=stop["state_seq"],
                     observation_cpu_mode=stop["cpu_mode"], backend="rust-dos",
                     observation_address_context=dict(cpu_mode=stop["cpu_mode"],

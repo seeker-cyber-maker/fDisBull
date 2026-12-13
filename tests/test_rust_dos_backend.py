@@ -77,6 +77,12 @@ def test_core_session_status_registers_memory_and_screen(local_session):
     assert status["backend"] == "rust-dos"
     assert status["state"] == "paused"
     assert status["live"] is True
+    caps = status["capabilities"]
+    assert caps["protected_trace"]["source_site"] is False
+    assert caps["runtime_ram"]["bindings"] == ["physical", "unpaged-linear"]
+    assert caps["screenshot_transport"] == "rgb24"
+    assert caps["screenshot_encodings"] == ["png", "png-indexed", "rgba-zstd"]
+    assert caps["instruction_breakpoints"]["bit_operands"]["address_bits"] == [16, 32]
 
     registers = session.registers()
     assert registers["cpu_mode"] == "real"

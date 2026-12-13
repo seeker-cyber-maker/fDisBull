@@ -145,7 +145,9 @@ def _selected_mapping(original_capture, scalar_capture, address, width):
     capture adapter; permissions and physical frames remain significant.
     """
     original, current = original_capture['mapping'], scalar_capture['mapping']
-    if original['kind'] == 'rust-dos-unpaged-linear':
+    if 'rust_dos_program' in original and original_capture['before'] != scalar_capture['before']:
+        raise ValueError('Selected scalar Rust-DOS paused state changed during page observation')
+    if original['kind'] in ('rust-dos-unpaged-linear', 'rust-dos-guest-ram'):
         if (original != current or original_capture['pages'] or scalar_capture['pages']
                 or original_capture['before'] != scalar_capture['before']):
             raise ValueError('Selected scalar Rust-DOS mapping or paused state changed')
@@ -287,6 +289,8 @@ class MemoryRuleSessionMixin:
             if planned['expected_hex'] == planned['replacement_hex']:
                 return _finish(self, rule, configuration, progress_id, pending,
                                phase='observed', reason='already_value', last=last)
+            if hasattr(self, '_check_search_edit'):
+                self._check_search_edit(original_capture, address, width)
             scalar = self._artifact('memory-rule-scalar.bin', 'memory-snapshot', raw,
                 dict(snapshot=snapshot, capture=capture, rule_origin=dict(rule_artifact=rule,
                      search_artifact=configuration['origin_search_artifact'], offset=configuration['offset'])))

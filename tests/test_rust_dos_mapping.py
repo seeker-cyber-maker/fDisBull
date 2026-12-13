@@ -30,6 +30,7 @@ def mapped_fixture(tmp_path):
     with _project(tmp_path, False) as project:
         project.analyze()
         session = RustDOSSession.__new__(RustDOSSession)
+        session.closed = False
         session.project = project
         session.version = project.version()
         session.run_id = "mapping"
