@@ -522,7 +522,8 @@ class RustDOSAccessMixin:
                       rep_restart=receipt)
         return status, visited
 
-    def _access_transition(self, before, deadline, *, rep_limit=None, max_string_bytes=_STRING_BYTES):
+    def _access_transition(self, before, deadline, *, rep_limit=None, max_string_bytes=_STRING_BYTES,
+                           view=None):
         from .rust_dos_segments import check_loaded_segments, _check_cache
 
         regs = before["registers"]
@@ -532,8 +533,20 @@ class RustDOSAccessMixin:
         if (raw.get("state_seq") != before["state_seq"] or _registers(raw) != regs
                 or regs["eip"] + ins.len > 0xffff):
             raise UnqualifiedBoundary("Instruction access lost its paused boundary or would wrap IP")
-        operands, expected, undefined = _instruction_plan(self, ins, data, regs, raw,
-                                                          max_string_bytes=max_string_bytes)
+        indexed = ins.is_string_instruction and 0x67 in data[:-1]
+        if indexed:
+            from .rust_dos_strings import string_plan
+            if view != "instruction" or rep_limit is not None:
+                raise UnqualifiedBoundary("Indexed strings require the ordinary instruction view")
+            if raw.get("stop_seq") != before["stop_seq"]:
+                raise UnqualifiedBoundary("Indexed string lost its paused boundary")
+            _check_cache(raw, "cs", regs["cs"])
+            operands, expected = string_plan(self, ins, data, regs, raw, index32=True,
+                                             max_string_bytes=max_string_bytes)
+            undefined = 0
+        else:
+            operands, expected, undefined = _instruction_plan(self, ins, data, regs, raw,
+                                                              max_string_bytes=max_string_bytes)
         if ins.flow_control != ix.FlowControl.NEXT:
             linear = expected["cs"] * 16 + expected["eip"]
             if not self.runtime_base <= linear < self.runtime_base + self.module_size:
@@ -583,7 +596,7 @@ class RustDOSAccessMixin:
             if segment == "ss":
                 from .rust_dos_stack import check_stack_segment
                 check_stack_segment(actual, regs["ss"])
-            elif segment in ("fs", "gs"):
+            elif indexed or segment in ("fs", "gs"):
                 _check_cache(actual, segment, after[segment])
             else:
                 # LDS may change its own source segment. Verify the new
@@ -599,6 +612,10 @@ class RustDOSAccessMixin:
                            evidence=f"checked {mnemonic} fetch, operand and endpoint readback")
         _check_result(expected, after, undefined, memory)
         status = self._raw_status()
+        if indexed:
+            from .rust_dos_image import paragraph_stop
+            if not paragraph_stop(actual, status, before["cpu_mode"]):
+                raise UnqualifiedBoundary("Indexed string lost its DOS paragraph mapping")
         if (status.get("paused") is not True or status.get("program") != before["program"]
                 or status.get("icount") != before["icount"] + 1
                 or any(status.get(k) != step.get(k) or actual.get(k) != step.get(k)
@@ -648,7 +665,7 @@ class RustDOSAccessMixin:
                     operands = receipt["data_accesses"]
                     count += 1
                 else:
-                    status, operands = self._access_transition(before, deadline, rep_limit=grouping,
+                    status, operands = self._access_transition(before, deadline, view=view, rep_limit=grouping,
                                                                max_string_bytes=first["max_string_bytes"])
                     count += 1
                 if operands and "rep_restart" in operands[0]:

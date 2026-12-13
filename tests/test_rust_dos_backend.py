@@ -83,6 +83,10 @@ def test_core_session_status_registers_memory_and_screen(local_session):
     assert caps["screenshot_transport"] == "rgb24"
     assert caps["screenshot_encodings"] == ["png", "png-indexed", "rgba-zstd"]
     assert caps["instruction_breakpoints"]["bit_operands"]["address_bits"] == [16, 32]
+    assert caps["instruction_breakpoints"]["string_index32"] == {
+        "view": "instruction", "address_bits": 32, "max_offset": 65535,
+        "segment_override": False, "assisted_restart": False,
+    }
 
     registers = session.registers()
     assert registers["cpu_mode"] == "real"

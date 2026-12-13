@@ -385,6 +385,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                 "enter_ancestors": "caller stack at or above initial SP",
                 "strings16": ["movs", "lods", "stos", "cmps", "scas"],
                 "string_element_bytes": [1, 2, 4],
+                "string_index32": {"view": "instruction", "address_bits": 32, "max_offset": 65535,
+                                   "segment_override": False, "assisted_restart": False},
                 "repeated": ["rep movs", "rep stos", "rep lods", "repe/repne cmps", "repe/repne scas"],
                 "max_string_bytes": 256, "stop_unit": "instruction",
                 "rep_element": {"view": "rep-element", "elements": 1, "native_restart": False},
