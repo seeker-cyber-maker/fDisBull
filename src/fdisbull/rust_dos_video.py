@@ -144,7 +144,9 @@ class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
         del self._mouse_leases[lease]
         return dict(result, lease=lease, consumed=True)
 
-    def frame_probe(self, points, *, cell_grid=None):
+    def frame_probe(self, points, *, cell_grid=None, mode13h=False):
+        from .dos_mode13 import add_mode13h, validate_mode13h
+        validate_mode13h(mode13h, cell_grid)
         if cell_grid is not None:
             validate_probe_cells(cell_grid, points)
         else:
@@ -165,6 +167,8 @@ class RustDOSVideoMixin(SceneSessionMixin, ScreenshotHookSessionMixin):
         result = dict(meta, format="rgb-samples", samples=samples)
         if cell_grid is not None:
             result = describe_probe_cells(result, cell_grid, points)
+        if mode13h:
+            add_mode13h(self, result, rust=True)
         self._event("frame-probe", result)
         return result
 

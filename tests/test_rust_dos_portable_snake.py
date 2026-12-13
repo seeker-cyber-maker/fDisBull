@@ -54,7 +54,7 @@ def _game():
         steps.extend([
             {"op": "memory", "address": "107a:0000", "length": 8, "as": "body"},
             {"op": "memory", "address": "107a:04b0", "length": 28, "as": "game"},
-            {"op": "frame-probe", "cell_grid": GRID, "points": CENTERS, "as": "cells"},
+            {"op": "frame-probe", "cell_grid": GRID, "points": CENTERS, "mode13h": True, "as": "cells"},
         ])
         head = STOPS[index][0][0]
         steps.extend([
@@ -98,6 +98,18 @@ def _observations(report):
         samples = frame["samples"]
         assert [s["cell"] for s in samples] == CENTERS
         assert [s["rgb6"] for s in samples] == expected
+        # Check the current guest bytes independently. Equal RGB values can
+        # come from different slots even on a conventional linear VGA plane.
+        indices = [0] * 600
+        indices[cells[0]] = 10
+        for index in cells[1:length]:
+            indices[index] = 2
+        indices[food] = 12
+        assert [s["vram_byte"] for s in samples] == indices
+        assert [s["vram_offset"] for s in samples] == [320*y+x for x, y in CENTERS]
+        if frame["mode13h"]["dac"] is not None:
+            assert [s["dac_rgb"] for s in samples] == expected
+            assert all(s["dac_matches_rgb"] for s in samples)
         scale = frame["width"] // 320
         assert scale in (1, 2) and (frame["width"], frame["height"]) == (320 * scale, 200 * scale)
         for sample, (x, y) in zip(samples, CENTERS, strict=True):

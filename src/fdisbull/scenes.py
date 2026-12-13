@@ -462,7 +462,9 @@ def _probe_identity(probe):
 class SceneSessionMixin:
     def scene(self, scene):return SceneHandle(self,scene)
 
-    def frame_probe(self, points, *, cell_grid=None):
+    def frame_probe(self, points, *, cell_grid=None, mode13h=False):
+        from .dos_mode13 import add_mode13h, validate_mode13h
+        validate_mode13h(mode13h, cell_grid)
         if cell_grid is not None:
             validate_probe_cells(cell_grid, points)
             # DOSBox-X accepts native pixels only. Bind the geometry query and
@@ -476,6 +478,8 @@ class SceneSessionMixin:
             result = describe_probe_cells(result, cell_grid, points)
         else:
             result = self._native_frame_probe(points)
+        if mode13h:
+            add_mode13h(self, result, rust=False)
         self._event('frame-probe',result)
         return result
 

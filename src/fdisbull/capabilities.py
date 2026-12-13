@@ -252,8 +252,8 @@ def _catalog():
             "debug.dos",
             "partial",
             ["x86-16"],
-            ["cli:debug", "cli:doctor", "json:debug-step"],
-            ["debugger.py", "dosbox_rpc.py", "debug_dos_step.py"],
+            ["cli:debug", "cli:doctor", "json:debug-step", "json:debug-frame-probe"],
+            ["debugger.py", "dosbox_rpc.py", "debug_dos_step.py", "dos_mode13.py"],
             ["lief", "iced-x86", "capstone", "Pillow", "dos-backend"],
             "DOSBox input, qualified RAM and checkpoints. Source maps/layers require real mode. Runtime and target acceptance need qualification.",
         ),
@@ -290,7 +290,7 @@ def _catalog():
                 "rust_dos_video.py", "rust_dos_edits.py", "rust_dos_checkpoints.py",
                 "rust_dos_search.py", "rust_dos_rewind.py", "rust_dos_until.py", "rust_dos_boundary.py",
                 "rust_dos_stack.py", "rust_dos_strings.py", "rust_dos_frame.py",
-                "rust_dos_bits.py", "rust_dos_blocks.py", "rust_dos_ram.py", "rust_dos_step.py",
+                "rust_dos_bits.py", "rust_dos_blocks.py", "rust_dos_ram.py", "rust_dos_step.py", "dos_mode13.py",
                 "rust_dos_far.py", "rust_dos_scalar.py", "rust_dos_segments.py", "rust_dos_shifts.py",
                 "rust_dos_transfer.py", "rust_dos_acceleration.py", "rust_dos_keyboard.py",
                 "rust_dos_ranges.py", "rust_dos_handles.py", "rust_dos_layer_trace.py",
@@ -299,7 +299,7 @@ def _catalog():
             ],
             ["lief", "iced-x86", "capstone", "Pillow", "rust-dos"],
             "Headless original COM/MZ sessions with an explicit executable. Optional real mode and deterministic guest time. "
-            "Checked 16-bit DOS accesses, paused-frame viewer and conditional fast-forward. "
+            "Checked 16-bit DOS accesses, optional mode 13h memory samples, paused-frame viewer and conditional fast-forward. "
             "Protected-mode CPU fetches and guest RAM have no DOS source mapping. "
             "Checkpoints verify mounted files and leave disks external.",
             maturity="experimental",

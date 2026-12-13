@@ -108,6 +108,10 @@ back mounted host files or external services.
   `rgb6` across runs. Keep the native `x`, `y` and `rgb` for exact evidence.
   The six high bits discard color information. A visible mouse cursor can
   cover a cell, so verify game state independently.
+  With a known linear mode 13h layout, add `mode13h: true` and
+  `cell_grid: [320,200]` to read the paused guest's `vram_byte` at each
+  `vram_offset`. A completed display frame can lag these bytes. Compare the
+  two observations separately. Only use `dac_rgb` if the server supplies it.
   In draw history compare `first_observed` to the final pause after input
   drains. A single draw count can span two different RGB images.
   A saved screenshot can request `png-indexed` for at most 256 colors.

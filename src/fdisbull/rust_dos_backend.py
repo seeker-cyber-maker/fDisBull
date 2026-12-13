@@ -403,6 +403,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "click_frame_cell_grid": True,
             "frame_probe": True,
             "frame_probe_cell_grid": True,
+            "frame_probe_mode13h": {"cell_grid": [320, 200], "source": "paused-guest-memory",
+                                     "dac_requires": "vga_dac"},
             "scene_actions": True,
             "trace": True,
             "trace_views": {

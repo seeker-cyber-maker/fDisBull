@@ -284,6 +284,11 @@ def validate_script(script, *, session=None):
                     if op=='click-frame' and params.get('cell_grid') is not None:
                         from .screenshot_grid import validate_cell
                         validate_cell(params['cell_grid'], params['x'], params['y'], allow_references=True)
+                    if op=='frame-probe' and 'mode13h' in params:
+                        from .dos_mode13 import validate_mode13h
+                        if (backend or actual) not in (None, 'dosbox', 'rust-dos'):
+                            raise ValueError('mode13h requires a native DOS debugger')
+                        validate_mode13h(params['mode13h'], params.get('cell_grid'))
                     if op=='frame-probe' and params.get('cell_grid') is not None:
                         from .screenshot_grid import validate_probe_cells
                         validate_probe_cells(params['cell_grid'], params['points'], allow_references=True)

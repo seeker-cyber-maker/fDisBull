@@ -228,6 +228,33 @@ was [85, 255, 85] in DOSBox-X and [84, 252, 84] in Rust-DOS. Both
 give [21, 63, 21]. This comparison loses the low two bits and cannot
 establish exact RGB equality or identify a palette index.
 
+### Read VGA memory alongside pixels
+
+For a known linear mode 13h screen, request the byte at each logical
+pixel in the paused guest. Use the same script on either debugger.
+
+```jsonl
+{"id":14,"method":"debug-frame-probe","params":{"run":"RUN","mode13h":true,"cell_grid":[320,200],"points":[[0,0],[1,0],[319,199]]}}
+```
+
+Each sample adds `vram_offset` and `vram_byte`. The `mode13h.sha256`
+digest covers the 64,000 bytes starting at A000:0000, including any
+software cursor there. The debugger checks the BIOS mode byte, capture
+geometry and pause identity. This request assumes the application uses
+the standard 320×200 linear layout. Avoid it for Mode X, banked or
+scrolled displays. The BIOS mode alone cannot prove that layout.
+
+Rust-DOS builds advertising `vga_dac` also supply the palette mask, bit
+depth and table digest. Each sample looks up the masked byte in that
+table. Compare `dac_rgb` with `rgb6` for six-bit components and `rgb`
+for eight. A missing table gives `mode13h.dac: null` and no match flag.
+Two [different bytes can have the same color](../../tests/test_rust_dos_mode13.py).
+A frame can also predate the current memory or palette. A mismatch in
+`dac_matches_rgb` preserves both observations. The debugger never
+infers a guest byte from the image or substitutes a PNG palette index.
+
+### Compare logical cells and input
+
 Rust-DOS samples one checked frame. DOSBox-X first queries the frame
 dimensions, then checks that the session, state revision, mode, frame and
 dimensions still match when the samples arrive. A visible cursor can cover
@@ -448,6 +475,10 @@ inspect registers and memory there. To continue in the same route,
 declare the expected outcome on that step, for example
 `{"op":"step","mode":"over","expect":"breakpoint"}`. Use `expect:"step"`
 if only an ordinary completion should pass.
+When Rust-DOS reports `coincident_operator_stop: true` after a hook,
+an independent point fired as well. Even `expect: "hook"` only allows
+diagnostic reads and assertions until a new request. This applies to
+both stepping and running with `stop_on_hook`.
 
 ## Choose a data stop
 
@@ -881,7 +912,7 @@ its own authored guest without an external assembler.
 | [Tic-Tac-Toe](../../tests/test_rust_dos_game_route.py) | Reopened saved script, occupied square refused, 1–0 win repeated after restore |
 | [Tic-Tac-Toe branches](../../tests/test_rust_dos_portable_tictactoe.py) | One 155-step script, four parser paths, 21 board observations and three endings from the same saved position. A fresh process reopens each backend's own save |
 | [Snake](../../tests/test_rust_dos_snake.py) | Growth, turn, wall collision, reset and exit in an MZ game |
-| [Snake saved script](../../tests/test_rust_dos_portable_snake.py) | Same keyboard and mouse actions, 36 game bytes and 600 tile centers at eight stops. Six high bits per RGB channel. Separate DOS exit check |
+| [Snake saved script](../../tests/test_rust_dos_portable_snake.py) | Same keyboard and mouse actions, 36 game bytes and 600 tile centers at eight stops. Compare exact VGA bytes and six high bits per RGB channel independently. Separate DOS exit check |
 
 The [two-backend test](../../tests/test_rust_dos_comparison.py) runs the
 same 27 script steps on DOSBox and deterministic Rust-DOS and compares
