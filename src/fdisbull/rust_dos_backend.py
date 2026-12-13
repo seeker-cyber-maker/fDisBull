@@ -490,7 +490,7 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         result["paused"] = status.get("paused")
         result["project_address"] = None
         if qualified:
-            result["project_address"] = self.project_address({
+            result["project_address"] = self._project_dos_address({
                 "space": "segmented", "segment": raw["cs"], "offset": raw["ip"]
             })
         else:
@@ -525,14 +525,30 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                             length=length, data_base64=base64.b64encode(data).decode("ascii"),
                             hex=data.hex(), backend="rust-dos")
         # Project CS:IP and runtime segment registers are distinct address spaces.
+        named_stop = None
         if isinstance(address, str) and re.fullmatch(r"(?i)[cdefgs]s:[0-9a-f]{1,4}", address):
             if cs is not None:
                 raise ValueError("Do not combine a segment register with a static CS")
-            segment, offset = address.split(":")
-            address = {"space": "segmented", "segment": self.probe.registers()[segment.lower()],
-                       "offset": offset}
+            segment, offset = address.lower().split(":")
+            raw = self.probe.registers()
+            status = self._raw_status()
+            if status.get("cpu_mode") == "protected":
+                raise ValueError("Protected selectors are not DOS paragraphs. Use explicit guest RAM")
+            # During a return to real mode, DS/ES/SS can still carry a
+            # protected descriptor after CS itself has been reloaded.
+            if "icount" in status or "eip" in raw:
+                from .rust_dos_segments import _check_cache
+                from .rust_dos_trace import _native_hex
+                if not paragraph_stop(raw, status, status.get("cpu_mode")):
+                    raise ValueError("Named segment reads require a paused DOS paragraph mapping")
+                _check_cache(raw, segment, _native_hex(raw, segment, 4))
+                named_stop = status
+            address = {"space": "segmented", "segment": raw[segment], "offset": offset}
         query, project_address = self._address_string(address, cs, length=length)
         raw = self.probe.memory(query, length=length)
+        if named_stop is not None and any(type(raw.get(key)) is not int or raw[key] != named_stop[key]
+                                         for key in ("state_seq", "stop_seq")):
+            raise RustDOSProbeError("Named segment memory and registers came from different stops")
         encoded = raw.get("base64", "")
         try:
             data = base64.b64decode(encoded, validate=True)
@@ -1178,9 +1194,10 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                 result = self._step_native(count, timeout_ms=timeout_ms,
                                            if_state_seq=initial.get("state_seq"), start_count=initial.get("icount"))
             if getattr(self, "_hooks", None):
-                hits, _ = self._dispatch_rust_hooks(result)
+                hits, operator = self._dispatch_rust_hooks(result)
                 if hits:
-                    result.update(hook_hits=hits, status=self._raw_status(), outcome="hook")
+                    result.update(hook_hits=hits, status=self._raw_status(), outcome="hook",
+                                  coincident_operator_stop=operator)
                     self._execution_event("hook-step", result)
             return result
         except BaseException as error:
@@ -1278,6 +1295,11 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
         if self.closed:
             return {"closed": True, "already_closed": True}
         self.closed = True
+        # Neither the live frame cache nor native input IDs survive teardown,
+        # even if the process or history cleanup reports an error.
+        self._frame_timeline = None
+        self._frame_input_ops = []
+        self._frame_pending_ops = []
         failures = []
 
         def cleanup(action):

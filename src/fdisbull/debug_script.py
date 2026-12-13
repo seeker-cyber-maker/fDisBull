@@ -419,8 +419,8 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
         record = {'index':index,'op':step['op']}
         prior_input_touched = keyboard_touched
         try:
-            if operator_stop and step['op'] not in ('assert', 'registers', 'memory', 'controls', 'hooks'):
-                raise ValueError('Step reached the requested count at an operator '+operator_stop+
+            if operator_stop and step['op'] not in ('assert', 'registers', 'memory', 'status', 'hooks'):
+                raise ValueError('Script reached an operator '+operator_stop+
                                  '. Inspect the stop before continuing with a new request')
             remaining = int((deadline-time.monotonic())*1000)
             if remaining <= 0:
@@ -466,6 +466,8 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                               and (result.get('stop_reason') or {}).get('kind')=='breakpoint')
                 if result['outcome'] != expected and not data_break:
                     raise ValueError(f"Run expected {expected}, observed {result['outcome']}")
+                if expected == 'hook' and result.get('coincident_operator_stop'):
+                    operator_stop = 'stop'
             if step['op']=='trace' and not result['metadata']['complete']:
                 raise ValueError('Trace stopped before the requested event count')
             if step['op']=='step' and not result.get('completed'):
@@ -476,7 +478,11 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 outcome = result.get('outcome')
                 if 'expect' in step and outcome != step['expect']:
                     raise ValueError(f"Step expected {step['expect']}, observed {outcome}")
-                if 'expect' not in step and outcome in ('breakpoint', 'watchpoint', 'hook'):
+                # Expecting the hook does not release another control that
+                # fired at the same boundary. Preserve it for a new request.
+                if result.get('coincident_operator_stop'):
+                    operator_stop = 'stop'
+                elif 'expect' not in step and outcome in ('breakpoint', 'watchpoint', 'hook'):
                     operator_stop = outcome
             if step['op']=='engine-cycle' and result.get('outcome')!='cycle':
                 raise ValueError('Engine did not reach the requested cycle boundary')

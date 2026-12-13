@@ -106,9 +106,20 @@ def _endpoint(session, reply, before, controls, total):
             or any(status.get(k) != reply[k] for k in ("icount", "cs_ip")) or controls != inventory):
         raise RustDOSProbeError("Step over operation and stopped state disagree")
     if reply.get("breakpoint") is not None:
-        if (reply["reason"] != "breakpoint" or reply["breakpoint"] not in controls
-                or session._runtime_linear(reply["cs_ip"]) != int(reply["breakpoint"], 16)):
+        if reply["reason"] != "breakpoint" or reply["breakpoint"] not in controls:
             raise RustDOSProbeError("Step over breakpoint is not an owned execution point")
+        if status.get("cpu_mode") == "protected":
+            # A callee can change modes before hitting an existing point.
+            # Its native breakpoint ID and operation are observed above.
+            # CS now names a selector. No DOS projection or return claim.
+            from .rust_dos_trace import _protected_snapshot
+            boundary = _protected_snapshot(status, actual)
+            linear = int(boundary["cs"]["base"], 16) + boundary["registers"]["eip"]
+            if (not int(boundary["cr0"], 16) & 0x80000000 and linear < 0x100000
+                    and linear != int(reply["breakpoint"], 16)):
+                raise RustDOSProbeError("Step over breakpoint differs from the protected code address")
+        elif session._runtime_linear(reply["cs_ip"]) != int(reply["breakpoint"], 16):
+            raise RustDOSProbeError("Step over breakpoint differs from the stopped DOS address")
     if reply["reason"] == "watchpoint":
         watch = reply.get("watch") or {}
         if not watch.get("len") or session._watch_inventory().get(watch.get("addr")) != watch["len"]:

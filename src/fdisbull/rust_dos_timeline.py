@@ -16,6 +16,7 @@ from PIL import Image
 
 from .debug_timeline import (FrameTimelineSessionMixin, _encoded, _sha, timeline_locked,
                              validate_edges, validate_schedule)
+from .rust_dos_deterministic import require_same_draw_stop
 from .rust_dos_probe import RustDOSProbeError
 
 
@@ -212,6 +213,14 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
             self._frame_pending_ops = [r["op"] for r in receipts if not r["delivered"]]
         return receipts
 
+    def _image_matches_draw_stop(self, meta, status):
+        video = status.get("video") or {}
+        geometry = video.get("frame") or {}
+        return (meta["state_revision"] == status["state_seq"]
+                and meta["frames_drawn"] == self._draw_count(status)
+                and meta["video_mode"] == video.get("mode")
+                and meta["width"] == geometry.get("width") and meta["height"] == geometry.get("height"))
+
     def _draw_sample(self, step, *, reason="time"):
         """Bind an RGB24 digest and input receipts to one observed CPU stop."""
         status = step["status"]
@@ -227,20 +236,11 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
         meta, rgb = self._frame()
         current = self._raw_status()
         drawn = self._draw_count(status)
-        video = status.get("video") or {}
-        geometry = video.get("frame") or {}
-        live_video = current.get("video") or {}
-        if (meta["state_revision"] != status["state_seq"] or meta["frames_drawn"] != drawn
-                or meta["video_mode"] != video.get("mode") or live_video.get("mode") != video.get("mode")
-                or meta["width"] != geometry.get("width") or meta["height"] != geometry.get("height")
-                or live_video.get("frame") != geometry
+        if (not self._image_matches_draw_stop(meta, status)
                 or (current.get("stop") or {}).get("op") != step["op"]
-                or (current.get("stop") or {}).get("reason") != reason
-                or current.get("paused") is not True or self._draw_count(current) != drawn
-                or self._guest_ns(current) != self._guest_ns(status)
-                or any(current.get(k) != status.get(k) for k in (
-                    "state_seq", "stop_seq", "icount", "cs_ip", "cpu_mode", "program", "input_queue"))):
+                or (current.get("stop") or {}).get("reason") != reason):
             raise RustDOSProbeError("Draw changed during screenshot")
+        require_same_draw_stop(status, current, "screenshot")
         sample = dict(frame_id=meta["frame_id"], frame_sha256=meta["frame_sha256"], pixel_format="RGB24",
                       width=meta["width"], height=meta["height"], video_mode=meta["video_mode"],
                       frames_drawn=drawn, guest_ns=self._guest_ns(status), cs_ip=status["cs_ip"],
@@ -311,10 +311,13 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                 prior_cpu = cpu
                 step, cpu = self._draw_step(prior_cpu, remaining)
             else:
-                step = self._run_deterministic(guest_ms=_SAMPLE_MS, timeout_ms=remaining, fast_forward=False)
+                step = self._run_deterministic(guest_ms=_SAMPLE_MS, timeout_ms=remaining, fast_forward=False,
+                                               expected_stop=previous)
             status = step["status"]
             if not budget and step["outcome"] != "guest_time":
                 self._interrupt_draw(status, "Draw observation interrupted by " + step["outcome"])
+            if initial.get("program") and status.get("program") != initial["program"]:
+                self._interrupt_draw(status, "DOS program changed during draw observation")
             after = self._draw_count(status)
             if after - before not in (0, 1) or (transition is not None and after == before):
                 self._interrupt_draw(status, "Native draw counter skipped or regressed")
@@ -334,6 +337,7 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
                                       instruction_completed=None)
                 first, capture = self._draw_sample(step, reason=reason)
             if status["input_queue"]:
+                previous = status
                 continue
             meta = first if sample == transition["sample"] else self._draw_sample(step, reason=reason)[0]
             if history is not None:
@@ -375,7 +379,15 @@ class RustDOSTimelineMixin(FrameTimelineSessionMixin):
 
     def _timeline_capture(self, history, *, boundary=None):
         if boundary is None:
-            return super()._timeline_capture(history)
+            # No advance receipt exists at the initial point. Bracket the
+            # native save and PNG with this process's paused stop identity.
+            before = self._raw_status()
+            point = super()._timeline_capture(history)
+            require_same_draw_stop(before, self._raw_status(), "initial checkpoint")
+            if (point["checkpoint"]["metadata"]["draw_snapshot"] != self._draw_snapshot(before)
+                    or point["image"] is not None and not self._image_matches_draw_stop(point["image_metadata"], before)):
+                raise RustDOSProbeError("Initial checkpoint and display differ")
+            return point
         meta, rgb = boundary.pop("_first_capture")
         point = super()._timeline_capture(history, boundary=boundary)
         # Only the final pause has a checkpoint. Keep the first stop's

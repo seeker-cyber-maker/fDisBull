@@ -45,7 +45,7 @@ def observe(session, *, layered=False):
             or any(raw.get(key) != status[key] for key in ("state_seq", "stop_seq"))):
         raise UnqualifiedBoundary("Unqualified DOS mode, segment or stopped PC")
     address = dict(space="segmented", segment=hex(cs), offset=hex(ip))
-    project = session.project_address(address)
+    project = session._project_dos_address(address)
     if project is None:
         raise UnqualifiedBoundary("Stopped PC is outside the mapped DOS image")
     dos, _ = session._dos_mapping()

@@ -259,3 +259,28 @@ def test_lost_step_reply_cannot_leave_a_stale_range_baseline(tmp_path, monkeypat
         with pytest.raises(RustDOSProbeError, match="lost paused step"):
             d.step(5)
         assert d.closed and not p._live_debuggers
+
+
+@LIVE
+@pytest.mark.parametrize("operation", [
+    {"op": "step", "expect": "hook"},
+    {"op": "run", "guest_ms": 10, "stop_on_hook": True, "expect": "hook"},
+])
+def test_hook_expectation_does_not_consume_an_independent_watch(tmp_path, operation):
+    # One dword stores into both an eight-byte hook and an independent watch.
+    # The following INC is only allowed to execute in a new request.
+    code = bytes.fromhex("66c706460111223344 40 ebfe").ljust(128, b"\0")
+    with machine(tmp_path, code.hex()) as p, start(p, tmp_path) as d:
+        d.hook("1000:0140", access="w", length=8, actions=[
+            {"op": "registers", "registers": {"eax": {"expected": 0, "value": 99}}}])
+        watch = d.watchpoint("1000:0148", length=2)
+        route = {"format": "fdisbull-script-1", "steps": [
+            operation, {"op": "status"}, {"op": "registers"}, {"op": "step"}]}
+        report = d.script(script=route, timeout_ms=10000)
+        assert not report["ok"] and report["error"]["index"] == 3, report["error"]
+        assert "operator" in report["error"]["message"]
+        result = report["steps"][0]["result"]
+        assert result["coincident_operator_stop"] is True
+        assert watch["watchpoint_id"] in result["stop_reason"]["breakpoint_ids"]
+        assert d.registers()["ip"] == "0109" and int(d.registers()["eax"], 16) == 99
+        assert d.step()["completed"] and int(d.registers()["eax"], 16) == 100

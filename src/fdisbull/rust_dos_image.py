@@ -89,7 +89,15 @@ class RustDOSImageMixin:
         return size
 
     def project_address(self, address):
-        """Project an explicitly qualified runtime address inside the DOS image."""
+        """Only project live addresses at a qualified DOS paragraph stop."""
+        status = self._raw_status()
+        mode = status.get("cpu_mode")
+        if mode not in ("real", "v86") or not paragraph_stop(self.probe.registers(), status, mode):
+            return None
+        return self._project_dos_address(address)
+
+    def _project_dos_address(self, address):
+        """Translate an already qualified DOS address, including retained fetches."""
         try:
             dos, shift = self._dos_mapping()
             runtime = self._runtime_number(address["offset"])

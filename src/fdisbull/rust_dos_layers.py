@@ -161,7 +161,7 @@ class RustDOSLayerMixin(RustDOSOverlayMixin, LayerSessionMixin):
             hits.extend(dispatched)
             result["status"] = self._raw_status()
             if stop_on_hook:
-                result["outcome"] = "hook"
+                result.update(outcome="hook", coincident_operator_stop=operator)
                 break
             if operator:
                 break

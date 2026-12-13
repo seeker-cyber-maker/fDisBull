@@ -170,7 +170,7 @@ class RustDOSTraceMixin:
         mode = "v86" if int(entry["eflags"], 16) & 0x20000 else "real"
         entry.update(cpu_mode=mode, code_bits=16, address=address)
         identity["runtime_address"] = address
-        project_address = self.project_address(address)
+        project_address = self._project_dos_address(address)
         if project_address is None:
             return "outside-or-unmapped"
         try:

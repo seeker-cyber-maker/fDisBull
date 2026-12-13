@@ -6,11 +6,31 @@ from .operation_budget import request_deadline
 from .rust_dos_probe import RustDOSProbeError
 
 
+def require_same_draw_stop(expected, current, operation):
+    """Compare local pauses, excluding volatile host request metadata."""
+    def identity(status):
+        activity = status.get("activity") or {}
+        video = status.get("video") or {}
+        numbers = (status.get("state_seq"), status.get("stop_seq"), status.get("icount"),
+                   status.get("input_queue"), activity.get("frames_drawn"), activity.get("emulated_ns"))
+        if (status.get("paused") is not True or not status.get("cs_ip") or not status.get("cpu_mode")
+                or not status.get("program") or any(type(n) is not int or n < 0 for n in numbers)):
+            raise RustDOSProbeError(f"Draw changed during {operation} (missing paused CPU identity)")
+        return numbers, status["cs_ip"], status["cpu_mode"], status["program"], video.get("mode"), video.get("frame")
+
+    if identity(expected) != identity(current):
+        raise RustDOSProbeError(f"Draw changed during {operation}")
+
+
 class RustDOSDeterministicMixin:
     """Run to the requested guest millisecond boundary or an earlier stop."""
 
-    def _run_deterministic(self, *, guest_ms, timeout_ms, fast_forward):
+    def _run_deterministic(self, *, guest_ms, timeout_ms, fast_forward, expected_stop=None):
         initial = self._raw_status()
+        if expected_stop is not None:
+            # A fresh clock alone cannot establish continuity with the prior
+            # draw sample. The timed resume below also guards this state_seq.
+            require_same_draw_stop(expected_stop, initial, "timed draw sampling")
         if initial.get("paused") is not True:
             raise ValueError("Pause before running to a deterministic guest time")
         self._check_program(initial)
