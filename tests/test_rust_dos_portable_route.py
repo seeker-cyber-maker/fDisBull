@@ -92,6 +92,32 @@ def test_same_saved_counter_route(tmp_path):
         ] * 2
 
 
+@pytest.mark.parametrize("real_mode", [False, True])
+def test_trace_immediately_after_delete_without_a_checkpoint(tmp_path, real_mode):
+    # A save between deletion and trace would replace DOSBox-X's last_stop.
+    # Verify the original stopped instruction and both subsequent boundaries.
+    database, _, _ = _counter_route(tmp_path, [])
+    steps = _stop_at("1000:0106") + [
+        {"op": "trace-until", "until": {"kind": "mnemonic", "equals": "inc"},
+         "max_steps": 0, "as": "here"},
+        {"op": "assert", "value": "$here.matched", "equals": True},
+        {"op": "trace-until", "until": {"kind": "mnemonic", "equals": "jmp"},
+         "max_steps": 2, "as": "there"},
+        {"op": "assert", "value": "$there.exact_stop", "equals": True},
+        {"op": "registers", "as": "after"},
+        {"op": "memory", "address": "1000:010C", "length": 2, "as": "counter"},
+    ]
+    with Project(database) as project:
+        saved = project.debug_save_script("deleted.json", {"format": "fdisbull-script-1", "steps": steps})
+    for backend, records in _replay(database, saved, steps, real_mode=real_mode).items():
+        assert _observations(records) == [("0x1010a", "0a00")]
+        first, second = (s["result"] for s in records if s["op"] == "trace-until")
+        assert first["steps"] == 0 and second["steps"] == 2
+        if backend == "dosbox":
+            point = records[0]["result"]["breakpoint_id"]
+            assert first["released_breakpoint_id"] == second["released_breakpoint_id"] == point
+
+
 def test_native_trace_count_has_different_stop_positions(tmp_path):
     reports = _replay(*_counter_route(tmp_path, [{"op": "trace", "count": 2}]))
     for records in reports.values():

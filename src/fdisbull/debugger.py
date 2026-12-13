@@ -943,6 +943,15 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
     def delete_breakpoint(self, breakpoint_id):
         self._layer_setup()
         result = self.call('breakpoints.delete',{'breakpoint_id':breakpoint_id})
+        # DOSBox-X keeps the previous breakpoint as last_stop after deletion.
+        # Remember only a confirmed release of our own execution point.
+        spec = getattr(self, '_experiment_breakpoints', {}).get(breakpoint_id, {})
+        self._trace_release = None
+        if (spec.get('access') == 'x' and breakpoint_id not in self._hooks
+                and result.get('deleted') is True and result.get('breakpoint_id') == breakpoint_id
+                and result.get('session_id') == self.session_id
+                and type(result.get('state_revision')) is int):
+            self._trace_release = (breakpoint_id, result['state_revision'], spec['address'])
         self._forget_breakpoint(breakpoint_id)
         control=self._hooks.pop(breakpoint_id,None)
         if control is not None:

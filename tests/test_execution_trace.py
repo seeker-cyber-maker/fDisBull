@@ -341,6 +341,45 @@ def test_initial_foreign_stop_with_zero_budget_never_sets_artifact_complete():
     assert not document['window']['closed']
 
 
+@pytest.mark.parametrize("fault", [
+    "none", "never_owned", "stale_revision", "different_inventory", "different_session",
+    "retained", "different_id", "other_pc", "other_segment", "other_project", "data_stop",
+    "other_armed",
+])
+def test_trace_release_is_limited_to_one_confirmed_execution_stop(fault):
+    session = Session()
+    session.session_id = "native"
+    if fault != "never_owned":
+        session._trace_release = ("gone", session.revision - (fault == "stale_revision"),
+                                  "0x10101" if fault == "other_project" else "0x10100")
+    address = {"space": "segmented", "segment": "0x2001" if fault == "other_segment" else "0x2000",
+               "offset": "0x0101" if fault == "other_pc" else "0x0100"}
+    last = {"kind": "memory_change" if fault == "data_stop" else "breakpoint",
+            "breakpoint_id": "other" if fault == "different_id" else "gone", "address": address}
+    if fault in ("retained", "other_armed"):
+        session.breakpoints.append({"kind": "execution", "enabled": fault == "other_armed",
+                                    "breakpoint_id": "other" if fault == "other_armed" else "gone",
+                                    "address": address})
+    call = session.call
+
+    def observed(method, params=None):
+        reply = call(method, params)
+        if method == "session.status":
+            reply.update(session_id="native", last_stop=last)
+        if method == "breakpoints.list":
+            reply.update(session_id="stale" if fault == "different_session" else "native",
+                         state_revision=session.revision + (fault == "different_inventory"))
+        return reply
+
+    session.call = observed
+    result = session.trace_until({"kind": "register", "register": "eax", "equals": 0}, max_steps=0)
+    if fault == "none":
+        assert result["released_breakpoint_id"] == "gone" and result["matched"]
+    else:
+        assert result["outcome"] == "foreign_stop" and not result["matched"]
+    assert not result["attempted_steps"] and not session.inputs
+
+
 def test_missing_register_delta_cannot_qualify_the_final_stop_phase():
     session = Session()
     session.omit_changed_register = True
