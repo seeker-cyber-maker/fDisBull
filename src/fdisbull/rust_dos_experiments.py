@@ -3,8 +3,12 @@
 from copy import deepcopy
 
 from .debug_experiments import ExperimentSessionMixin
-from .rust_dos_access import _ACCESS_VIEWS
+from .rust_dos_access import _ACCESS_VIEWS, access_limits
 from .rust_dos_boundary import _registers
+
+
+def _access_limits(params):
+    return access_limits(params["view"], params.get("max_steps"), params.get("max_string_bytes"))
 
 
 class RustDOSExperimentsMixin(ExperimentSessionMixin):
@@ -81,6 +85,7 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
         for key, item in self._access_points.items():
             params = item.get("params")
             if (not isinstance(params, dict) or item["breakpoint_id"] != key
+                    or any(item.get(k) != v for k, v in _access_limits(params).items())
                     or any(params.get(k) != item[k] for k in ("access", "length", "view"))):
                 raise ValueError("Untracked Rust-DOS instruction access definition")
             if item["view"] == "rep-boundary" and (
@@ -103,6 +108,9 @@ class RustDOSExperimentsMixin(ExperimentSessionMixin):
         access = [p for p in points if p["params"].get("view") in _ACCESS_VIEWS]
         if not access:
             return False
+        limits = _access_limits(access[0]["params"])
+        if any(_access_limits(p["params"]) != limits for p in access):
+            raise ValueError("Inconsistent instruction access experiment budgets")
         if (len(access) != len(points) or len(access) > 32 or controls["hooks"]
                 or (document["active_layers"] and access[0]["params"]["view"] != "layered")
                 or len({p["params"]["view"] for p in access}) != 1

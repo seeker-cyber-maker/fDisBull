@@ -289,6 +289,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             "exact_renderer_boundary": False,
             "code_layers": {"ram": True, "execute": "paused_substitution",
                             "data_operands": "checked mapped RAM", "native_fetch_overlay": False,
+                            "checkpoint_binding": "ordered_definition_hashes",
+                            "legacy_active_layers": "requires_expected_layers",
                             "max_steps": 128},
             "hooks": "paused_rpc",
             "screenshot_hooks": True,
@@ -347,12 +349,17 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                 "execution_targets": "analyzed project instruction at next paused PC",
                 "memory": ["mov", "inc", "dec", "cmp", "test", "add", "adc", "sub", "sbb", "and", "or", "xor",
                            "not", "neg", "xchg", "movzx", "movsx", "mul", "imul", "div", "idiv", "setcc",
-                           "shl", "shr", "sar", "rol", "ror", "rcl", "rcr", "xlatb"],
+                           "shl", "shr", "sar", "rol", "ror", "rcl", "rcr", "xlatb",
+                           "bt", "bts", "btr", "btc", "bsf", "bsr"],
+                "bit_operands": {"address_bits": 16, "widths": [16, 32], "nonzero_scan": True,
+                                 "signed_register_offsets": True, "locked": False},
                 "segments16": ["push", "pop ds/es", "mov", "lds", "les"],
                 "scalar_address_bits": [16, 32],
                 "max_segment_offset": 65535,
                 "far16": ["call", "jmp", "retf"],
                 "stack16": ["push", "pop", "call", "ret", "pushf", "pusha", "popa", "enter", "leave"],
+                "stack_dword_operands": ["push r32", "pop r32", "push imm32", "push sign-extended imm8",
+                                         "pushad", "popad"],
                 "enter_levels": list(range(32)),
                 "enter_ancestors": "caller stack at or above initial SP",
                 "strings16": ["movs", "lods", "stos", "cmps", "scas"],
@@ -363,6 +370,8 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
                 "dosbox_rep": {"view": "dosbox-rep", "elements": 4, "stosb_final_max": 5, "native_restart": False,
                                "method": "checked CX limit, native fetch and paused CX/IP restart"},
                 "max_steps": 128, "step": True, "experiments": True, "hardware_bus_observed": False,
+                "instruction_window": {"default": 128, "maximum": 10000, "max_register_batch": 128,
+                                       "default_string_bytes": 256, "maximum_string_bytes": 65535},
                 "max_points": 32, "max_length": 256,
             },
             "keyboard_press": True,
@@ -621,15 +630,19 @@ class RustDOSSession(RustDOSAccessMixin, RustDOSRangeMixin, RustDOSImageMixin, R
             normalized.append(item)
         return normalized
 
-    def breakpoint(self, address, *, cs=None, access="x", length=1, view="static", rep_boundaries=None):
+    def breakpoint(self, address, *, cs=None, access="x", length=1, view="static", rep_boundaries=None,
+                   max_steps=None, max_string_bytes=None):
         if view not in ("static", "execute", *_ACCESS_VIEWS):
             raise ValueError("Use static, execute, instruction, layered, dosbox-rep, rep-element or rep-boundary")
         if rep_boundaries is not None and view != "rep-boundary":
             raise ValueError("rep_boundaries requires the rep-boundary view")
         if view in _ACCESS_VIEWS or (access in ("r", "rw") and view == "static"):
             return self._access_breakpoint(address, cs=cs, access=access, length=length,
-                                           rep_boundaries=rep_boundaries,
+                                           rep_boundaries=rep_boundaries, max_steps=max_steps,
+                                           max_string_bytes=max_string_bytes,
                                            view="instruction" if view == "static" else view)
+        if max_steps is not None or max_string_bytes is not None:
+            raise ValueError("max_steps and max_string_bytes require an instruction access breakpoint")
         self._require_native_execution()
         if access not in ("x", "r", "w", "rw"):
             raise ValueError("access must be x, r, w, or rw")

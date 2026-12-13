@@ -130,17 +130,13 @@ back mounted host files or external services.
   use `debug-breakpoint` with `view: "instruction"` and `access: "w"`, `"r"`
   or `"rw"`. Add `"x"` in the same view for an analyzed PC. Remove native
   controls and layers first. For active layers use `view: "layered"` on
-  every checked point. Each bounded run or step checks up to 128
-  transitions. These include direct branches, near and 16:16 far transfers
-  within the image, segment moves, XLAT, LEA, ENTER levels 0 through 31
-  (ancestor words on the caller's stack at or above the initial SP),
-  LEAVE, word stack operations,
-  shifts, rotates, selected scalar arithmetic and strings. Scalar operands
-  can use a 32-bit effective address within a verified 64 KiB DOS segment.
-  Check both the
-  operand and stack slot for memory PUSH, POP and CALL. REP
-  copies, loads, fills and comparisons cover byte, word and dword elements
-  with 16-bit indexes and up to 256 bytes per operand.
+  every checked point. Default budgets are 128 instructions per request
+  and 256 bytes per string operand. The first `instruction` point can
+  set `max_steps` up to 10,000 and `max_string_bytes` up to 65,535.
+  Local loops can use checked register batches. Inspect `batched_steps`.
+  Supported cases include local and 16:16 far transfers, bit operations,
+  ENTER, LEAVE, word and dword stack operations, arithmetic and strings.
+  Explicit scalar addresses can be 32-bit within a verified 64 KiB segment.
   The instruction view stops after the native instruction. For partial REP
   stops use `view: "dosbox-rep"` for the usual four-element groups or
   `"rep-element"` to expose each visit. For explicit remaining counts use
@@ -160,7 +156,8 @@ back mounted host files or external services.
   A full restore clears controls. Restoring an experiment
   also rebuilds its captured controls and hook counts. For checked points,
   use fresh bindings from `$controls.breakpoints.OLD_ID.breakpoint_id` and
-  compare with an empty layer stack.
+  compare with an empty layer stack. For older Rust-DOS saves with active
+  layers, pass independently recorded `expected_layers` to `debug-load-state`.
 - **Anchor Stones:** full native saved states use `debug-save-anchor-stone`,
   `debug-load-anchor-stone` and offline `debug-anchor-stone-info` (legacy state
   method names remain compatible; see `docs/ANCHOR_STONES.md`).
@@ -178,6 +175,8 @@ back mounted host files or external services.
   pass `sampling: "step"` and optionally `max_steps` (1–4096 per draw,
   default 256) to either advance method. Compare `previous_stop` and
   `first_stop`. A native step can be part of a REP instruction.
+  Use `debug-timeline-image` with `observation: "first_observed"` if
+  `first_image_retained` is true. Only the checkpoint restores state.
   Schedule at most one
   paired key tap per draw. A pending receipt can complete on a later draw.
   Check `delivered_ns` before attributing effects and restore complete states.

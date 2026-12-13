@@ -73,8 +73,16 @@ def observe(session, *, layered=False):
                                  flags_materialized=True, evidence="paused DOS instruction boundary"))
 
 
-def advance(session, before, *, timeout_ms, retain=False, verify_stops=False, capture_page=False):
-    """Guard a single step by stop identity and check what was actually fetched."""
+def advance(session, before, *, timeout_ms, retain=False, verify_stops=False, capture_page=False,
+            register_block=None):
+    """Guard one step, or a predicted register-only path, by the original stop identity."""
+    sequence = [(before["registers"], before["execution_bytes"])]
+    if register_block is not None:
+        if (not 2 <= len(register_block) <= 128 or register_block[0] != sequence[0]
+                or retain or verify_stops or capture_page):
+            raise UnqualifiedBoundary("Invalid register block for checked native stepping")
+        sequence = register_block
+    count = len(sequence)
     if ((getattr(session, "_cpu_delta_history", None) or {}).get("frozen")
             and not getattr(session, "_cpu_delta_busy", False)):
         raise UnqualifiedBoundary("CPU delta partial state is frozen, step refused")
@@ -86,34 +94,50 @@ def advance(session, before, *, timeout_ms, retain=False, verify_stops=False, ca
             or trace.get("enabled") is not False or trace.get("active") is not False
             or type(total) is not int):
         raise UnqualifiedBoundary("Paused state changed or another native trace is active")
-    armed, dispatched = True, False
+    if count > 1 and (status.get("program") != before["program"]
+                      or any(status.get(k) != before[k] for k in ("icount", "stop_seq"))
+                      or status.get("breakpoints") != 0 or status.get("watchpoints") != 0
+                      or status.get("quiescent") is not True):
+        raise UnqualifiedBoundary("Register block lost exclusive ownership before dispatch")
+    armed, dispatched, issued = True, False, False
     try:
-        ack = probe._json_request("POST", "/api/trace", {"count": 1, "clear": False},
+        ack = probe._json_request("POST", "/api/trace", {"count": count, "clear": False},
                                   if_state_seq=before["state_seq"], timeout=timeout_ms / 1000)
-        if ack.get("remaining") != 1 or ack.get("total_recorded") != total:
-            raise UnqualifiedBoundary("Native trace did not confirm one fetch")
-        dispatched = True
-        step = probe._json_request("POST", "/api/control/step", {"count": 1, "timeout_ms": timeout_ms},
+        if ack.get("remaining") != count or ack.get("total_recorded") != total:
+            raise UnqualifiedBoundary("Native trace did not confirm requested fetch count")
+        if count > 1 and (ack.get("active") is not True or ack.get("enabled") is not True
+                          or any(ack.get(k) != before[k] for k in ("state_seq", "stop_seq"))):
+            raise UnqualifiedBoundary("Native trace did not confirm the register block stop")
+        dispatched = issued = True
+        step = probe._json_request("POST", "/api/control/step", {"count": count, "timeout_ms": timeout_ms},
                                    if_state_seq=before["state_seq"], timeout=timeout_ms / 1000)
         if step.get("paused") is not True:
-            raise UnqualifiedBoundary("Single step did not confirm pause")
+            raise UnqualifiedBoundary("Native step did not confirm pause")
         dispatched = False
         if step.get("reason") != "step" and not (verify_stops and step.get("reason") in
                                                  ("breakpoint", "watchpoint")):
             return step
-        page = probe.trace_query(last_n=1)
+        page = probe.trace_query(last_n=count)
         entries = page.get("entries")
-        if (not isinstance(entries, list) or len(entries) != 1 or page.get("next") != total + 1
-                or page.get("count") != 1 or page.get("dropped") != 0 or page.get("truncated") is not False
+        if (not isinstance(entries, list) or len(entries) != count or page.get("next") != total + count
+                or page.get("count") != count or page.get("dropped") != 0 or page.get("truncated") is not False
                 or page.get("stop_seq") != step.get("stop_seq")
-                or step.get("icount") != before["icount"] + 1):
+                or step.get("icount") != before["icount"] + count):
+            if count > 1:
+                raise UnqualifiedBoundary("Incomplete native register block trace")
             raise UnqualifiedBoundary("Incomplete native single-step trace")
-        armed = False  # A counted one-fetch recording disables itself.
-        fetch = entries[0]
-        if (fetch.get("icount") != before["icount"] or fetch.get("code32") is not False
-                or _registers(fetch) != before["registers"]
-                or bytes.fromhex(fetch.get("bytes", "")).hex() != before["execution_bytes"]):
-            raise UnqualifiedBoundary("Actual native fetch differs from the paused boundary")
+        armed = False  # A completed counted recording disables itself.
+        if count > 1:
+            if (page.get("state_seq") != step.get("state_seq")
+                    or any(type(page.get(k)) is not int for k in ("count", "dropped", "next", "state_seq", "stop_seq"))):
+                raise UnqualifiedBoundary("Changed register block trace revision")
+            step["register_block_trace_next"] = page["next"]
+        for i, (fetch, (regs, data)) in enumerate(zip(entries, sequence, strict=True)):
+            if (not isinstance(fetch, dict) or type(fetch.get("icount")) is not int
+                    or fetch["icount"] != before["icount"] + i or fetch.get("code32") is not False
+                    or count > 1 and _native_hex(fetch, "ip", 4) != regs["eip"]
+                    or _registers(fetch) != regs or bytes.fromhex(fetch.get("bytes", "")).hex() != data):
+                raise UnqualifiedBoundary("Actual native fetch differs from the paused boundary")
         if retain or capture_page:
             fetch.pop("real_boundary", None)
             if before.get("real_boundary"):
@@ -125,7 +149,12 @@ def advance(session, before, *, timeout_ms, retain=False, verify_stops=False, ca
             step["trace_artifact"] = artifact["artifact"]
         return step
     except BaseException as error:
-        if dispatched:
+        if count > 1 and issued:
+            # Native execution may have moved past an unverified instruction.
+            # Pre-dispatch refusals, especially frozen deltas, remain recoverable.
+            if not session.closed:
+                session._close_after_error(error)
+        elif dispatched:
             try:
                 session._paused_status()
             except BaseException as cleanup:

@@ -165,6 +165,13 @@ def validate_script(script, *, session=None):
                     signature = inspect.signature(operation)
                     if session is None:signature.bind(None,**params)
                     else:signature.bind(**params)
+                    if op=='breakpoint' and (backend or actual)=='rust-dos' and (
+                            'max_steps' in params or 'max_string_bytes' in params):
+                        from .rust_dos_access import access_limits
+                        view = params.get('view', 'static')
+                        if view=='static' and params.get('access') in ('r', 'rw'):
+                            view = 'instruction'
+                        access_limits(view, params.get('max_steps'), params.get('max_string_bytes'))
                     if op=='trace-until':
                         # This first adapter admits literal predicates/actions.
                         # Validate the entire descriptor before an earlier step
@@ -215,6 +222,9 @@ def validate_script(script, *, session=None):
                                               allow_taps=(backend or actual)=='rust-dos')
                         if op=='timeline-rewind' and params.get('policy') is not None:
                             validate_timeline_policy(params['policy'],allow_references=True)
+                        if op=='timeline-image' and (backend or actual)=='rust-dos':
+                            from .rust_dos_timeline import validate_draw_image
+                            validate_draw_image(params.get('observation','checkpoint'))
                         if op in ('timeline-pin','timeline-image') and 'name' in params:
                             if not (isinstance(params['name'],str) and params['name'].startswith('$')):
                                 from .external_files import _file_name

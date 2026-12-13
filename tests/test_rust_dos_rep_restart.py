@@ -206,8 +206,9 @@ def test_rep_group_rejects_drift_after_temporary_count_limit(machine, monkeypatc
     d.breakpoint("1000:0190", length=9, access="w", view="dosbox-rep")
     original = d._access_transition
 
-    def corrupt_receipt(before, deadline, *, rep_limit):
-        status, items = original(before, deadline, rep_limit=rep_limit)
+    def corrupt_receipt(before, deadline, *, rep_limit, max_string_bytes=256):
+        assert max_string_bytes == 256  # Partial restarts keep the original operand bound.
+        status, items = original(before, deadline, rep_limit=rep_limit, max_string_bytes=max_string_bytes)
         if not rep_limit:
             items[0]["before_hex"] = "00" * items[0]["length"]
         return status, items

@@ -367,14 +367,44 @@ of interest and delete all native points and layers first.
 Replace `ACCESS_ID` with the ID from the first reply. A hit includes
 `stop_reason.data_access` with original and final bytes and the causing
 instruction. Reads and combined requests select this mode automatically.
-Each run or step request checks at most 128 transitions in the mapped
-original image. To stop at an analyzed instruction as well, register an
+Each run or step request checks up to 128 transitions by default in the
+mapped original image. To stop at an analyzed instruction as well, register an
 `access: "x"` point with the same explicit view. A resume checks the next
 PC after a transition. A data hit and an execution target at that PC
 share one stop, with IDs in registration order. Inspect
 `stop_reason.execution_boundary` for the paused instruction before it
 runs. A multi-step request stops early on a hit and reports `completed`
 only if it reached the requested count.
+
+For a longer search, set one or both limits on the **first** point in
+the `instruction` view. Other points inherit the limits. They cannot
+change them until you remove the last point. Saved experiments preserve
+both limits. The watched range itself remains 1–256 bytes.
+
+```jsonl
+{"id":29,"method":"debug-breakpoint","params":{"run":"RUN","address":"1000:0140","length":2,"access":"rw","view":"instruction","max_steps":2048,"max_string_bytes":4096}}
+{"id":30,"method":"debug-run","params":{"run":"RUN","timeout_ms":20000}}
+```
+
+- `max_steps` accepts 1–10,000 instructions. The result
+  `instruction_budget` leaves the guest paused without a matching stop.
+  The host timeout remains in effect. With a limit above 128 and no
+  guest time request, the debugger can group up to 128 register-only
+  operations and local branches per native step request. It stops the
+  group before a data operand, an unsupported instruction or a change
+  of execution mode, and at the next execution breakpoint.
+  Each fetch, instruction byte sequence and register file must match
+  the prediction. Real-mode control registers and segment caches are
+  sampled at the endpoints. An uncertain batch is never replayed.
+  Inspect `batched_steps` and `native_batches`. The
+  [loop comparison](../../tests/test_rust_dos_access_blocks.py)
+  finds an unchanged write after 1,027 instructions.
+- `max_string_bytes` accepts 1–65,535 bytes **per operand**. The default
+  is 256. This bounds debugger reads of the full potential range, even
+  when a comparison might end early. [Large transfer checks](../../tests/test_rust_dos_long_strings.py)
+  cover a 65,535-byte copy, word and dword transfers and a descending
+  search that inspects only 513 of 8,192 requested bytes. The debugger
+  matches only the range the program traversed.
 
 Supported [scalar forms](../../tests/test_rust_dos_extended_scalar.py) include
 MOV, INC, DEC, CMP, TEST, ADD, ADC, SUB, SBB, AND, OR, XOR, NOT, NEG,
@@ -385,8 +415,9 @@ select a [32-bit effective address](../../tests/test_rust_dos_address32.py)
 for a scalar operand. The full offset after base, scaled index and
 displacement arithmetic must fit with its operand inside a verified
 64 KiB DOS segment in conventional RAM. Inspect `address_bits: 32`.
-Implicit operands, shifts and execute substitutions still require
-16-bit addressing. The collector checks the actual fetch,
+Checked execute substitutions can use the same explicit scalar addresses.
+Implicit operands and shifts still require 16-bit addressing.
+For native steps the collector checks the actual fetch,
 full resulting register file, value readback and defined arithmetic flags.
 It refuses zero divisors and quotient overflow before dispatch.
 [Shifts and rotates](../../tests/test_rust_dos_shifts.py) cover SHL, SHR,
@@ -394,12 +425,23 @@ SAR, ROL, ROR, RCL and RCR by one, a constant or CL. A masked zero count
 does not fire a data point. The collector can follow
 unprefixed 16-bit near jumps, Jcc, JCXZ and LOOP variants with verified
 destinations and carry changes from CLC, STC or CMC.
+[Bit tests and updates](../../tests/test_rust_dos_bits.py) include BT, BTS,
+BTR and BTC. A signed bit offset in a register can select a preceding
+or following word or dword. An unchanged set or reset still counts as
+a write. Immediate offsets must fit the operand. BSF and BSR require a
+nonzero source. These operations require 16-bit addressing and reject
+LOCK and index adjustments that would wrap.
 [XLAT](../../tests/test_rust_dos_xlat.py) reads the byte indexed by BX
 and the original AL, preserving the other bytes of EAX and all flags.
 For [stack access](../../tests/test_rust_dos_stack.py), it checks direct
 near CALL, near RET with optional cleanup, word register or immediate PUSH,
 word register POP, PUSHF, PUSHA and POPA. POPA reports two ranges consumed
 by registers and omits the discarded SP slot.
+[Dword stack operations](../../tests/test_rust_dos_dword_stack.py) accept
+a single 66h operand-size prefix for PUSH and POP of general registers
+other than ESP, PUSH of a dword or sign-extended byte, PUSHAD and POPAD.
+The stack still uses 16-bit SP. PUSHAD saves the original full ESP.
+POPAD skips the saved ESP slot when matching read stops.
 
 [Indirect near CALL and JMP](../../tests/test_rust_dos_near_access.py)
 accept a 16-bit register or word in memory. The destination must stay in
@@ -435,8 +477,9 @@ and byte, word or [dword](../../tests/test_rust_dos_dword_strings.py)
 MOVS, LODS, STOS, CMPS and SCAS. Indexes and counts remain 16-bit.
 For dwords the operand-size prefix can precede or follow REP. Supported repeats are
 REP on MOVS, LODS and STOS and REPE or REPNE on CMPS and SCAS. A zero
-count advances IP without matching any data. Each instruction requires
-at most 256 bytes per operand, no index wrap and no overlapping copy. The adapter reads the candidate
+count advances IP without matching any data. Operands must stay within
+the configured byte limit. They cannot wrap an index, overwrite the
+instruction or overlap in a copy. The adapter reads the candidate
 ranges while paused. For comparisons it predicts the first terminating
 element and checks the final count, flags and indices. Only the traversed
 range can match. Select one view for all checked points in the session.
@@ -506,7 +549,9 @@ native controls, tracing or layer changes.
   supported instructions. It evaluates the effective opcode while reading
   ordinary RAM as data, even for [a copy of the instruction's own bytes](../../tests/test_rust_dos_overlay_data.py).
   Data operands must fit inside the mapped image. Stores use checked RAM
-  edits and cannot overwrite the current code or an active layer. Segment
+  edits and cannot overwrite the current code or an active layer. Checked
+  [segment sources](../../tests/test_rust_dos_overlay_operands.py) include
+  unprefixed word MOV and PUSH from CS, DS, ES or SS. Segment
   loads and writes under a native watch are refused. Undefined flag bits
   are preserved and reported by mask. Replacement opcodes stay out of RAM.
   A substituted instruction consumes
@@ -560,6 +605,15 @@ or `debug-load-state` with the same project version, executable, runtime
 profile and game directory. Restore clears breakpoints, watches, input
 leases, outstanding operation IDs and previous RAM capture identities.
 The adapter re-arms DOS exit tracking. Reinstall other stops.
+
+New checkpoints include a [layer checksum](../../tests/test_rust_dos_layer_binding.py)
+over the native state digest and the ordered layer IDs and definition
+hashes. This detects inconsistencies before dispatch. It does not
+authenticate a checkpoint. The load receipt reports `layer_binding`
+as `matched` or `legacy-unbound`. For an older save with active layers,
+use `debug-load-state` with `expected_layers` set to an independently
+recorded array of IDs in activation order. A saved experiment supplies
+its own recorded order. Older saves without active layers do not need it.
 
 Rust-DOS checks recorded mounted files during restore. A changed, missing
 or added regular file can invalidate a checkpoint. Older unchecked saves
@@ -636,6 +690,16 @@ combines recording, rewind and a new search starting at the restored PC.
   `inputs[].delivered_ns`. Rewind reports outstanding IDs as
   `unconfirmed_input_ops` and discards them. A complete restore with an
   image verifies dimensions, video mode and the frame hash.
+- To export the [earlier image](../../tests/test_rust_dos_draw_images.py),
+  request `debug-timeline-image` or the script operation `timeline-image`
+  with `observation: "first_observed"`. Check
+  `native_frame.first_observed.image_retained` or
+  `timeline.points[].first_image_retained`. The initial point has no
+  observed draw. Both images share `max_image_bytes`. Identical images
+  share one PNG. The default `checkpoint` image shows the later pause
+  after pending input drains. Only the checkpoint state can be restored.
+  A [refused start with queued input](../../tests/test_rust_dos_draw_interrupts.py)
+  keeps the old history so you can finish the advance or rewind.
 - To narrow the interval around a draw, pass `"sampling":"step"` to
   `debug-frame-advance` or `debug-timeline-advance`. The
   [step sampler](../../tests/test_rust_dos_draw_steps.py) checks both

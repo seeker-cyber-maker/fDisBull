@@ -17,11 +17,30 @@ from .rust_dos_trace import _native_hex
 
 
 _MAX_STEPS = 128
+_MAX_WINDOW = 10000
+_STRING_BYTES = 256
+_MAX_STRING_BYTES = 65535
 _ACCESS_VIEWS = {"instruction": None, "layered": None, "dosbox-rep": 4, "rep-element": 1, "rep-boundary": None}
 _NAMES = {value: key.lower() for key, value in vars(ix.Register).items() if key.isupper()}
 _HIGH_BYTES = {ix.Register.AH, ix.Register.BH, ix.Register.CH, ix.Register.DH}
 _IMMEDIATES = {ix.OpKind.IMMEDIATE8, ix.OpKind.IMMEDIATE16, ix.OpKind.IMMEDIATE32,
                ix.OpKind.IMMEDIATE8TO16, ix.OpKind.IMMEDIATE8TO32}
+
+
+def access_limits(view, max_steps=None, max_string_bytes=None, *, existing=None):
+    """All active checked points share one execution and operand-read budget."""
+    limits = {}
+    for name, value, default, high in (
+            ("max_steps", max_steps, _MAX_STEPS, _MAX_WINDOW),
+            ("max_string_bytes", max_string_bytes, _STRING_BYTES, _MAX_STRING_BYTES)):
+        if value is None:
+            value = existing[name] if existing else default
+        elif view != "instruction" or type(value) is not int or not 1 <= value <= high:
+            raise ValueError(f"{name} requires the instruction view and an integer from 1 to {high}")
+        elif existing and value != existing[name]:
+            raise ValueError(f"Use one {name} value for all instruction access points")
+        limits[name] = value
+    return limits
 
 
 def _field(reg):
@@ -44,6 +63,7 @@ _FAR_WORD = {ix.Code.CALL_M1616, ix.Code.CALL_PTR1616, ix.Code.JMP_M1616, ix.Cod
              ix.Code.RETFW, ix.Code.RETFW_IMM16}
 _SHIFTS = {ix.Mnemonic.SHL, ix.Mnemonic.SHR, ix.Mnemonic.SAR, ix.Mnemonic.ROL,
            ix.Mnemonic.ROR, ix.Mnemonic.RCL, ix.Mnemonic.RCR}
+_BITS = {getattr(ix.Mnemonic, name): name for name in ("BT", "BTS", "BTR", "BTC", "BSF", "BSR")}
 
 
 def _offset16(memory, regs, size, table):
@@ -80,7 +100,7 @@ def _offset32(memory, regs):
     return offset & 0xffffffff
 
 
-def _memory_operand(memory, modes, regs, raw, *, table=False, scalar32=False):
+def _memory_operand(memory, modes, regs, raw, *, table=False, scalar32=False, byte_delta=0):
     """Resolve one explicit operand using the stopped 16-bit segment cache."""
     size = ix.MemorySizeExt.size(memory.memory_size)
     segment = _NAMES[memory.segment]
@@ -97,8 +117,10 @@ def _memory_operand(memory, modes, regs, raw, *, table=False, scalar32=False):
         offset = _offset32(memory, regs)
     else:
         raise UnqualifiedBoundary("Unsupported data address size")
+    # A bit string can select another word relative to the effective address.
+    offset += byte_delta
     linear = regs[segment] * 16 + offset
-    if offset + size > 0x10000 or linear < 0x500 or linear + size > 0xa0000:
+    if offset < 0 or offset + size > 0x10000 or linear < 0x500 or linear + size > 0xa0000:
         raise UnqualifiedBoundary("Data operand leaves conventional RAM or crosses a segment boundary")
     return dict(access=modes[memory.access], segment=segment, offset=offset, linear=linear, length=size)
 
@@ -174,7 +196,7 @@ def _carry_flags(data, flags):
     return None
 
 
-def _implicit_plan(session, ins, data, regs, raw):
+def _implicit_plan(session, ins, data, regs, raw, *, max_string_bytes=_STRING_BYTES):
     from .rust_dos_segments import segment_plan
     plan = segment_plan(session, ins, data, regs, raw)
     if plan is not None:
@@ -192,24 +214,28 @@ def _implicit_plan(session, ins, data, regs, raw):
     if flags is not None:
         return [], dict(regs, eip=ins.next_ip16, eflags=flags)
     if ins.mnemonic in (ix.Mnemonic.CALL, ix.Mnemonic.RET, ix.Mnemonic.PUSH, ix.Mnemonic.POP,
-                        ix.Mnemonic.PUSHF, ix.Mnemonic.PUSHA, ix.Mnemonic.POPA):
+                        ix.Mnemonic.PUSHF, ix.Mnemonic.PUSHA, ix.Mnemonic.POPA,
+                        ix.Mnemonic.PUSHAD, ix.Mnemonic.POPAD):
         from .rust_dos_stack import stack_plan
-        plan = stack_plan(session, ins, data, regs, raw)
+        plan = stack_plan(session, ins, data, regs, raw, dword=data.startswith(b"\x66"))
         if plan is not None:
             operand, expected = plan
             return (operand if isinstance(operand, list) else [operand]), expected
     if ins.is_string_instruction or ins.mnemonic in (ix.Mnemonic.CLD, ix.Mnemonic.STD):
         from .rust_dos_strings import string_plan
-        return string_plan(session, ins, data, regs, raw)
+        return string_plan(session, ins, data, regs, raw, max_string_bytes=max_string_bytes)
     return None
 
 
-def _instruction_plan(session, ins, data, regs, raw):
+def _instruction_plan(session, ins, data, regs, raw, *, max_string_bytes=_STRING_BYTES):
     """Predict every register, memory operand and the architecturally undefined flags."""
+    if ins.mnemonic in _BITS:
+        from .rust_dos_bits import bit_plan
+        return bit_plan(session, ins, data, regs, raw)
     if ins.mnemonic in _SHIFTS:
         from .rust_dos_shifts import shift_plan
         return shift_plan(session, ins, data, regs, raw)
-    implicit = _implicit_plan(session, ins, data, regs, raw)
+    implicit = _implicit_plan(session, ins, data, regs, raw, max_string_bytes=max_string_bytes)
     if implicit is not None:
         operands, expected = implicit
         return operands, expected, 0
@@ -316,21 +342,28 @@ class RustDOSAccessMixin:
                 for pc, cx in sorted(seen, key=lambda item: (item[0], -item[1]))]
 
     @_locked
-    def _access_breakpoint(self, address, *, cs, access, length, view, rep_boundaries=None):
+    def _access_breakpoint(self, address, *, cs, access, length, view, rep_boundaries=None,
+                           max_steps=None, max_string_bytes=None):
         if access not in ("r", "w", "rw", "x") or type(length) is not int or not 1 <= length <= 256:
             raise ValueError("Instruction access requires r, w, rw or x and a length of 1..256")
         if any(point["view"] != view for point in self._access_points.values()):
             raise ValueError("Use one instruction access view at a time")
         if len(self._access_points) >= 32:
             raise ValueError("At most 32 instruction access points are supported")
+        existing = next(iter(self._access_points.values()), None)
+        limits = access_limits(view, max_steps, max_string_bytes, existing=existing)
         self._access_admit(view)
         self._search_paused()
         query, project, linear, verification = self._access_mapping(address, cs, access, length, view)
         identifier = "access:" + uuid.uuid4().hex
         item = dict(breakpoint_id=identifier, address=query, linear=linear, length=length,
                     access=access, view=view, project_address=hex(project) if project is not None else None,
-                    hardware_bus_observed=False, **verification)
+                    hardware_bus_observed=False, **limits, **verification)
         params = dict(address=address, cs=cs, length=length, access=access, view=view)
+        if limits["max_steps"] != _MAX_STEPS:
+            params["max_steps"] = limits["max_steps"]
+        if limits["max_string_bytes"] != _STRING_BYTES:
+            params["max_string_bytes"] = limits["max_string_bytes"]
         if view == "rep-boundary":
             first = next(iter(self._access_points.values()), {})
             saved = first.get("rep_boundaries")
@@ -340,7 +373,7 @@ class RustDOSAccessMixin:
             params["rep_boundaries"] = plan
             item["rep_boundaries"] = plan
         result = dict(item, run=self.run_id, backend=self.backend_name, breakpoints=[item.copy()],
-                      max_steps=_MAX_STEPS, stop_semantics="checked operands and native instruction transition")
+                      stop_semantics="checked operands and native instruction transition")
         if view == "layered":
             result.update(stop_semantics="checked native steps or paused execute substitutions",
                           native_fetch_overlay=False, layer_generation=getattr(self, "_layer_generation", 0))
@@ -471,7 +504,7 @@ class RustDOSAccessMixin:
                       rep_restart=receipt)
         return status, visited
 
-    def _access_transition(self, before, deadline, *, rep_limit=None):
+    def _access_transition(self, before, deadline, *, rep_limit=None, max_string_bytes=_STRING_BYTES):
         from .rust_dos_segments import check_loaded_segments, _check_cache
 
         regs = before["registers"]
@@ -481,7 +514,8 @@ class RustDOSAccessMixin:
         if (raw.get("state_seq") != before["state_seq"] or _registers(raw) != regs
                 or regs["eip"] + ins.len > 0xffff):
             raise UnqualifiedBoundary("Instruction access lost its paused boundary or would wrap IP")
-        operands, expected, undefined = _instruction_plan(self, ins, data, regs, raw)
+        operands, expected, undefined = _instruction_plan(self, ins, data, regs, raw,
+                                                          max_string_bytes=max_string_bytes)
         if ins.flow_control != ix.FlowControl.NEXT:
             linear = expected["cs"] * 16 + expected["eip"]
             if not self.runtime_base <= linear < self.runtime_base + self.module_size:
@@ -561,26 +595,42 @@ class RustDOSAccessMixin:
         with self.probe.request_budget(deadline):
             status = self._access_admit()
             start = self._guest_ns(status)
-            view = next(iter(self._access_points.values()))["view"]
-            grouping = (next(iter(self._access_points.values()))["rep_boundaries"]
-                        if view == "rep-boundary" else _ACCESS_VIEWS[view])
+            first = next(iter(self._access_points.values()))
+            view = first["view"]
+            grouping = first["rep_boundaries"] if view == "rep-boundary" else _ACCESS_VIEWS[view]
             restarts = []
             substitutions = []
             stop = None
             outcome = "instruction_budget"
-            limit = _MAX_STEPS if requested is None else min(requested, _MAX_STEPS)
-            for count in range(1, limit + 1):
+            maximum = first["max_steps"]
+            limit = maximum if requested is None else min(requested, maximum)
+            count = batches = batched_steps = 0
+            while count < limit:
                 before = self._access_boundary(view)
                 if (before["state_seq"] != status["state_seq"] or before["stop_seq"] != status["stop_seq"]
                         or status.get("breakpoints") != 0 or status.get("watchpoints") != 0):
                     raise UnqualifiedBoundary("Instruction access lost isolated execution")
                 substitute = view == "layered" and before["execution_bytes"] != before["ram_bytes"]
-                if substitute:
+                block = None
+                if (view == "instruction" and maximum > _MAX_STEPS and guest_ms is None
+                        and limit - count > 1):
+                    from .rust_dos_blocks import try_register_block
+                    block = try_register_block(self, before, limit - count, deadline)
+                if block:
+                    status, size = block
+                    count += size
+                    batches += 1
+                    batched_steps += size
+                    operands = []
+                elif substitute:
                     status, receipt = self._apply_substitution(before)
                     substitutions.append(receipt)
                     operands = receipt["data_accesses"]
+                    count += 1
                 else:
-                    status, operands = self._access_transition(before, deadline, rep_limit=grouping)
+                    status, operands = self._access_transition(before, deadline, rep_limit=grouping,
+                                                               max_string_bytes=first["max_string_bytes"])
+                    count += 1
                 if operands and "rep_restart" in operands[0]:
                     restarts.append(operands[0]["rep_restart"])
                 elapsed = self._guest_ns(status) - start
@@ -596,7 +646,8 @@ class RustDOSAccessMixin:
                     outcome = "step"
         result = dict(run=self.run_id, backend=self.backend_name, outcome=outcome, state="paused", paused=True,
                       timed_out=False, guest_ms=guest_ms, requested_guest_ms=guest_ms,
-                      guest_elapsed_ms=elapsed / 1_000_000, steps=count, max_steps=_MAX_STEPS,
+                      guest_elapsed_ms=elapsed / 1_000_000, steps=count, max_steps=maximum,
+                      native_batches=batches, batched_steps=batched_steps, max_string_bytes=first["max_string_bytes"],
                       host_elapsed_ms=round((time.monotonic() - started) * 1000, 3),
                       fast_forward_requested=fast_forward, fast_forward_effective=False,
                       status=status, hook_hits=[], stop_reason=stop,

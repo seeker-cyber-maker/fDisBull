@@ -35,8 +35,10 @@ def string_form(data):
     return None
 
 
-def string_plan(session, ins, data, regs, raw):
+def string_plan(session, ins, data, regs, raw, *, max_string_bytes=256):
     """Return ordered access predictions and the complete expected register state."""
+    if type(max_string_bytes) is not int or not 1 <= max_string_bytes <= 65535:
+        raise ValueError("max_string_bytes must be in 1..65535")
     if not ins.is_string_instruction and ins.mnemonic not in (ix.Mnemonic.CLD, ix.Mnemonic.STD):
         return None
     form = string_form(data)
@@ -68,14 +70,15 @@ def string_plan(session, ins, data, regs, raw):
         # complete register file (including flags) and next IP.
         return [], expected
     size = count * width
-    # Bound even speculative debugger reads to a small conventional RAM range.
-    if not 1 <= size <= 256:
-        raise UnqualifiedBoundary("String operations require a nonempty range of at most 256 bytes")
+    # Admission bounds the full potential extent of each operand, even
+    # when a conditional comparison may terminate after its first element.
+    if not 1 <= size <= max_string_bytes:
+        unit = "byte" if max_string_bytes == 1 else "bytes"
+        raise UnqualifiedBoundary(f"String operations require a nonempty range of at most {max_string_bytes} {unit}")
     if repeat:
         expected["ecx"] &= 0xffff0000
     delta = -size if regs["eflags"] & _DF else size
     operands = []
-    value = regs["eax"].to_bytes(4, "little")[:width] * count
     for access, segment, index in (("r", "ds", "esi"), ("w", "es", "edi")):
         if (access == "r" and name.startswith(("STOS", "SCAS"))) or (access == "w" and name.startswith("LODS")):
             continue
@@ -89,20 +92,30 @@ def string_plan(session, ins, data, regs, raw):
             raise UnqualifiedBoundary("String operand leaves conventional RAM or wraps a 16-bit offset")
         if not compare and operands and abs(linear - operands[0]["linear"]) < size:
             raise UnqualifiedBoundary("Overlapping MOVS operands are unsupported")
-        old = bytes.fromhex(session.memory({"space": "linear", "offset": linear}, length=size)["hex"])
-        if len(old) != size:
-            raise UnqualifiedBoundary("Short string operand read")
         if compare:
             access = "r"
-        if access == "r":
-            value = old
+        if access == "w":
+            pc = regs["cs"] * 16 + regs["eip"]
+            if linear < pc + ins.len and pc < linear + size:
+                raise UnqualifiedBoundary("String destination would overwrite its own instruction")
         operands.append(dict(access=access, segment=segment, offset=offset, linear=linear,
-                             length=size, before_hex=old.hex(), after_hex=value.hex(), mnemonic=name))
+                             length=size, mnemonic=name))
         if repeat:
             operands[-1].update(repeat_count=count, element_width=width,
                                 direction="descending" if delta < 0 else "ascending",
                                 first_offset=start, stop_unit="instruction")
         expected[index] += delta
+
+    # Validate both address spans before making any speculative data read.
+    value = regs["eax"].to_bytes(4, "little")[:width] * count if name.startswith("STOS") else b""
+    for operand in operands:
+        address = {"space": "linear", "offset": operand["linear"]}
+        old = bytes.fromhex(session.memory(address, length=size)["hex"])
+        if len(old) != size:
+            raise UnqualifiedBoundary("Short string operand read")
+        if operand["access"] == "r":
+            value = old
+        operand.update(before_hex=old.hex(), after_hex=value.hex())
     if compare:
         _compare(operands, expected, regs, width, count, delta, repeat)
     if name.startswith("LODS"):
