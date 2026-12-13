@@ -132,7 +132,33 @@ def _native_controls(session):
             raise ValueError("Native breakpoint identifier is missing")
         controls.append(dict(id=identifier, space=address["space"], offset=location,
                              segment=segment, once=item.get("once")))
-    return controls
+    return controls, reply
+
+
+def _released_execution_stop(session, inventory, status, pc):
+    """Allow a deleted execution point only at its exact stopped revision."""
+    released = getattr(session, "_trace_release", None)
+    stop = status.get("last_stop", {})
+    if not released or stop.get("kind") != "breakpoint":
+        return None
+    identifier, revision, project = released
+    if (stop.get("breakpoint_id") != identifier
+            or any(item.get("breakpoint_id") == identifier for item in inventory["breakpoints"])
+            or any(reply.get("session_id") != session.session_id
+                   or type(reply.get("state_revision")) is not int
+                   or reply["state_revision"] != revision for reply in (inventory, status))):
+        return None
+    address = stop.get("address")
+    if not isinstance(address, dict) or address.get("space") != "segmented":
+        return None
+    try:
+        if (pc["project"] == _number(project, "released project address")
+                and pc["segment"] == _number(address.get("segment"), "released CS", 0xffff)
+                and pc["offset"] == _number(address.get("offset"), "released IP", 0xffff)):
+            return identifier
+    except ValueError:
+        pass
+    return None
 
 
 def _at_breakpoint(controls, event):
@@ -334,7 +360,7 @@ class ExecutionTraceSessionMixin:
                 dict(id=f"project:{index}:{region.start:x}:{region.start + len(region.data):x}",
                      name=region.name, space="project", start=region.start, end=region.start + len(region.data))
                 for index, region in enumerate(self.project.regions(self.version["id"])) if region.data])
-        controls = _native_controls(self)
+        controls, inventory = _native_controls(self)
         _trace_idle(self)
         first, current_stop = _observe(self, 0)
         current = _compiled_boundary(self, first, regions)
@@ -370,7 +396,11 @@ class ExecutionTraceSessionMixin:
                     result["outcome"] = "timeout"
                     break
                 native = current_stop["status"].get("last_stop", {})
-                if native.get("kind") not in ("startup", "pause", "step"):
+                released = (not result["attempted_steps"] and _released_execution_stop(
+                    self, inventory, current_stop["status"], current["pc"]))
+                if released:
+                    result["released_breakpoint_id"] = released
+                elif native.get("kind") not in ("startup", "pause", "step"):
                     result.update(outcome="exited" if native.get("kind") in ("guest_exit", "guest_tsr", "exited", "exit") else "foreign_stop",
                                   foreign_stop=deepcopy(native))
                     break

@@ -18,7 +18,7 @@ MAX_BYTES = 16 * 1024 * 1024
 MAX_HISTORY = 128
 MAX_CAPTURE_RECEIPTS = 4096
 FORMAT = 'fdisbull-event-search-artifact-1'
-_BACKENDS = frozenset(('dosbox', 'dosbox-qemu', 'wine-qemu', 'ida-wine-qemu'))
+_BACKENDS = frozenset(('dosbox', 'dosbox-qemu', 'rust-dos', 'wine-qemu', 'ida-wine-qemu'))
 _MUTABLE_MAPPING = frozenset(('execution_origin', 'checkpoint_intervention',
     'delta_experiment', 'timeline_experiment', 'qemu_pid', 'restored_from',
     'capabilities', 'window_requested', 'dot_mode'))
@@ -108,6 +108,9 @@ def _mapping_identity(project, metadata):
     if type(metadata) is not dict:
         raise ValueError('Trace requires retained launch mapping metadata')
     backend = _backend(project, metadata)
+    if backend == 'rust-dos':
+        from .rust_dos_trace import trace_mapping
+        return trace_mapping(metadata)
     required = ('static_load_segment', 'runtime_load_segment') if backend.startswith('dosbox') else (
         'static_image_base', 'runtime_image_base')
     if any(key not in metadata for key in required):
@@ -267,6 +270,10 @@ def _trace(project, identifier, *, regions=None):
         raise ValueError('Trace mapping differs from the retained run launch identity')
     mapped = [(region.start, region.start + len(region.data), region.name)
               for region in project.regions(row['version']) if region.data]
+    if current_mapping['backend'] == 'rust-dos':
+        from .rust_dos_trace import event_document
+        _capture_sequence(project, row)
+        document = event_document(project, document, current_mapping)
     compiled = kernel.normalize_trace(document, regions=_regions(mapped, regions))
     expected = dict(source_sha256=metadata['source_sha256'], version_sha256=row['version_sha256'],
                     version=row['version'], backend=_backend(project, metadata))

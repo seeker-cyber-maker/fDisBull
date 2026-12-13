@@ -67,6 +67,15 @@ def test_loopback_and_acknowledged_shutdown(local_probe, monkeypatch):
         probe.status()
 
 
+def test_fast_forward_control(local_probe):
+    probe = local_probe('normal')
+    assert probe.set_fast_forward(True) == {'requested': True}
+    assert probe.set_fast_forward(False) == {'requested': False}
+    with pytest.raises(RustDOSProbeError):
+        probe.set_fast_forward(1)
+    probe.close()
+
+
 def test_redirect_stays_at_original_endpoint(local_probe, tmp_path):
     probe = local_probe('redirect')
     with pytest.raises(RustDOSProbeError, match='302'):
@@ -133,3 +142,53 @@ def test_real_rust_dos_hidden_boot_text_input_screenshot_and_quit(tmp_path):
         width, height = struct.unpack('>II', png[16:24])
         assert (width, height) == (640, 400)
     assert probe.returncode == 0
+
+
+@pytest.mark.parametrize("phase", ["connect", "timer", "peer"])
+def test_step_request_deadline_preserves_dispatch_boundary(tmp_path, monkeypatch, phase):
+    """Distinguish our own socket shutdown from an unsolicited disconnect."""
+    from http.client import RemoteDisconnected
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from fdisbull import rust_dos_probe as transport
+
+    probe = RustDOSProbe(sys.executable, tmp_path)
+    probe.process = SimpleNamespace(poll=lambda: None)
+    probe._port = 12345
+    connection, timer = Mock(), Mock()
+    monkeypatch.setattr(transport, "HTTPConnection", Mock(return_value=connection))
+    now = [100.0]
+    monkeypatch.setattr(transport, "time", SimpleNamespace(monotonic=lambda: now[0]))
+
+    def connect():
+        if phase == "connect":
+            now[0] += 0.05
+
+    def make_timer(delay, cancel):
+        timer.expire = cancel
+        return timer
+
+    def respond():
+        if phase == "timer":
+            now[0] += 0.05
+            timer.expire()
+        raise RemoteDisconnected("Remote end closed connection without response")
+
+    monkeypatch.setattr(transport, "threading", SimpleNamespace(Timer=make_timer))
+    connection.connect.side_effect = connect
+    connection.getresponse.side_effect = respond
+    expected = {"connect": "timed out before dispatch", "timer": "timed out", "peer": "Remote end closed"}
+    with probe.request_budget(100.020), pytest.raises(RustDOSProbeError, match=expected[phase]):
+        probe.step(2, timeout=5, if_state_seq=7)
+    assert connection.request.call_count == (phase != "connect")
+    if phase == "timer":
+        connection.sock.shutdown.assert_called_once()
+    connection.close.assert_called_once()
+    assert probe._request_deadline is None and not probe._closed
+
+
+def test_absolute_timeout_interrupts_header_stream(local_probe):
+    probe = local_probe('slow-headers')
+    with pytest.raises(RustDOSProbeError, match='timed out'):
+        probe.status(timeout=0.15)
+    probe.close()

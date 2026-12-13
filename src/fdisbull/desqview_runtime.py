@@ -132,9 +132,10 @@ class DesqviewSessionMixin:
                 segment_base = current.get('address_state',{}).get('segments',{}).get('cs',{}).get('base')
             else:
                 mode = current.get('cpu_mode')
-                segment = int(current['segments']['cs'],0)
+                radix = getattr(self, 'register_radix', 0)
+                segment = int(current['segments']['cs'], radix)
                 segment_base = hex(segment * 16)
-                pc = hex(segment * 16 + int(current['instruction_pointer'],0))
+                pc = hex(segment * 16 + int(current['instruction_pointer'], radix))
             if mode not in ('real','v86') or segment_base is None or int(segment_base,0) != base or pc is None or int(pc,0) != base + asset['ready_com_offset']:
                 raise ValueError('The current stopped CPU is not at this DESQview helper ready point')
             prefix_length = asset['report_com_offset'] - 0x100

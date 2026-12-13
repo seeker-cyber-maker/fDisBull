@@ -55,6 +55,216 @@ def _dos_test(project,debug,step):
     return {'frame.png':frame['artifact'],'click.png':click['frame']['artifact'],'trace.json':trace['artifact']},capture
 
 
+def _rust_dos_pacing(debug):
+    """Observe guest batching only. A confirmed ordinary run is a valid fallback."""
+    result = debug.run(guest_ms=750, fast_forward=True, timeout_ms=20000)
+    _require(result['outcome'] == 'guest_time' and result['fast_forward_requested'] is True
+             and result['guest_stop_ns'] >= result['until_ms'] * 1_000_000,
+             'Fast request did not reach its deterministic guest target')
+    evidence = result['acceleration']
+    method = evidence['method']
+    receipt = dict(method=method, guest_ms=750, speed_measured=False)
+    if method == 'ordinary':
+        _require(evidence.get('reason') and result['fast_forward_effective'] is False,
+                 'Ordinary pacing fallback lacks a reason or claims acceleration')
+        return dict(receipt, fallback=evidence['reason'], batching_observed=False)
+    batch = evidence['batching']
+    _require(method == 'profile_worker' and evidence['worker_reaped'] is True
+             and evidence['verified_transfers'] == 2 and evidence['worker_stop']['reason'] == 'time'
+             and result['status']['stop']['reason'] == 'load'
+             and batch['observed'] is result['fast_forward_effective']
+             and batch['observed'] is (batch['complete'] and batch['consecutive'] >= 2),
+             'Inconsistent worker transfer or guest batching evidence')
+    return dict(receipt, batching_observed=batch['observed'], complete=batch['complete'],
+                consecutive=batch['consecutive'], worker_reaped=True, verified_transfers=2)
+
+
+def _rust_dos_counter_access(debug):
+    # At 000A, MOV BX,[0008] reads the immediate of MOV AX,1111h. Seed
+    # [0100] to make the following MOV [0100],BX a same-value store.
+    point = debug.breakpoint('1000:000a')
+    stop = debug.run(guest_ms=1000, timeout_ms=10000)
+    _require(stop.get('breakpoint_id') == point['breakpoint_id'] and debug.registers()['ip'] == '000A',
+             'Did not reach the counter source read')
+    debug.delete_breakpoint(point)
+    debug.write_memory('1000:0100', '1111', expected_hex='0000')
+    accesses = []
+    for mode, offset, site, end in [('r', 8, 10, 14), ('w', 256, 14, 18)]:
+        point = debug.breakpoint(f'1000:{offset:04x}', length=2, access=mode, view='instruction')
+        result = debug.run(timeout_ms=10000)
+        event = result['stop_reason']['data_access']
+        regs = debug.registers()
+        _require(result['outcome'] == 'breakpoint' and result['breakpoint_id'] == point['breakpoint_id']
+                 and result['steps'] == 1 and event['native_fetch'] is True and not event['hardware_bus_observed']
+                 and event['mnemonic'] == 'MOV' and int(event['project_instruction'], 16) == 0x10000 + site
+                 and (event['segment'], event['offset'], event['length'], event['access']) == ('ds', offset, 2, mode)
+                 and event['before_hex'] == event['after_hex'] == '1111' and event['changed'] is False
+                 and int(regs['ip'], 16) == end and regs['bx'] == '1111',
+                 f'Unverified counter {mode} at {site:04X}')
+        accesses.append({k: event[k] for k in ('project_instruction', 'access', 'segment', 'offset', 'length',
+                                               'before_hex', 'after_hex', 'changed', 'native_fetch')})
+        debug.delete_breakpoint(point)
+    return dict(view='instruction', hardware_bus_observed=False, seeded_counter_hex='1111', accesses=accesses)
+
+
+def _rust_dos_substitution(debug):
+    before = debug.registers()
+    _require((before['ip'], before['ax']) == ('0012', '1111'), 'Expected the original NOP boundary')
+    debug.layer_patch('doctor paused INC', '1000:0012', expected_hex='90', data_hex='40', kind='execute')
+    result = debug.step(1, timeout_ms=10000)
+    change, = result['substitutions']
+    after = debug.registers()
+    _require(result['completed'] and result['native_steps'] == 0 and change['native_fetch'] is False
+             and change['ram_bytes'] == '90' and change['execution_bytes'] == '40'
+             and change['patch_bytes_written'] == change['guest_ram_bytes_written'] == 0
+             and (after['ip'], after['ax']) == ('0013', '1112')
+             and debug.memory('1000:0012', length=1)['hex'] == '90',
+             'Paused substitution did not advance AX and IP while preserving RAM')
+    debug.layers([])
+    return dict(method='paused_substitution', native_fetch=False, project_address=change['project_address'],
+                ram_bytes='90', execution_bytes='40', ax_before=before['ax'], ax_after=after['ax'])
+
+
+def _rust_dos_wide_watch(debug):
+    # Offset 0100 straddles the 4+2 byte native parts of this six-byte range.
+    watch = debug.watchpoint('1000:00fd', length=6)
+    result = debug.run(guest_ms=1000, timeout_ms=10000)
+    change = result['stop_reason']['range_change']
+    _require(result['outcome'] == 'watchpoint' and result['watchpoint_id'] == watch['watchpoint_id']
+             and debug.registers()['ip'] == '0012' and change['changed_offsets'] == [3, 4]
+             and change['before_hex'] == '000000000000' and change['after_hex'] == '000000111100'
+             and len(change['rearmed']) == 1 and change['hardware_bus_observed'] is False,
+             'Expected a coalesced value change across the counter word')
+    debug.delete_watchpoint(watch)
+    return dict(observation='coalesced_value_change', project_address=watch['project_address'],
+                **{k: change[k] for k in ('length', 'before_hex', 'after_hex', 'changed_offsets', 'hardware_bus_observed')})
+
+
+def _rust_dos_video_step(debug):
+    # The unchanged MZ entry starts with MOV AX,0013 / INT 10h / PUSH CS.
+    # Keep PUSH CS pending so both SS and the entire ESP remain comparable.
+    move = debug.step(mode='into', timeout_ms=10000)
+    before = debug.registers()
+    _require(move['outcome'] == 'step' and move['completed'] and move['steps'] == 1
+             and before['project_address'] == '0x10003' and before['ax'] == '0013',
+             'Video mode selection did not stop at the authored INT 10h')
+    over = debug.step(mode='over', timeout_ms=10000)
+    after = debug.registers()
+    _require(over['outcome'] == 'step' and over['completed'] and over['steps'] == 1
+             and over['native_fetch'] and over['execution_bytes'] == 'cd10'
+             and over['icount_delta'] > 0 and over['fallthrough_ip'] == 5
+             and after['project_address'] == '0x10005'
+             and all(before[k] == after[k] for k in ('cs', 'ss', 'esp')),
+             'Expected the INT 10h continuation with an unchanged stack')
+    return dict(instruction=over['execution_bytes'], native_fetch=True, icount_delta=over['icount_delta'],
+                before=before['project_address'], after=after['project_address'], stack_preserved=True)
+
+
+def _rust_dos_vga_samples(debug, screenshot):
+    # The program clears the screen on entering mode 13h and writes no
+    # pixels in its idle loop. Compare guest bytes and the capture separately.
+    samples = debug.frame_probe([[0, 0], [319, 199]], cell_grid=[320, 200], mode13h=True)
+    meta, plane = screenshot['metadata'], samples['mode13h']
+    _require(all(samples[k] == meta[k] for k in ('state_revision', 'mode_id', 'frame_id', 'frame_sha256'))
+             and [p['vram_offset'] for p in samples['samples']] == [0, 63999]
+             and all(p['vram_byte'] == 0 and p['rgb'] == [0, 0, 0] for p in samples['samples'])
+             and plane['sha256'] == hashlib.sha256(bytes(64000)).hexdigest(),
+             'Paused VGA memory or screenshot differs from the cleared video fixture')
+    return dict(vram_sha256=plane['sha256'], frame_sha256=samples['frame_sha256'],
+                samples=samples['samples'], dac=plane['dac'], frame_relation=plane['frame_relation'])
+
+
+def _rust_dos_test(debug, step, report):
+    # The MZ program above stores 1111h before the NOP at 0012h, followed by
+    # MOV AX,3 at 0013h. Observe the next PC separately from the fetch trace.
+    report['limitations'] = {
+        'trace': 'Fetch observations alone do not establish instruction completion',
+        'checkpoint': 'Strict restore requires unchanged mounted files and does not roll back disk writes',
+        'not_exercised': ['native fetch overlays', 'hardware bus watchpoints', 'game compatibility'],
+    }
+
+    from .rust_dos_transfer import snapshot
+
+    def save_entry():
+        return snapshot(debug.probe), debug.save_state('entry.sav')
+
+    entry, saved = step('save pristine program entry', save_entry)
+
+    def restore_entry():
+        debug.load_state(saved['artifact'], expected_sha256=saved['sha256'])
+        _require(snapshot(debug.probe) == entry and not debug.layers()['active'],
+                 'Entry CPU, guest clock, conventional RAM or active layers differ after restore')
+
+    report['pacing'] = step('deterministic fast request and guest batching', lambda: _rust_dos_pacing(debug))
+    step('restore entry after pacing', restore_entry)
+    report['video_step'] = step('step over BIOS video mode selection', lambda: _rust_dos_video_step(debug))
+    step('restore entry after BIOS video step', restore_entry)
+    report['counter_access'] = step('checked counter read and same-value store', lambda: _rust_dos_counter_access(debug))
+    report['substitution'] = step('paused execute substitution', lambda: _rust_dos_substitution(debug))
+    step('restore entry after substitution', restore_entry)
+    report['wide_watch'] = step('split counter value-change watch', lambda: _rust_dos_wide_watch(debug))
+    step('restore entry before original trace checks', restore_entry)
+
+    def reach_counter():
+        point = debug.breakpoint('1000:0012')
+        stop = debug.run(guest_ms=1000, timeout_ms=10000)
+        _require(stop['outcome'] == 'breakpoint' and debug.registers()['ip'] == '0012',
+                 'Expected the authored NOP execution breakpoint')
+        _require(debug.memory('1000:0100', length=2)['hex'] == '1111', 'Counter not initialized')
+        debug.delete_breakpoint(point['breakpoint_id'])
+
+    step('execution breakpoint and guest counter', reach_counter)
+    capture = step('capture RAM code', lambda: debug.capture_code('1000:0012', length=4, view='ram'))
+    state = step('native save', lambda: debug.save_state('private.sav'))
+
+    def trace_counter():
+        result = debug.trace('trace.json', count=2, timeout_ms=10000)
+        _require(result['metadata']['complete'] and result['metadata']['projection_counts'] == {'verified': 2},
+                 'Expected two verified project instructions')
+        registers = debug.registers()
+        _require(registers['ip'] == '0016' and registers['ax'] == '0003', 'Unexpected state after MOV AX,3')
+        return result
+
+    trace = step('bounded instruction trace', trace_counter)
+
+    def edit():
+        debug.write_memory('1000:0100', '2222', expected_hex='1111')
+        _require(debug.memory('1000:0100', length=2)['hex'] == '2222', 'RAM edit not visible')
+
+    step('guarded RAM edit and readback', edit)
+
+    def restore():
+        debug.load_state(state['artifact'], expected_sha256=state['sha256'])
+        _require(debug.registers()['ip'] == '0012' and debug.memory('1000:0100', length=2)['hex'] == '1111',
+                 'Native restore failed to recover the program counter and RAM')
+
+    step('native restore', restore)
+    report['native_state_restored'] = True
+    def advance():
+        result = debug.run(guest_ms=100, timeout_ms=10000)
+        _require(result['outcome'] == 'guest_time' and result['deterministic']
+                 and result['guest_elapsed_ms'] > 0, 'Guest time did not advance')
+        _require(debug.memory('1000:0100', length=2)['hex'] == '1111', 'Counter changed without input')
+
+    step('deterministic guest time', advance)
+    frame = step('screenshot', lambda: debug.screenshot('frame.png'))
+    report['mode13h'] = step('VGA memory and display samples', lambda: _rust_dos_vga_samples(debug, frame))
+
+    def mouse():
+        click = debug.click_frame(80, 80, name='click.png', grid_step=8, hold_ms=30)
+        result = debug.run(guest_ms=150, timeout_ms=10000)
+        _require(result['outcome'] == 'guest_time', 'Mouse observation stopped early')
+        _require(debug.input_result(click['click']['op'])['delivered'], 'Mouse operation not delivered')
+        observed = debug.memory('1000:0100', length=6)['hex']
+        counter, x, y = struct.unpack('<HHH', bytes.fromhex(observed))
+        report['mouse_observation'] = dict(counter=counter, guest_xy=[x, y], screenshot_xy=[80, 80])
+        _require(counter != 0x1111 and (x, y) == (80, 40), 'Unexpected guest mouse data: ' + observed)
+        return click['frame']
+
+    click = step('guest INT 33h click and coordinates', mouse)
+    return {'frame.png': frame['artifact'], 'click.png': click['artifact'], 'trace.json': trace['artifact']}, capture
+
+
 def _pe_test(project,debug,exports,step):
     debug.breakpoint(exports['checkpoint'])
     stopped=step('execution breakpoint',lambda:debug.run(timeout_ms=60000))
@@ -83,8 +293,8 @@ def _pe_test(project,debug,exports,step):
 
 def doctor(*,backend,executable,kernel=None,initramfs=None,output=None,boot_timeout_ms=240000):
     """No user target is accepted. Output contains JSON/PNG only; private DB/state are temporary."""
-    if backend not in ('dosbox','dosbox-qemu','wine-qemu'):
-        raise ValueError('Doctor supports dosbox, dosbox-qemu and wine-qemu; other backends lack this authored self-test')
+    if backend not in ('dosbox','dosbox-qemu','wine-qemu','rust-dos'):
+        raise ValueError('Doctor supports dosbox, dosbox-qemu, wine-qemu and rust-dos; other backends lack this authored self-test')
     destination=None
     if output is not None:
         destination=Path(output).expanduser().resolve()
@@ -117,14 +327,16 @@ def doctor(*,backend,executable,kernel=None,initramfs=None,output=None,boot_time
         step('genuine dependencies and native decoding',dependencies)
         def inputs():
             names={'executable':executable}
-            if backend!='dosbox':names.update(kernel=kernel,initramfs=initramfs)
+            if backend=='rust-dos' and (kernel is not None or initramfs is not None):
+                raise ValueError('Rust-DOS doctor does not accept QEMU kernel or initramfs')
+            if backend in ('dosbox-qemu','wine-qemu'):names.update(kernel=kernel,initramfs=initramfs)
             if any(value is None for value in names.values()):raise ValueError('QEMU doctor requires kernel and initramfs')
             result={}
             for name,value in names.items():
                 with Path(value).expanduser().open('rb') as stream:result[name]=hashlib.file_digest(stream,'sha256').hexdigest()
             return result
         report['input_sha256']=step('backend inputs',inputs)
-        with tempfile.TemporaryDirectory(prefix='fdisbull-doctor-',dir='/tmp') as private:
+        with tempfile.TemporaryDirectory(prefix='fdisbull-doctor-',dir=None if backend=='rust-dos' else '/tmp') as private:
             root=Path(private);exports=None
             if backend=='wine-qemu':
                 from .wine_rpc import WineQemuRPC
@@ -142,19 +354,30 @@ def doctor(*,backend,executable,kernel=None,initramfs=None,output=None,boot_time
                 parsed=lief.PE.parse(str(binary));base=parsed.optional_header.imagebase
                 exports={e.name:base+e.address for e in parsed.get_export().entries}
             else:
-                binary=root/'SELFTEST.EXE';binary.write_bytes(_dos_image())
+                game=root
+                if backend=='rust-dos':
+                    # Strict restore checks the drive. Keep the changing DB outside it.
+                    game=root/'game'
+                    game.mkdir()
+                binary=game/'SELFTEST.EXE';binary.write_bytes(_dos_image())
             report['authored_target_sha256']=hashlib.sha256(binary.read_bytes()).hexdigest()
             from .project import Project
             database=root/'private.fdb'
             with Project.create(database,binary) as project:
                 project.analyze(start=exports['checkpoint'] if exports else None,max_instructions=128)
                 options=dict(backend=backend)
-                if backend!='dosbox':options.update(kernel=kernel,initramfs=initramfs,boot_timeout_ms=boot_timeout_ms)
-                with step('launch authored target',lambda:project.debugger(executable,root,**options)) as debug:
-                    report['capabilities']=debug.rpc.capabilities
-                    report['observation_contract']=debug.status()['semantics']
-                    artifacts,capture=(_pe_test(project,debug,exports,step) if exports else _dos_test(project,debug,step))
-                    report['native_state_restored']=True
+                if backend=='rust-dos':
+                    options.update(deterministic=True,boot_timeout_ms=boot_timeout_ms)
+                elif backend!='dosbox':options.update(kernel=kernel,initramfs=initramfs,boot_timeout_ms=boot_timeout_ms)
+                with step('launch authored target',lambda:project.debugger(executable,binary.parent,**options)) as debug:
+                    status=debug.status()
+                    report['capabilities']=status['capabilities'] if backend=='rust-dos' else debug.rpc.capabilities
+                    report['observation_contract']=status['semantics']
+                    if backend=='rust-dos':
+                        artifacts,capture=_rust_dos_test(debug,step,report)
+                    else:
+                        artifacts,capture=(_pe_test(project,debug,exports,step) if exports else _dos_test(project,debug,step))
+                        report['native_state_restored']=True
                 report['temporal_promotion']=step('offline temporal interpretation',lambda:project.debug_promote_code(capture['artifact'],max_instructions=32))
             with Project(database) as project:
                 def export():

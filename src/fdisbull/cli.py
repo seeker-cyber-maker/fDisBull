@@ -69,7 +69,7 @@ AGENT_SKILLS = {
 }
 
 METHODS = {
-    "debug-step": "Step native or engine instructions with the selected backend contract; run,[count,timeout_ms]",
+    "debug-step": "Step native or engine instructions. DOSBox-X and Rust-DOS accept mode into or a single over. Shared over covers a direct near CALL, INT 10h set 13h or query mode, and INT 33h query position; run,[count,timeout_ms,mode]",
     "debug-spectator": "Read or enable the owned watch-only Windows dot-mode viewer; run,[enabled]",
     "debug-spectator-frame": "Capture one native paused Windows frame for the watch-only viewer; run",
     "debug-engine-state": "Read paused engine VM state with its own address context; run",
@@ -77,8 +77,8 @@ METHODS = {
     "debug-read-variable": "Read a typed engine variable at a byte offset; run,offset,[width,signed,endian]",
     "debug-write-variable": "Write a typed engine variable with an optional expected value; run,offset,value,[width,signed,endian,expected]",
     "debug-hotspot-events": "Read retained engine hotspot dispatch receipts; run",
-    "debug-watchpoint": "Watch a typed engine state location; run,kind,index",
-    "debug-delete-watchpoint": "Remove an engine watchpoint; run,watchpoint_id",
+    "debug-watchpoint": "Watch a typed engine location or a Rust-DOS value change (1..256 bytes); run,kind,index or run,address,[cs,access,length]",
+    "debug-delete-watchpoint": "Remove an engine or Rust-DOS watchpoint; run,watchpoint_id",
     "debug-resource": "Read an engine resource identity and original source extent; run,kind,number",
     "debug-read-resource": "Read source-bound loaded engine bytes; run,[logic,script,generation,offset,length] (parameters depend on backend)",
     "debug-patch-resource": "Apply a checked reversible loaded-logic edit; run,logic,offset,expected_hex,data_hex",
@@ -106,7 +106,7 @@ METHODS = {
     "macos-snapshot": "Inspect native macOS displays, target accessibility and menu state without input; bundle_id",
     "macos-session": "Capture a bounded reversible native session; bundle_id,output,[live,status_index,display_id,rect,keys,preference_changes,max_seconds]",
     "macos-session-recover": "Inspect and restore owned pending native session changes; output",
-    "capabilities": "Read-only analysis capability/dependency catalog; [analyze_headless,lldb,java]; no project or tool execution",
+    "capabilities": "Read-only analysis capability/dependency catalog; [analyze_headless,lldb,java,rust_dos]; no project or tool execution",
     "media-modules": "Discover shipped media adapters, APIs, dependencies and limits; no project required",
     "format-modules": "Discover format signatures, header fields and linked reader capabilities; [catalog_path]; no project required",
     "intake-inventory": "Inventory one or many private input roots through the format catalog; paths,[catalog_path,max_files,max_read_bytes,max_binary_bytes]; no extraction or input execution",
@@ -148,7 +148,7 @@ METHODS = {
     "debug-export-macros": "Return a metadata-only portable vocabulary envelope; macro_set,[version]",
     "debug-import-macros": "Import a matching source/version vocabulary envelope; envelope,[version,author]",
     "debug-macro": "Expand and execute a selected typed input macro; run,macro_set,name,[args,timeout_ms,allowed_authorities]",
-    "debug-move": "Observe a bounded route with explicit controls, destination, progress and stop contracts; run,macro_set,start,stop,observations,until,progress,settle,[guest_ms,timeout_ms,scene,spatial_map,map_conditions,room_field,position,target,target_tolerance]",
+    "debug-move": "Observe a bounded route with explicit controls, destination, progress and stop contracts; run,macro_set,start,stop,observations,until,progress,settle,[guest_ms,timeout_ms,slice_ms,cleanup_guest_ms,max_polls,context,scene,spatial_map,map_conditions,room_field,position,target,target_tolerance,boundary_tolerance]",
     "debug-bind-runtime-memory": "Qualify explicit runtime RAM with a source witness and address context; run,name,address,length,expected_hex,provenance,[mask_hex,space]",
     "debug-runtime-memory": "Read a qualified runtime view; run,binding,[offset,length]",
     "debug-write-runtime-memory": "Guard and verify a live RAM edit without save/load; run,binding,data_hex,expected_hex,[offset]",
@@ -166,7 +166,7 @@ METHODS = {
     "debug-export-scenes": "Export compatible scene definitions and clean PNG evidence only; scenes,output,[version]",
     "debug-import-scenes": "Atomically import a portable scene bundle with new local IDs; bundle,[version]",
     "debug-scene-observations": "Read persisted checks, collisions and diagnostic captures; [revision,run,limit]",
-    "debug-frame-probe": "Read at most 4096 RGB pixels from one native completed frame, without PNG transfer; run,points",
+    "debug-frame-probe": "Read up to 4096 RGB pixels from one paused display. On DOS, cell_grid=[columns,rows] samples cell centers and adds raw pixel coordinates and six high bits per RGB channel. With a known 320x200 linear VGA layout, mode13h=true adds current A000 bytes independently of the frame; run,points,[cell_grid,mode13h]",
     "debug-scene-check": "Check scene identity and optional object availability; run,scene,[object,compact]",
     "debug-scene-assert": "Assert current scene/object or save a diagnostic snapshot; run,scene,[object,compact]",
     "debug-scene-click": "Perform checked real input and verify its bounded outcome; run,scene,object,[handle_popups,timeout_ms,slice_ms,compact]",
@@ -192,7 +192,7 @@ METHODS = {
     "debug-contexts": "List explicit DOS/process and outer-machine execution contexts; run",
     "debug-pause": "Request a pause in a supported execution context; run,[context,timeout_ms]",
     "debug-resume": "Resume a supported execution context with its declared budgets; run,[context,timeout_ms,guest_ms,max_instructions]",
-    "debug-launch": "Launch a project-bound DOS, Windows, machine or experimental ScummVM backend; executable,game_dir,[version,backend,guest_profile,game_id,language,platform,kernel,initramfs,files,boot_timeout_ms,state,remote_server,window,dot_mode,memory_mib,spatial_mode,fair_play]",
+    "debug-launch": "Launch a project-bound DOS, Windows, machine, Rust-DOS or experimental ScummVM backend; executable,game_dir,[version,backend,guest_profile,deterministic,real_mode,game_id,language,platform,kernel,initramfs,files,boot_timeout_ms,state,remote_server,window,dot_mode,memory_mib,spatial_mode,fair_play]",
     "le-driver-inspect": "Inspect mixed-width LE driver objects and symbolic fixups without process loading; path",
     "le-driver-disasm": "Bounded object-relative LE driver view; path,object_number,[offset,max_instructions,abi]",
     "qemm-config": "Preview or validate an unconditional QEMM CONFIG.SYS without editing files; [config_file,config_sys,qemm_path,options,validate_only]",
@@ -214,47 +214,52 @@ METHODS = {
     "event-search-results": "Verify and page retained event candidates with bounded witnesses; search,[offset,limit]",
     "event-trace-query": "Find historical predicate matches without changing the live stop; trace,predicate,[regions,offset,limit]",
     "debug-memory-rule-tick": "Observe and conditionally edit one rule candidate at a qualified stop; run,rule,[context]",
-    "debug-memory-rule-run": "Execute finite rule ticks with DOSBox guest-time intervals; run,rule,ticks,[interval_ms,timeout_ms]",
+    "debug-memory-rule-run": "Execute finite rule ticks with DOSBox or deterministic Rust-DOS guest-time intervals; run,rule,ticks,[interval_ms,timeout_ms]",
     "desqview-profile": "Pin a caller-owned DOS boot image and selected DESQview MZ/modules; boot_image,[program,modules,qemm,startup]",
     "desqview-probe": "Emit an authored presence-gated cooperative DESQview COM helper; output,[mode,yields,nonce]",
     "desqview-report": "Parse an exact guest-produced DESQview report without inferring freshness; path",
     "desqview-module-inspect": "Inspect raw DVdx or caller-described older DESQview modules; path,[expected_type,expected_version]",
     "debug-desqview-observe": "Read a stopped DESQview report, optionally verifying authored helper/nonce/ready PC; run,address,[space,probe_base,expected_nonce,context]",
     "debug-qemm-observe": "Read a QPI report from stopped machine memory; run,address,[length,context]",
+    "debug-screen-text": "Read the guest text-mode screen from a Rust-DOS session; run",
     "debug-status": "Live debugger status and address mapping; run",
     "debug-registers": "Live CPU registers with project address mapping; run",
     "debug-layer": "Save an immutable guarded RAM or execution layer; name,kind,patches,[version]",
     "debug-layer-info": "Inspect an immutable layer definition; layer",
     "debug-layers": "List saved layers for a static version; [version]",
     "debug-events": "Read the persisted runtime event timeline; run,[after,limit]",
-    "debug-layer-stack": "Inspect or replace the active ordered layer stack; run,[active]",
+    "debug-layer-stack": "Inspect or replace the active ordered layer stack; run,[active,conflict]",
     "debug-layer-enable": "Enable or disable a saved layer; run,layer,[enabled]",
     "debug-layer-patch": "Create and optionally activate a guarded RAM/execute patch; run,name,address,expected_hex,data_hex,[kind,activate]",
     "debug-code": "Decode observed RAM or effective instruction-fetch bytes; run,address,[cs,length,view]",
     "debug-capture-code": "Save a temporal code view as an immutable project artifact; run,address,[cs,length,view,name]",
     "debug-branch": "Invert or force an observed 16-bit Jcc using an execution layer; run,name,address,[mode,activate]",
     "debug-cave": "Create an execution-only code cave with normalized far return; run,name,address,code_hex,return_to,[activate]",
-    "debug-hook": "Attach bounded declarative actions to a breakpoint; run,address,actions,[once,max_hits,cs,access,length]",
+    "debug-hook": "Attach bounded declarative actions to a breakpoint. On DOS, use debug-run with stop_on_hook=true to inspect stop.causing_instruction and stop.resume_pc after a redirect; run,address,actions,[once,max_hits,cs,access,length]",
     "debug-hooks": "Inspect active breakpoint actions and hit counts; run",
     "debug-delete-hook": "Remove an owned hook and its native breakpoints; run,hook",
-    "debug-breakpoint": "Translate execution or data access breakpoint; run,address,[cs,access,length]",
+    "debug-breakpoint": "Translate an execution or data access breakpoint. Rust-DOS views instruction, layered, dosbox-rep, rep-element and rep-boundary check x, r, w or rw. The instruction view accepts max_steps 1..10000 and max_string_bytes 1..65535; run,address,[cs,access,length,view,rep_boundaries,max_steps,max_string_bytes]",
     "debug-delete-breakpoint": "Delete a live breakpoint; run,breakpoint_id",
-    "debug-run": "Run to a breakpoint or bounded guest time, pausing at host timeout; run,[timeout_ms,guest_ms,fast_forward]",
-    "debug-click": "Queue a screenshot-pixel mouse click; run,x,y,[button,hold_ms,mode_id]",
+    "debug-run": "Run to a breakpoint or bounded guest time, pausing at host timeout; run,[timeout_ms,guest_ms,fast_forward,stop_on_hook]",
+    "debug-click": "Queue a screenshot-pixel mouse click; run,x,y,[button,hold_ms,mode_id,frame_id]",
+    "debug-input-result": "Check a Rust-DOS input operation without resending it; run,operation",
+    "debug-mouse-down": "Hold a Rust-DOS mouse button and return a lease; run,x,y,[button,mode_id,frame_id]",
+    "debug-mouse-up": "Release an owned Rust-DOS mouse button at its current position; run,lease",
+    "debug-mouse-move": "Move the Rust-DOS pointer in screenshot pixels; run,x,y,[mode_id,frame_id]",
     "debug-keyboard-press": "Queue a guest keyboard press/release; run,key,[modifiers,hold_ms,gap_ms]",
     "debug-keyboard-type": "Queue 1..64 US-layout ASCII characters; run,text,[hold_ms,gap_ms]",
     "debug-keyboard-state": "Inspect queued guest keyboard events and owned keys; run",
-    "debug-click-frame": "Capture and label the chosen point, then queue its frame-mode-bound click; run,x,y,[name,grid_step,button,hold_ms,mode_id]",
+    "debug-click-frame": "Capture, label and click a pixel. On DOS, cell_grid=[columns,rows] takes zero-based cell x,y and clicks its center; run,x,y,[name,grid_step,button,hold_ms,mode_id,cell_grid]",
     "debug-screenshot": "Store an actual guest PNG with optional grid, DOS hooks and negotiated native encoding; run,[name,grid,grid_step,hooks,encoding]",
     "debug-screenshot-hooks": "Inspect or persist DOS screenshot pre/post scripts and suspended layers; run,[configuration]",
     "debug-grid": "Derive a coordinate grid from a stored clean screenshot offline; artifact,[name,step,target]",
-    "debug-trace": "Store bounded CPU trace with project address mappings; run,[name,count,timeout_ms,fast_forward]",
-    "debug-trace-until": "Stop at a current instruction predicate in qualified real-mode DOS; run,until,[regions,max_steps,timeout_ms,name,action,label]",
+    "debug-trace": "Store bounded CPU trace. Use before-last on both DOS backends to leave the final instruction pending. Rust-DOS layered view separates native runs from paused substitutions; run,[name,count,timeout_ms,fast_forward,view]",
+    "debug-trace-until": "Stop at a qualified DOS instruction predicate. Rust-DOS supports real or V86 with optional key or click; run,until,[regions,max_steps,timeout_ms,name,action,label]",
     "debug-memory": "Read project-mapped runtime bytes; run,address,[cs,length]",
-    "debug-write-memory": "Guarded PE64 runtime edit with readback; run,address,data_hex,expected_hex",
-    "debug-write-registers": "Guarded PE64 general-register edits; run,registers",
+    "debug-write-memory": "Guarded PE64 or Rust-DOS runtime edit with readback; run,address,data_hex,expected_hex",
+    "debug-write-registers": "Guarded PE64 or Rust-DOS register edits; run,registers",
     "debug-save-state": "Compatibility name for saving a full native Anchor Stone; run,[name,max_bytes]",
-    "debug-load-state": "Compatibility name for loading an Anchor Stone; run,artifact",
+    "debug-load-state": "Load an Anchor Stone. Rust-DOS checks the optional hash and expected ordered layer IDs. Legacy active stacks require expected_layers; run,artifact,[expected_sha256,expected_layers]",
     "debug-rewind-start": "Start bounded native DOS Anchor Stone history; run,[max_steps,max_bytes]",
     "debug-rewind-status": "Inspect the live Anchor Stone history cursor, budgets and validity; run",
     "debug-rewind-record": "Capture an Anchor Stone before each bounded next-fetch interval and advance; run,[count,timeout_ms]",
@@ -267,20 +272,20 @@ METHODS = {
     "debug-delta-record": "Record selected CPU/RAM changes at DOS next-fetch or Wine completed-instruction boundaries; run,[count,timeout_ms]",
     "debug-delta-rewind": "Undo selected CPU/RAM deltas; optional policy preserves declared state and explicitly permits experimental partial continuation; run,[count,policy]",
     "debug-delta-recover": "Load the recovery Anchor Stone and clear the partial-state guard; run",
-    "debug-frame-advance": "Advance native DOS completed renderer frames without recording; run,[frames,timeout_ms]",
+    "debug-frame-advance": "Advance DOSBox renderer frames or observed Rust-DOS draws without recording. Rust-DOS can sample by guest-ms or step; run,[frames,timeout_ms,sampling,max_steps]",
     "debug-frame-inputs": "Apply physical keyboard edges at a stopped frame boundary; run,edges",
     "debug-timeline-start": "Start bounded native frame/input history with full or lossless delta retention; run,[max_frames,max_bytes,max_state_bytes,max_image_bytes,max_captures,storage_mode,keyframe_interval]",
     "debug-timeline-status": "Inspect live frame history, cursor, input log, retained bytes and validity; run",
-    "debug-timeline-advance": "Advance and automatically capture each native frame, with optional frame input edges; run,[frames,inputs,timeout_ms]",
-    "debug-timeline-rewind": "Restore a recent full frame state; explicit policy can preserve declared runtime RAM as an experiment; run,[frames,policy]",
+    "debug-timeline-advance": "Capture frames with optional input edges. Rust-DOS can sample observed draws by guest-ms or step; run,[frames,inputs,timeout_ms,sampling,max_steps]",
+    "debug-timeline-rewind": "Restore a recent full frame state; explicit policy can preserve declared runtime RAM as an experiment; run,[frames,policy,timeout_ms]",
     "debug-timeline-stop": "Stop automatic recording and release its live cache; run",
     "debug-timeline-pin": "Persist the current cached frame as a durable Anchor Stone without recapture; run,[name]",
-    "debug-timeline-image": "Export the current cached guest PNG, including after rewind; run,[name]",
+    "debug-timeline-image": "Export the cached guest PNG, including after rewind. Rust-DOS observation selects checkpoint (default) or first_observed when retained; run,[name,observation]",
     "debug-script": "Execute bounded menu/debug script; run,[script,script_id,timeout_ms]",
     "debug-save-script": "Save an immutable version-bound script; name,script,[version]",
     "debug-scripts": "List saved scripts; [version]",
     "debug-state-info": "Inspect native checkpoint metadata and component sizes offline; artifact",
-    "debug-fork-state": "Restore, edit and recapture native state with target stopped; artifact,executable,game_dir,[name,memory,registers,backend,kernel,initramfs,window]",
+    "debug-fork-state": "Restore, edit and recapture native state with target stopped; artifact,executable,game_dir,[name,memory,registers,backend,kernel,initramfs,window,boot_timeout_ms]",
     "debug-stop": "Stop and reap a live emulator; run",
     "debug-runs": "Saved runtime history for a static version; [version]",
     "debug-artifacts": "Saved screenshots and traces, available after restart; [version,run]",
@@ -1957,6 +1962,7 @@ def parser():
     c.add_argument("--analyze-headless")
     c.add_argument("--lldb")
     c.add_argument("--java")
+    c.add_argument("--rust-dos", help="Check the specified Rust-DOS executable path without launching it")
     c = sub.add_parser("macos-snapshot", help=METHODS["macos-snapshot"])
     c.add_argument("bundle_id")
     c = sub.add_parser("macos-session", help=METHODS["macos-session"])
@@ -2159,7 +2165,7 @@ def parser():
     c.add_argument("--max-depth", type=int, default=32)
     c = sub.add_parser("doctor", help=METHODS["doctor"])
     c.add_argument(
-        "--backend", choices=["dosbox", "dosbox-qemu", "wine-qemu"], required=True
+        "--backend", choices=["dosbox", "dosbox-qemu", "wine-qemu", "rust-dos"], required=True
     )
     c.add_argument("--executable", required=True)
     c.add_argument("--kernel")
@@ -2349,6 +2355,7 @@ def parser():
             "scummvm-agi",
             "scummvm-gob",
             "scummvm-kyra",
+            "rust-dos",
         ],
     )
     c.add_argument(
@@ -2359,6 +2366,10 @@ def parser():
         "--language",
         help="Explicit Gob language code, for example us (English US) or it",
     )
+    c.add_argument("--real-mode", action="store_true", default=None,
+                   help="Rust-DOS only. Disable EMS and verify real mode at program entry.")
+    c.add_argument("--deterministic", action="store_true", default=None,
+                   help="Rust-DOS only. Fix the clock and use native guest-time stops.")
     c.add_argument("--platform", help="Explicit Gob game platform, for example dos")
     c.add_argument(
         "--remote-server",
@@ -2376,7 +2387,7 @@ def parser():
         "--window",
         dest="window",
         action="store_true",
-        help="Request dot-mode: a watch-only DOSBox window or Windows spectator viewer; host input stays outside the guest",
+        help="Request dot-mode: a watch-only DOSBox window or Rust-DOS or Windows spectator viewer; host input stays outside the guest",
     )
     c.add_argument("--spatial-mode", choices=["physical", "assisted", "story"])
     c.add_argument(
@@ -2418,10 +2429,11 @@ def parser():
             c.add_argument("artifact")
             c.add_argument("--executable", required=True)
             c.add_argument("--game-dir", required=True)
+            c.add_argument("--boot-timeout-ms", type=int, default=240000)
             c.add_argument("--name", default="derived.sav")
             c.add_argument("--memory", type=json.loads, default=[])
             c.add_argument("--registers", type=json.loads, default={})
-            c.add_argument("--backend", choices=["dosbox", "dosbox-qemu", "wine-qemu"])
+            c.add_argument("--backend", choices=["dosbox", "dosbox-qemu", "wine-qemu", "rust-dos"])
             c.add_argument("--kernel")
             c.add_argument("--initramfs")
             c.add_argument(
@@ -2429,7 +2441,7 @@ def parser():
                 "--window",
                 dest="window",
                 action="store_true",
-                help="Request dot-mode: a watch-only native DOSBox window",
+                help="Request dot-mode: a watch-only DOSBox window or Rust-DOS spectator viewer",
             )
         elif name == "debug-export":
             c.add_argument("artifact")

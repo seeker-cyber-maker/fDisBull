@@ -20,8 +20,14 @@ ENGINE_OPERATIONS = {
     'engine-restore-resource':'restore_resource',
 }
 
+RUST_DOS_OPERATIONS = {
+    'input-result':'input_result','screen-text':'screen_text', 'mouse.down':'mouse_down',
+    'mouse.up':'mouse_up', 'mouse.move':'mouse_move',
+}
+
 OPERATIONS = {
     **ENGINE_OPERATIONS,
+    **RUST_DOS_OPERATIONS,
     'frame-probe':'frame_probe','scene-check':'scene_check','scene-assert':'scene_assert',
     'scene-click':'scene_click','scene-act':'scene_act','scene-wait':'scene_wait',
     'keyboard.press':'keyboard_press','keyboard.type':'keyboard_type','keyboard.state':'keyboard_state',
@@ -57,13 +63,21 @@ OPERATIONS = {
 }
 
 
+def _check_hook_expectation(step, params, *, allow_references=False):
+    if step['op'] != 'run' or step.get('expect') != 'hook':
+        return
+    stop = params.get('stop_on_hook')
+    if stop is not True and not (allow_references and isinstance(stop, str) and stop.startswith('$')):
+        raise ValueError('A run expecting a hook requires stop_on_hook=true')
+
+
 def validate_script(script, *, session=None):
     from .debugger import DebugSession
     if (not isinstance(script,dict) or not {'format','steps'}<=set(script)
             or set(script)-{'format','steps','backend'} or script['format'] != 'fdisbull-script-1'):
         raise ValueError('Script requires format=fdisbull-script-1 and steps')
     backend=script.get('backend')
-    supported_backends=('wine-qemu','wine-ne','scummvm-agi','scummvm-gob','scummvm-kyra','qemu-machine')
+    supported_backends=('rust-dos','wine-qemu','wine-ne','scummvm-agi','scummvm-gob','scummvm-kyra','qemu-machine')
     if backend is not None and backend not in supported_backends:
         raise ValueError('Unsupported explicit script backend; omit it for the legacy DOS grammar')
     owner=session if session is not None else DebugSession
@@ -74,6 +88,9 @@ def validate_script(script, *, session=None):
     if backend is not None:
         if session is not None:
             if backend!=actual:raise ValueError('Script backend differs from the live debugger')
+        elif backend=='rust-dos':
+            from .rust_dos_backend import RustDOSSession
+            owner=RustDOSSession
         elif backend=='wine-qemu':
             from .wine_debugger import PEDebugSession
             owner=PEDebugSession
@@ -93,6 +110,11 @@ def validate_script(script, *, session=None):
             from .scummvm_debugger import ScummVMAGISession
             owner=ScummVMAGISession
     outcomes={'breakpoint','watchpoint','guest_time','timeout','exited','pause'}
+    if (backend or actual) in (None, 'dosbox', 'dosbox-qemu'):
+        outcomes |= {'guest_exit', 'guest_tsr', 'hook'}
+    if (backend or actual)=='rust-dos':
+        outcomes={'breakpoint','watchpoint','guest_time','timeout','pause',
+                  'program_exit','guest_exit','guest_tsr','hook','instruction_budget','layer_conflict'}
     if (backend or actual) in ('scummvm-agi','scummvm-gob','scummvm-kyra'):
         outcomes|={'budget','cycle','layer_conflict'}
     if len(json.dumps(script,allow_nan=False).encode()) > 1024*1024:
@@ -106,8 +128,12 @@ def validate_script(script, *, session=None):
             if not isinstance(step,dict) or not isinstance(step.get('op'),str):
                 raise ValueError('Every step requires an op')
             op = step['op']
-            if 'expect' in step and (op!='run' or step['expect'] not in outcomes):
+            if 'expect' in step and op=='step' and (backend or actual) in (None, 'dosbox', 'rust-dos'):
+                if step['expect'] not in ('step', 'watchpoint', 'breakpoint', 'hook'):
+                    raise ValueError('DOS step expect must be step, watchpoint, breakpoint or hook')
+            elif 'expect' in step and (op!='run' or step['expect'] not in outcomes):
                 raise ValueError('expect must be a supported run outcome for this backend')
+            _check_hook_expectation(step, step, allow_references=True)
             if op=='repeat':
                 if set(step) != {'op','count','steps'}:
                     raise ValueError('repeat requires count and steps')
@@ -123,9 +149,17 @@ def validate_script(script, *, session=None):
                     if set(params) != {'value','equals'}:
                         raise ValueError('assert requires value and equals')
                 elif op in OPERATIONS:
-                    if op=='trace-until' and (backend or actual) not in (None,'dosbox','dosbox-qemu'):
-                        raise ValueError('Live trace-until requires the DOSBox boundary adapter')
-                    if op in ('memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run','desqview-observe') and (backend or actual) not in (None,'dosbox','dosbox-x','dosbox-qemu','qemu-machine'):
+                    if op=='trace-until':
+                        if (backend or actual) not in (None,'dosbox','dosbox-qemu','rust-dos'):
+                            raise ValueError('Live trace-until requires the DOSBox or Rust-DOS boundary adapter')
+                    rust_search = (backend or actual)=='rust-dos' and op in (
+                        'memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run','desqview-observe')
+                    if (rust_search and op=='memory-rule-run' and session is not None
+                            and not getattr(session,'deterministic',False)):
+                        raise ValueError('Periodic memory rules require deterministic Rust-DOS')
+                    if (op in ('memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run','desqview-observe')
+                            and (backend or actual) not in (None,'dosbox','dosbox-x','dosbox-qemu','qemu-machine')
+                            and not rust_search):
                         raise ValueError('Unsupported operation for this backend: '+op)
                     if op == 'memory-rule-run' and (backend or actual) == 'qemu-machine':
                         raise ValueError('Periodic memory rules require DOSBox guest-time control')
@@ -143,6 +177,13 @@ def validate_script(script, *, session=None):
                     signature = inspect.signature(operation)
                     if session is None:signature.bind(None,**params)
                     else:signature.bind(**params)
+                    if op=='breakpoint' and (backend or actual)=='rust-dos' and (
+                            'max_steps' in params or 'max_string_bytes' in params):
+                        from .rust_dos_access import access_limits
+                        view = params.get('view', 'static')
+                        if view=='static' and params.get('access') in ('r', 'rw'):
+                            view = 'instruction'
+                        access_limits(view, params.get('max_steps'), params.get('max_string_bytes'))
                     if op=='trace-until':
                         # This first adapter admits literal predicates/actions.
                         # Validate the entire descriptor before an earlier step
@@ -156,7 +197,10 @@ def validate_script(script, *, session=None):
                             elif isinstance(value,list):
                                 for child in value:literal(child)
                         literal(params)
-                        validate_trace_until(**params)
+                        _, _, action = validate_trace_until(**params)
+                        if (backend or actual)=='rust-dos' and action and action['op']=='keyboard.press':
+                            from .rust_dos_keyboard import validate_pacing
+                            validate_pacing(action, deterministic=getattr(session,'deterministic',None))
                     if op in ('rewind-start','rewind-record','rewind','delta-start','delta-record','delta-rewind'):
                         limits={'max_steps':(1,128),'max_bytes':(1,256*1024*1024),
                                 'count':(1,128),'timeout_ms':(1,600000)}
@@ -171,6 +215,9 @@ def validate_script(script, *, session=None):
                         from .debug_cpu_deltas import validate_policy
                         validate_policy(params['policy'],allow_references=True)
                     if op.startswith('timeline-') or op in ('frame-advance','frame-inputs'):
+                        if op in ('timeline-advance','frame-advance') and (backend or actual)=='rust-dos':
+                            from .rust_dos_timeline import draw_step_limit
+                            draw_step_limit(params.get('sampling','guest-ms'),params.get('max_steps'))
                         from .debug_timeline import validate_edges, validate_schedule, validate_timeline_policy, validate_storage
                         limits={'frames':(0,4096) if op=='timeline-rewind' else (1,128),
                                 'max_frames':(1,4096),'max_captures':(1,65536),'keyframe_interval':(1,128),
@@ -181,11 +228,15 @@ def validate_script(script, *, session=None):
                         for key,value in params.items():
                             if key in limits and not (isinstance(value,str) and value.startswith('$')):
                                 bounded(value,key,*limits[key])
-                        if op=='frame-inputs':validate_edges(params['edges'],allow_references=True)
+                        if op=='frame-inputs':validate_edges(params['edges'],allow_references=True,allow_taps=(backend or actual)=='rust-dos')
                         if op=='timeline-advance' and params.get('inputs') is not None:
-                            validate_schedule(params['inputs'],params.get('frames',1),allow_references=True)
+                            validate_schedule(params['inputs'],params.get('frames',1),allow_references=True,
+                                              allow_taps=(backend or actual)=='rust-dos')
                         if op=='timeline-rewind' and params.get('policy') is not None:
                             validate_timeline_policy(params['policy'],allow_references=True)
+                        if op=='timeline-image' and (backend or actual)=='rust-dos':
+                            from .rust_dos_timeline import validate_draw_image
+                            validate_draw_image(params.get('observation','checkpoint'))
                         if op in ('timeline-pin','timeline-image') and 'name' in params:
                             if not (isinstance(params['name'],str) and params['name'].startswith('$')):
                                 from .external_files import _file_name
@@ -204,6 +255,9 @@ def validate_script(script, *, session=None):
                         samples={'key':'a','text':'a','hold_ms':40,'gap_ms':40,'modifiers':[]}
                         checked={k:(samples[k] if isinstance(v,str) and v.startswith('$') else v) for k,v in params.items()}
                         validate_keyboard(**checked)
+                        if (backend or actual)=='rust-dos':
+                            from .rust_dos_keyboard import validate_pacing
+                            validate_pacing(checked, deterministic=getattr(session,'deterministic',None))
                     if op=='wait':
                         from .debug_wait import validate_wait
                         if getattr(owner,'scene_time_basis',None)=='host':
@@ -231,7 +285,42 @@ def validate_script(script, *, session=None):
                         offset=params.get('offset',0)
                         if not (isinstance(offset,str) and offset.startswith('$')):
                             bounded(offset,'runtime view offset',0,65535)
+                    if op=='screenshot' and (backend or actual) in (None, 'dosbox', 'dosbox-qemu', 'rust-dos'):
+                        from .screenshot_codecs import ENCODINGS
+                        encoding = params.get('encoding', 'png')
+                        if encoding not in ENCODINGS and not (isinstance(encoding, str) and encoding.startswith('$')):
+                            raise ValueError('Screenshot encoding must be png, png-indexed or rgba-zstd')
+                    if op=='click-frame' and params.get('cell_grid') is not None:
+                        from .screenshot_grid import validate_cell
+                        validate_cell(params['cell_grid'], params['x'], params['y'], allow_references=True)
+                    if op=='frame-probe' and 'mode13h' in params:
+                        from .dos_mode13 import validate_mode13h
+                        if (backend or actual) not in (None, 'dosbox', 'rust-dos'):
+                            raise ValueError('mode13h requires a native DOS debugger')
+                        validate_mode13h(params['mode13h'], params.get('cell_grid'))
+                    if op=='frame-probe' and params.get('cell_grid') is not None:
+                        from .screenshot_grid import validate_probe_cells
+                        validate_probe_cells(params['cell_grid'], params['points'], allow_references=True)
+                    if op=='trace' and (backend or actual) in (None, 'dosbox', 'dosbox-qemu', 'rust-dos'):
+                        view = params.get('view', 'native')
+                        if view not in ('native', 'before-last') and not (
+                                view == 'layered' and (backend or actual)=='rust-dos'):
+                            raise ValueError('Unsupported trace view for this DOS backend')
+                        count = params.get('count', 512)
+                        if not (isinstance(count, str) and count.startswith('$')):
+                            bounded(count, 'trace count', 1, 128 if view == 'layered' else 10000)
                     if op=='step':
+                        if (backend or actual) == 'dosbox-qemu':
+                            raise ValueError('The DOSBox-QEMU transport does not expose portable steps')
+                        if (backend or actual) in (None, 'dosbox', 'rust-dos'):
+                            mode = params.get('mode', 'into')
+                            if mode not in ('into', 'over'):
+                                raise ValueError("DOS step mode must be 'into' or 'over'")
+                            count = params.get('count', 1)
+                            if mode == 'over' and count != 1 and not (isinstance(count, str) and count.startswith('$')):
+                                raise ValueError('DOS step over requires a single unit')
+                            if count is None:
+                                raise ValueError('DOS step count must be a positive integer')
                         for key,limits in (('count',(1,10000)),('timeout_ms',(1,600000))):
                             value=params.get(key)
                             if value is not None and not (isinstance(value,str) and value.startswith('$')):
@@ -291,9 +380,12 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
     restore_operations = {'load-state','load-anchor-stone','rewind','delta-recover','timeline-rewind'}
     def frame_owned_keys():
         from .keyboard_input import KEYS
-        result = session.call('input.keyboard.state')
-        keyboard = result.get('keyboard') if isinstance(result,dict) else None
-        keys = keyboard.get('frame_keys') if isinstance(keyboard,dict) else None
+        if getattr(session, 'backend_name', None) == 'rust-dos':
+            keys = session._timeline_frame_keys()
+        else:
+            result = session.call('input.keyboard.state')
+            keyboard = result.get('keyboard') if isinstance(result,dict) else None
+            keys = keyboard.get('frame_keys') if isinstance(keyboard,dict) else None
         if not isinstance(keys,list) or any(not isinstance(key,str) or key not in KEYS for key in keys):
             raise ValueError('Native frame input ownership is unavailable')
         normalized = {'escape' if key=='esc' else key for key in keys}
@@ -320,6 +412,9 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
     started = time.monotonic(); deadline = started+timeout_ms/1000
     results = dict(bindings or {}); records = []; failure = None
     owned_before=set(getattr(session,'_keyboard_leases',{}));keyboard_touched=False
+    # A watch can fire at the exact requested step count. Allow a diagnostic
+    # suffix, but do not advance past that stop without an explicit expectation.
+    operator_stop = None
 
     def resolve(value):
         if isinstance(value,str) and value.startswith('$'):
@@ -338,14 +433,18 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
         record = {'index':index,'op':step['op']}
         prior_input_touched = keyboard_touched
         try:
+            if operator_stop and step['op'] not in ('assert', 'registers', 'memory', 'status', 'hooks'):
+                raise ValueError('Script reached an operator '+operator_stop+
+                                 '. Inspect the stop before continuing with a new request')
             remaining = int((deadline-time.monotonic())*1000)
             if remaining <= 0:
                 raise TimeoutError('Script host-time budget expired')
             params = resolve({k:v for k,v in step.items() if k not in ('op','as','expect')})
-            if step['op'] in ('run','trace','trace-until','step','engine-cycle','rewind-record','delta-record','frame-advance','timeline-advance','timeline-rewind','wait','scene-wait','scene-click','scene-act','macro','move','proof-check','spatial-action'):
+            _check_hook_expectation(step, params)
+            if step['op'] in ('run','memory-rule-run','trace','trace-until','step','engine-cycle','rewind-record','delta-record','frame-advance','timeline-advance','timeline-rewind','wait','scene-wait','scene-click','scene-act','macro','move','proof-check','spatial-action'):
                 requested=params.get('timeout_ms')
                 if requested is None:requested=remaining
-                params['timeout_ms'] = min(requested,remaining,60000 if step['op'].startswith('scene-') else remaining)
+                params['timeout_ms'] = min(requested,remaining,60000 if step['op'].startswith('scene-') or step['op']=='memory-rule-run' else remaining)
             if step['op']=='assert':
                 if params['value'] != params['equals']:
                     raise ValueError(f"Assertion failed: {params['value']!r} != {params['equals']!r}")
@@ -355,6 +454,7 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 # follows the same terminal cleanup as legacy keyboard input.
                 prior_input_touched = keyboard_touched
                 if ((step['op'].startswith('keyboard.') and step['op']!='keyboard.state')
+                        or step['op'] in ('mouse.down','mouse.up')
                         or (step['op']=='trace-until' and params.get('action') is not None)
                         or (step['op']=='frame-inputs' and params['edges'])
                         or (step['op']=='timeline-advance' and any(item['edges'] for item in params.get('inputs') or []))):
@@ -374,12 +474,31 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 raise ValueError('Semantic input did not complete')
             if step['op']=='run':
                 expected = step.get('expect','guest_time' if 'guest_ms' in params else 'breakpoint')
-                if result['outcome'] != expected:
+                # Rust-DOS reports changed values as watchpoints even when the
+                # operator used the DOS breakpoint API. Preserve that outcome.
+                data_break = (getattr(session, 'backend_name', None)=='rust-dos'
+                              and expected=='breakpoint' and result['outcome']=='watchpoint'
+                              and (result.get('stop_reason') or {}).get('kind')=='breakpoint')
+                if result['outcome'] != expected and not data_break:
                     raise ValueError(f"Run expected {expected}, observed {result['outcome']}")
+                if expected == 'hook' and result.get('coincident_operator_stop'):
+                    operator_stop = 'stop'
             if step['op']=='trace' and not result['metadata']['complete']:
                 raise ValueError('Trace stopped before the requested event count')
             if step['op']=='step' and not result.get('completed'):
+                if result.get('backend') in ('dosbox', 'rust-dos'):
+                    raise ValueError('DOS step interrupted before completion: '+str(result.get('outcome', 'unknown')))
                 raise ValueError('Engine step stopped before the requested instruction boundary count')
+            if step['op']=='step' and result.get('backend') in ('dosbox', 'rust-dos'):
+                outcome = result.get('outcome')
+                if 'expect' in step and outcome != step['expect']:
+                    raise ValueError(f"Step expected {step['expect']}, observed {outcome}")
+                # Expecting the hook does not release another control that
+                # fired at the same boundary. Preserve it for a new request.
+                if result.get('coincident_operator_stop'):
+                    operator_stop = 'stop'
+                elif 'expect' not in step and outcome in ('breakpoint', 'watchpoint', 'hook'):
+                    operator_stop = outcome
             if step['op']=='engine-cycle' and result.get('outcome')!='cycle':
                 raise ValueError('Engine did not reach the requested cycle boundary')
             if _after_step is not None:_after_step(step,result)

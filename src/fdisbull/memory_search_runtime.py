@@ -12,7 +12,6 @@ from copy import deepcopy
 from functools import wraps
 import hashlib
 import json
-import time
 import uuid
 
 
@@ -152,6 +151,8 @@ def _locked(function):
 
 def _paused(session):
     """Return observed address state while requiring one owned stopped CPU."""
+    if hasattr(session, '_memory_stop'):
+        return session._memory_stop()
     if hasattr(session, 'vm'):
         session._stopped()
         registers = session.registers()
@@ -177,7 +178,9 @@ def _read(session, address, length, space):
     chunks = []
     for offset in range(0, length, 65536):
         count = min(65536, length - offset)
-        if hasattr(session, 'vm'):
+        if hasattr(session, '_search_read'):
+            value = session._search_read(address + offset, count, space)
+        elif hasattr(session, 'vm'):
             value = session._stopped().memory(address + offset, count, space='virtual' if space == 'linear' else space)
         else:
             result = session.call('memory.read', dict(address=dict(space=space, offset=f'0x{address + offset:08X}'), length=count))
@@ -189,10 +192,17 @@ def _read(session, address, length, space):
 
 
 def _mapping(session, address, length, space, observed):
+    if hasattr(session, '_search_mapping'):
+        return session._search_mapping(address, length, space, observed)
     if space == 'physical':
         return dict(kind='physical-addresses', allocation_identity='unqualified'), []
+    return _mapped_pages(address, length, observed['address_state'],
+                         lambda base, size: _read(session, base, size, 'physical'))
+
+
+def _mapped_pages(address, length, state, read_physical):
+    """Record the translation of each page using one stopped CPU's physical reads."""
     from .dos_memory import translate_386_page
-    state = observed['address_state']
     pages = []
     cache = {}
 
@@ -202,7 +212,7 @@ def _mapping(session, address, length, space, observed):
         # remap that reuses CR3 and changes only an individual PTE.
         base = location & ~4095
         if base not in cache:
-            cache[base] = _read(session, base, 4096, 'physical')
+            cache[base] = read_physical(base, 4096)
         return cache[base][location - base:location - base + count]
 
     start = address & ~4095
@@ -300,10 +310,13 @@ class MemorySearchSessionMixin:
             raise ValueError('Stored edit plan differs from its owning search and snapshot')
         expected_context = metadata['snapshot']['context']
         region = expected_context['region']
-        current, context, _ = _capture(self, region['start'], region['length'], expected_context['address_space'],
+        current, context, capture = _capture(self, region['start'], region['length'], expected_context['address_space'],
                                        None if expected_context['task_evidence'].startswith('physical address') else expected_context['task_id'])
         if context != expected_context or planned['context'] != context:
             raise ValueError('Memory edit context changed; write refused')
+        if ('rule_origin' in metadata and hasattr(self, '_memory_stop')
+                and metadata['capture']['before'] != capture['before']):
+            raise ValueError('Rule stopped observation changed before applying the scalar')
         offset = _integer(planned['offset'], 'edit offset', 0, len(current) - 1)
         replacement = bytes.fromhex(planned['replacement_hex'])
         expected = bytes.fromhex(planned['expected_hex'])
@@ -311,6 +324,8 @@ class MemorySearchSessionMixin:
             raise ValueError('Invalid stored memory edit extent')
         if saved[offset:offset + len(expected)] != expected or current[offset:offset + len(expected)] != expected:
             raise ValueError('Memory edit expected bytes changed; write refused')
+        if hasattr(self, '_check_search_edit'):
+            self._check_search_edit(capture, region['start'] + offset, len(expected))
         layers = getattr(self, '_layer_state', None)
         if callable(layers) and layers().get('active'):
             raise ValueError('Disable code layers before a live memory search edit')
@@ -320,9 +335,13 @@ class MemorySearchSessionMixin:
         self._event('memory-search-write-attempt', receipt)
         self._applied_memory_plans.add(plan)
         phase = 'dispatch'
+        confirmed = None
         try:
             address = region['start'] + offset
-            if hasattr(self, 'vm'):
+            if hasattr(self, '_search_write'):
+                confirmed = self._search_write(address, replacement, expected, capture['before'],
+                                               context['address_space'], capture['pages'])
+            elif hasattr(self, 'vm'):
                 self.write_memory(address, replacement.hex(), expected_hex=expected.hex(),
                                   space='virtual' if context['address_space'] == 'linear' else 'physical')
             else:
@@ -331,6 +350,8 @@ class MemorySearchSessionMixin:
             phase = 'readback'
             observed = _read(self, address, len(replacement), context['address_space'])
             stopped = _paused(self)
+            if confirmed is not None and confirmed != stopped:
+                raise ValueError('Memory edit readback belongs to another stop')
             mapping, _ = _mapping(self, region['start'], region['length'], context['address_space'], stopped)
             after_context = _context(self, region['start'], region['length'], context['address_space'],
                                     None if context['task_evidence'].startswith('physical address') else context['task_id'], stopped, mapping)

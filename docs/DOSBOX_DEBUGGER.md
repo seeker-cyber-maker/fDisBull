@@ -46,7 +46,9 @@ fdisbull debug dinopark.fdb --executable /path/to/patched/dosbox-x --game-dir /p
 For `serve`, add `"window":true` to `debug-launch` parameters; in Python use
 `project.debugger(executable, game_dir, version=1, window=True)`. The native
 DOSBox IDA endpoint also accepts `--dot-mode` (`--window` remains an alias) / `window=True`. State-fork launches
-accept the same option. Other backends reject it. The agent remains the sole
+accept the same option. [Rust-DOS](../experimental/rust-dos/README.md)
+uses a separate watch-only viewer for paused frames. The native DOSBox
+requirements below apply to its own SDL window. The agent remains the sole
 source of guest keyboard and mouse input; window events do not provide manual
 game control. The target starts stopped at entry, and an image updates only as
 agent commands run the guest. Closing the window can terminate the owned
@@ -266,6 +268,26 @@ The coordinate is an explicit input. When an agent must choose a new target from
 Execution breakpoint placement pins the static version and instruction context, checks the on-disk executable against the project's source hash, derives the runtime DOS load segment from observed entry registers, adjusts MZ relocation words where applicable, and compares expected bytes with live memory before creating the native breakpoint. Addresses outside the mapped original image, missing stored instructions, byte mismatches, wrapping translations, and patched static versions are rejected explicitly.
 
 The current source launches the **original unpatched MZ or explicitly selected COM version** only. It does not silently apply a child project's patches to a game. Use `version:1` when a project's latest version is a child. Runtime evidence remains attached to its launch version and is not copied into patched children.
+
+### Sample the same cells on both DOS backends
+
+When the layout is known, pass `cell_grid=[columns, rows]` to
+`frame_probe` or `click_frame`. This selects the center of each zero-based
+cell. The grid must divide the paused screenshot into whole cells.
+Without a grid, points are native screenshot pixels.
+
+```json
+{"format":"fdisbull-script-1","steps":[
+  {"op":"frame-probe","cell_grid":[320,200],"points":[[37,20]],"as":"sample"}
+]}
+```
+
+On a 320×200 capture the sample is at (37, 20). On a 640×400 capture
+it is at (75, 41). DOSBox-X verifies the same paused revision, frame
+and geometry across the size query and sample. The result preserves
+`samples[0].cell`, the physical `x` and `y`, and the unmodified `rgb` bytes.
+The additional `rgb6` array holds the high six bits of each channel for
+coarser comparisons. See the [Snake example](../experimental/rust-dos/README.md#observe-input-and-frames).
 
 ### Explicit COM profile
 

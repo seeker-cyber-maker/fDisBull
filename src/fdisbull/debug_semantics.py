@@ -1,7 +1,22 @@
 """Additive observation contracts. Native evidence is never replaced."""
 
 
-def contract(backend):
+def contract(backend, *, deterministic=False):
+    if backend=='rust-dos':
+        return {'format':'fdisbull-debug-semantics-1','backend':backend,
+                'native_hooks_available':True,
+                'hook_dispatch':'paused_rpc',
+                'instruction_access_stage':'checked operands, native fetch and paused readback unless substituted',
+                'layered_access':'paused substitutions expose original data bytes and consume no native cycles',
+                'rep_restart':'bounded native group with paused CX/IP edits, no interrupt timing guarantee',
+                'execution_breakpoint_stage':'before-instruction',
+                'watchpoint_stage':'observed value change, instruction completion unknown',
+                'trace_registers_stage':'before-instruction',
+                'trace_completion':'observed instruction bytes and registers, completion unknown',
+                'timing':('native guest millisecond boundaries with optional profile worker, verify observed batching'
+                          if deterministic else 'polled emulated time with bounded host wait, no acceleration'),
+                'address_context':'static DOS addresses use the program entry displacement',
+                'guest_exit_reporting':'program_exit stops include child programs, guest_exit returns to the shell'}
     if backend=='scummvm-kyra':
         return {'format':'fdisbull-debug-semantics-1','backend':backend,
                 'native_hooks_available':False,
@@ -46,11 +61,24 @@ def contract(backend):
                                     'distinct from debugger/session shutdown') if dos else 'inspect native exit evidence'}
 
 
+def _dos_exit_code(result, info, field):
+    """Expose the reported DOS return byte and retain the backend's field name."""
+    code = info.get(field)
+    if type(code) is int and 0 <= code <= 255:
+        result.update(exit_code=code, exit_code_source=field)
+
+
 def normalize_stop(backend,native,*,outcome,stopped_pc=None):
+    if backend == 'rust-dos':
+        return _rust_dos_stop(native, outcome, stopped_pc)
     dos=backend in ('dosbox','dosbox-qemu')
     access=native.get('data_access')
     watch=bool(access) or native.get('kind')=='watchpoint'
     trigger='watchpoint' if watch else outcome
+    if dos and outcome=='hook' and not watch and native.get('kind')=='breakpoint':
+        # The hook is the reason for returning control to the caller.
+        # Its execution breakpoint still identifies the pending instruction.
+        trigger='breakpoint'
     stage='stopped; stage unknown';completed=None;cause=None
     if dos and access:
         # The pending access is consumed at the next normal-core check. REP
@@ -61,19 +89,63 @@ def normalize_stop(backend,native,*,outcome,stopped_pc=None):
         stage='before-instruction';completed=False;cause=native.get('address')
     elif trigger=='breakpoint':
         stage='before-instruction';completed=False;cause=native.get('address')
-    resume_pc = stopped_pc if dos and access else native.get('address')
+    resume_pc = stopped_pc if dos and (access or outcome=='hook') else native.get('address')
     result = {'format':'fdisbull-debug-stop-1','trigger':trigger,'native_kind':native.get('kind'),
             'causing_instruction':cause,'resume_pc':resume_pc,
             'instruction_completed':completed,'registers_stage':stage,
             'context':'dos-cpu' if dos else 'process' if backend in ('wine-qemu','ida-wine-qemu') else 'machine'}
     if dos:
         result['cpu_mode']=native.get('cpu_mode')
-    if dos and native.get('kind') in ('guest_exit','guest_tsr') and isinstance(native.get('guest_exit'),dict):
+    if dos and native.get('kind') in ('guest_exit','guest_tsr'):
         # DOS has restored the parent context. It is not a final instruction or
         # register snapshot of the terminated target, and TSR is not normal exit.
-        result.update(guest_exit=dict(native['guest_exit']),context='dos-process',
+        result.update(context='dos-process',
                       registers_stage='after-process-cleanup; target registers unavailable',
                       causing_instruction=None,resume_pc=None,instruction_completed=None)
+        if isinstance(native.get('guest_exit'),dict):
+            result['guest_exit'] = dict(native['guest_exit'])
+            _dos_exit_code(result, native['guest_exit'], 'requested_exit_code')
+    return result
+
+
+def after_dos_hooks(stop, pc):
+    """Keep the original trigger and report where execution can resume after edits."""
+    # An earlier hook can be followed by a child exit. Do not expose the
+    # restored parent's registers as the terminated program's PC.
+    if stop.get('context') == 'dos-process':
+        pc = None
+    return dict(stop, after_hooks_pc=pc, resume_pc=pc)
+
+
+def _rust_dos_stop(native, outcome, pc):
+    """Distinguish checked access, value sampling and a paused substitution."""
+    access = native.get('data_access')
+    changed = native.get('observation') == 'value_change' or native.get('kind') == 'watchpoint'
+    trigger = 'watchpoint' if access or changed else outcome
+    result = dict(format='fdisbull-debug-stop-1', trigger=trigger, context='dos-cpu',
+                  native_kind=native.get('native_kind', native.get('kind')),
+                  cpu_mode=native.get('cpu_mode'), causing_instruction=None, resume_pc=pc,
+                  instruction_completed=None, registers_stage='stopped; stage unknown')
+    if outcome in ('guest_exit', 'guest_tsr', 'program_exit'):
+        result.update(context='dos-process', resume_pc=None,
+                      registers_stage='after-process-cleanup; target registers unavailable')
+        if isinstance(native.get('exit'), dict):
+            result['program_exit' if outcome == 'program_exit' else 'guest_exit'] = dict(native['exit'])
+            _dos_exit_code(result, native['exit'], 'code')
+    elif access:
+        substituted = access.get('native_fetch') is False
+        result.update(causing_instruction=access.get('instruction'), native_fetch=access.get('native_fetch'),
+                      hardware_bus_observed=False, evidence=access.get('evidence'),
+                      registers_stage='after-paused-substitution' if substituted else 'after-access')
+        if access.get('rep_restart'):
+            result.update(native_restart=False, registers_stage='after-REP-group-and-paused-restart')
+    elif changed:
+        # The watched value can change in the emulator's interrupt handlers.
+        # The stopped PC does not tell us which instruction wrote the value.
+        result.update(registers_stage='after-value-change', hardware_bus_observed=False)
+    elif trigger == 'breakpoint':
+        result.update(registers_stage='before-instruction', instruction_completed=False,
+                      causing_instruction=pc)
     return result
 
 
@@ -84,6 +156,16 @@ def trace_decode_bits(event):
     bits=event.get('code_bits')
     if mode in ('protected','v86') and type(bits) is int and bits in (16,32):return bits
     return None
+
+
+def before_last_window(count, prefix_count, pending, *, source):
+    """Summarize the counted window without treating a pause as a native fetch."""
+    seen = pending is not None
+    return dict(view="before-last", requested_count=count, observed_count=prefix_count + int(seen),
+                complete=seen and prefix_count + 1 == count, prefix_count=prefix_count,
+                pending_project_address=pending.get("project_address") if seen else None,
+                pending_instruction_completed=False if seen else None,
+                pending_source=source if seen else None)
 
 
 def normalize_trace(backend,events,*,version,delta=0,budget_reached=False):

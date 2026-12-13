@@ -70,7 +70,9 @@ PAUSE, debugger waits and file I/O remain outside paired BEGINC/ENDC.
 
 ## Capture and narrow a value
 
-Use one owned stopped DOSBox or full-machine session. Choose a bounded range
+Use one owned stopped DOSBox, Rust-DOS or full-machine session. Rust-DOS
+bindings require unpaged 16-bit conventional linear RAM from 0x500 through
+0x9FFFF. Capture again after restore. Choose a bounded range
 and an explicit task lifetime identifier; do not derive identity just from an
 address, CR3, application menu number or window handle. A mapping change, state
 restore, task replacement or freed allocation ends that search.
@@ -131,9 +133,10 @@ For explicit repeated edits or freezing, create a rule:
 
 Each tick evaluates the fresh value, consumes a finite tick budget and creates
 a new guarded one-shot plan only for the originally selected candidate. An
-unconditional `always` rule provides bounded freezing. The run operation is
-DOSBox-only, begins with an immediate tick and uses finite guest-time slices;
-breakpoints, exits, timeouts and stale/uncertain context stop repetition. The
+unconditional `always` rule provides bounded freezing. The run operation on
+DOSBox or deterministic Rust-DOS begins with an immediate tick and uses
+finite guest-time slices. Breakpoints, exits, timeouts and stale or uncertain
+context stop repetition. The
 host interval is not a DESQview scheduling guarantee. Manual ticks also work
 at qualified single-CPU machine stops. No persistent unattended writer starts.
 

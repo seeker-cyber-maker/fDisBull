@@ -83,6 +83,17 @@ def _refs(value,start):
     return value
 
 
+def _action_slice(session, *, guest_ms, timeout_ms, fast_forward, stop_on_hook):
+    # Rust-DOS measures fractional milliseconds but accepts integral budgets.
+    # Never round up the final remainder of a movement or cleanup allowance.
+    if getattr(session, 'backend_name', None) == 'rust-dos':
+        guest_ms = int(guest_ms)
+        if guest_ms < 1:
+            raise TimeoutError('Less than one guest millisecond remains')
+    return session.run(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward,
+                       stop_on_hook=stop_on_hook)
+
+
 def _keyboard_counts(session):
     keyboard=session.keyboard_state()['keyboard']
     for field in ('pending_events','owned_keys'):
@@ -124,7 +135,8 @@ class MovementSessionMixin:
         physical={'keyboard.press','keyboard.key-down','keyboard.key-up'}
         if any(s['op'] not in physical for plan in (start_plan,stop_plan) for s in plan['script']['steps']):
             raise ValueError('Movement control macros must contain physical input only; movement owns execution budgets')
-        if not self.rpc.capabilities.get('timing',{}).get('fast_forward'):raise ValueError('Movement requires measured guest time')
+        clock = 'guest_clock' if getattr(self, 'backend_name', None) == 'rust-dos' else 'fast_forward'
+        if not self.rpc.capabilities.get('timing',{}).get(clock):raise ValueError('Movement requires measured guest time')
         handle=(self.spatial_navigation(spatial_map,observations=observations,room_field=room_field,conditions=map_conditions)
                 if spatial_map is not None else self.scene(scene) if scene is not None else None)
         if handle is not None:handle.navigation_check(target) # validate geometry/schema before input
@@ -197,7 +209,7 @@ class MovementSessionMixin:
                     if len(result['polls'])>=max_polls:result['outcome']='poll_budget';break
                     budget=guest_ms-result['guest_elapsed_ms']
                     if budget<=0:result['outcome']='guest_budget';break
-                    run=self.run(guest_ms=min(slice_ms,budget),timeout_ms=max(1,remaining()),fast_forward=True,stop_on_hook=True)
+                    run=_action_slice(self, guest_ms=min(slice_ms,budget),timeout_ms=max(1,remaining()),fast_forward=True,stop_on_hook=True)
                     result['runs'].append(run);result['guest_elapsed_ms']+=run.get('guest_elapsed_ms',0)
                     if run['outcome']!='guest_time' or run.get('hook_hits'):
                         result.update(outcome='stopped',stop_result=run);terminal_stop=True;break
@@ -262,7 +274,7 @@ class MovementSessionMixin:
                         while _keyboard_counts(self)['pending_events']:
                             left=cleanup_guest_ms-result['cleanup_guest_elapsed_ms']
                             if left<=0:raise TimeoutError('Input delivery exceeded cleanup guest budget')
-                            run=self.run(guest_ms=min(slice_ms,left),timeout_ms=wall_budget(),fast_forward=True,stop_on_hook=True)
+                            run=_action_slice(self, guest_ms=min(slice_ms,left),timeout_ms=wall_budget(),fast_forward=True,stop_on_hook=True)
                             result['cleanup_guest_elapsed_ms']+=run.get('guest_elapsed_ms',0)
                             result['cleanup'].setdefault('runs',[]).append(run)
                             if run['outcome']!='guest_time' or run.get('hook_hits'):
@@ -314,7 +326,7 @@ class MovementSessionMixin:
                                 break
                             budget=cleanup_guest_ms-result['cleanup_guest_elapsed_ms']
                             if budget<=0:break
-                            run=self.run(guest_ms=min(slice_ms,budget),timeout_ms=max(1,remaining()),fast_forward=True,stop_on_hook=True)
+                            run=_action_slice(self, guest_ms=min(slice_ms,budget),timeout_ms=max(1,remaining()),fast_forward=True,stop_on_hook=True)
                             result['cleanup_guest_elapsed_ms']+=run.get('guest_elapsed_ms',0)
                             result['cleanup'].setdefault('runs',[]).append(run)
                             if run['outcome']!='guest_time' or run.get('hook_hits'):

@@ -18,9 +18,14 @@ A versus B, the same handler with a changed argument, or the first observed
 boundary satisfying a bounded predicate.
 
 Retrieve installed `methods` and `capabilities` before planning execution.
-The initial live `debug-trace-until` backend is owned, stopped real-mode
-DOSBox. Retrospective queries/searches also accept supported existing PE traces;
-they do not add live Windows support. Source version, runtime code bytes,
+Live `debug-trace-until` supports owned, stopped real-mode DOSBox and
+unpaged 16-bit real or V86 Rust-DOS guests. On Rust-DOS, use an original
+mapped instruction with no other armed controls. An optional key or click
+is dispatched once after an initial miss with remaining step budget.
+Check `exact_stop` and `action.dispatch` independently. A queued action
+does not establish guest consumption. Retrospective queries and searches
+also accept supported existing PE traces. These operations
+do not add live Windows support. Source version, runtime code bytes,
 CPU mode and qualified address context belong to each candidate's identity.
 
 Reuse an existing named scene action or known input route to establish the
@@ -88,7 +93,13 @@ same predicate at that stop can therefore return immediately again. Choose the
 next boundary deliberately instead of assuming an implicit advance. An
 unmatched initial observation with `max_steps=0` queues no input either.
 
-Each advancing interval uses native `trace.start` with `instruction_count=2`,
+Rust-DOS guards a single native step with the paused state sequence.
+The recorded fetch must match the complete instruction and register snapshot
+and the instruction count must advance by one. An IRQ can invalidate the
+interval. The collector reports a partial result if it cannot verify the
+next boundary. Use a separate `debug-trace` artifact for offline searches.
+
+On DOSBox each advancing interval uses native `trace.start` with `instruction_count=2`,
 followed by callback-safe `execution.continue`/`execution.wait`. One owned lock
 and shared host deadline cover the operation. This uses DOSBox's existing
 service-callback path and does not invoke the high-level `run` hook dispatcher.

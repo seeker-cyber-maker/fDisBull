@@ -133,6 +133,9 @@ class LayerSessionMixin:
         result.update(hex=data.hex(),project_address=hex(linear),runtime_address=hex(runtime),view=view)
         return result
 
+    def _configure_layers(self, params):
+        return self.call('layers.configure', params)
+
     def layers(self,active=None,*,conflict='stop'):
         self._layer_setup()
         if conflict not in ('stop','keep_changed') or (conflict!='stop' and active!=[]):
@@ -182,13 +185,13 @@ class LayerSessionMixin:
                 start=int(patch['address'],16)
                 for i,byte in enumerate(bytes.fromhex(patch['data_hex'])):execution[start+i]=byte
         write_positions=set(self._ram_applied)|ram_positions
-        # Both views change in one emulation-thread command after full preflight.
+        # Preflight the whole stack before handing the transition to the backend.
         def runtime_map(values):return {a+self.delta:b for a,b in values.items()}
         writes={a:physical[a] for a in write_positions}
         params={'ram':encode_chunks(runtime_map(current),runtime_map(writes)),
                 'execute':encode_chunks(runtime_map(physical),runtime_map(execution))}
         before=list(self._layers)
-        try:result=self.call('layers.configure',params)
+        try:result=self._configure_layers(params)
         except Exception as error:
             self._event('layer-transition-failed',{'active_before':before,'requested':active,'error':str(error)})
             if 'LAYER_PRECONDITION_FAILED' not in str(error):self.close()
@@ -313,14 +316,30 @@ class LayerSessionMixin:
         self._layer_setup()
         return {'run':self.run_id,'hooks':list({h['hook']:h.copy() for h in self._hooks.values()}.values())}
 
+    def _remove_hook_breakpoint(self, bp):
+        self.call('breakpoints.delete', {'breakpoint_id': bp})
+        self._hooks.pop(bp, None)
+        self._forget_breakpoint(bp)
+
+    def _hook_registers(self, registers):
+        return apply_edits(self, [], registers)
+
+    def _hook_redirect(self, address):
+        _,target,_=self._layer_address(address)
+        segment,offset=target>>4,target&15
+        self.call('state.set_register',{'register':'CS','value':segment})
+        self.call('state.set_register',{'register':'EIP','value':offset})
+        actual=self.registers()
+        if int(actual['cs'],16)*16+int(actual['ip'],16)!=target:raise DebuggerError('Hook redirect readback mismatch')
+        return {'runtime_linear':hex(target),'cs':hex(segment),'ip':hex(offset)}
+
     def delete_hook(self,hook):
         self._layer_setup()
         control=next((h for h in self._hooks.values() if h['hook']==hook),None)
         if control is None:raise ValueError('Unknown live hook')
         for bp in control['breakpoints']:
             if bp in self._hooks:
-                self.call('breakpoints.delete',{'breakpoint_id':bp});self._hooks.pop(bp,None)
-                self._forget_breakpoint(bp)
+                self._remove_hook_breakpoint(bp)
         self._event('hook-delete',{'hook':hook})
         return {'hook':hook,'deleted':True}
 
@@ -337,19 +356,11 @@ class LayerSessionMixin:
             if control['once'] or control['hits']>=control['max_hits']:
                 for bp in control['breakpoints']:
                     if bp in self._hooks:
-                        self.call('breakpoints.delete',{'breakpoint_id':bp});self._hooks.pop(bp,None)
-                        self._forget_breakpoint(bp)
+                        self._remove_hook_breakpoint(bp)
             for action in control['actions']:
                 if action['op']=='layers':change=self.layers(action['layers'])
-                elif action['op']=='registers':change=apply_edits(self,[],action['registers'])
-                else:
-                    _,target,_=self._layer_address(action['address'])
-                    segment,offset=target>>4,target&15
-                    self.call('state.set_register',{'register':'CS','value':segment})
-                    self.call('state.set_register',{'register':'EIP','value':offset})
-                    actual=self.registers()
-                    if int(actual['cs'],16)*16+int(actual['ip'],16)!=target:raise DebuggerError('Hook redirect readback mismatch')
-                    change={'runtime_linear':hex(target),'cs':hex(segment),'ip':hex(offset)}
+                elif action['op']=='registers':change=self._hook_registers(action['registers'])
+                else:change=self._hook_redirect(action['address'])
                 evidence['actions'].append({'op':action['op'],'result':change})
             self._event('hook-hit',evidence)
         except BaseException as error:

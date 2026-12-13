@@ -47,6 +47,38 @@ def _register_values(value, prefix=''):
 
 
 def _stop_value(run):
+    if run.get('backend') == 'rust-dos':
+        stop = (run.get('acceleration') or {}).get('worker_stop') or run['status']['stop']
+        # Native operation/sequence IDs and wall times change on every restore.
+        result = {'outcome': run['outcome'], 'stop_reason': {
+            k: stop[k] for k in ('reason', 'cs_ip', 'watch', 'exit', 'exception', 'breakpoint') if k in stop}}
+        ranges = (run.get('stop_reason') or {}).get('range_changes')
+        if ranges:
+            # Native chunk order can change after rearming adjacent values.
+            # Compare the complete observations in logical registration order.
+            result['stop_reason'].pop('watch', None)
+            result['stop_reason']['ranges'] = [
+                {k: item[k] for k in ('address', 'length', 'before_hex', 'after_hex', 'changed_offsets')}
+                for item in ranges.values()]
+        if 'access_view' in run:
+            reason = run.get('stop_reason') or {}
+            boundary = reason.get('execution_boundary') or {}
+            if run['access_view'] == 'layered':
+                # With paused edits the last native stop can precede the
+                # observed data access. Compare the live PC in that case.
+                result['stop_reason'] = dict(reason=run['outcome'], cs_ip=run['status']['cs_ip'])
+            result['checked'] = {
+                'view': run['access_view'], 'steps': run['steps'],
+                'native_steps': run.get('native_steps', run['steps']),
+                'target': {k: boundary[k] for k in ('project_address', 'execution_bytes', 'registers')
+                           if k in boundary},
+                'operands': [{k: v for k, v in op.items() if k != 'rep_restart'}
+                             for op in reason.get('data_accesses', [])],
+                'matches': list(reason.get('matched_operand_indices', {}).values()),
+                'restarts': [{k: v for k, v in r.items() if not k.endswith('_seq')}
+                             for r in run['rep_restarts']],
+            }
+        return result
     stop = run.get('session', {}).get('stop_reason', {})
     # Native IDs change on every rearm. Preserve their full receipts in the script report.
     def without_ids(value):
@@ -64,7 +96,9 @@ def _trace_event(event):
     result = {key: event[key] for key in (
         'project_address', 'project_segmented_address', 'address', 'instruction',
         'bytes', 'ram_bytes', 'execution_bytes', 'registers', 'register_changes', 'completed',
-        'cpu_mode', 'code_bits', 'stack_bits') if key in event}
+        'cpu_mode', 'code_bits', 'stack_bits', 'native_fetch') if key in event}
+    if event.get('native_fetch') is False and 'substitution' in event:
+        result['data_accesses'] = event['substitution']['data_accesses']
     if isinstance(event.get('address'), dict) and event.get('execution_bytes'):
         from iced_x86 import Decoder
         from .debug_semantics import trace_decode_bits
@@ -80,6 +114,17 @@ def _trace_event(event):
     return result
 
 
+def _memory_identity(item):
+    # A register-relative range can resolve to different guest segments across trials.
+    project = item['project_address']
+    if project is not None:
+        return 'project', project
+    address = item.get('address')
+    if address is None:
+        raise ValueError('Experiment capture alignment mismatch: missing runtime memory address')
+    return 'runtime', address
+
+
 def compare_trials(baseline, layer):
     """Compare captured observations only; an incomplete run cannot prove equality."""
     # Pair only captures of the same operation/range. zip alone silently loses
@@ -91,7 +136,7 @@ def compare_trials(baseline, layer):
         seen=set()
         for index,(a,b) in enumerate(zip(left_items,right_items,strict=True)):
             if field=='memory':
-                same=(a['project_address']==b['project_address'] and len(bytes.fromhex(a['hex']))==len(bytes.fromhex(b['hex']))
+                same=(_memory_identity(a)==_memory_identity(b) and len(bytes.fromhex(a['hex']))==len(bytes.fromhex(b['hex']))
                       and a.get('context')==b.get('context') and a.get('project_cs')==b.get('project_cs'))
             else:
                 same=a['step']==b['step'] and a['step'] not in seen
@@ -106,7 +151,7 @@ def compare_trials(baseline, layer):
     right = _register_values(layer['registers'])
     registers = [{'field': key, 'baseline': left.get(key), 'layer': right.get(key)}
                  for key in sorted(left.keys() | right.keys()) if left.get(key) != right.get(key)]
-    memory = [{'observation': index, 'address': a['project_address'],
+    memory = [{'observation': index, 'address': _memory_identity(a)[1],
                'baseline_hex': a['hex'], 'layer_hex': b['hex']}
               for index, (a, b) in enumerate(zip(baseline['memory'], layer['memory'])) if a['hex'] != b['hex']]
     traces = []
@@ -284,7 +329,8 @@ class ExperimentSessionMixin:
                     'layer_hashes': {i: self.project.debug_layer_info(i)['sha256'] for i in sorted(layer_ids)},
                     'script': script, 'script_sha256': hashlib.sha256(encoded(script)).hexdigest(),
                     'observations': observations,
-                    'trace_semantics': 'completed_steps' if getattr(self, 'backend_name', None) else 'pre_execution_fetch_last_pending'}
+                    'trace_semantics': getattr(self, '_experiment_trace_semantics',
+                        'completed_steps' if getattr(self, 'backend_name', None) else 'pre_execution_fetch_last_pending')}
         return self._artifact(name, 'experiment', encoded(document),
                               {'format': document['format'], 'checkpoint': state['artifact'], 'script_sha256': document['script_sha256']})
 
@@ -323,6 +369,9 @@ class ExperimentSessionMixin:
             self.close()  # A partial control restore is not a usable trial starting point.
             raise
 
+    def _experiment_trace(self, result, stored, semantics):
+        return stored['events'], semantics
+
     def _experiment_trial(self, document, restored, deadline, active):
         from .debug_script import execute_script
         remaining = int((deadline - time.monotonic()) * 1000)
@@ -338,24 +387,29 @@ class ExperimentSessionMixin:
             trial['memory'] = [self.memory(**item) for item in document['observations']]
         for record in report['steps']:
             result = record.get('result', {})
-            if record['op'] in ('registers', 'memory', 'run', 'wait') and result:
+            checked_step = record['op'] == 'step' and result and (
+                'access_view' in result or result.get('backend') == 'rust-dos'
+                and (result.get('stop_reason') or {}).get('range_changes'))
+            if (record['op'] in ('registers', 'memory', 'run', 'wait') or checked_step) and result:
                 if record['op'] == 'wait':
                     value = {k: result[k] for k in ('complete', 'matched', 'outcome', 'last_observation')}
                     value['polls'] = [poll['values'] for poll in result['polls']]
-                elif record['op'] == 'run':
+                elif record['op'] == 'run' or checked_step:
                     value = _stop_value(result)
                 elif record['op'] == 'registers':
                     value = _register_values(result)
                 else:
-                    value = {'address': result['project_address'], 'hex': result['hex']}
+                    value = {'address': result['project_address'] or result.get('address'), 'hex': result['hex']}
                 trial['observations'].append({'step': record['index'], 'op': record['op'], 'value': value})
             if record['op'] == 'trace' and 'artifact' in result:
                 row = self.project.db.execute('SELECT data,sha256 FROM debug_artifacts WHERE id=?', (result['artifact'],)).fetchone()
                 data = bytes(row['data'])
                 if hashlib.sha256(data).hexdigest() != row['sha256']:
                     raise ValueError('Stored trace hash mismatch')
+                stored = json.loads(data)
+                events, semantics = self._experiment_trace(result, stored, document['trace_semantics'])
                 trial['traces'].append({'step': record['index'], 'artifact': result['artifact'],
-                                        'events': json.loads(data)['events'], 'semantics': document['trace_semantics']})
+                                        'events': events, 'semantics': semantics})
             if record['op'] in ('screenshot', 'click-frame') and result:
                 frame = result['frame'] if record['op'] == 'click-frame' else result
                 trial['screenshots'].append({'step': record['index'], 'artifact': frame['artifact'], 'sha256': frame['sha256']})

@@ -108,7 +108,8 @@ def wait_until(session, observations, until, *, guest_ms, slice_ms=50, timeout_m
     validate_wait(observations, until, guest_ms=guest_ms, slice_ms=slice_ms, timeout_ms=timeout_ms,
                   fast_forward=fast_forward, max_polls=max_polls, timeout_screenshot=timeout_screenshot)
     # A guest clock is a required capability, never inferred from host duration.
-    if not session.rpc.capabilities.get('timing', {}).get('fast_forward'):
+    timing = session.rpc.capabilities.get('timing', {})
+    if not (timing.get('guest_clock') or timing.get('fast_forward')):
         raise ValueError('Observation waits require a backend with measured DOS guest time')
     start = time.monotonic()
     deadline = start + timeout_ms / 1000
@@ -130,7 +131,11 @@ def wait_until(session, observations, until, *, guest_ms, slice_ms=50, timeout_m
                     value = capture
                     for part in spec['path'].split('.'):
                         value = value[part]
-                    value = _integer(value)
+                    if (spec['kind'] == 'register' and isinstance(value, str)
+                            and getattr(session, 'register_radix', None) == 16):
+                        value = int(value, 16)
+                    else:
+                        value = _integer(value)
                 captures[name], values[name] = capture, value
             result['polls'].append(dict(values=dict(values), captures=captures,
                                         guest_elapsed_ms=result['guest_elapsed_ms'],
@@ -149,15 +154,18 @@ def wait_until(session, observations, until, *, guest_ms, slice_ms=50, timeout_m
             if time.monotonic() >= deadline:
                 result['outcome'] = 'timeout'
                 break
-            if result['guest_elapsed_ms'] >= guest_ms:
+            # Native clocks can report fractional milliseconds. Run requests
+            # require whole milliseconds and must fit the remaining budget.
+            remaining_ms = int(guest_ms - result['guest_elapsed_ms'])
+            if remaining_ms <= 0:
                 result['outcome'] = 'guest_budget'
                 break
             if len(result['polls']) >= max_polls:
                 result['outcome'] = 'poll_budget'
                 break
-            run = session.run(guest_ms=min(slice_ms, guest_ms-result['guest_elapsed_ms']),
+            run = session.run(guest_ms=min(slice_ms, remaining_ms),
                               timeout_ms=max(1, int((deadline-time.monotonic())*1000)),
-                              fast_forward=fast_forward, stop_on_hook=True)
+                              fast_forward=fast_forward, stop_on_hook=getattr(session, 'native_hooks_available', True))
             result['runs'].append(run)
             progress = run.get('guest_elapsed_ms')
             if type(progress) not in (int, float) or progress < 0:

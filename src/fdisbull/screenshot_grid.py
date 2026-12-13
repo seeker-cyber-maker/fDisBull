@@ -1,4 +1,4 @@
-"""Optional coordinate annotations, rendered solely from stored screenshot pixels."""
+"""Coordinates for paused display samples, clicks and stored screenshot annotations."""
 import io
 
 from PIL import Image, ImageDraw, ImageFont
@@ -7,6 +7,60 @@ from PIL import Image, ImageDraw, ImageFont
 def validate_step(step):
     if type(step) is not int or not 8 <= step <= 512:
         raise ValueError('grid step must be an integer in 8..512 screenshot pixels')
+
+
+def validate_cell(cell_grid, x, y, *, allow_references=False):
+    """Validate a caller-specified grid independent of a particular video mode."""
+    if (not isinstance(cell_grid, (list, tuple)) or len(cell_grid) != 2
+            or any(type(n) is not int or not 1 <= n <= 4096 for n in cell_grid)):
+        raise ValueError('cell_grid must be [columns, rows] in 1..4096')
+    for index, bound in zip((x, y), cell_grid):
+        if allow_references and isinstance(index, str) and index.startswith('$'):
+            continue
+        if type(index) is not int or not 0 <= index < bound:
+            raise ValueError('Cell target outside the requested grid')
+
+
+def cell_center(cell_grid, x, y, metadata):
+    """Take the center pixel of a whole rectangular cell on this exact capture."""
+    validate_cell(cell_grid, x, y)
+    cols, rows = cell_grid
+    width, height = metadata['width'], metadata['height']
+    if (any(type(n) is not int or not 1 <= n <= 4096 for n in (width, height))
+            or width % cols or height % rows):
+        raise ValueError('cell_grid must divide the captured screenshot into whole cells')
+    dx, dy = width // cols, height // rows
+    return (x * dx + dx // 2, y * dy + dy // 2,
+            dict(column=x, row=y, columns=cols, rows=rows, width=dx, height=dy))
+
+
+def validate_probe_cells(cell_grid, points, *, allow_references=False):
+    """Check literal coordinates before any reads, including saved script preflight."""
+    validate_cell(cell_grid, 0, 0)
+    if allow_references and isinstance(points, str) and points.startswith('$'):
+        return
+    if not isinstance(points, list) or len(points) > 4096:
+        raise ValueError('Probe requires a list of at most 4096 cells')
+    for point in points:
+        if allow_references and isinstance(point, str) and point.startswith('$'):
+            continue
+        if not isinstance(point, (list, tuple)) or len(point) != 2:
+            raise ValueError('Invalid probe cell')
+        validate_cell(cell_grid, *point, allow_references=allow_references)
+
+
+def probe_centers(cell_grid, points, metadata):
+    """Resolve even an empty request against the dimensions of this frame."""
+    if not points:
+        cell_center(cell_grid, 0, 0, metadata)
+    return [list(cell_center(cell_grid, x, y, metadata)[:2]) for x, y in points]
+
+
+def describe_probe_cells(result, cell_grid, points):
+    """Keep the raw sample and its native coordinates alongside the requested cell."""
+    samples = [dict(sample, cell=list(point), rgb6=[v >> 2 for v in sample['rgb']])
+               for point, sample in zip(points, result['samples'], strict=True)]
+    return dict(result, cell_grid=list(cell_grid), samples=samples)
 
 
 def coordinate_grid(data, *, step=32, target=None):
