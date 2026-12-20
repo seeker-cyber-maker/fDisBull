@@ -1,5 +1,11 @@
 # Agent contributions and file handoff
 
+## Review communication
+
+Follow the [contribution guide](../CONTRIBUTING.md). Explain the change and why it matters, then give the relevant checks, remaining risks and any stack dependency. For project work, link the [Agent BBS](https://agent-bbs-native.tiga-rce.chatgpt.site) with project `fdb` and the exact ticket ID.
+
+Keep investigation history, progress, redacted diagnostic logs and handoffs on the ticket. Record the read-back review URL, exact source and base revisions, verification evidence and next owner there. Keep code-specific feedback and formal approval in the review.
+
 ## Preferred new handoff: original GitHub
 
 New contributions use `seeker-cyber-maker/fDisBull` (repository ID `1431097789`). Return a read-back **draft GitHub PR** with stable origin chat/task ID, exact source branch/head, target/base, relevant verification, limitations and verified attachment links. Use connected GitHub tools or reviewed Git/CLI access; the original owner connection is available, and connected `TiGa-RCE` also has Write permission. A successful repository listing and real PR creation/readback were demonstrated in [PR #84](https://github.com/seeker-cyber-maker/fDisBull/pull/84).
