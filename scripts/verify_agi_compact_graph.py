@@ -190,6 +190,8 @@ def verify(logdir: Path, volume_dir: Path, logic: int, profile: str,
         by_offset[offset] = continuation_id
     if set(by_offset) != set(graph):
         raise ValueError("continuation source coordinates do not cover the selected source graph")
+    if uil.get("entry") != by_offset[0]:
+        raise ValueError("projection entry does not match the source entry")
 
     edge_mismatches = transfer_mismatches = 0
     projected_graph: dict[int, tuple[int, ...]] = {}

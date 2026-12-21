@@ -58,3 +58,15 @@ def test_verifier_rejects_corrupt_control_and_provenance(tmp_path,mutation):
         broken['uil']['evidence']['agi_0007']['instruction_bytes']='00'
     path.write_text(json.dumps(broken))
     with pytest.raises(ValueError):verify(tmp_path/'LOGDIR',tmp_path,0,'2.917',path)
+
+
+def test_verifier_rejects_entry_that_differs_from_source_entry(tmp_path):
+    projection,path=fixture(tmp_path)
+    verify(tmp_path/'LOGDIR',tmp_path,0,'2.917',path)
+    broken=deepcopy(projection)
+    assert broken['uil']['entry']=='agi_0000'
+    assert 'agi_000b' in broken['uil']['continuations']
+    broken['uil']['entry']='agi_000b'
+    path.write_text(json.dumps(broken))
+    with pytest.raises(ValueError,match='entry'):
+        verify(tmp_path/'LOGDIR',tmp_path,0,'2.917',path)
