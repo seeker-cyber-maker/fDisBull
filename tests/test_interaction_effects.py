@@ -178,3 +178,51 @@ def test_source_variable_coordinates_step_and_controller_outputs(tmp_path):
     assert (obj['x'],obj['y'],obj['prev_x'],obj['prev_y'])==(17,83,17,83)
     assert (obj['step_size'],obj['follow_step'],obj['motion'])==(17,17,'follow')
     assert obj['follow_flag']=='$agi_f5' and obj['follow_count']==255
+
+
+def test_unicode_message_checkpoint_respects_restore_limit_and_round_trips(tmp_path):
+    doc,ctx=setup(tmp_path,[101,1,0],{'$agi_f15':False,'$agi_v21':3})
+    ctx['messages']={key:{'1':'é'*300000} for key in ctx['messages']}
+    oversized=execute_il(doc,effect_context=ctx)
+    assert oversized['status']=='refused'
+    assert 'host_request' not in oversized and 'checkpoint' not in oversized
+    assert 'checkpoint size budget exceeded' in oversized['error']
+    ctx['messages']={key:{'1':'é'*200000} for key in ctx['messages']}
+    pending=execute_il(doc,effect_context=ctx)
+    assert pending['status']=='pending_host'
+    assert len(json.dumps(pending['checkpoint'],allow_nan=False).encode())<=4*1024*1024
+    again=execute_il(doc,checkpoint=pending['checkpoint'])
+    assert again['status']=='pending_host'
+    assert again['host_request']['request_id']==pending['host_request']['request_id']
+
+
+def test_program_mismatch_preserves_accepted_completion(tmp_path):
+    doc,ctx=setup(tmp_path,[35,0,36,0,0])
+    first=execute_il(doc,effect_context=ctx)
+    assert first['status']=='pending_host'
+    second=execute_il(doc,checkpoint=first['checkpoint'],
+                      host_result=ack(first['host_request'],{'x':1,'y':40}))
+    assert second['status']=='pending_host'
+    saved=deepcopy(second['checkpoint']['host_completions'])
+    assert len(saved)==1
+    edited=deepcopy(doc);edited['role']='udl'
+    out=execute_il(edited,checkpoint=second['checkpoint'])
+    assert out['status']=='refused' and 'program mismatch' in out['error']
+    assert out['recovery_required'] and out['host_completions']==saved
+
+
+@pytest.mark.parametrize('field,value',[('request_id','Z'*64),('block_id',''),('basis','native')])
+def test_malformed_completion_is_not_recovery_evidence(tmp_path,field,value):
+    from fdisbull.interaction_effects import _digest
+    doc,ctx=setup(tmp_path,[35,0,36,0,0])
+    first=execute_il(doc,effect_context=ctx)
+    cp=deepcopy(first['checkpoint'])
+    claim={'request_id':cp['request_id'],'block_id':cp['pending_block'],
+           'basis':'caller_supplied_model_host_result'}
+    cp['host_completions']=[claim,dict(claim,**{field:value})]
+    del cp['integrity_sha256'],cp['request_id']
+    cp['request_id']=_digest(cp)
+    cp['integrity_sha256']=_digest(cp)
+    out=execute_il(doc,checkpoint=cp)
+    assert out['status']=='refused' and 'invalid host completion' in out['error']
+    assert out['host_completions']==[] and not out.get('recovery_required')

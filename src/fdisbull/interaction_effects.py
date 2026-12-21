@@ -16,6 +16,22 @@ def _digest(value):
     return sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 
 
+def _check_checkpoint_size(payload):
+    encoded=json.dumps(payload,allow_nan=False).encode()
+    _require(len(encoded)<=4*1024*1024,'checkpoint size budget exceeded')
+
+
+def _validated_completions(items):
+    _require(isinstance(items,list),'invalid host completions')
+    for item in items:
+        _fields(item,('request_id','block_id','basis'))
+        rid=item['request_id']
+        _require(isinstance(rid,str) and len(rid)==64 and all(c in '0123456789abcdef' for c in rid)
+                 and isinstance(item['block_id'],str) and item['block_id']
+                 and item['basis']=='caller_supplied_model_host_result','invalid host completion')
+    return items
+
+
 def execute_effect_flow(document,state,capabilities,max_steps,max_call_depth,
                         effect_context,checkpoint,host_result):
     from .interaction_il import execute_il
@@ -52,8 +68,7 @@ def execute_effect_flow(document,state,capabilities,max_steps,max_call_depth,
         else:
             _require(state is None and effect_context is None,'checkpoint cannot be combined with new state or context')
             _require(isinstance(checkpoint,dict),'invalid effect checkpoint')
-            encoded=json.dumps(checkpoint,allow_nan=False).encode()
-            _require(len(encoded)<=4*1024*1024,'checkpoint size budget exceeded')
+            _check_checkpoint_size(checkpoint)
             checkpoint=deepcopy(checkpoint)
             checksum=checkpoint.pop('integrity_sha256',None)
             _require(checksum==_digest(checkpoint),'checkpoint integrity mismatch')
@@ -63,17 +78,19 @@ def execute_effect_flow(document,state,capabilities,max_steps,max_call_depth,
             request_payload={k:v for k,v in checkpoint.items() if k!='request_id'}
             _require(checkpoint['request_id']==_digest(request_payload),'checkpoint request identity mismatch')
             _require(checkpoint['format']=='fdisbull-il-effect-suspension-1','invalid effect checkpoint')
+            # Retain caller claims even when the current program cannot resume this checkpoint.
+            completions=_validated_completions(checkpoint['host_completions'])
             original=checkpoint['original_state'];original_context=validate_context(checkpoint['original_context'])
             check_state(original)
             _require(checkpoint['program_sha256']==program_hash,'checkpoint program mismatch')
             work=checkpoint['state'];check_state(work);context=validate_context(checkpoint['context'])
             current=checkpoint['continuation'];body_index=checkpoint['body_index']
             stack=checkpoint['stack'];visited=checkpoint['visited'];trace=checkpoint['control_trace']
-            events=checkpoint['events'];effects=checkpoint['effect_trace'];completions=checkpoint['host_completions']
+            events=checkpoint['events'];effects=checkpoint['effect_trace']
             _require(type(checkpoint['max_steps']) is int and checkpoint['max_steps']>=0
                      and type(checkpoint['max_call_depth']) is int and 1<=checkpoint['max_call_depth']<=64,
                      'invalid checkpoint limits')
-            _require(all(isinstance(items,list) for items in (visited,trace,events,effects,completions)),
+            _require(all(isinstance(items,list) for items in (visited,trace,events,effects)),
                      'invalid checkpoint histories')
             ids=set(document['continuations'])
             def collect_ids(body):
@@ -82,7 +99,7 @@ def execute_effect_flow(document,state,capabilities,max_steps,max_call_depth,
                     if block['op']=='if':collect_ids(block['then']);collect_ids(block['else'])
             for item in document['continuations'].values():collect_ids(item['body'])
             _require(all(isinstance(v,str) and v in ids for v in visited),'invalid visited history')
-            _require(all(isinstance(v,dict) for v in trace+events+effects+completions),'invalid checkpoint history item')
+            _require(all(isinstance(v,dict) for v in trace+events+effects),'invalid checkpoint history item')
             max_steps=min(max_steps,checkpoint['max_steps']);max_call_depth=min(max_call_depth,checkpoint['max_call_depth'])
             _require(current in document['continuations'] and type(body_index) is int and
                      1<=body_index<=len(document['continuations'][current]['body']),'invalid suspended body position')
@@ -128,6 +145,7 @@ def execute_effect_flow(document,state,capabilities,max_steps,max_call_depth,
                          max_steps=max_steps,max_call_depth=max_call_depth,pending=pending,pending_block=block['id'])
             request_id=_digest(payload)
             payload['request_id']=request_id;payload['integrity_sha256']=_digest(payload)
+            _check_checkpoint_size(payload)
             request={'request_id':request_id,'operation':pending['kind'],'block_id':block['id'],
                      'details':deepcopy(pending),'basis':'explicit model host result required','native_execution':False}
             return result(request,deepcopy(payload))
@@ -190,8 +208,9 @@ def execute_effect_flow(document,state,capabilities,max_steps,max_call_depth,
         if completions:
             # The model transaction remains uncommitted. Caller-supplied host
             # completion claims cannot be rolled back or silently discarded.
-            refused.update(recovery_required=True,external_effects='caller_completion_claims_preserved',
-                           last_modeled_state=deepcopy(work),last_modeled_effect_context=deepcopy(context))
+            refused.update(recovery_required=True,external_effects='caller_completion_claims_preserved')
+            if work is not None:
+                refused.update(last_modeled_state=deepcopy(work),last_modeled_effect_context=deepcopy(context))
         if isinstance(host_result,dict):
             refused['received_host_result']={k:host_result.get(k) for k in ('request_id','status')}
             refused['received_host_result']['basis']='caller result; not native execution evidence'
