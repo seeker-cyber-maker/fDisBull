@@ -136,7 +136,7 @@ embedded originals. See [external targets and publication policy](docs/EXTERNAL_
 | --- | --- |
 | Verify this copy's version, build identity, decoders, debuggers and preflight expectations without running a target | [Capabilities catalog](docs/CAPABILITIES.md) · [Methodology determinism & preflight](docs/METHODOLOGY_DETERMINISM_AB_PLAN_2026-11-08.md) |
 | Understand an x86, ARM64 or Cortex-M executable without running it | [Disassemble, type and search](#disassemble-type-and-search) |
-| Unpack a local GOG DOS installer (including Inno 5.5.7/5.6.2 natively) on macOS or Linux without Wine | [Native GOG unpacking](docs/GOG_UNPACKING.md) |
+| Unpack a local GOG DOS installer (including Inno 5.5.0/5.5.7/5.6.2 natively) on macOS or Linux without Wine | [Native GOG unpacking](docs/GOG_UNPACKING.md) |
 | Rebuild a caller-captured packed Windows PE or GOG Galaxy UPX wrapper | [CHimpREC captured-image recovery](docs/CHIMPREC.md) · [GOG Galaxy workflow](docs/GOG_UNPACKING.md#galaxy-upx-wrappers) |
 | Identify an unfamiliar executable or media file, inspect MADS resources/dialogs, or prepare a compact cinematic variant | [Format modules and header catalog](docs/FILE_FORMAT_REGISTRY.md) · [MADS media & conversation model](docs/MADS_MEDIA_RUNTIME.md) |
 | Inventory one game or a collection, compare editions or inspect resource/media formats | [Collection intake](docs/TARGET_COLLECTION_INTAKE.md) · [TAS/AVI capture audit](docs/TAS_CAPTURE_AUDIT.md) |

@@ -15,22 +15,41 @@ on one wrapper format and then stop inventing more.
 optional Windows debugger backend is needed. They do not execute the Windows
 installer or its extracted programs.
 
-The supported profiles are **Inno Setup 5.5.7 Unicode and 5.6.2 Unicode**,
+The supported profiles are **Inno Setup 5.5.0, 5.5.7 and 5.6.2 Unicode**,
 including the observed GOG Galaxy multipart payloads. The reader validates the loader table, LZMA1 metadata
 blocks, file-location table, stored/LZMA2 data chunks, Inno 5.3.9+ x86 CALL/JMP
 filter, per-chunk SHA-1, GOG zlib part sizes and final MD5. Other Inno versions,
-external source slices, encrypted payloads, unknown compression and malformed
+missing or damaged external slices, encrypted payloads, unknown compression and malformed
 checksums are refused rather than guessed. This is not a universal GOG archive
 reader or an installer runner.
 
+### External slices
+
+Large installers keep their payload in `NAME-1.bin`, `NAME-2.bin` and so on
+beside `NAME.exe`. Their loader table has data offset zero. Give the EXE's path
+and keep the `.bin` files beside it under their original names. Each slice must
+start with Inno's `idska32` signature and state its exact file length. The reader
+opens only the slices named by the data table and refuses missing, truncated or
+renamed ones. Only one slice per disk is supported, which is what GOG uses.
+Stonekeep and DOOM I Enhanced each use one slice. Payloads that span two slices
+are tested with authored installers only.
+
+### Files that differ by installer language
+
+GOG can list one path several times with different content for each language.
+The first row keeps the path. Each different file is written beside it as
+`PATH.inno-variant-LANG` and reported in `language_variants`. Identical repeats
+are written once. Any other collision is refused.
+
 ### Profile identity and delivery checks
 
-The 5.5.7 header predates the two environment/association strings introduced in
-5.6.1. Its layout is selected explicitly, not guessed by retrying a failed parse.
+The 5.5.0 header has no setup mutex string and stores an image background colour
+instead of the later alpha format byte. The 5.5.7 header predates the two
+environment/association strings introduced in 5.6.1. Its layout is selected explicitly, not guessed by retrying a failed parse.
 The manifest reports the actual accepted profile. Compressed payloads require
 the declared LZMA2 method; unknown profiles/compressors refuse without trying an
 external program. This extension does not admit all versions between the two
-named profiles or add external installer-slice support.
+named profiles.
 
 A package version alone is insufficient: the earlier 0.32.0 candidate at
 `c80bff0` still used the external adapter. Native extraction was introduced by
@@ -48,7 +67,7 @@ python scripts/check_native_gog_distribution.py /private/new-offline-kit.zip
 ```
 
 This check reads archive contents without importing them. It requires both
-native modules, the adapter import, the two declared profiles, and identical
+native modules, the adapter import, the three declared profiles, and identical
 module bytes across supplied application artifacts. It also rejects direct
 subprocess imports. It is a separate explicit check, not a replacement for
 `check_dist.py`, a comprehensive code-security audit, or runtime qualification.

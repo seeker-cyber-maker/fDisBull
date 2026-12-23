@@ -17,7 +17,8 @@ import tarfile
 import zipfile
 
 MODULES = ("native_inno.py", "gog_unpack.py")
-PROFILES = {"Inno Setup Setup Data (5.5.7) (u)", "Inno Setup Setup Data (5.6.2) (u)"}
+PROFILES = {"Inno Setup Setup Data (5.5.0) (u)", "Inno Setup Setup Data (5.5.7) (u)",
+            "Inno Setup Setup Data (5.6.2) (u)"}
 MAX_MODULE = 2 * 1024 * 1024
 MAX_INNER_ARCHIVE = 32 * 1024 * 1024
 
@@ -54,7 +55,7 @@ def _inspect(modules):
                         else item.value if isinstance(item, ast.Constant) else None for item in node.value.elts]
             values[key] = profiles
     if set(values.get("SUPPORTED_PROFILES", [])) != PROFILES:
-        raise ValueError("Native GOG profile declarations differ from the qualified 5.5.7/5.6.2 set")
+        raise ValueError("Native GOG profile declarations differ from the qualified 5.5.0/5.5.7/5.6.2 set")
     return {name: sha256(raw).hexdigest() for name, raw in modules.items()}
 
 
