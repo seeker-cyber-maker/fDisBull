@@ -242,7 +242,7 @@ detect another SHI edition, prove a file's provenance, or qualify game behavior.
   and output hashes are retained by its manifest. Multipart parts are provenance
   candidates, not per-part consumption proof. Installer code is never launched.
   The bounded native decoder checks header, chunk and payload checksums and
-  refuses unsupported versions, external slices, encryption and malformed data;
+  refuses unsupported versions, incomplete external slices, encryption and malformed data;
   its timeout covers parsing, hashing and extraction. Use its listing/extraction
   contract; do not mistake it for a general disk reader or runtime qualification.
 - `gog-galaxy-upx`: `fdisbull.gog_galaxy.rebuild_galaxy_capture/files`, or

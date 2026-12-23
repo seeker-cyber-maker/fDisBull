@@ -167,7 +167,8 @@ def _builtins():
     from .format_media import definitions
     resources = json.loads((Path(__file__).parent/'data'/'intake_resource_profiles.json').read_text())
     from .codec_profiles import definitions as codec_definitions
-    return native + media + definitions(_definition, _field, _magic) + codec_definitions(_definition, _field, _magic) + resources
+    from .game_media_headers import definitions as game_definitions
+    return native + media + definitions(_definition, _field, _magic) + codec_definitions(_definition, _field, _magic) + game_definitions(_definition, _field, _magic) + resources
 
 
 def _module_records():
@@ -205,7 +206,7 @@ def _catalog_links(definitions,modules):
         if definition['category']=='console-media':links.append('console-headers')
         links += {'dos-mz':['mz-envelope'],'riff-avi':['avi-capture'],
             'iso9660':['iso-primary'],'smacker':['smacker'],'flic':['flic'],'bullfrog-flic12':['flic'],
-            'fab':['fab'],'pkware-dcl':['pkware-dcl'],'mads-hag':['mads-hag'],'mads-pack':['mads-pack'],'interplay-mve':['mve'],'context-castles2-slb':['castles2-slb','castles2-slb-playback'],'dinopark-actor':['dinopark-act','dinopark-act-sequence'],'dinopark-picture':['dinopark-pic'],'context-dinopark-act':['dinopark-act','dinopark-act-sequence'],'context-dinopark-pic':['dinopark-pic'],'context-dinopark-abt':['dinopark-abt','dinopark-abt-playback']}.get(ident,[])
+            'fab':['fab'],'pkware-dcl':['pkware-dcl'],'mads-hag':['mads-hag'],'mads-pack':['mads-pack'],'interplay-mve':['mve'],'doom-wad':['doom-wad'],'context-castles2-slb':['castles2-slb','castles2-slb-playback'],'dinopark-actor':['dinopark-act','dinopark-act-sequence'],'dinopark-picture':['dinopark-pic'],'context-dinopark-act':['dinopark-act','dinopark-act-sequence'],'context-dinopark-pic':['dinopark-pic'],'context-dinopark-abt':['dinopark-abt','dinopark-abt-playback']}.get(ident,[])
         if definition['category']=='image':links.append('pillow-images')
         for module in links:
             if module in available:yield ident,definition['revision'],module,1
@@ -223,7 +224,7 @@ def _decoder_role(identifier):
         'console-headers':'recognition-only','iso-primary':'container-reader',
         'pillow-images':'pixel-reader','agi-picture':'pixel-reader',
         'smacker':'media-decoder-and-framer','mve':'media-decoder-and-framer',
-        'castles2-slb':'audio-container-reader','castles2-slb-playback':'audio-playback-profile',
+        'castles2-slb':'audio-container-reader','doom-wad':'container-reader','castles2-slb-playback':'audio-playback-profile',
         'avi-capture':'video-reader',
         'mz-envelope':'container-reader','agi-v2':'container-reader',
         'dinopark-act':'pixel-reader', 'dinopark-pic':'pixel-reader', 'dinopark-abt':'audio-reader', 'dinopark-act-sequence':'animation-reader', 'dinopark-abt-playback':'audio-playback-profile', 'gog-inno':'container-reader','flic':'container-reader'}.get(identifier,'recognition-only')
@@ -469,6 +470,9 @@ def _media(prefix, reader):
     from .format_media import probe
     extra = probe(prefix, reader)
     if extra is not None: return extra
+    from .game_media_headers import probe as game_probe
+    game = game_probe(prefix, reader)
+    if game is not None: return game
     smk = _smacker(prefix, reader)
     if smk is not None: return smk
     image = _image(prefix,reader)

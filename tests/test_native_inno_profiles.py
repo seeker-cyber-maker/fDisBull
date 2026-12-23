@@ -12,7 +12,8 @@ import pytest
 from fdisbull.gog_unpack import list_gog, unpack_gog
 from fdisbull.native_inno import InnoRefused, NativeInno
 
-PROFILES = ("Inno Setup Setup Data (5.5.7) (u)", "Inno Setup Setup Data (5.6.2) (u)")
+PROFILES = ("Inno Setup Setup Data (5.5.7) (u)", "Inno Setup Setup Data (5.6.2) (u)",
+            "Inno Setup Setup Data (5.5.0) (u)")
 
 
 def _string(value):
@@ -34,7 +35,8 @@ def _block(raw, compressed):
 
 
 def authored_installer(profile=PROFILES[1], *, compressed=True, compressed_header=True,
-                       destination=r"{app}\direct.txt", method=4, bad_md5=False):
+                       destination=r"{app}\direct.txt", method=4, bad_md5=False, slice_sizes=None,
+                       languages=None, distinct=False, slices_per_disk=1):
     """Two direct/assembled outputs; metadata and content checksums are real.
 
     The fixture writer declares its layout independently of parser constants.
@@ -44,32 +46,61 @@ def authored_installer(profile=PROFILES[1], *, compressed=True, compressed_heade
     direct = b"Authored direct payload.\n"
     pieces = [b"Authored Galaxy first part.\n", b"Second authored part.\n"]
     raw_payloads = [direct, *(zlib.compress(part) for part in pieces)]
+    if languages:  # The same path once per language, with different content.
+        raw_payloads = [zlib.compress(f"Text for {tag}{i if distinct else ''}.\n".encode())
+                        for i, tag in enumerate(languages)]
     bodies, locations, offset = [], [], 0
+    slices = [bytearray(12)] if slice_sizes else None
     for payload in raw_payloads:
         stored = payload
         if compressed:
             stored = bytes([16]) + lzma.compress(payload, format=lzma.FORMAT_RAW,
                 filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 1 << 20}])
         body = b"zlb\x1a" + stored
-        locations.append(struct.pack("<IIIQQQ", 0, 0, offset, 0, len(payload), len(stored))
+        first = last = 0
+        if slices:
+            # Inno starts a chunk where its signature fits, then lets data flow on.
+            if slice_sizes[len(slices) - 1] - len(slices[-1]) < 4:
+                slices.append(bytearray(12))
+            first, offset, rest = len(slices) - 1, len(slices[-1]), body
+            while rest:
+                room = slice_sizes[len(slices) - 1] - len(slices[-1])
+                slices[-1] += rest[:room]
+                rest = rest[room:]
+                if rest:
+                    slices.append(bytearray(12))
+            last = len(slices) - 1
+        locations.append(struct.pack("<IIIQQQ", first, last, offset, 0, len(payload), len(stored))
                          + sha1(payload).digest() + struct.pack("<QIIH", 0, 0, 0, 0x80 if compressed else 0))
-        bodies.append(body)
-        offset += len(body)
+        if not slices:
+            bodies.append(body)
+            offset += len(body)
     # 28 strings through setup_mutex; 5.6.1 added two before the four opaque fields.
-    strings = ["Authored Inno parser fixture", *("" for _ in range(27))]
-    if profile != PROFILES[0]:
+    strings = ["Authored Inno parser fixture", *("" for _ in range(27 - (profile == PROFILES[2])))]
+    if profile not in (PROFILES[0], PROFILES[2]):
         strings += ["Authored environment", "Authored associations"]
     strings += [b"", b"", b"", b"x" * 4500]
     counts = [0] * 16
-    counts[7] = counts[8] = 3
+    counts[7] = counts[8] = len(raw_payloads)
     ui = bytearray(10)
     ui[5] = method
     header = b"".join(_string(s) for s in strings) + struct.pack("<16I", *counts)
-    header += bytes(20 + 8 + 1 + 28 + 12) + bytes(ui) + bytes(8 + 6)
+    header += bytes(20 + 8 + (4 if profile == PROFILES[2] else 1) + 28 + 8)
+    header += struct.pack("<I", slices_per_disk) + bytes(ui) + bytes(8 + 6)
     digest = "0" * 32 if bad_md5 else md5(b"".join(pieces)).hexdigest()
     before = f"before_install('{digest}', 'DATA/assembled.txt', 2)"
-    for i in range(3):
+    for i in range(len(raw_payloads)):
         record = [""] * 10
+        if languages:
+            text = zlib.decompress(raw_payloads[i])
+            digest = md5(text).hexdigest()
+            record = ["", rf"{{tmp}}\part{i}", "", "", "", "", "",
+                      f"check_if_install('{languages[i]}#', '64#', '')",
+                      f"after_install('unused', {len(raw_payloads[i])}, {len(text)})",
+                      f"before_install('{digest}', 'DATA/text.txt', 1)"]
+            header += b"".join(_string(s) for s in record) + bytes(20)
+            header += struct.pack("<IIQHIB", i, 0, 0, 0, 0, 0)
+            continue
         record[1] = destination if i == 0 else rf"{{app}}\piece{i}"
         if i:
             record[8] = f"after_install('unused', {len(raw_payloads[i])}, {len(pieces[i-1])})"
@@ -85,8 +116,13 @@ def authored_installer(profile=PROFILES[1], *, compressed=True, compressed_heade
     raw = bytearray(max(100000, exe_offset + 64))
     raw[data_offset:header_offset] = b"".join(bodies)
     raw[header_offset:exe_offset] = encoded
-    table = b"rDlPtS" + bytes(6) + struct.pack("<7I", 1, 0, exe_offset, 0, 0, header_offset, data_offset)
+    table = b"rDlPtS" + bytes(6) + struct.pack(
+        "<7I", 1, 0, exe_offset, 0, 0, header_offset, 0 if slices else data_offset)
     raw[256:300] = table + struct.pack("<I", zlib.crc32(table))
+    if slices:
+        for part in slices:
+            part[:12] = b"idska32\x1a" + struct.pack("<I", len(part))
+        return bytes(raw), [bytes(part) for part in slices]
     return bytes(raw), {"app/direct.txt": direct, "DATA/assembled.txt": b"".join(pieces)}
 
 
@@ -194,3 +230,77 @@ def test_real_parser_rejects_unsafe_paths(tmp_path, no_external_tools, destinati
     with pytest.raises(ValueError):
         unpack_gog(source, tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+EXPECTED = {"app/direct.txt": b"Authored direct payload.\n",
+            "DATA/assembled.txt": b"Authored Galaxy first part.\nSecond authored part.\n"}
+
+
+def write_sliced(folder, **options):
+    raw, parts = authored_installer(**options)
+    source = folder / "setup_authored_(1).exe"
+    source.write_bytes(raw)
+    for number, part in enumerate(parts, 1):
+        (folder / f"setup_authored_(1)-{number}.bin").write_bytes(part)
+    return source, len(parts)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("sizes,count", [([10**6], 1), ([40, 60, 10**6], 3)])
+def test_external_slices_round_trip(tmp_path, no_external_tools, profile, sizes, count):
+    source, written = write_sliced(tmp_path, profile=profile, slice_sizes=sizes)
+    assert written == count
+    result = unpack_gog(source, tmp_path / "out")
+    names = [f"setup_authored_(1)-{n}.bin" for n in range(1, count + 1)]
+    assert result["external_slices"] == names
+    assert [item["name"] for item in result["inputs"]] == [source.name, *names]
+    assert {k: (tmp_path / "out" / k).read_bytes() for k in EXPECTED} == EXPECTED
+
+
+@pytest.mark.parametrize("damage,message", [
+    ("missing", "missing installer slice"), ("signature", "invalid slice signature"),
+    ("truncated", "slice length mismatch"), ("payload", None)])
+def test_bad_external_slice_refuses(tmp_path, no_external_tools, damage, message):
+    source, _ = write_sliced(tmp_path, slice_sizes=[40, 60, 10**6])
+    part = tmp_path / "setup_authored_(1)-2.bin"
+    data = bytearray(part.read_bytes())
+    if damage == "missing":
+        part.unlink()
+    else:
+        if damage == "signature":
+            data[0] ^= 1
+        elif damage == "truncated":
+            del data[-1]
+        else:
+            data[-1] ^= 1
+        part.write_bytes(data)
+    with pytest.raises(InnoRefused, match=message):
+        unpack_gog(source, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_several_slices_per_disk_refuse(tmp_path, no_external_tools):
+    source, _ = write_sliced(tmp_path, slice_sizes=[10**6], slices_per_disk=2)
+    with pytest.raises(InnoRefused, match="slices per disk"):
+        list_gog(source)
+
+
+def test_language_variants_are_all_kept(tmp_path, no_external_tools):
+    source = tmp_path / "authored.exe"
+    source.write_bytes(authored_installer(languages=["en-US", "fr-FR", "de-DE"])[0])
+    result = unpack_gog(source, tmp_path / "out")
+    assert result["language_variants"] == {
+        "DATA/text.txt.inno-variant-fr-FR": "DATA/text.txt",
+        "DATA/text.txt.inno-variant-de-DE": "DATA/text.txt"}
+    assert (tmp_path / "out/DATA/text.txt").read_bytes() == b"Text for en-US.\n"
+    assert (tmp_path / "out/DATA/text.txt.inno-variant-fr-FR").read_bytes() == b"Text for fr-FR.\n"
+
+
+def test_same_language_collision_still_refuses(tmp_path, no_external_tools):
+    source = tmp_path / "authored.exe"
+    raw, _ = authored_installer(languages=["en-US", "en-US"])
+    source.write_bytes(raw)
+    assert list_gog(source)["files"] == ["DATA/text.txt"]  # Identical content.
+    source.write_bytes(authored_installer(languages=["en-US", "en-US"], distinct=True)[0])
+    with pytest.raises(InnoRefused, match="colliding output path"):
+        list_gog(source)

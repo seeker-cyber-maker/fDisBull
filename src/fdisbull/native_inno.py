@@ -1,4 +1,4 @@
-"""Bounded native Inno Setup 5.5.7/5.6.2 Unicode/GOG Galaxy reader.
+"""Bounded native Inno Setup 5.5.0/5.5.7/5.6.2 Unicode/GOG Galaxy reader.
 
 Experimental fDisBull P00 format adapter. No installer execution, subprocesses, or
 external innoextract dependency. This is a new implementation based on the
@@ -6,7 +6,8 @@ publicly documented format and independent fixture measurements. The zlib-
 licensed innoextract project by Daniel Scharrer was consulted as a format
 reference: https://github.com/dscharrer/innoextract (not bundled or copied).
 
-Claim ceiling: Inno 5.5.7/5.6.2 Unicode, these GOG packaging conventions only. All
+Claim ceiling: Inno 5.5.0/5.5.7/5.6.2 Unicode, these GOG packaging conventions only,
+with payloads embedded in the EXE or in adjacent one-per-disk ``-N.bin`` slices. All
 other variants MUST refuse instead of guessing their layout.
 """
 from __future__ import annotations
@@ -20,15 +21,19 @@ import re
 import struct
 import time
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import BinaryIO, Iterator
 
 MAGIC = b"rDlPtS"  # Inno loader table signature (12 bytes)
 BLOCK_MAGIC = b"zlb\x1a"
+SLICE_MAGIC = b"idska32\x1a"
+SLICE_HEADER = 12  # signature, then the slice file's complete u32 length
+MAX_SLICES = 64
 # Preserve the historical default for callers constructing authored fixtures.
 SUPPORTED = "Inno Setup Setup Data (5.6.2) (u)"
+PROFILE_550 = "Inno Setup Setup Data (5.5.0) (u)"
 PROFILE_557 = "Inno Setup Setup Data (5.5.7) (u)"
-SUPPORTED_PROFILES = (PROFILE_557, SUPPORTED)
+SUPPORTED_PROFILES = (PROFILE_550, PROFILE_557, SUPPORTED)
 MAX_SOURCE_BYTES = 3_000_000_000
 MAX_HEADER_SIZE = 25_000_000
 MAX_MEM_FILE = 80_000_000
@@ -91,7 +96,8 @@ def get_loader(f: BinaryIO, size: int):
             vals = struct.unpack_from("<8I", sample, pos + 12)
             rev, special, exe, exe_size, exe_check, header, data, checksum = vals
             if (rev == 1 and zlib.crc32(sample[pos:pos+40]) == checksum
-                and 0 < data < header < exe <= size):
+                and 0 <= data < header < exe <= size):
+                # Data offset zero is Inno's marker for external -N.bin slices.
                 return dict(table_offset=pos, revision=rev, header_offset=header,
                             data_offset=data, exe_offset=exe)
         pos += 1
@@ -123,19 +129,23 @@ def read_block(f: BinaryIO, off: int, size: int) -> tuple[bytes,int]:
 
 def parse_header0(raw: bytes, *, profile: str = SUPPORTED):
     check(profile in SUPPORTED_PROFILES, f"unsupported data profile: {profile}")
-    # These two strings were added in 5.6.1. Treating 5.5.7 as 5.6.2 shifts
-    # every following count/table; selecting a profile must change the parser.
-    names = [name for name in HEAD_STRINGS if profile != PROFILE_557 or name not in
-             {"changes_environment", "changes_associations"}]
+    # setup_mutex was added in 5.5.6 and the two environment strings in 5.6.1.
+    # A wrong profile shifts every following count/table; select it explicitly.
+    absent = {PROFILE_550: {"setup_mutex", "changes_environment", "changes_associations"},
+              PROFILE_557: {"changes_environment", "changes_associations"}}.get(profile, set())
+    names = [name for name in HEAD_STRINGS if name not in absent]
     c=Cursor(raw)
     strs={name:c.string(decode=name not in {'compiled_code','license_text','info_before','info_after'}) for name in names}
     counts={name:c.u32() for name in COUNTS}
     check(all(0 <= x <= MAX_ENTRIES for x in counts.values()),'count exceeds bound')
     c.take(20)  # OS version range
-    c.take(8)   # wizard colours
-    c.take(1)   # alpha enum
+    if profile == PROFILE_550:
+        c.take(8+4) # wizard colours and image background; no alpha enum yet
+    else:
+        c.take(8+1) # wizard colours and alpha enum
     c.take(20+8) # hashed password, salt
-    c.take(8+4) # additional space, disk slices
+    c.take(8)   # additional space
+    strs['slices_per_disk'] = c.u32()
     ui = c.take(10)  # installed/allowed architecture and UI flags
     # The sixth byte is the compression method, not a per-file flag.
     # Only stored/LZMA2 payloads are implemented by this adapter.
@@ -185,7 +195,7 @@ def parse_header1(raw:bytes,n:int):
         first=c.u32();last=c.u32();chunkoff=c.u32();fileoff=c.u64()
         sz=c.u64();chunk_size=c.u64();sha1=c.take(20).hex()
         filetime=c.u64();verhi=c.u32();verlo=c.u32();flags=c.u16()
-        check(first==0 and last==0,'multiple external installer slices not supported')
+        check(first<=last<MAX_SLICES,'invalid installer slice range')
         check(fileoff==0,'nonzero file offset in solid Inno chunks unsupported')
         check(sz <= MAX_OUTPUT_FILE,'individual item too large')
         out.append({'index':i,'chunk_relative_offset':chunkoff,'size':sz,
@@ -274,7 +284,7 @@ def build_inventory(files:list[dict], data:list[dict]):
             check(len(before)>=3 and re.fullmatch('[0-9a-fA-F]{32}',before[0]),'GOG MD5 missing')
             count=int(before[2]);check(1<=count<=10000,'invalid multipart count')
             canonical=safe_path(before[1])
-            pending={'path':canonical,'md5':before[0].lower(), 'locations':[],
+            pending={'path':canonical,'md5':before[0].lower(), 'check':row['check'], 'locations':[],
                      'parts':[], 'remaining':count,'kind':'galaxy'}
             target.append(pending)
         if after:
@@ -297,12 +307,95 @@ def build_inventory(files:list[dict], data:list[dict]):
             clean=safe_path(prefix_match.group(1).lower()+'/'+prefix_match.group(2))
             target.append({'path':clean,'locations':[location],'kind':'direct','size':data[location]['size']})
     check(pending is None,'unfinished GOG multipart')
-    unique=set()
+    return resolve_repeats(target,data)
+
+
+def resolve_repeats(target:list[dict], data:list[dict]):
+    """Drop exact repeats and retain differing language files under explicit names.
+
+    GOG lists one path several times when its content differs by installer
+    language. Nothing here chooses a language: the first row keeps the path and
+    each different payload stays available beside it. Other collisions refuse.
+    """
+    reserved={r['path'].casefold() for r in target}
+    unique={}
     for r in target:
         key=r['path'].casefold()
-        check(key not in unique,f'casefold-colliding output path: {r["path"]}')
-        unique.add(key)
-    return target
+        identity=(r['kind'],r['size'],r.get('md5') or tuple(data[i]['sha1'] for i in r['locations']))
+        earlier=unique.get(key)
+        if earlier is None:
+            unique[key]=(r,{identity});continue
+        first,known=earlier
+        if identity in known:continue
+        languages=installer_languages(r.get('check',''))
+        check(first['kind']==r['kind']=='galaxy' and languages and
+              languages.isdisjoint(installer_languages(first.get('check',''))),
+              f'casefold-colliding output path: {r["path"]}')
+        known.add(identity)
+        original=r['path']
+        r['path']=f"{original}.inno-variant-{'+'.join(sorted(languages))}"
+        r['variant_of']=original
+        variant=r['path'].casefold()
+        check(variant not in reserved and variant not in unique,f'colliding language variant: {r["path"]}')
+        unique[variant]=(r,{identity})
+    return [row for row,_ in unique.values()]
+
+
+def installer_languages(expr:str) -> set[str]:
+    """Language tags in GOG's literal check; empty when absent or not plain."""
+    args=parse_call(expr,'check_if_install') if expr.strip() else None
+    tags={tag for tag in args[0].split('#') if tag} if args else set()
+    return tags if all(re.fullmatch(r'[A-Za-z]{2,3}(-[A-Za-z]{2,4})?',tag) for tag in tags) else set()
+
+
+class PayloadSource:
+    """Read chunk bytes from the EXE or its adjacent, length-checked slices."""
+    def __init__(self,path:Path,size:int,data_offset:int,slices:list[dict]):
+        self.base=data_offset
+        self.slices=slices
+        self.entries=[(path,size)] if not slices else [(s['path'],s['size']) for s in slices]
+        self.handles={}
+    def __enter__(self): return self
+    def __exit__(self,*_):
+        for handle in self.handles.values():handle.close()
+        self.handles.clear()
+    def _handle(self,index:int):
+        if index not in self.handles:self.handles[index]=self.entries[index][0].open('rb')
+        return self.handles[index],self.entries[index][1]
+    def read_chunk(self,loc:dict) -> bytes:
+        """Return a chunk's stored bytes after checking its own signature."""
+        index=loc['first_slice'];offset=self.base+loc['chunk_relative_offset']
+        check(loc['last_slice']<len(self.entries),'chunk names a missing installer slice')
+        check(not self.slices or offset>=SLICE_HEADER,'chunk overlaps slice header')
+        f,size=self._handle(index)
+        check(read_at(f,offset,4,size)==BLOCK_MAGIC,'invalid data chunk magic')
+        offset+=4;remaining=loc['chunk_size'];pieces=[]
+        while True:
+            f,size=self._handle(index)
+            check(offset<=size,'chunk outside source')
+            take=min(remaining,size-offset)
+            pieces.append(read_at(f,offset,take,size));remaining-=take
+            if not remaining:break
+            index+=1;offset=SLICE_HEADER
+            check(index<=loc['last_slice'],'chunk outside source')
+        check(index==loc['last_slice'],'chunk ends before its declared last slice')
+        return pieces[0] if len(pieces)==1 else b''.join(pieces)
+
+
+def open_slices(path:Path,locations:list[dict],slices_per_disk:int) -> list[dict]:
+    """Resolve exactly the slices the data table names: BASENAME-1.bin onward."""
+    check(slices_per_disk==1,f'unsupported slices per disk: {slices_per_disk}')
+    out=[]
+    for number in range(1,max(i['last_slice'] for i in locations)+2):
+        part=path.with_name(f'{path.stem}-{number}.bin')
+        check(part.is_file() and not part.is_symlink(),f'missing installer slice: {part.name}')
+        size=part.stat().st_size
+        check(SLICE_HEADER<size<=MAX_SOURCE_BYTES,f'unreasonable slice size: {part.name}')
+        with part.open('rb') as f:header=read_at(f,0,SLICE_HEADER,size)
+        check(header[:8]==SLICE_MAGIC,f'invalid slice signature: {part.name}')
+        check(struct.unpack_from('<I',header,8)[0]==size,f'slice length mismatch: {part.name}')
+        out.append({'path':part,'size':size})
+    return out
 
 
 @dataclass
@@ -318,6 +411,7 @@ class NativeInno:
     inventory:list[dict]
     header_residual_size:int
     profile:str=SUPPORTED
+    slices:list[dict]=field(default_factory=list)
 
     @classmethod
     def open(cls,path:Path|str, *,deadline:float|None=None):
@@ -335,16 +429,22 @@ class NativeInno:
             header,counts,files,residual=parse_header0(h0, profile=version)
             locations=parse_header1(h1,counts['data'])
             inventory=build_inventory(files,locations)
+            check(bool(locations),'empty data table')
+            if offsets['data_offset']:
+                check(all(i['last_slice']==0 for i in locations),'embedded payload names an external slice')
+                slices=[]
+            else:slices=open_slices(path,locations,header['slices_per_disk'])
             f.seek(0)
             h=hashlib.sha256()
             for b in iter(lambda:f.read(1024*1024),b''):
                 if deadline is not None:check(time.monotonic()<=deadline,'hashing deadline exceeded')
                 h.update(b)
-        return cls(path,size,h.hexdigest(),offsets,header,counts,files,locations,inventory,residual,version)
+        return cls(path,size,h.hexdigest(),offsets,header,counts,files,locations,inventory,residual,version,slices)
 
     def describe(self):
         return {'source_file':self.path.name, 'source_sha256':self.source_sha256,
                 'format':self.profile,'data_offset':self.offsets['data_offset'],
+                'external_slices':[{'name':s['path'].name,'size':s['size']} for s in self.slices],
                 'header':{'file_count':self.counts['file'], 'data_count':self.counts['data'],
                           'main_header_opaque_tail_bytes':self.header_residual_size},
                 'output_files':len(self.inventory),
@@ -352,15 +452,15 @@ class NativeInno:
                 'files': [{'path':i['path'],'size':i['size'],'part_count':len(i['locations']),
                            'kind':i['kind']} for i in self.inventory]}
 
-    def _read_location(self,f:BinaryIO,item:dict) -> bytes:
+    def _payload(self):
+        return PayloadSource(self.path,self.size,self.offsets['data_offset'],self.slices)
+
+    def _read_location(self,f:PayloadSource,item:dict) -> bytes:
         loc=self.locations[item['index']]
-        absolute=self.offsets['data_offset']+loc['chunk_relative_offset']
-        check(read_at(f,absolute,4,self.size)==BLOCK_MAGIC,'invalid data chunk magic')
-        off=absolute+4
         compressed=bool(loc['flags'] & 0x80)
         check(not (loc['flags'] & 0x40),'encrypted data not supported')
-        check(loc['chunk_size'] <= MAX_OUTPUT_FILE and off+loc['chunk_size']<=self.size,'chunk outside source')
-        payload=read_at(f,off,loc['chunk_size'],self.size)
+        check(loc['chunk_size'] <= MAX_OUTPUT_FILE,'chunk outside source')
+        payload=f.read_chunk(loc)
         if compressed:
             check(self.header['compression_method'] == 4, 'compressed chunk requires LZMA2 header profile')
             check(len(payload)>1,'short compressed chunk')
@@ -382,7 +482,7 @@ class NativeInno:
         check(len(matches)==1,'target not found or ambiguous')
         item=matches[0]
         check(item['size']<=MAX_MEM_FILE,'file too large for in-memory single-target API')
-        with self.path.open('rb') as f:
+        with self._payload() as f:
             pieces=[]
             for idx,location in enumerate(item['locations']):
                 datum=self._read_location(f,{'index':location})
@@ -420,7 +520,7 @@ class NativeInno:
                 child=out.joinpath(*PurePosixPath(i['path']).parts)
                 child.parent.mkdir(parents=True,exist_ok=True)
                 digest=hashlib.sha256(); combined_md5=hashlib.md5(); total=0
-                with child.open('xb') as dest, self.path.open('rb') as source:
+                with child.open('xb') as dest, self._payload() as source:
                     for idx,location in enumerate(i['locations']):
                         if deadline is not None:check(time.monotonic()<=deadline,'extraction deadline exceeded')
                         payload=self._read_location(source,{'index':location})

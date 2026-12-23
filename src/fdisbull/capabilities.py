@@ -127,7 +127,7 @@ def _catalog():
                'Bounded IWAD/PWAD occurrence inventory and private raw/decoded export with explicit base dependencies; no runtime rendering or gameplay equivalence.'),
         _entry('archive.gog-inno', 'partial', ['container-dependent'],
                ['cli:gog-list', 'cli:gog-unpack'], ['gog_unpack.py', 'native_inno.py'], [],
-               'Native Inno Unicode 5.5.7/5.6.2 profiles with actual-profile identity; unsupported layouts refuse and installers are never executed.'),
+               'Native Inno Unicode 5.5.0/5.5.7/5.6.2 profiles, embedded or in one-per-disk external slices, with actual-profile identity; unsupported layouts refuse and installers are never executed.'),
         _entry('analysis.structure-discovery', 'partial', ['x86-16','x86-32','agi','z-machine','mos6502','w65c816'],
                ['cli:structure-scan','cli:structure-info','cli:structure-intents','cli:structure-compose',
                 'cli:structure-trace','cli:structure-compare','cli:structure-episode'],
