@@ -507,27 +507,29 @@ underlying input mechanism to be fully recovered.
 
 ## Map several controls in one pass
 
-For a screen with several unknown controls, first learn where each one leads.
-Explaining what each handler does can wait.
+**Goal:** a table showing which code each unknown control reaches. Explaining what
+that code does can wait.
 
-1. On a disposable guest, save a baseline with no input held, before adding probes.
-2. Set breakpoints on all the candidate handlers, branches or state writes together,
-   within the backend's limit. Note which were set.
-3. Send one control once. Record its delivery, the sites hit in order and the
-   selector or target values there. Keep these records outside the guest state.
-4. Restore the baseline, check the starting scene, set the probes again and send
-   the next control. Restoring memory does not restore files the guest changed.
-
-| Observation | Keep | Still open |
+| Do | You should see | If not |
 | --- | --- | --- |
-| Two controls reach one site with different values | Shared dispatcher and both values | What each value does |
-| A control writes a value and nothing else is hit | Candidate for later work | What reads it, and when |
-| No site is hit | No hit among the sites set, in this window | Other paths, or input ignored |
+| On a disposable guest, save a baseline with no key or button held | The starting screen | Release the input and save again |
+| Set breakpoints on all candidate handlers, branches or state writes | Each one listed as set | The backend has a limit: note which are missing |
+| Send **one** control once | One or more stops, in order | Write "no hit among the sites set". Other paths may exist |
+| Write down the control, the sites hit and the values there | One row in your notes | Keep these notes outside the guest |
+| Restore the baseline and check the screen, then set the breakpoints again | The same starting screen | Files the guest changed are not restored: use a fresh copy |
+| Repeat with the next control | A new row | |
 
-Stopping at the first hit hides everything after it. Say so, or continue from
-each hit when a longer path matters. The finished table is useful at once: later
-work can start at the right code without repeating the clicks. This recipe has
-not been measured against testing controls one at a time.
+**How to read the table**
+
+- Two controls reach one site with different values: a shared dispatcher. Keep both
+  values. What each does is still open.
+- A control writes a value and nothing else is hit: find later what reads it.
+
+**Done when:** every control has a row, including those with no hit.
+
+**Rule to keep:** stopping at the first hit hides everything after it. Continue from
+each hit when a longer path matters. This recipe has not been measured against
+testing controls one at a time.
 
 ## Batch a HUD experiment
 

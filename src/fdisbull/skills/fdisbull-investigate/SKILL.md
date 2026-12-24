@@ -235,7 +235,8 @@ budget stop or unsupported operation as such, with the next useful action.
 | Find concrete static, native, media, scene and player commands | [workflows](references/workflows.md) |
 | Define scene recognition and named actions | [scenes](references/scenes.md) |
 | Guides and source-reconstruction reuse | [recovery research](references/recovery-research.md) |
-| Find hidden game rules, predict results or test what causes an effect | [simulation experiments](references/simulation-experiments.md) |
+| Find hidden game rules, predict results or test a cause, one small step at a time | [labs](references/simulation-experiments.md) |
+| Tell a record from an array, name a loop or find who uses a field | [code cues](references/code-cues.md) |
 | Exhaustive writer, absence or disputed mechanism claims | [binary claim verification](references/binary-claim-verification.md) |
 | Recover scene semantics; complete interaction contracts when required | [scene recovery](references/scene-recovery.md), [semantic contracts](references/semantic-contracts.md) |
 | Containers and bounded missing readers | [formats and media](references/formats-and-media.md), [media modules](references/media-modules.md) |

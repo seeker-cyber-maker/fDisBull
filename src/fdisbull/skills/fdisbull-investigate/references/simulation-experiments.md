@@ -1,129 +1,148 @@
-# Recover and test hidden simulation rules
+# Labs: find, predict and test hidden game rules
 
-Use this for management, city, economy and other games whose results come from
-rules the screen does not state. It covers finding a rule, predicting its result
-and testing whether one thing causes another. It adds no command. Numbers and
-names in the examples are invented.
+For management, city, economy and other games whose results come from rules the
+screen does not state. Do one lab at a time. Numbers in the examples are invented.
 
-## Contents
+**How much to read.** Experienced: the goal and "Done when". Some practice: also
+the **Do** column. New to this, or stuck: every column, one row at a time.
 
-- [Check the mode first](#check-the-mode-first)
-- [Trace a rule back from its text or its ledger](#trace-a-rule-back-from-its-text-or-its-ledger)
-- [Read the world from memory](#read-the-world-from-memory)
-- [Predict, compare, then split the remainder](#predict-compare-then-split-the-remainder)
-- [Test a cause fairly](#test-a-cause-fairly)
-- [Reach rare events by moving the clock](#reach-rare-events-by-moving-the-clock)
-- [Report the result](#report-the-result)
+**Keep a notes file** beside the project. After each lab write the goal, facts
+found and how, what failed, and the next step. Read it first after any restart.
 
-## Check the mode first
+**Stop rule.** If the same step fails three times, stop repeating it. Write what
+you did, saw and expected, then ask for help or do another lab. Never loosen a
+check to make it pass.
 
-Record the game mode, difficulty and options before studying a system. A mode can
-switch off whole systems while still drawing their screens and running part of
-their code. Find the mode variable and list the branches that test it. If the
-system under study is off, start another disposable game in a mode that uses it.
-A missing effect in the wrong mode is not evidence that the rule is absent.
-
-## Trace a rule back from its text or its ledger
-
-Two starting points often reach a rule faster than reading code in order:
-
-1. **Text.** List the game's messages with their index or offset. Choose the one
-   that announces the result. Find the code that loads that index, then the
-   branch that selects it. The condition on that branch is the candidate rule.
-   A message table can be reached through a base pointer, so check one known
-   message before trusting the numbering.
-2. **Ledger.** If every payment passes through one booking routine, list its
-   callers and the category each passes. Each caller is a candidate rule about
-   income or cost. The same works for score, mood or population totals.
-
-Text can describe a rule wrongly, and a message can be unused. Keep the rule a
-candidate until the branch and its inputs are read or observed.
-
-## Read the world from memory
-
-When the same facts are needed repeatedly, build read-only actions that return
-the world as data: a map as text, a list of objects with their state, and one
-grid for each quantity such as pollution or repair. Confirm each field once
-against the game's own panel, overlay or a guarded edit, then stop taking
-screenshots for it.
-
-For each layer keep:
-
-- **Its resolution.** One tile can belong to cells of several different sizes.
-- **When it was last recalculated.** Layers often update on different schedules,
-  so two layers read together can describe different moments. If a formula fails
-  on an arbitrary pause, repeat the check where that layer is calculated.
-- **Whether a value is current, last seen or unknown.** An object that leaves view
-  keeps its last position only as an old sighting. Do not route to it as current.
-- **An identity for each alert.** Acknowledge the object, not the picture, so a
-  change of view does not raise the same alert again. Clear it on rewind.
-
-A colour scale or score chosen by the harness is its own judgement. Label it
-separately from the values the game stores.
-
-## Predict, compare, then split the remainder
-
-1. Write the rule as arithmetic, including rounding, limits and the luck range.
-2. Save the predicted result, or its range, **before** running the event.
-3. Run the event once and compare every output the rule claims to explain.
-4. If a result falls outside the range, do not widen the range. Stop at the
-   instruction that applies the change, read each term, and find which one
-   differs.
-
-Example: a yearly rent rule predicts 400 to 440 and the game charges 455. The stop
-shows that the tax rate moved from 5 to 6 percent since it was last read. The
-rule stands; one input was stale.
-
-An exact match on one case supports the rule for that case. Try a second case that
-reaches a different branch or limit before stating the rule generally.
-
-## Test a cause fairly
-
-A restored checkpoint gives equal starting states. It does not guarantee equal
-futures. One extra random draw, one sprite a few pixels away or one interrupt can
-change everything afterwards. A single pair of runs therefore shows a difference,
-not a cause.
-
-| Step | Purpose |
+| You want to | Lab |
 | --- | --- |
-| Run the control twice | Shows how far identical choices drift apart |
-| Repeat over several starting random states | Separates a steady effect from a lucky run |
-| Use the same set of random states in every arm | Compares like with like |
-| Add a dummy arm | Same cost, place and side effects, with only the claimed effect removed |
-| Save the forecast first | Stops the winner from being explained afterwards |
-| Compare more than the headline number | A total can rise far from the thing being tested |
+| Know that the system you study is switched on | [1](#lab-1-check-the-mode) |
+| Find the code behind a message or a payment | [2](#lab-2-find-the-rule) |
+| Stop reading screenshots | [3](#lab-3-read-the-world-as-data) |
+| Show that you understand a rule | [4](#lab-4-predict-then-compare) |
+| Know whether one thing causes another | [5](#lab-5-test-a-cause) |
+| See a year end or other rare event soon | [6](#lab-6-move-the-clock) |
 
-Example: a clinic appears to add 900 residents. Over ten random states it gains five
-times and loses five times. A dummy clinic that gives no care does as well. The
-clinic's care is not supported as the cause, although its effect on sickness, which
-improved in all ten, is.
+## Lab 1: check the mode
 
-The dummy arm needs an edit, so it is assisted research and never normal play.
-Remove the effect where it is applied, leave the rest alone, and record the edit.
+**Goal:** know the game mode, and that it uses the system you will study.
 
-Choose the number of runs from the spread of the control, not from a fixed rule.
-Report every run, including losing ones. If only one run was affordable, call the
-result a first look.
+| Do | You should see | If not |
+| --- | --- | --- |
+| Write down mode, difficulty and options from the menu | One name for each | Start a new disposable game so you can choose them |
+| Find the stored mode: start two modes and compare memory | A value that differs and stays fixed during play | Search near the code that draws the mode menu |
+| List the branches that test that value | A few places that skip work | Keep "effect of the mode" as unknown in your notes |
 
-## Reach rare events by moving the clock
+**Why:** a mode can switch a system off and still draw its screen.
 
-Year ends, contracts and breakdowns can be minutes or hours away. On a disposable
-restored state, a guarded edit can move the game clock to just before the event.
+**Done when:** you can say which mode you are in and whether the system runs in it.
 
-- Move it to shortly **before** the boundary and let the game cross it. Setting it
-  on or past the boundary can skip the event.
-- Everything that builds up with time will be too small: visitors, wear, wages,
-  research. Use the edit to test the rule at the boundary, not to judge a normal
-  year.
-- Timers that store an earlier clock value will see a sudden jump.
-- Label every result that depends on it, and never save it over a player's game.
+**Rule to keep:** no effect in the wrong mode proves nothing.
 
-If the claim is about a normal year, play one through.
+## Lab 2: find the rule
 
-## Report the result
+**Goal:** reach the branch that decides a result.
 
-State for each rule whether it was read from code, seen happening, or seen with an
-edited clock, memory or random state. Give the number of runs. Keep a wrong
-prediction and what corrected it, since it marks the input most likely to mislead
-the next investigator. For cause and effect across restores, see
+Start from **text** if the game announces the result, or from the **ledger** if it
+changes money, score or mood. For the code itself, use [code cues](code-cues.md).
+
+| Do | You should see | If not |
+| --- | --- | --- |
+| Text: run `fdisbull strings PROJECT` and pick the message | The message and its address or index | It may be in a data file: search the game folder |
+| Run `fdisbull xrefs PROJECT ADDRESS` | Code that loads the message | It may be loaded by index: find the table base, then check one message you already know |
+| Ledger: find the routine that changes the total and list its callers | One caller for each kind of income or cost | Stop on a write to the total in a live session, then look at who called |
+| Read upward from there to the nearest compare and jump | A condition such as "age over 12" | Go up one caller and repeat |
+
+**Done when:** you can write "IF condition THEN result", with the address of the jump.
+
+**Rule to keep:** a message is a clue. The branch is the rule. Some messages are
+wrong and some are never used.
+
+## Lab 3: read the world as data
+
+**Goal:** get the map, objects and totals as text, without screenshots.
+
+| Do | You should see | If not |
+| --- | --- | --- |
+| Pick one object and one number its panel shows | For example, visitor 7 has 45 coins | Choose something that has a panel |
+| Find that number in memory, then change it in the game and look again | Both change together | Wrong address: keep the other candidates and repeat |
+| Read the same offset for two more objects | Values that match their panels | The record size is wrong: see "Fields, arrays and tables" in the code cues |
+| Add a read-only action that returns it, and repeat for the next field | A table you can read in one call | Return the raw bytes too and compare |
+
+**Check four things for each value:**
+
+- **Grid size.** One map tile can belong to cells of several sizes.
+- **Age.** Layers update at different times. If a formula fails, read its inputs
+  at the moment the game calculates it.
+- **Seen or remembered.** Mark an object that left view as last seen, not current.
+- **Same object?** Games reuse slots. If the type or owner changes, treat it as new.
+
+**Done when:** each field matched the game's own panel once.
+
+**Rule to keep:** a score or colour you invented is yours. Label it apart from the
+game's own values.
+
+## Lab 4: predict, then compare
+
+**Goal:** show that your rule gives the game's own answer.
+
+| Do | You should see | If not |
+| --- | --- | --- |
+| Write the rule as arithmetic, with rounding, limits and luck range | A formula using only values you can read | Return to Lab 2 for the missing term |
+| Save the predicted number or range in your notes | The prediction, dated before the run | Do not run yet |
+| Run the event once | A result inside your range | Keep the range. Stop where the change is applied and read each term |
+| Try a case that takes another branch or hits a limit | Another match | Your rule covers the first case only: say so |
+
+**Example:** you predict rent of 400 to 440 and the game charges 455. The stop shows
+tax at 6 percent, and you had read 5. The rule was right and one input was old.
+
+**Done when:** two different cases match predictions written beforehand.
+
+**Rule to keep:** when a result does not fit, find the term that differs. Do not
+widen the range.
+
+## Lab 5: test a cause
+
+**Goal:** know whether A causes B, or whether you were lucky.
+
+| Do | You should see | If not |
+| --- | --- | --- |
+| Save one starting state. Run it twice, changing nothing | How far two equal runs drift apart | No drift: check that chance is really involved |
+| Choose at least five starting random states and use the same ones for every version | A list in your notes | Fewer runs: call the result a first look |
+| Write down which version should win, and why | A prediction before the run | Do not run yet |
+| Run three versions on each state: without A, with A, and with a dummy A | Three results per state | Report every run, including bad ones |
+| Compare B itself, not only the final score | The real A beats the dummy in nearly every state | A is not supported as the cause |
+
+A **dummy A** costs the same, stands in the same place and has the effect removed.
+It needs a guarded edit, so label it as research, not normal play.
+
+**Example:** a clinic seems to add 900 residents. Over ten states it wins five and
+loses five, and a dummy clinic does as well. The clinic did not cause the growth.
+Sickness fell in all ten with the real clinic only, so that effect is supported.
+
+**Done when:** you can give wins and losses for each version over the same states.
+If the drift is as large as the effect, add states before deciding.
+
+**Rule to keep:** one before-and-after pair shows a difference, not a cause.
+
+## Lab 6: move the clock
+
+**Goal:** see a rare event soon, on a copy you can throw away.
+
+| Do | You should see | If not |
+| --- | --- | --- |
+| Restore a disposable state, never the player's save | The normal starting scene | Stop and find the right state |
+| Set the clock to shortly **before** the event with a guarded edit | The game shows the new date | Another copy of the date may exist: find what the screen reads |
+| Let the game run across the boundary | The event happens | You may have set it on or past the boundary: restore and go earlier |
+| Label the result "edited clock" | The label in your notes | Add it now |
+
+**Why it is limited:** visitors, wages and wear had no time to build up, and timers
+see a jump. Use it to test the rule at the boundary. To judge a normal year, play one.
+
+**Done when:** the event happened after an ordinary crossing of the boundary.
+
+## Report
+
+For each rule give the condition, how you know it (**read in code**, **seen
+happening** or **seen after an edit**) and the number of runs. Keep wrong
+predictions and what fixed them. For restore problems, see
 [comparing preparations](methodology.md#compare-equivalent-preparations).
