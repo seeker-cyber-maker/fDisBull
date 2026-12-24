@@ -349,6 +349,8 @@ def test_bundled_investigation_skill_is_readable_without_project():
         "references/common-uil.md",
         "references/agi-scenes.md",
         "references/recovery-research.md",
+        "references/simulation-experiments.md",
+        "references/code-cues.md",
         "references/semantic-contracts.md",
         "references/scene-recovery.md",
         "references/reconstruction.md",

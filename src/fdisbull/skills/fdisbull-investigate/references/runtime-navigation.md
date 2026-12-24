@@ -22,6 +22,7 @@ collapsing a learned diagnostic shortcut into proof of ordinary play.
 
 - [Build the smallest useful Z harness](#build-the-smallest-useful-z-harness)
 - [Establish one input and outcome](#establish-one-input-and-outcome)
+- [Map several controls in one pass](#map-several-controls-in-one-pass)
 - [Batch a HUD experiment](#batch-a-hud-experiment)
 - [Movement ladder](#movement-ladder)
 - [Settle a route when required](#settle-a-route-when-required)
@@ -503,6 +504,32 @@ Give a dependent worker that action recipe, its question, relevant guide claim
 or field candidates, required output and next consumer. Publish the action as
 soon as it works; the worker need not read the failed probes or wait for the
 underlying input mechanism to be fully recovered.
+
+## Map several controls in one pass
+
+**Goal:** a table showing which code each unknown control reaches. Explaining what
+that code does can wait.
+
+| Do | You should see | If not |
+| --- | --- | --- |
+| On a disposable guest, save a baseline with no key or button held | The starting screen | Release the input and save again |
+| Set breakpoints on all candidate handlers, branches or state writes | Each one listed as set | The backend has a limit: note which are missing |
+| Send **one** control once | One or more stops, in order | Write "no hit among the sites set". Other paths may exist |
+| Write down the control, the sites hit and the values there | One row in your notes | Keep these notes outside the guest |
+| Restore the baseline and check the screen, then set the breakpoints again | The same starting screen | Files the guest changed are not restored: use a fresh copy |
+| Repeat with the next control | A new row | |
+
+**How to read the table**
+
+- Two controls reach one site with different values: a shared dispatcher. Keep both
+  values. What each does is still open.
+- A control writes a value and nothing else is hit: find later what reads it.
+
+**Done when:** every control has a row, including those with no hit.
+
+**Rule to keep:** stopping at the first hit hides everything after it. Continue from
+each hit when a longer path matters. This recipe has not been measured against
+testing controls one at a time.
 
 ## Batch a HUD experiment
 
