@@ -22,6 +22,7 @@ collapsing a learned diagnostic shortcut into proof of ordinary play.
 
 - [Build the smallest useful Z harness](#build-the-smallest-useful-z-harness)
 - [Establish one input and outcome](#establish-one-input-and-outcome)
+- [Map several controls in one pass](#map-several-controls-in-one-pass)
 - [Batch a HUD experiment](#batch-a-hud-experiment)
 - [Movement ladder](#movement-ladder)
 - [Settle a route when required](#settle-a-route-when-required)
@@ -503,6 +504,30 @@ Give a dependent worker that action recipe, its question, relevant guide claim
 or field candidates, required output and next consumer. Publish the action as
 soon as it works; the worker need not read the failed probes or wait for the
 underlying input mechanism to be fully recovered.
+
+## Map several controls in one pass
+
+For a screen with several unknown controls, first learn where each one leads.
+Explaining what each handler does can wait.
+
+1. On a disposable guest, save a baseline with no input held, before adding probes.
+2. Set breakpoints on all the candidate handlers, branches or state writes together,
+   within the backend's limit. Note which were set.
+3. Send one control once. Record its delivery, the sites hit in order and the
+   selector or target values there. Keep these records outside the guest state.
+4. Restore the baseline, check the starting scene, set the probes again and send
+   the next control. Restoring memory does not restore files the guest changed.
+
+| Observation | Keep | Still open |
+| --- | --- | --- |
+| Two controls reach one site with different values | Shared dispatcher and both values | What each value does |
+| A control writes a value and nothing else is hit | Candidate for later work | What reads it, and when |
+| No site is hit | No hit among the sites set, in this window | Other paths, or input ignored |
+
+Stopping at the first hit hides everything after it. Say so, or continue from
+each hit when a longer path matters. The finished table is useful at once: later
+work can start at the right code without repeating the clicks. This recipe has
+not been measured against testing controls one at a time.
 
 ## Batch a HUD experiment
 

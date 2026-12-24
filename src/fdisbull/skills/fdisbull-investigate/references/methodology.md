@@ -217,6 +217,13 @@ A backend selector can nominate a candidate scene without establishing that its
 controls exist. A stale display can coexist with a successfully committed action.
 Preserve both facts rather than inventing a contradiction or retrying blindly.
 
+When the task is an inventory, state the candidate set and where it was searched,
+then give every candidate an outcome, including the unresolved and untested ones.
+A short report can group them but must not drop them. A routine with no incoming
+static reference is not thereby dead code: it can be reached through a pointer
+table, a callback, a message index or a mode that was not run. Report it as "no
+caller found" with the search scope.
+
 ## Trace a complete action, not just an interesting field
 
 For typed input, qualify parser readiness separately from queue acceptance. An
