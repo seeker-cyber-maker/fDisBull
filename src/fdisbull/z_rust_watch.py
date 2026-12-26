@@ -76,6 +76,12 @@ def _snapshot(ctx, watch):
         result["reason"] = "Watch breakpoint ownership changed"
     elif status.get("hook_hits") or not accepted:
         result["reason"] = "Foreign debugger stop retained"
+    elif reason == "breakpoint" and snap.get("state_seq") != snap.get("stop_seq"):
+        # A paused edit preserves the hit address and breakpoint ID.
+        # Refuse both finish modes before cleanup or capture publication.
+        result["reason"] = (
+            "State changed after the watch breakpoint. Cancel the watch and rearm at a fresh pause."
+        )
     elif point:
         result.update(candidate_hit=True, hit_callsite=ip)
     return result, snap

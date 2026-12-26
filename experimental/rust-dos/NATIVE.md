@@ -62,6 +62,13 @@ with `execute=true`. The call runs once. This requires the same live
 owner and the unchanged pause. The [continuation test](../../tests/test_z_rust_near_continuation.py)
 checks both clocks and the DOSBox-X reference.
 
+If you edit the guest after a watch breakpoint hits, `status` can
+show `at_candidate=true` with `candidate_hit=false`. The instruction
+address still matches, but the state has changed. Both inspection and
+execution refuse that hit before removing any points or publishing
+a capture. Use `native-capture-watch` with `op="cancel"`. Reach a fresh
+qualified pause before arming another watch.
+
 An executed capture can record up to 32 subsequent ordinary
 steps. A capture ticket stays inside one emulator. The 32 most recent
 marks survive until the guest changes or a saved state is loaded.
