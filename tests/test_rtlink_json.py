@@ -268,3 +268,48 @@ def test_failed_readback_preserves_the_modified_inode(tmp_path, monkeypatch, cha
         rtlink_json.extract_rtlink(path, target)
     assert len(edits) == 1 and entry.read_bytes() == edits[0]
     assert sorted(target.iterdir()) == [entry]
+
+
+def test_output_with_same_metadata_must_still_match_source(tmp_path, monkeypatch):
+    import os
+    from fdisbull import rtlink_json
+    from tests.test_rtlink import authored
+
+    source = tmp_path / 'fixture.exe'
+    source.write_bytes(authored())
+    output = tmp_path / 'regions'
+    region = output / 'root-image.raw'
+    read = rtlink_json._read
+    saved = {}
+
+    class CoarseClock:
+        def __getattr__(self, name):
+            return getattr(os, name)
+
+        def stat(self, name, **kwargs):
+            current = os.stat(name, **kwargs)
+            if name == region.name and saved and os.path.samestat(current, saved['before']):
+                return saved['before']
+            return current
+
+        def fstat(self, fd):
+            current = os.fstat(fd)
+            if saved and os.path.samestat(current, saved['before']):
+                return saved['before']
+            return current
+
+    def edit(path):
+        data = read(path)
+        if region.exists():
+            saved['before'] = region.stat()
+            region.write_bytes(b'X' * saved['before'].st_size)
+        return data
+
+    clock = CoarseClock()
+    clock.supports_dir_fd = os.supports_dir_fd | {clock.stat}
+    monkeypatch.setattr(rtlink_json, "os", clock)
+    monkeypatch.setattr(rtlink_json, '_read', edit)
+    with pytest.raises(ValueError, match='Output file changed'):
+        rtlink_json.extract_rtlink(source, output)
+    assert list(output.iterdir()) == [region]
+    assert region.read_bytes() == b'X' * saved['before'].st_size

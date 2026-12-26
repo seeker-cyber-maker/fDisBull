@@ -182,20 +182,39 @@ def extract_rtlink(path, output, *, expected_sha256=None):
                      and stat.S_IMODE(current.st_mode) & 0o077 == 0,
                      'Output directory changed during extraction')
 
-        def unchanged(name, identity):
+        def unchanged(name, record):
+            identity, expected = record
+
+            def matches(current):
+                return (os.path.samestat(current, identity)
+                        and current.st_size == identity.st_size == len(expected)
+                        and current.st_mtime_ns == identity.st_mtime_ns
+                        and current.st_ctime_ns == identity.st_ctime_ns
+                        and current.st_nlink == identity.st_nlink == 1)
+
+            # A same-size edit can share both timestamps with the write.
+            # Compare bounded chunks with the source before accepting or
+            # removing an entry. Recheck the opened file and the name.
             try:
-                current = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+                if not matches(os.stat(name, dir_fd=dir_fd, follow_symlinks=False)):
+                    return False
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+                with os.fdopen(fd, 'rb') as stream:
+                    if not matches(os.fstat(fd)):
+                        return False
+                    for start in range(0, len(expected), 65536):
+                        block = expected[start:start + 65536]
+                        if stream.read(len(block)) != block:
+                            return False
+                    if stream.read(1) or not matches(os.fstat(fd)):
+                        return False
+                return matches(os.stat(name, dir_fd=dir_fd, follow_symlinks=False))
             except OSError:
                 return False
-            return (os.path.samestat(current, identity)
-                    and current.st_size == identity.st_size
-                    and current.st_mtime_ns == identity.st_mtime_ns
-                    and current.st_ctime_ns == identity.st_ctime_ns
-                    and current.st_nlink == identity.st_nlink == 1)
 
         def require_entries():
-            for name, identity in created.items():
-                _require(unchanged(name, identity), 'Output file changed during extraction')
+            for name, record in created.items():
+                _require(unchanged(name, record), 'Output file changed during extraction')
 
         regions = [('root-image.raw', report['mz']['header_bytes'], report['mz']['loaded_image_bytes'])]
         regions += [(f"overlay-{row['overlay_id']:04d}.raw", row['code_file_offset'], row['available_code_bytes'])
@@ -205,11 +224,11 @@ def extract_rtlink(path, output, *, expected_sha256=None):
             fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                          0o600, dir_fd=dir_fd)
             with os.fdopen(fd, 'wb') as stream:
-                created[name] = os.fstat(stream.fileno())
+                created[name] = os.fstat(stream.fileno()), b''
                 os.fchmod(stream.fileno(), 0o600)
                 stream.write(payload)
                 stream.flush()
-                created[name] = os.fstat(stream.fileno())
+                created[name] = os.fstat(stream.fileno()), memoryview(data)[offset:offset + size]
             files.append({'path': name, 'source_offset': offset, 'bytes': size,
                           'sha256': sha256(payload).hexdigest(), 'relocations_applied': False})
         _require(sha256(_read(path)).hexdigest() == report['source_sha256'], 'Source changed during extraction')
@@ -219,12 +238,13 @@ def extract_rtlink(path, output, *, expected_sha256=None):
         fd = os.open('rtlink-manifest.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                      0o600, dir_fd=dir_fd)
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-            created['rtlink-manifest.json'] = os.fstat(stream.fileno())
+            created['rtlink-manifest.json'] = os.fstat(stream.fileno()), b''
             os.fchmod(stream.fileno(), 0o600)
             json.dump(manifest, stream, indent=2)
             stream.write('\n')
             stream.flush()
-            created['rtlink-manifest.json'] = os.fstat(stream.fileno())
+            expected = (json.dumps(manifest, indent=2) + '\n').encode('utf-8')
+            created['rtlink-manifest.json'] = os.fstat(stream.fileno()), expected
         require_entries()
         require_current()
         return manifest
@@ -232,9 +252,9 @@ def extract_rtlink(path, output, *, expected_sha256=None):
         # Cleanup is best effort. Never mask the original error or remove a
         # replacement directory, changed entry or unrelated file.
         if dir_fd != -1:
-            for name, identity in created.items():
+            for name, record in created.items():
                 with suppress(OSError):
-                    if unchanged(name, identity):
+                    if unchanged(name, record):
                         os.unlink(name, dir_fd=dir_fd)
         with suppress(OSError):
             current = destination.lstat()
