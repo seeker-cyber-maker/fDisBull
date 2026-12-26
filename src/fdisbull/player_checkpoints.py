@@ -2,6 +2,7 @@
 from copy import deepcopy
 import hashlib
 import json
+import math
 import re
 import secrets
 import uuid
@@ -49,7 +50,30 @@ def _compatibility(handle):
             'inventory':deepcopy(handle.workflow.info['definition']['inventory'])}
 
 
+def _paused(session):
+    if getattr(session, 'backend_name', None) == 'rust-dos':
+        return session._raw_status().get('paused') is True
+    return session.call('session.status').get('state') == 'stopped'
+
+
+def _prepare_guest(session, requested, timeout_ms):
+    rust = getattr(session, 'backend_name', None) == 'rust-dos'
+    if rust and session.deterministic:
+        # Use an absolute boundary rounded up from a fractional starting tick.
+        run = session._rule_guest_slice(requested, timeout_ms)
+    else:
+        run = session.run(guest_ms=requested, timeout_ms=timeout_ms, fast_forward=True, stop_on_hook=True)
+    elapsed = run.get('guest_elapsed_ms') if isinstance(run, dict) else None
+    if (not isinstance(run, dict) or run.get('outcome') != 'guest_time' or run.get('hook_hits') != []
+            or not (type(elapsed) is int or rust and type(elapsed) is float and math.isfinite(elapsed))
+            or elapsed < requested or rust and run.get('status', {}).get('paused') is not True):
+        raise ValueError('Guest preparation stopped before its declared boundary')
+    return run
+
+
 def _bindings(session):
+    if getattr(session, 'backend_name', None) == 'rust-dos':
+        session._runtime_state()  # Drop stale names after a native restore.
     recipes=[]
     for name,key in sorted(getattr(session,'_runtime_names',{}).items()):
         item=session._runtime_bindings[key]
@@ -66,7 +90,7 @@ def save(handle, slot='live'):
         try:
             _slot(slot); _init(project)
             if getattr(handle.session,'_player_checkpoint_failed',False): raise ValueError('Prior restore incomplete')
-            if handle.session.call('session.status').get('state') != 'stopped': raise ValueError('Guest is not paused')
+            if not _paused(handle.session): raise ValueError('Guest is not paused')
             compatibility=_compatibility(handle)
             if handle._read() is None: raise ValueError('Projection unavailable at checkpoint')
             recipes=_bindings(handle.session)
@@ -91,15 +115,26 @@ def load(handle, checkpoint='live', *, prepare_guest_ms=100, timeout_ms=10000):
     with handle.lock:
         try:
             _init(project)
-            if isinstance(checkpoint,str) and re.fullmatch(r'[0-9a-f]{32}', checkpoint):
-                selected=checkpoint
-            else:
-                _slot(checkpoint)
-                row=project.db.execute('SELECT checkpoint FROM player_checkpoint_slots WHERE slot=?',(checkpoint,)).fetchone()
-                if row is None:
+            slot_row=None
+            explicit_id=isinstance(checkpoint,str) and re.fullmatch(r'id:[0-9a-f]{32}',checkpoint)
+            if explicit_id:
+                selected=checkpoint[3:]
+            elif isinstance(checkpoint,str):
+                try:
+                    _slot(checkpoint)
+                except ValueError:
+                    pass
+                else:
+                    slot_row=project.db.execute('SELECT checkpoint FROM player_checkpoint_slots WHERE slot=?',(checkpoint,)).fetchone()
+            if not explicit_id:
+                if slot_row is not None:
+                    selected=slot_row['checkpoint']
+                elif isinstance(checkpoint,str) and re.fullmatch(r'[0-9a-f]{32}', checkpoint):
+                    selected=checkpoint
+                else:
+                    _slot(checkpoint)
                     if getattr(handle.session,'_player_checkpoint_failed',False): raise ValueError('Prior restore incomplete')
                     return {'status':'missing','complete':True}
-                selected=row['checkpoint']
             row=project.db.execute('SELECT document,sha256 FROM player_checkpoints WHERE id=?',(selected,)).fetchone()
             if row is None: raise ValueError('Checkpoint record missing')
             raw=row['document'].encode()
@@ -109,7 +144,7 @@ def load(handle, checkpoint='live', *, prepare_guest_ms=100, timeout_ms=10000):
             if _compatibility(handle)!=doc['compatibility']: raise ValueError('Checkpoint compatibility mismatch')
             if type(prepare_guest_ms) is not int or not 1<=prepare_guest_ms<=10000: raise ValueError('Invalid restore preparation')
             if type(timeout_ms) is not int or not 1<=timeout_ms<=600000: raise ValueError('Invalid restore timeout')
-            if handle.session.call('session.status').get('state') != 'stopped': raise ValueError('Guest is not paused')
+            if not _paused(handle.session): raise ValueError('Guest is not paused')
             # Preflight stored experiment integrity before any guest mutation.
             handle.session.project._experiment_document(doc['experiment'],handle.session.version['id'])
             handle.secret=secrets.token_bytes(32); _failed(handle,True)
@@ -118,10 +153,7 @@ def load(handle, checkpoint='live', *, prepare_guest_ms=100, timeout_ms=10000):
                 recipe=deepcopy(item); witness=recipe.pop('witness_hex')
                 result=handle.session.bind_runtime_memory(**recipe)
                 if result['witness_hex']!=witness: raise ValueError('Restored binding witness differs')
-            run=handle.session.run(guest_ms=prepare_guest_ms,timeout_ms=timeout_ms,fast_forward=True,stop_on_hook=True)
-            if (run.get('outcome')!='guest_time' or run.get('hook_hits') != [] or
-                    type(run.get('guest_elapsed_ms')) is not int or run['guest_elapsed_ms']<prepare_guest_ms):
-                raise ValueError('Checkpoint preparation stopped')
+            run=_prepare_guest(handle.session, prepare_guest_ms, timeout_ms)
             if _bindings(handle.session)!=doc['bindings']:
                 raise ValueError('Binding witnesses changed during checkpoint preparation')
             _failed(handle,False)

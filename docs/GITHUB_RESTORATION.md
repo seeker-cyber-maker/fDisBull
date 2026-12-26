@@ -1,12 +1,14 @@
 # Original GitHub restoration
 
-Original GitHub `seeker-cyber-maker/fDisBull`, stable repository ID `1431097789`, is the preferred source/review platform. The user confirmed the specific-repository Trust & Safety exemption and approved granting connected account `TiGa-RCE` Write access. The invitation was accepted and read back through the ChatGPT connector. `TiGa-RCE/fdisbull` remains a separate partial source import; do not treat it as a mirror or overwrite it.
+Original GitHub `seeker-cyber-maker/fDisBull`, stable repository ID `1431097789`, is the active bidirectional GitHub peer of the local hub. GitHub Support reported an account exemption. Preserve local recovery independently. Keep the partial TiGa-RCE import separate.
 
 ## Current routes
 
-Push ordinary contributions to `origin` (original GitHub) or `local-hub`. One installed LaunchAgent serializes GitHub ↔ local-hub and GitLab ↔ local-hub, preserving the prior GitLab history and deletion observations. GitHub changes reach GitLab in the ordered passes; GitLab changes receive a bounded GitHub followup when time remains, otherwise the next scheduled run continues. Working checkouts are not advanced automatically. Never use provider push options for GitHub or local-hub; GitLab pushes use `-o ci.skip`.
-
-The existing legacy `scripts/sync_mirrors.py` helper handles only local/GitLab operations. It does not replace the guarded three-way service or manage original GitHub.
+The managed service sets `gitlab_archive` to true. Only the hub and original
+GitHub exchange branches and tags. Keep GitLab available for historical reads
+and keep the old GitLab sync helper inactive. See [mirror policy](MIRROR_SYNC.md).
+Push only authorized work to either active peer. Private branches belong outside
+the mirrored hub. Neither peer automatically advances working checkouts.
 
 ## Peer opt-in and installation
 
@@ -30,9 +32,14 @@ The existing v1 config remains valid. The optional `github` object has exactly t
 
 Only this exact GitHub URL is accepted. State/cache directories must be separate from the GitLab pair. Each pair reuses the qualified v1 engine and archive/tombstone format: its internal remote-side key remains `gitlab` for compatibility, while the outer receipt explicitly identifies `github` or `gitlab`. Do not edit a pair's existing refs/deletion history to obtain parity.
 
-For the one-time opt-in, take a backup, hold the existing installation/worker lock, atomically install reviewed runtime/config bytes and record their hashes in the installation manifest. Preserve the LaunchAgent, hook, storage checker and old GitLab refs state. Initialize only the new pair with `mirror_sync_service.py --config <installed-config> --initialize-github`. This captures its baseline without reinitializing the established GitLab state or pushing refs. Normal managed upgrades retain an existing opted-in GitHub config; the installer still rejects unreviewed managed-file hash changes.
+The former opt-in process is historical. Before initializing any restored
+pair, verify a reviewed configuration and its matching installation manifest
+under the service lock. Require `gitlab_archive` to be the boolean `true` and
+`github.url` to be exactly `https://github.com/seeker-cyber-maker/fDisBull.git`.
+An ordinary upgrade preserves the existing baseline. Keep GitLab inactive.
+See the [managed upgrade procedure](MIRROR_SYNC.md) before taking action.
 
-Normal runs acquire `topology.lock` before either pair and retain existing per-pair `run.lock` protection. Storage admission, volume UUID checks, cache identity, bounded commands, exact destination leases with ancestry guards, checked-out-branch protection, immutable tag handling and deletion/ambiguous-creation holds remain active. A missing/changed volume or malformed reading holds the affected invocation. No token is stored in config; use the user's existing authenticated Git credential route.
+Normal runs acquire `topology.lock` before either pair and retain existing per-pair `run.lock` protection. Volume UUID checks, cache identity, bounded commands, exact destination leases with ancestry guards, checked-out-branch protection, immutable tag handling and deletion/ambiguous-creation holds remain active. A missing/changed volume or malformed identity reading holds the affected invocation; free-space reserve thresholds do not. No token is stored in config; use the user's existing authenticated Git credential route.
 
 ## Historical tag preservation
 

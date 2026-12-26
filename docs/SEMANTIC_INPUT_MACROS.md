@@ -31,6 +31,15 @@ Expansion is declarative, limited to 1,000 operations and eight nested levels. C
 - separate movement `guest_ms`, total host `timeout_ms`, `slice_ms` and reserved `cleanup_guest_ms`;
 - optional `context` predicate and scene geometry (`scene`, `position={'x':'x','y':'y'}`, `target=[x,y]`).
 
+For a held movement key, have the start macro name its `keyboard.key-down`
+step `down` and export `{"lease":"$down.lease"}`. The stop macro takes a
+parameter of type `input-lease` and passes `$args.lease` to `keyboard.key-up`.
+Use `stop={"name":"stop","args":{"lease":"$start.outputs.lease"}}` for both
+direct movement and saved scripts. Inside `move.stop.args`, `$start.`
+refers to this movement's start macro, even when the script has an earlier
+alias named `start`. Script validation checks the declared key-down output
+before running the first step. Movement resolves the actual lease at cleanup.
+
 Predicates use `{'field':'x','op':'in_range','value':[65,69]}`, comparisons `eq/ne/lt/le/gt/ge`, and bounded `all/any/not`. Observations may use normal project `memory`, `runtime_memory`, register/status paths or a completed-frame path. Runtime views require `bind_runtime_memory` with a freshly resolved address, expected/masked identity bytes and provenance. They are read-only, session/epoch/source bound, and must be resolved again after restore. They do not weaken normal static-address validation.
 
 Initially satisfied destinations cause no guest execution. Otherwise the actor must initially satisfy `settle`, with typed zero pending/owned keyboard counts. Caller-owned input is rejected without being released. Final context, geometry and destination checks are repeated after cleanup; missing input observations cannot become success. The controller runs measured guest slices; arrival wins over the final stall sample. All unchanged progress fields over the declared window yield early `blocked`, with `blocked_unknown` unless current geometry corroborates a nearby boundary. The authentic diagnostic screenshot is captured with `hooks=False` before stop cleanup, so screenshot preparation cannot alter the failure. Capture errors stay in the failed receipt. A breakpoint, watchpoint, hook or guest stop is preserved, and uncertain input cleanup closes the owned session.
@@ -40,3 +49,13 @@ Reaching a predicate is not yet success: stop input must be consumed, the queue 
 A blocked route never becomes successful because of a later state edit. Teleport recovery, full AGI control-map extraction, watched-write progress windows and automatic path planning are outside this implementation. Scene geometry is a versioned authored model whose evidence status must distinguish observation, inference and source derivation.
 
 See [scene navigation](SCENE_NAVIGATION.md), [bounded proofs](BOUNDED_PROOFS.md) and [0.20 verification](RECONCILIATION-0.20.md) for the tested scope.
+
+## Historical proposal and current input boundary
+
+The venue-neutral world-IR proposal in contribution `ae39d078` separates presentation
+from canonical state/events and player intents. This remains a design boundary;
+this documentation does not create a universal semantic macro engine. Current
+QEMU physical input has controller-owned key leases and separate scheduling contracts.
+Historical statements that no backend exposes key-down/key-up describe the earlier
+0.19 interface, not current QEMU capability discovery. A named semantic route must
+retain its selected macro expansion and qualify any blocked/arrival result separately.

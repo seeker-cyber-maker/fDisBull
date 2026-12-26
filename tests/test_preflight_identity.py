@@ -23,7 +23,7 @@ def test_identity_final_release_fields():
     report = identity()
     assert report["format"] == "fdisbull-runtime-identity-1"
     assert report["runtime_version"] == __version__
-    assert report["primary_version"] == "0.34.1"
+    assert report["primary_version"] == "0.35.0"
     assert report["candidate_number"] is None
     assert report["candidate_label"] is None
     assert report["runtime_version"] == report["distribution_version"]
@@ -42,7 +42,7 @@ def test_release_and_candidate_mapping_matches_pep440():
         assert report["candidate_label"] == "0.34.1-rc9"
         assert report["distribution_version"] == "0.34.1rc9"
         # PEP 440 normalized equivalent stays in distribution metadata. The
-        # runtime constant still says 0.34.1, so the report records the
+        # runtime constant identifies this release, so the report records the
         # candidate/metadata-vs-runtime mismatch as a diagnostic.
         assert report["metadata_normalization"] == "distribution_metadata_mismatch"
         # Numeric RC ordering: rc9 < rc10 must follow from the parsed integer.
@@ -121,9 +121,60 @@ def test_preflight_reports_ready_and_missing_per_capability(manifest, capsys):
     assert by_name["fdisbull-investigate"]["status"] == "ready"
     assert by_name["fdisbull"]["status"] == "ready"
     assert by_name["not-installed-anywhere"]["status"] == "missing"
-    assert body["runtime_identity"]["primary_version"] == "0.34.1"
+    assert body["runtime_identity"]["primary_version"] == "0.35.0"
     # Independent checks continue after ordinary failures.
     assert body["summary"]["total"] == len(body["checks"])
+
+
+def _check_rust_dos_guides(tmp_path, capsys, references, missing):
+    path = tmp_path / "expectations.json"
+    capabilities = [
+        {"type": "skill", "name": "fdisbull-investigate", "references": references},
+        {"type": "module", "name": "fdisbull.decoder", "attribute": "decode"},
+    ]
+    path.write_text(json.dumps({"capabilities": capabilities}), encoding="utf-8")
+    code = main(["preflight", "--expectations", str(path)])
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["ok"]
+    body = reply["result"]
+    skill, module = body["checks"]
+    assert skill["name"] == "fdisbull-investigate"
+    assert skill.get("missing_references", []) == missing
+    assert skill["status"] == ("missing" if missing else "ready")
+    assert module["name"] == "fdisbull.decoder" and module["status"] == "ready"
+    assert body["summary"] == {"ready": 1 if missing else 2, "missing": int(bool(missing)), "total": 2}
+    assert body["status"] == ("issues_found" if missing else "ready")
+    assert code == (1 if missing else 0)
+
+
+def test_preflight_rust_dos_guides_ready(tmp_path, capsys):
+    references = ["references/workflows.md", "references/runtime-navigation.md"]
+    _check_rust_dos_guides(tmp_path, capsys, references, [])
+
+
+def test_preflight_rust_dos_guides_unlisted(tmp_path, capsys):
+    absent = "references/nonexistent-rust-dos-guide.md"
+    _check_rust_dos_guides(tmp_path, capsys, ["references/workflows.md", absent], [absent])
+
+
+@pytest.mark.parametrize("fault", ["missing-file", "invalid-utf8"])
+def test_preflight_rust_dos_guides_unavailable(tmp_path, capsys, monkeypatch, fault):
+    from importlib import resources
+
+    package = tmp_path / "fdisbull"
+    guides = package / "skills" / "fdisbull-investigate" / "references"
+    guides.mkdir(parents=True)
+    (guides / "workflows.md").write_text("# Workflows\n", encoding="utf-8")
+    if fault == "invalid-utf8":
+        (guides / "runtime-navigation.md").write_bytes(b"\xff")
+    original = resources.files
+
+    def installed_files(anchor):
+        return package if anchor == "fdisbull" else original(anchor)
+
+    monkeypatch.setattr(resources, "files", installed_files)
+    unavailable = "references/runtime-navigation.md"
+    _check_rust_dos_guides(tmp_path, capsys, ["references/workflows.md", unavailable], [unavailable])
 
 
 def test_preflight_missing_manifest_is_explicit(tmp_path):
@@ -199,7 +250,7 @@ def test_version_json_prints_full_identity(capsys):
     assert exit_info.value.code == 0
     report = json.loads(capsys.readouterr().out)
     assert report["format"] == "fdisbull-runtime-identity-1"
-    assert report["primary_version"] == "0.34.1"
+    assert report["primary_version"] == "0.35.0"
     assert report["runtime_version"] == __version__
 
 
@@ -221,7 +272,7 @@ def test_capabilities_expose_candidate_fields():
 
     report = capabilities()
     package = report["package"]
-    assert package["primary_version"] == "0.34.1"
+    assert package["primary_version"] == "0.35.0"
     # Omitted until a candidate-tagged runtime sets it.
     assert package.get("candidate_number") is None
     assert package["runtime_version"] == __version__

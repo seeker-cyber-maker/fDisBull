@@ -98,6 +98,15 @@ different goals. For completion, define what counts and whether mutually
 exclusive outcomes require multiple runs. An unexplored category is a coverage
 gap, not evidence that the game has no such content.
 
+If the user asks to compare the findings with published guides, and the
+investigation has not already used them, write a first revision from the recovered
+evidence, keep a copy of it unchanged, and only then read the guides. Sort the differences into three lists: they were right and
+the draft was wrong or silent, they disagree with the recovered rule, and only one
+side covers it. Check each disagreement in the game or its code before choosing.
+An old guide's "possible bug" or odd exception is a useful lead, because players
+often saw an effect without its cause. Record what changed because of the comparison.
+Model memory of the game may still have shaped the draft; say so.
+
 If the user is testing recovery from game files alone, preserve that experiment
 boundary before reading external game facts. Formatting examples are permitted
 presentation evidence; guides and source ports are outside factual evidence.

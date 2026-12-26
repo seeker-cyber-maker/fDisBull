@@ -190,7 +190,8 @@ def test_native_move_preserves_caller_owned_key(keyboard_game,emulator):
         assert session.keyboard_state()['keyboard']['owned_keys']==0
 
 
-def test_owned_key_is_released_even_if_guest_reports_settled(monkeypatch):
+@pytest.mark.parametrize("route", ["direct", "script", "script-shadow"])
+def test_owned_key_is_released_even_if_guest_reports_settled(monkeypatch, route):
     s=Session([sample(1),sample(3),sample(3),sample(3)])
     owned=[0]
     def plan(macro_set,name,args):
@@ -209,14 +210,45 @@ def test_owned_key_is_released_even_if_guest_reports_settled(monkeypatch):
     s.keyboard_state=lambda:{'keyboard':{'pending_events':0,'owned_keys':owned[0]}}
     monkeypatch.setattr(movement,'capture_observations',lambda session,specs:next(session.samples))
     fields={k:{'register':'general.ax'} for k in ('x','y','stopped')}
-    result=s.move('macros', start={'name':'start'},stop={'name':'stop','args':{'lease':'$start.outputs.held'}},
+    params=dict(macro_set='macros', start={'name':'start'},stop={'name':'stop','args':{'lease':'$start.outputs.held'}},
                   observations=fields,until={'field':'x','op':'eq','value':3},
                   progress={'fields':['x'],'samples':2},settle={'field':'stopped','op':'eq','value':True},
                   slice_ms=10,guest_ms=100,timeout_ms=10000)
+    if route=='direct':
+        result=s.move(**params)
+    else:
+        from fdisbull.debug_script import execute_script
+        # The script can use its own alias outside the stop macro.
+        outer={'start':{'outputs':{'held':'unrelated'}}} if route=='script-shadow' else {}
+        steps=[dict(op='move',**params)]
+        if outer:
+            steps.append(dict(op='assert',value='$start.outputs.held',equals='unrelated'))
+        report=execute_script(s,dict(format='fdisbull-script-1',steps=steps),bindings=outer)
+        assert report['ok'],report.get('error')
+        result=report['steps'][0]['result']
     assert result['ok'] and not result['cleanup']['already_settled']
     assert result['cleanup']['pre_stop_keyboard']['owned_keys']==1
     assert [c[1] for c in s.calls if c[0]=='macro']==['start','stop']
     assert owned[0]==0 and result['cleanup']['settled']
+
+
+@pytest.mark.parametrize('reference', ['$start.outputs.missing','$start.outputs.held.extra',
+                                        '$start.outputs.other','$start.held'])
+def test_invalid_stop_preflight_prevents_earlier_steps(reference):
+    from fdisbull.debug_script import execute_script
+    s=Session([])
+    s._macro_plan=lambda *args: ({}, dict(
+        script=dict(steps=[{'op':'keyboard.key-down','as':'down'},
+                           {'op':'keyboard.press','as':'press'}]),
+        outputs=dict(held='$down.lease',other='$press.lease')))
+    move=dict(op='move',macro_set='macros',start=dict(name='start'),
+              stop=dict(name='stop',args=dict(lease=reference)),
+              observations={'x':{'register':'general.ax'}},
+              until=dict(field='x',op='eq',value=3),progress=dict(fields=['x'],samples=2),
+              settle=dict(field='x',op='eq',value=1))
+    with pytest.raises(ValueError,match='start output from key-down'):
+        execute_script(s,dict(format='fdisbull-script-1',steps=[dict(op='run',guest_ms=10),move]))
+    assert not s.calls
 
 
 def test_autoneutral_arrival_keeps_destination_without_toggle(monkeypatch):

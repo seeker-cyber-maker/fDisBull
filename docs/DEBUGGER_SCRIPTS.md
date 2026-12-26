@@ -85,7 +85,17 @@ In 0.11.0 a `screenshot` step accepts `grid:true` and `grid_step:32`. Its result
 
 Coordinates above are illustrative; inspect the actual screen before choosing them. The [coordinate-grid documentation](DOSBOX_DEBUGGER.md#optional-screenshot-coordinate-grid-0110) explains original-frame retention, offline generation and display-doubling flags.
 
-For an eight-pixel art grid and a tighter loop, `click-frame` combines clean capture, target marker/label and mode-bound click queuing in one operation. It defaults to an eight-pixel grid with 32-pixel label spacing. Follow it with `run` and an after-frame in the same script request:
+For a known DOS layout, add `cell_grid` to `click-frame` and give zero-based
+cell coordinates. The default `placement` is `center`. DOSBox-X and Rust-DOS
+also accept `"dosbox"` on the [three measured grids](../experimental/rust-dos/README.md#match-the-dos-mouse-coordinates).
+Use literal values for the grid and placement. Check the guest after
+advancing it, since a mouse driver can use custom ranges.
+
+`click-frame` captures the screen, marks the target and submits a
+mode-bound click. Rust-DOS can report held or delivered input.
+The annotation uses eight-pixel grid spacing and
+32-pixel label spacing by default. Follow it with `run` and an after-frame
+in the same script request.
 
 ```json
 {"format":"fdisbull-script-1","steps":[

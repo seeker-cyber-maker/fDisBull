@@ -56,6 +56,27 @@ def test_real_grid_route_click_and_offline_regeneration(tmp_path,emulator):
             p.debug_grid(regenerated['artifact'])
 
 
+@pytest.mark.parametrize("size,target", [
+    ((320, 200), (319, 199)), ((640, 400), (638, 398)),
+    ((720, 400), (715, 392)), ((640, 400), (632, 384)),
+    ((640, 480), (639, 479)), ((320, 200), (319, 0)),
+    ((320, 200), (0, 199)), ((1, 1), (0, 0)), ((18, 10), (12, 5)),
+])
+def test_coordinate_label_leaves_the_visible_crosshair_intact(size, target):
+    from fdisbull.screenshot_grid import coordinate_grid
+    stream = io.BytesIO()
+    Image.new("RGB", size, (7, 25, 42)).save(stream, format="PNG")
+    data, metadata = coordinate_grid(stream.getvalue(), step=8, target=target)
+    assert metadata["target"] == list(target)
+    x, y = target
+    with Image.open(io.BytesIO(data)) as rendered:
+        assert rendered.size == size
+        for delta in range(-7, 8):
+            for u, v in ((x + delta, y), (x, y + delta)):
+                if 0 <= u < rendered.width and 0 <= v < rendered.height:
+                    assert rendered.getpixel((u, v)) == (255, 90, 180)
+
+
 def test_grid_geometry_and_limits_are_explicit():
     from fdisbull.screenshot_grid import coordinate_grid
     image=Image.new('RGB',(320,200),(20,30,40));stream=io.BytesIO();image.save(stream,format='PNG')

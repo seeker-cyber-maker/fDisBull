@@ -14,7 +14,18 @@ The same foreground `serve` process owns `debug-launch`, `debug-status`, `debug-
 
 In 0.11.0 `debug-screenshot` accepts `grid` (boolean, default false) and `grid_step` (8..512, default 32). It retains a clean PNG and returns a separately annotated grid at identical native click coordinates. Fine grids retain wider label spacing. Offline `debug-grid` takes `artifact` (a clean screenshot), optional `name`, `step`, and `target:[x,y]`; it renders from stored bytes without launching an emulator. Both methods preserve the frame's mode ID and record the original image's identity/hash.
 
-`debug-click-frame` captures and marks a chosen target and queues its click in one client request. Parameters are `run`, `x`, `y`, optional `name`, `grid_step` (default 8), `button`, `hold_ms`, and expected `mode_id`. It returns `frame` (the marked pre-click screenshot), `click` (input receipt), and the captured mode ID. It rejects an out-of-frame point or a different expected video mode before queuing input. Bounded scripts expose the same operation as `click-frame`; subsequent `run` steps consume input. The coordinate remains explicit: no image recognition or agent callback executes inside a script.
+`debug-click-frame` captures and marks a chosen target and submits a click
+in one request. Supply `run`, `x`, `y` and optionally `name`, `grid_step`
+(default 8), `button`, `hold_ms` and the expected `mode_id`. Add
+`cell_grid: [columns, rows]` for zero-based cell coordinates. The default
+`placement` is `center`. DOSBox-X and Rust-DOS accept `"dosbox"` for
+[three known grids](../experimental/rust-dos/README.md#match-the-dos-mouse-coordinates).
+Both DOS backends include `placement` for cell requests. The result
+identifies the requested `cell`, physical target `x`, `y`, marked `frame`,
+`click` receipt and captured mode ID. The request rejects out-of-frame
+points and stale video modes before submitting input. Saved scripts
+use `click-frame` with the same options. A later `run` advances the guest.
+Check for held or delivered Rust-DOS input, then verify the guest response.
 
 The 0.11.0 [temporal code-layer API](CODE_LAYERS.md) adds immutable definitions, ordered RAM and execution views, observed-code captures, branch/cave helpers, and bounded breakpoint actions. Offline methods include `debug-layer`, `debug-layer-info`, `debug-layers`, and `debug-events`; live methods and route operations are listed in that guide and by `methods`. Layer activation requires the separate layers backend. These runtime observations do not alter static instruction facts or original byte versions.
 

@@ -27,7 +27,9 @@ Use the returned ID in place of `RUN` below. One-shot `request` calls cannot ret
 
 A prepared local project can retain analyzed routines, actual-game sessions, screenshots and traces. Keep original game files and runtime artifacts in a private local workspace; use your own project, game-directory and backend paths in the examples above.
 
-## Dot-mode
+<a id="dot-mode"></a>
+
+## Spectator mode
 
 Headless is the default. Its launch profile disables host quit-warning dialogs
 with `dosbox quit warning=false` and disables SDL/mixer/MIDI sound output. This
@@ -40,17 +42,25 @@ agent-owned DOSBox session, use a backend rebuilt from the current compatible
 patch and launch with:
 
 ```bash
-fdisbull debug dinopark.fdb --executable /path/to/patched/dosbox-x --game-dir /path/to/dinopark --dot-mode
+fdisbull debug dinopark.fdb --executable /path/to/patched/dosbox-x --game-dir /path/to/dinopark --spectator
 ```
 
-For `serve`, add `"window":true` to `debug-launch` parameters; in Python use
+`--spectator` is the preferred CLI name; `--dot-mode` and `--window` remain
+compatible aliases. For `serve`, add `"window":true` to `debug-launch`
+parameters; in Python use
 `project.debugger(executable, game_dir, version=1, window=True)`. The native
-DOSBox IDA endpoint also accepts `--dot-mode` (`--window` remains an alias) / `window=True`. State-fork launches
-accept the same option. Other backends reject it. The agent remains the sole
-source of guest keyboard and mouse input; window events do not provide manual
+DOSBox IDA endpoint and state-fork launches accept the same CLI aliases
+and the Python `window=True` option. [Rust-DOS](../experimental/rust-dos/README.md)
+uses a separate watch-only viewer for paused frames. The native DOSBox
+requirements below apply to its SDL window. The agent remains the sole
+source of guest keyboard and mouse input. Window events do not provide manual
 game control. The target starts stopped at entry, and an image updates only as
 agent commands run the guest. Closing the window can terminate the owned
 emulator; the server must not treat saved run history as live state.
+
+This is passive observation of the debugger-owned session. DotBox's separate
+cooperative-play service manages interactive ownership and harness development;
+requesting a spectator does not start DotBox or enable human takeover.
 
 A window requires an accessible host display and a compatible native backend
 advertising `video.controlled_window: true` and `video.headless: false`; older
@@ -117,6 +127,10 @@ process evidence in `session.stop_reason.guest_exit` and `stop.guest_exit`:
 subsequently override the status returned to the parent, so this field is not a
 claim about that later status. `guest_tsr` has `resident: true`; its retained
 resident code and memory are not a normally terminated process.
+
+For the program's last image, capture a screenshot at a verified stop
+before termination. The selected target can no longer provide a screenshot
+after exit. On Rust-DOS a post-exit screenshot can show the DOS shell.
 
 The parent CPU context has already been restored at this boundary. The event
 does not invent a final instruction address or register snapshot for the exited
@@ -249,7 +263,7 @@ The offline JSON method is `debug-grid` with `artifact`, optional `name`, `step`
 
 ### Capture, mark and click in one action
 
-`debug.click_frame(x,y,grid_step=8)` captures a clean current frame, derives a gridded image marking and labelling that exact coordinate, and queues the click with the captured mode ID. JSON callers use **one** `debug-click-frame` request with `run`, `x`, `y`, and optional `name`, `grid_step`, `button`, `hold_ms`, `mode_id`. The result contains `frame`, `click`, `mode_id`, and `frame_phase:"before_queued_click"`. The frame is the actual pre-click view. If an expected `mode_id` is supplied and differs from the fresh frame, or the target is outside its dimensions, no click is queued.
+`debug.click_frame(x,y,grid_step=8)` captures a clean current frame, derives a gridded image marking and labelling that exact coordinate, and queues the click with the captured mode ID. JSON callers use **one** `debug-click-frame` request with `run`, `x`, `y`, and optional `name`, `grid_step`, `button`, `hold_ms`, `mode_id`, `cell_grid` and `placement`. The result contains `frame`, `click`, `mode_id`, and `frame_phase:"before_queued_click"`. The frame is the actual pre-click view. If an expected `mode_id` is supplied and differs from the fresh frame, or the target is outside its dimensions, no click is queued.
 
 The `click-frame` script operation has the same fields. Capture/mark/click, bounded execution and an after-frame can all occur in one client `debug-script` request:
 
@@ -266,6 +280,33 @@ The coordinate is an explicit input. When an agent must choose a new target from
 Execution breakpoint placement pins the static version and instruction context, checks the on-disk executable against the project's source hash, derives the runtime DOS load segment from observed entry registers, adjusts MZ relocation words where applicable, and compares expected bytes with live memory before creating the native breakpoint. Addresses outside the mapped original image, missing stored instructions, byte mismatches, wrapping translations, and patched static versions are rejected explicitly.
 
 The current source launches the **original unpatched MZ or explicitly selected COM version** only. It does not silently apply a child project's patches to a game. Use `version:1` when a project's latest version is a child. Runtime evidence remains attached to its launch version and is not copied into patched children.
+
+### Sample the same cells on both DOS backends
+
+When the layout is known, pass `cell_grid=[columns, rows]` to
+`frame_probe` or `click_frame`. Each selects the center of a zero-based
+cell by default. The grid must divide the screenshot into whole cells.
+Without a grid, points are native screenshot pixels.
+For `click_frame` on DOSBox-X and Rust-DOS, use `placement="dosbox"`
+on [supported grids](../experimental/rust-dos/README.md#match-the-dos-mouse-coordinates)
+to compare the positions read by the DOS mouse driver. Inspect the
+returned physical target and verify the program's response after a run.
+
+```json
+{"format":"fdisbull-script-1","steps":[
+  {"op":"frame-probe","cell_grid":[320,200],"points":[[37,20]],"as":"sample"}
+]}
+```
+
+On a 320×200 capture the sample is at (37, 20). On a 640×400 capture
+it is at (75, 41). DOSBox-X verifies the same paused revision, frame
+and geometry across the size query and sample. The result preserves
+`samples[0].cell`, the physical `x` and `y`, and the unmodified `rgb` bytes.
+The additional `rgb6` array holds the high six bits of each channel for
+coarser comparisons. See the [Snake example](../experimental/rust-dos/README.md#observe-input-and-frames).
+For a whole rectangle, [Z frame checks](../experimental/rust-dos/README.md#share-a-screen-check-between-debuggers)
+can compare the two capture sizes and verify all four pixels in each
+covered doubled cell.
 
 ### Explicit COM profile
 

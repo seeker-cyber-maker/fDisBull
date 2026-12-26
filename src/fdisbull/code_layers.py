@@ -42,10 +42,28 @@ def encode_chunks(before,after):
             for part in groups(after)]
 
 
+def branch_replacement(raw, mode):
+    if mode not in ('invert', 'taken', 'fallthrough'):
+        raise ValueError('Branch mode must be invert, taken, or fallthrough')
+    if len(raw) == 2 and 0x70 <= raw[0] <= 0x7f:
+        if mode == 'invert':
+            return bytes((raw[0] ^ 1, raw[1]))
+        return bytes((0xeb, raw[1])) if mode == 'taken' else b'\x90\x90'
+    if len(raw) == 4 and raw[0] == 0x0f and 0x80 <= raw[1] <= 0x8f:
+        if mode == 'invert':
+            return bytes((raw[0], raw[1] ^ 1)) + raw[2:]
+        if mode == 'taken':
+            displacement = (int.from_bytes(raw[2:], 'little') + 1) & 0xffff
+            return b'\xe9' + struct.pack('<H', displacement) + b'\x90'
+        return b'\x90' * 4
+    raise ValueError('Branch helper supports unprefixed 16-bit short/near Jcc instructions')
+
+
 class LayerProjectMixin:
     def debug_layer(self,name,*,kind,patches,version=None):
-        from .project import now
         _file_name(name)
+        if self.meta.get('arch')=='chip8':
+            return self._debug_chip8_layer(name,kind,patches,version)
         pe=self.meta['format']=='PE' and self.bits==64 and self.meta['arch']=='x86'
         if self.meta['format'] not in ('MZ', 'COM') and not pe or kind not in ('ram','execute'):
             raise ValueError('DOS/PE64 layers require kind=ram or execute')
@@ -70,14 +88,49 @@ class LayerProjectMixin:
             touched.update(positions)
             if len(touched)>65536:raise ValueError('Layer exceeds 64 KiB')
             normalized.append({'address':hex(address),'expected_hex':before.hex(),'data_hex':after.hex()})
-        document=json.dumps({'kind':kind,'patches':normalized},sort_keys=True,separators=(',',':'))
+        return self._store_debug_layer(name, v, {'kind':kind,'patches':normalized})
+
+    def _debug_chip8_layer(self,name,kind,patches,version):
+        from .chip8 import PROFILE, MEMORY_SIZE
+        loader=self.meta.get('loader_metadata')
+        descriptor=loader.get('chip8') if isinstance(loader,dict) else None
+        if (self.meta.get('format')!='raw' or self.bits!=16 or
+                not isinstance(loader,dict) or loader.get('chip8_profile')!=PROFILE or
+                not isinstance(descriptor,dict) or descriptor.get('memory_size')!=MEMORY_SIZE):
+            raise ValueError('CHIP-8 layers require the declared flat 4 KiB profile')
+        if kind not in ('ram','execute'):
+            raise ValueError('CHIP-8 layer kind must be ram or execute')
+        if not isinstance(patches,list) or not 1<=len(patches)<=64:
+            raise ValueError('A layer requires 1..64 guarded patches')
+        v=self.version(version)['id'];normalized=[];touched=set()
+        for patch in patches:
+            if not isinstance(patch,dict) or set(patch)!={'address','expected_hex','data_hex'}:
+                raise ValueError('CHIP-8 layer patches require flat address, expected_hex and data_hex')
+            address=patch['address']
+            try:address=int(address,0) if isinstance(address,str) else address
+            except ValueError:raise ValueError('Invalid CHIP-8 layer address') from None
+            before=byte_string(patch['expected_hex']);after=byte_string(patch['data_hex'])
+            if (type(address) is not int or not before or len(before)!=len(after) or
+                    not 0<=address<MEMORY_SIZE or address+len(before)>MEMORY_SIZE):
+                raise ValueError('CHIP-8 layer extent must preserve length within 4 KiB')
+            positions=set(range(address,address+len(before)))
+            if touched&positions:raise ValueError('Patch ranges overlap inside one layer')
+            touched.update(positions)
+            normalized.append({'address':hex(address),'expected_hex':before.hex(),'data_hex':after.hex()})
+        return self._store_debug_layer(name,v,{'kind':kind,'patches':normalized,
+            'chip8_profile':PROFILE,'address_model':'chip8-flat-4k'})
+
+    def _store_debug_layer(self, name, version, definition):
+        from .project import now
+        _file_name(name)
+        document=json.dumps(definition,sort_keys=True,separators=(',',':'))
         identifier=uuid.uuid4().hex;digest=hashlib.sha256(document.encode()).hexdigest()
         with self.transaction(True):
-            if self.db.execute('SELECT count(*) FROM debug_layers WHERE version=?',(v,)).fetchone()[0]>=256:
+            if self.db.execute('SELECT count(*) FROM debug_layers WHERE version=?',(version,)).fetchone()[0]>=256:
                 raise ValueError('Project version already has 256 immutable layers')
             self.db.execute('INSERT INTO debug_layers VALUES (?,?,?,?,?,?,?)',
-                            (identifier,v,name,kind,now(),digest,document))
-        return {'layer':identifier,'version':v,'name':name,'kind':kind,'sha256':digest,'patches':normalized}
+                            (identifier,version,name,definition['kind'],now(),digest,document))
+        return {'layer':identifier,'version':version,'name':name,'sha256':digest,**definition}
 
     def debug_layer_info(self,layer):
         row=self.db.execute('SELECT * FROM debug_layers WHERE id=?',(layer,)).fetchone()
@@ -133,6 +186,9 @@ class LayerSessionMixin:
         result.update(hex=data.hex(),project_address=hex(linear),runtime_address=hex(runtime),view=view)
         return result
 
+    def _configure_layers(self, params):
+        return self.call('layers.configure', params)
+
     def layers(self,active=None,*,conflict='stop'):
         self._layer_setup()
         if conflict not in ('stop','keep_changed') or (conflict!='stop' and active!=[]):
@@ -147,6 +203,8 @@ class LayerSessionMixin:
         definitions=[self.project.debug_layer_info(i) for i in active]
         if any(d['version']!=self.version['id'] for d in definitions):
             raise ValueError('Layer belongs to a different static version')
+        if any('native_binding' in d for d in definitions):
+            raise ValueError('QEMU backing layers require their original native session')
         patches=[(d['kind'],p) for d in definitions for p in d['patches']]
         if len(patches)>256:raise ValueError('Active layers exceed 256 patches')
         expected={};ranges=set(self._ram_applied)
@@ -182,13 +240,13 @@ class LayerSessionMixin:
                 start=int(patch['address'],16)
                 for i,byte in enumerate(bytes.fromhex(patch['data_hex'])):execution[start+i]=byte
         write_positions=set(self._ram_applied)|ram_positions
-        # Both views change in one emulation-thread command after full preflight.
+        # Preflight the whole stack before handing the transition to the backend.
         def runtime_map(values):return {a+self.delta:b for a,b in values.items()}
         writes={a:physical[a] for a in write_positions}
         params={'ram':encode_chunks(runtime_map(current),runtime_map(writes)),
                 'execute':encode_chunks(runtime_map(physical),runtime_map(execution))}
         before=list(self._layers)
-        try:result=self.call('layers.configure',params)
+        try:result=self._configure_layers(params)
         except Exception as error:
             self._event('layer-transition-failed',{'active_before':before,'requested':active,'error':str(error)})
             if 'LAYER_PRECONDITION_FAILED' not in str(error):self.close()
@@ -256,12 +314,7 @@ class LayerSessionMixin:
         code=self.code(address,length=8)
         if not code['instructions']:raise ValueError('No decoded runtime branch')
         raw=bytes.fromhex(code['instructions'][0]['bytes'])
-        if len(raw)==2 and 0x70<=raw[0]<=0x7f:
-            replacement=bytes([raw[0]^1,raw[1]]) if mode=='invert' else bytes([0xeb,raw[1]]) if mode=='taken' else b'\x90\x90'
-        elif len(raw)==4 and raw[0]==0x0f and 0x80<=raw[1]<=0x8f:
-            replacement=(bytes([0x0f,raw[1]^1])+raw[2:] if mode=='invert' else
-                b'\xe9'+struct.pack('<H',(int.from_bytes(raw[2:],'little')+1)&65535)+b'\x90' if mode=='taken' else b'\x90'*4)
-        else:raise ValueError('Branch helper supports unprefixed 16-bit short/near Jcc instructions')
+        replacement=branch_replacement(raw,mode)
         linear=int(code['project_address'],16)
         base=bytes(self._ram_base.get(linear+i,b) for i,b in enumerate(bytes.fromhex(self._view(address,length=len(raw))['hex'])))
         return self.layer_patch(name,address,expected_hex=base.hex(),data_hex=replacement.hex(),kind='execute',activate=activate)
@@ -313,14 +366,30 @@ class LayerSessionMixin:
         self._layer_setup()
         return {'run':self.run_id,'hooks':list({h['hook']:h.copy() for h in self._hooks.values()}.values())}
 
+    def _remove_hook_breakpoint(self, bp):
+        self.call('breakpoints.delete', {'breakpoint_id': bp})
+        self._hooks.pop(bp, None)
+        self._forget_breakpoint(bp)
+
+    def _hook_registers(self, registers):
+        return apply_edits(self, [], registers)
+
+    def _hook_redirect(self, address):
+        _,target,_=self._layer_address(address)
+        segment,offset=target>>4,target&15
+        self.call('state.set_register',{'register':'CS','value':segment})
+        self.call('state.set_register',{'register':'EIP','value':offset})
+        actual=self.registers()
+        if int(actual['cs'],16)*16+int(actual['ip'],16)!=target:raise DebuggerError('Hook redirect readback mismatch')
+        return {'runtime_linear':hex(target),'cs':hex(segment),'ip':hex(offset)}
+
     def delete_hook(self,hook):
         self._layer_setup()
         control=next((h for h in self._hooks.values() if h['hook']==hook),None)
         if control is None:raise ValueError('Unknown live hook')
         for bp in control['breakpoints']:
             if bp in self._hooks:
-                self.call('breakpoints.delete',{'breakpoint_id':bp});self._hooks.pop(bp,None)
-                self._forget_breakpoint(bp)
+                self._remove_hook_breakpoint(bp)
         self._event('hook-delete',{'hook':hook})
         return {'hook':hook,'deleted':True}
 
@@ -337,19 +406,11 @@ class LayerSessionMixin:
             if control['once'] or control['hits']>=control['max_hits']:
                 for bp in control['breakpoints']:
                     if bp in self._hooks:
-                        self.call('breakpoints.delete',{'breakpoint_id':bp});self._hooks.pop(bp,None)
-                        self._forget_breakpoint(bp)
+                        self._remove_hook_breakpoint(bp)
             for action in control['actions']:
                 if action['op']=='layers':change=self.layers(action['layers'])
-                elif action['op']=='registers':change=apply_edits(self,[],action['registers'])
-                else:
-                    _,target,_=self._layer_address(action['address'])
-                    segment,offset=target>>4,target&15
-                    self.call('state.set_register',{'register':'CS','value':segment})
-                    self.call('state.set_register',{'register':'EIP','value':offset})
-                    actual=self.registers()
-                    if int(actual['cs'],16)*16+int(actual['ip'],16)!=target:raise DebuggerError('Hook redirect readback mismatch')
-                    change={'runtime_linear':hex(target),'cs':hex(segment),'ip':hex(offset)}
+                elif action['op']=='registers':change=self._hook_registers(action['registers'])
+                else:change=self._hook_redirect(action['address'])
                 evidence['actions'].append({'op':action['op'],'result':change})
             self._event('hook-hit',evidence)
         except BaseException as error:

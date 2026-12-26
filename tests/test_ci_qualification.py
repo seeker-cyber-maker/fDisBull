@@ -5,9 +5,13 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures_package_wheels import artifact_bytes
+
 spec = importlib.util.spec_from_file_location('qualification', Path(__file__).parents[1] / 'scripts/check_ci_qualification.py')
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
+contract = gate.package_contract
+PACKAGE_NAMES = contract.names()
 SHA = 'a' * 40
 
 
@@ -18,7 +22,7 @@ def write(root, name, value):
 
 
 @pytest.fixture
-def qualified(tmp_path):
+def qualified(tmp_path, request):
     for index, (profile, job) in enumerate(gate.JOBS.items(), 1):
         for name in gate.JUNIT[profile]:
             p = tmp_path / name
@@ -35,18 +39,30 @@ def qualified(tmp_path):
                    'test_results': [gate.identity(tmp_path, name) for name in gate.JUNIT[profile]],
                    'artifacts': [gate.identity(tmp_path, artifact.name)], 'backend_identity': {'source_commit': SHA}}
         if profile == 'unified':
-            receipt['artifacts'] = [gate.identity(tmp_path, 'dist/fdisbull-test.whl')]
+            receipt['artifacts'] = [gate.identity(tmp_path, 'dist/' + name)
+                                    for name in (PACKAGE_NAMES['core'], PACKAGE_NAMES['shared'])]
+            for key, item in zip(('wheel', 'shared_wheel'), receipt['artifacts']):
+                receipt['backend_identity'][key] = {'sha256': item['sha256'], 'size': item['size']}
         if profile == 'ordinary':
             receipt['artifacts'] = []
             packages = {}
-            for kind, name in [('core', 'fdisbull-test.whl'), ('player', 'player.whl'), ('sdist', 'source.tar.gz'), ('tool', 'tool.zip')]:
+            for kind in contract.ROLES:
+                name = PACKAGE_NAMES[kind]
                 dest = tmp_path / 'dist' / name
                 dest.parent.mkdir(exist_ok=True)
-                dest.write_bytes(kind.encode())
+                dest.write_bytes(artifact_bytes(kind, getattr(request, 'param', None)))
                 item = gate.identity(tmp_path, 'dist/' + name)
                 receipt['artifacts'].append(item)
                 packages[kind] = {'name': name, 'sha256': item['sha256'], 'size_bytes': item['size']}
-            write(tmp_path, 'artifacts/receipts/package-payloads.json', {'source_commit': SHA, 'tracked_worktree_dirty': False, 'artifacts': packages})
+            write(tmp_path, 'artifacts/receipts/package-payloads.json', {
+                'schema': contract.SCHEMA,
+                'source_commit': SHA,
+                'tracked_worktree_dirty': False,
+                'version': contract.VERSION,
+                'shared_version': contract.SHARED_VERSION,
+                'artifacts': packages,
+                'inventory_counts': {'core': 1, 'player': 1, 'shared': 1, 'source_total': 3},
+            })
         filename = 'ordinary' if profile == 'ordinary' else 'native-' + profile
         write(tmp_path, f'artifacts/receipts/{filename}.json', receipt)
     return tmp_path
@@ -57,6 +73,37 @@ def test_complete_same_pipeline_and_source_qualifies_without_authorizing_release
     assert result['status'] == 'legacy-dos-only'
     assert set(result['required_jobs']) == set(gate.JOBS.values())
     assert result['release_authorized'] is False
+
+
+@pytest.mark.parametrize('change', ['missing', 'substituted', 'duplicated', 'backend-identity'])
+def test_native_qualification_requires_the_exact_shared_wheel(qualified, change):
+    path = qualified / 'artifacts/receipts/native-unified.json'
+    receipt = json.loads(path.read_text())
+    if change == 'missing':
+        receipt['artifacts'].pop(1)
+    elif change == 'substituted':
+        alternate = qualified / '.native/pe/packages' / PACKAGE_NAMES['shared']
+        alternate.parent.mkdir(parents=True)
+        alternate.write_bytes(b'different shared kernel')
+        observed = gate.identity(qualified, alternate.relative_to(qualified).as_posix())
+        receipt['artifacts'][1] = observed
+        receipt['backend_identity']['shared_wheel'] = {'sha256': observed['sha256'], 'size': observed['size']}
+    elif change == 'duplicated':
+        receipt['artifacts'].append(receipt['artifacts'][1])
+    else:
+        receipt['backend_identity']['shared_wheel']['sha256'] = '0' * 64
+    path.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match='shared'):
+        gate.validate(qualified, SHA, '123', legacy_dos_only=True)
+
+
+def test_ordinary_inventory_cannot_omit_the_shared_wheel(qualified):
+    path = qualified / 'artifacts/receipts/package-payloads.json'
+    receipt = json.loads(path.read_text())
+    del receipt['artifacts']['shared']
+    path.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match='artifact kind'):
+        gate.validate(qualified, SHA, '123', legacy_dos_only=True)
 
 
 @pytest.mark.parametrize('field,value', [('status', 'manual'), ('status', 'skipped'), ('status', 'failed'),
@@ -86,7 +133,7 @@ def test_changed_package_and_dirty_inventory_are_rejected(qualified):
         gate.validate(qualified, SHA, '123')
     receipt['tracked_worktree_dirty'] = False
     path.write_text(json.dumps(receipt))
-    (qualified / 'dist/fdisbull-test.whl').write_bytes(b'replaced')
+    (qualified / 'dist' / PACKAGE_NAMES['core']).write_bytes(b'replaced')
     with pytest.raises(ValueError, match='identity mismatch'):
         gate.validate(qualified, SHA, '123')
 
@@ -155,11 +202,12 @@ def local_qualified(qualified, monkeypatch):
         path.write_bytes(('input-' + key).encode())
         monkeypatch.setenv(key, str(path))
         identity['inputs'][key] = {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'size': path.stat().st_size}
-    wheel = qualified / 'dist/fdisbull-test.whl'
-    installed_wheel = qualified / '.native/pe/packages/fdisbull-test.whl'
-    installed_wheel.parent.mkdir(parents=True, exist_ok=True)
-    installed_wheel.write_bytes(wheel.read_bytes())
-    identity['wheel'] = {'sha256': hashlib.sha256(wheel.read_bytes()).hexdigest(), 'size': wheel.stat().st_size}
+    for key, name in (('wheel', PACKAGE_NAMES['core']), ('shared_wheel', PACKAGE_NAMES['shared'])):
+        wheel = qualified / 'dist' / name
+        installed_wheel = qualified / '.native/pe/packages' / name
+        installed_wheel.parent.mkdir(parents=True, exist_ok=True)
+        installed_wheel.write_bytes(wheel.read_bytes())
+        identity[key] = {'sha256': hashlib.sha256(wheel.read_bytes()).hexdigest(), 'size': wheel.stat().st_size}
     pe = qualified / 'native-evidence/pe'
     (pe / 'backend-identity.json').write_text(json.dumps(identity))
     bios = qualified / '.native/pe/qemu-9.2.4/pc-bios'
@@ -185,7 +233,7 @@ def local_qualified(qualified, monkeypatch):
     receipt.update(backend_identity=identity, prepared_manifest=gate.identity(qualified, 'native-evidence/pe/prepared-inputs.json'),
                    runtime_inputs=list(prepared['inputs'].values()), firmware=prepared['firmware'],
                    resource_receipts=list(prepared['resource_receipts'].values()),
-                   artifacts=[prepared['tested_wheel'], *prepared['inputs'].values()])
+                   artifacts=[prepared['tested_wheel'], prepared['tested_shared_wheel'], *prepared['inputs'].values()])
     path.write_text(json.dumps(receipt))
     acceptance_process = json.loads((qualified / 'artifacts/receipts/local-process-unified.json').read_text())
     preparation_process = dict(acceptance_process, local_job_id=build_job, job_name='native-unified-prepare')
@@ -489,13 +537,14 @@ def test_local_unified_cannot_replace_input_list_in_acceptance_receipt(local_qua
 
 
 @pytest.fixture
-def chat_qualified(local_qualified):
+def chat_qualified(local_qualified, request):
     import hashlib
     import zipfile
     root = local_qualified
     packages = json.loads((root / 'artifacts/receipts/package-payloads.json').read_text())['artifacts']
-    manifest = {'identities':{'source_commit':SHA,'test_source_commit':SHA},
-                'wheel_artifacts':[{'name':packages[k]['name'],'sha256':packages[k]['sha256'],'size':packages[k]['size_bytes']} for k in ('core','player')]}
+    manifest = {'identities':{'source_commit':SHA,'test_source_commit':SHA,
+                              'version':getattr(request, 'param', contract.VERSION)},
+                'wheel_artifacts':[{'name':packages[k]['name'],'sha256':packages[k]['sha256'],'size':packages[k]['size_bytes']} for k in ('core','shared','player')]}
     data=json.dumps(manifest).encode()
     archive=root/'.native/chat/output/fdisbull-chat-offline.zip';archive.parent.mkdir(parents=True)
     with zipfile.ZipFile(archive,'w') as z:z.writestr('fdisbull-chat-offline/MANIFEST.json',data)
@@ -505,7 +554,7 @@ def chat_qualified(local_qualified):
               'python':'3.13.5','network_interfaces':['lo'],'python_origin':'kit','python_mappings':'kit',
               'loader_closure':'kit-lib','elf_objects_checked':2,'skipped':0,'native_failures':0,
               'profiles':['dos','wine','player','z3'],'checks':{name:True for name in gate.CHAT_CHECKS},
-              'runtime_sha256':{'dos':'a'*64,'wine':'b'*64},'dos_screenshot_sha256':'c'*64,'pe_screenshot_sha256':'d'*64}
+              'runtime_sha256':{'dos':'a'*64,'wine':'b'*64,'windows':'e'*64},'dos_screenshot_sha256':'c'*64,'pe_screenshot_sha256':'d'*64}
     write(root,'native-evidence/chat/acceptance.json',verifier)
     verifier_ref=gate.identity(root,'native-evidence/chat/acceptance.json')
     producer='00000000-0000-4000-8000-000000000010';consumer='00000000-0000-4000-8000-000000000011'
@@ -517,7 +566,7 @@ def chat_qualified(local_qualified):
     junit=root/'native-evidence/chat/tests.xml';junit.write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"/>')
     junit_ref=gate.identity(root,'native-evidence/chat/tests.xml')
     write(root,'artifacts/receipts/chat-consumer.json',dict(common,schema='fdisbull-chat-consumer-job-v1',local_job_id=consumer,producer_job_id=producer,verifier=verifier_ref,source_access='absent',source_check='artifact-and-host-clone',host_source_postcheck=postcheck_ref,junit=junit_ref))
-    for name, jobid, jobname in [('prepare',producer,'chat-native-prepare'),('consumer',consumer,'chat-native-consumer')]:
+    for name, jobid, jobname in [('prepare',producer,'native-chat-prepare'),('consumer',consumer,'native-chat-consumer')]:
         process={'execution_origin':'local-linux','source_commit':SHA,'local_run_id':LOCAL_RUN,'local_job_id':jobid,
                  'job_name':jobname,'termination':'exited','exit_code':0,'container_state_after_stop':'stopped',
                  'image_digest':'sha256:'+'b'*64,'runtime':{'system':'linux','machine':'x86_64','python':'3.13.5'},'archive':archive_ref}
@@ -534,6 +583,44 @@ def test_chat_consumer_required_for_final_qualification(local_qualified):
 def test_chat_consumer_qualifies_when_all_receipts_match(chat_qualified):
     result=gate.validate(chat_qualified,SHA,local_run_id=LOCAL_RUN)
     assert result['status']=='qualified' and result['chat_consumer']['archive']['size'] > 0
+
+
+@pytest.mark.parametrize('kind', ['prepare', 'consumer'])
+def test_chat_rejects_invented_reordered_process_job_names(chat_qualified, kind):
+    path = chat_qualified / f'artifacts/receipts/local-process-chat-{kind}.json'
+    data = json.loads(path.read_text())
+    data['job_name'] = f'chat-native-{kind}'
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match='process evidence failed'):
+        gate.validate(chat_qualified, SHA, local_run_id=LOCAL_RUN)
+
+
+@pytest.mark.parametrize('runtime_hashes', [
+    {'dos': 'a'*64, 'wine': 'b'*64},
+    {'dos': 'a'*64, 'wine': 'b'*64, 'windows': 'not-a-sha256'},
+    {'dos': 'a'*64, 'wine': 'b'*64, 'windows': 'e'*64, 'unexpected': 'f'*64},
+])
+def test_chat_requires_exact_full_windows_runtime_identity(chat_qualified, runtime_hashes):
+    path = chat_qualified / 'native-evidence/chat/acceptance.json'
+    data = json.loads(path.read_text())
+    data['runtime_sha256'] = runtime_hashes
+    path.write_text(json.dumps(data))
+    ref = gate.identity(chat_qualified, 'native-evidence/chat/acceptance.json')
+    for name in ('chat-consumer', 'local-process-chat-consumer'):
+        path = chat_qualified / f'artifacts/receipts/{name}.json'
+        data = json.loads(path.read_text())
+        data['verifier'] = ref
+        path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match='prepared runtime identity missing'):
+        gate.validate(chat_qualified, SHA, local_run_id=LOCAL_RUN)
+
+
+@pytest.mark.parametrize('field,value', [('name', 'fdisbull_core-other.whl'), ('sha256', '0' * 64), ('size_bytes', 999)])
+def test_chat_consumer_binds_shared_wheel_to_ordinary_package(chat_qualified, field, value):
+    packages = json.loads((chat_qualified / 'artifacts/receipts/package-payloads.json').read_text())['artifacts']
+    packages['shared'][field] = value
+    with pytest.raises(ValueError, match='Chat wheel differs from ordinary package: shared'):
+        gate.verify_chat_consumer(chat_qualified, SHA, LOCAL_RUN, set(), packages, 'local-linux', None)
 
 
 @pytest.mark.parametrize('field,value', [('network_interfaces',['lo','eth0']),('loader_closure','host'),
@@ -642,3 +729,16 @@ def test_current_large_boat_worker_identity_is_accepted(boat_qualified):
     run = boat_qualified/'artifacts/receipts/boat-run.json'
     data = json.loads(run.read_text()); data['boat_worker_receipt'] = ref; run.write_text(json.dumps(data))
     assert gate.boat_identity(boat_qualified, SHA, LOCAL_RUN)['boat_worker_receipt'] == ref
+
+
+@pytest.mark.parametrize('qualified', ['stale', 'conditional', 'dependency'], indirect=True)
+def test_qualification_refuses_consistently_hashed_invalid_wheels(qualified):
+    # The ordinary and native jobs refer to the same bytes throughout.
+    with pytest.raises(ValueError, match='pin|dependencies'):
+        gate.validate(qualified, SHA, '123', legacy_dos_only=True)
+
+
+@pytest.mark.parametrize('chat_qualified', ['0.34.1'], indirect=True)
+def test_consumer_refuses_a_stale_kit_version(chat_qualified):
+    with pytest.raises(ValueError, match='Chat manifest version mismatch'):
+        gate.validate(chat_qualified, SHA, local_run_id=LOCAL_RUN)

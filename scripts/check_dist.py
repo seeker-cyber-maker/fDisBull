@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import re
+import tomllib
 from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 import tarfile
@@ -19,6 +22,7 @@ EXCLUDED_DIRECTORIES = {
     "__pycache__",
     "freeware-games",
     "freeware-games.zip",
+    "behavior-curriculum",
 }
 EXCLUDED_SUFFIXES = {
     ".fdb",
@@ -76,6 +80,7 @@ REQUIRED_PLAYER_SOURCE = {"player/pyproject.toml"} | {
 }
 REQUIRED_TEST_HELPERS = {
     ".gitlab-ci.yml",
+    "tests/offline_win16_oracle.c",
     ".github/workflows/ovh-bootstrap.yml",
     ".github/workflows/ci.yml",
     ".github/workflows/native-debugger.yml",
@@ -107,7 +112,7 @@ REQUIRED_SOURCE_DELIVERY = {
 REQUIRED_TEST_HELPERS.add("tests/test_analysis_approach_skill.py")
 REQUIRED_TEST_HELPERS |= {
     "tests/rom_asm_sh2_vectors.json",
-    "tests/test_media_modules.py",
+    "tests/test_media_modules.py", "tests/test_shi.py",
 }
 REQUIRED_SOURCE_EVIDENCE = {
     "docs/evidence/output-024/" + name
@@ -860,7 +865,7 @@ REQUIRED_PE_RESOURCES.add("ghidra_scripts/RomAsm.java")
 REQUIRED_PE_RESOURCES.add("ghidra_scripts/RomAsmServer.java")
 REQUIRED_KNOWLEDGE_RESOURCES = {
     "data/dinopark-e55-terminal.json",
-    "media.py",
+    "media.py", "shi.py",
     "capabilities.py",
     "capture_audit.py",
     "skills/fdisbull-investigate/references/media-modules.md",
@@ -879,6 +884,8 @@ REQUIRED_KNOWLEDGE_RESOURCES |= {
     "skills/fdisbull-investigate/references/workflows.md",
     "skills/fdisbull-investigate/references/analysis-approach.md",
     "skills/fdisbull-investigate/references/recovery-research.md",
+    "skills/fdisbull-investigate/references/simulation-experiments.md",
+    "skills/fdisbull-investigate/references/code-cues.md",
     "skills/fdisbull-investigate/references/semantic-contracts.md",
     "skills/fdisbull-investigate/references/formats-and-media.md",
     "skills/fdisbull-investigate/references/udl-uil-udc.md",
@@ -913,6 +920,10 @@ REQUIRED_TEST_HELPERS |= {
     "tests/test_media_modules.py",
     "tests/fixtures/frame_capture.S",
     "tests/fixtures/protected_mode_mouse.S",
+    "tests/fixtures/le_synthetic.asm",
+    "tests/fixtures/near_label.asm",
+    "tests/fixtures/near_orbit.asm",
+    "tests/fixtures/near_tally.asm",
     "tests/test_macos_capture.py",
     "tests/test_macos_session.py",
     "tests/macos_capture_fixture.swift",
@@ -924,6 +935,17 @@ REQUIRED_SOURCE_EVIDENCE |= {
     "docs/evidence/common-uil-desktop-2026-11-01/verification.json",
     "docs/verification/kq1-tas-2026-10-31.json",
 }
+REQUIRED_KINT_RESOURCES = {
+    "kint6_format.py", "kint6_processor.py", "sherlock7_media.py",
+    "skills/fdisbull-investigate/references/kint6-sherlock7.md",
+}
+REQUIRED_KNOWLEDGE_RESOURCES |= REQUIRED_KINT_RESOURCES
+REQUIRED_TEST_HELPERS |= {
+    "tests/test_kint6_format.py", "tests/test_kint6_processor.py", "tests/test_sherlock7_media.py",
+    "tests/test_sherlock7_modules.py",
+    "tests/kint6_vectors.json", "tests/test_kint6_vectors.py",
+}
+REQUIRED_SOURCE_EVIDENCE.add("docs/SHERLOCK7_MEDIA.md")
 REQUIRED_KNOWLEDGE_RESOURCES |= {
     "media.py",
     "capabilities.py",
@@ -976,6 +998,145 @@ REQUIRED_KNOWLEDGE_RESOURCES |= {
 }
 
 
+# Recovered bounded compiler/adapter modules are required in delivered tools.
+REQUIRED_RECOVERED_UDC_RESOURCES = {
+    'data/FdisbullGhidraAsmC.txt',
+    'dcc_asm_c.py',
+    'dos_mz_udc.py',
+    'dos_udc.py',
+    'dos_udc_layout.py',
+    'dos_udc_project.py',
+    'game_sources/shadowrun_snes_action_collision.c',
+    'game_sources/shadowrun_snes_camera.c',
+    'game_sources/shadowrun_snes_choice.c',
+    'game_sources/shadowrun_snes_conversation.c',
+    'game_sources/shadowrun_snes_conversation_bridge.c',
+    'game_sources/shadowrun_snes_dialogue.c',
+    'game_sources/shadowrun_snes_dialogue_select.c',
+    'game_sources/shadowrun_snes_flags.c',
+    'game_sources/shadowrun_snes_hardware.c',
+    'game_sources/shadowrun_snes_interaction.c',
+    'game_sources/shadowrun_snes_live.c',
+    'game_sources/shadowrun_snes_menu.c',
+    'game_sources/shadowrun_snes_npc.c',
+    'game_sources/shadowrun_snes_opening.c',
+    'game_sources/shadowrun_snes_opening_anim.c',
+    'game_sources/shadowrun_snes_opening_collision.c',
+    'game_sources/shadowrun_snes_opening_window.c',
+    'game_sources/shadowrun_snes_rng.c',
+    'game_sources/shadowrun_snes_scene_collision.c',
+    'game_sources/shadowrun_snes_scene_init.c',
+    'game_sources/shadowrun_snes_script.c',
+    'game_sources/shadowrun_snes_target.c',
+    'game_sources/shadowrun_snes_task_init.c',
+    'game_sources/shadowrun_snes_text.c',
+    'game_sources/shadowrun_snes_transition.c',
+    'game_sources/shadowrun_snes_vertical.c',
+    'ghidra_asm_c.py',
+    'influence_pilot.py',
+    'llvm_scalar_pilot.py',
+    'reko_asm_c.py',
+    'shadowrun_snes_action_collision.py',
+    'shadowrun_snes_camera.py',
+    'shadowrun_snes_choice.py',
+    'shadowrun_snes_conversation.py',
+    'shadowrun_snes_dialogue.py',
+    'shadowrun_snes_dialogue_select.py',
+    'shadowrun_snes_hardware.py',
+    'shadowrun_snes_interaction.py',
+    'shadowrun_snes_live.py',
+    'shadowrun_snes_menu.py',
+    'shadowrun_snes_npc.py',
+    'shadowrun_snes_opening.py',
+    'shadowrun_snes_opening_anim.py',
+    'shadowrun_snes_opening_collision.py',
+    'shadowrun_snes_opening_window.py',
+    'shadowrun_snes_rng.py',
+    'shadowrun_snes_scene_init.py',
+    'shadowrun_snes_script.py',
+    'shadowrun_snes_scripted.py',
+    'shadowrun_snes_target.py',
+    'shadowrun_snes_task_init.py',
+    'shadowrun_snes_text.py',
+    'shadowrun_snes_transition.py',
+    'shadowrun_snes_vertical.py',
+    'skills/fdisbull-investigate/references/block-orchestration.md',
+    'uil_record.py',
+    'zmachine_udc.py',
+}
+
+REQUIRED_KNOWLEDGE_RESOURCES |= REQUIRED_RECOVERED_UDC_RESOURCES
+
+
+SHARED_MODULES = {"__init__.py", "memory_search.py", "pipe_rpc.py", "agi_scene.py", "agi_view.py"}
+SHARED_SOURCE_FILES = {"pyproject.toml", "MANIFEST.in", "README.md", "PROVENANCE.json"} | {
+    "src/fdisbull_core/" + name for name in SHARED_MODULES
+}
+REQUIRED_SHARED_SOURCE = {"packages/fdisbull-core/" + name for name in SHARED_SOURCE_FILES}
+
+
+def _project_table(path: Path) -> dict:
+    try:
+        project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+    except (OSError, ValueError, KeyError) as error:
+        raise ValueError(f"Missing or malformed project file: {path}") from error
+    if not isinstance(project, dict):
+        raise ValueError(f"Invalid project table: {path}")
+    return project
+
+
+def _declared_version(source: bytes, label: str) -> str:
+    """Read one literal version assignment without importing the archive."""
+    try:
+        tree = ast.parse(source.decode("utf-8"))
+    except (ValueError, SyntaxError) as error:
+        raise ValueError(f"Invalid {label} version declaration") from error
+    values = [node.value for node in tree.body
+              if isinstance(node, ast.Assign) and len(node.targets) == 1
+              and isinstance(node.targets[0], ast.Name)
+              and node.targets[0].id == "__version__"]
+    if (len(values) != 1 or not isinstance(values[0], ast.Constant)
+            or not isinstance(values[0].value, str)):
+        raise ValueError(f"{label} must declare one literal __version__")
+    return values[0].value
+
+
+def _require_shared_core_pin(dependencies: list[str], version: str, label: str) -> None:
+    """Accept exactly one unconditional, exact dependency across name aliases."""
+    alias = r"(?i:fdisbull[-_.]+core)"
+    pins = [
+        dependency.strip() for dependency in dependencies
+        if re.match(alias + r"(?![a-zA-Z0-9_.-])", dependency.strip())
+    ]
+    if len(pins) != 1 or not re.fullmatch(alias + r"\s*==\s*" + re.escape(version), pins[0]):
+        raise ValueError(f"{label} must require fdisbull-core=={version} exactly once")
+
+
+def shared_source_version(root: Path) -> str:
+    """The two products use one selected core, even in separate environments."""
+    directory = root / "packages/fdisbull-core"
+    project = _project_table(directory / "pyproject.toml")
+    version = project.get("version")
+    if project.get("name") != "fdisbull-core" or not isinstance(version, str) or not version:
+        raise ValueError("Invalid shared source project identity")
+    try:
+        package = (directory / "src/fdisbull_core/__init__.py").read_bytes()
+    except OSError as error:
+        raise ValueError("Missing shared package version") from error
+    if _declared_version(package, "Shared source") != version:
+        raise ValueError("Shared package version disagrees with source tree")
+    # Tool-only source archives include the shared package but omit DotBox.
+    products = [root / "pyproject.toml"]
+    if (root / "apps/dotbox").exists():
+        products.append(root / "apps/dotbox/pyproject.toml")
+    for product in products:
+        dependencies = _project_table(product).get("dependencies")
+        if not isinstance(dependencies, list) or not all(isinstance(d, str) for d in dependencies):
+            raise ValueError(f"Missing dependency list in {product}")
+        _require_shared_core_pin(dependencies, version, str(product))
+    return version
+
+
 def archive_names(path: Path) -> list[str]:
     if path.suffix in {".whl", ".zip"}:
         with zipfile.ZipFile(path) as archive:
@@ -991,11 +1152,14 @@ def archive_names(path: Path) -> list[str]:
     raise ValueError(f"Unsupported distribution archive: {path}")
 
 
-def check_archive(path: Path) -> int:
+def check_archive(path: Path, source_root: Path | None = None) -> int:
     names = archive_names(path)
     if not names:
         raise ValueError(f"Empty archive: {path}")
     entries = [PurePosixPath(name) for name in names]
+    if (len(set(entries)) != len(entries) or any(
+            entry.as_posix() != name or "\\" in name for entry, name in zip(entries, names))):
+        raise ValueError("Duplicate or noncanonical distribution archive path")
     for entry in entries:
         if entry.is_absolute() or ".." in entry.parts:
             raise ValueError(f"Invalid archive path: {entry}")
@@ -1022,7 +1186,45 @@ def check_archive(path: Path) -> int:
             for name in roots
             if name.startswith("fdisbull-") and name.endswith(".dist-info")
         }
-        if len(player_metadata) == 1 and roots == {"fdisbull_player", *player_metadata}:
+        shared_metadata = {
+            name for name in roots
+            if name.startswith("fdisbull_core-") and name.endswith(".dist-info")
+        }
+        if len(shared_metadata) == 1 and roots == {"fdisbull_core", *shared_metadata}:
+            metadata = next(iter(shared_metadata))
+            version = shared_source_version(
+                source_root or Path(__file__).resolve().parents[1]
+            )
+            if metadata != f"fdisbull_core-{version}.dist-info":
+                raise ValueError("Shared wheel dist-info disagrees with source tree")
+            if path.name != f"fdisbull_core-{version}-py3-none-any.whl":
+                raise ValueError("Shared wheel filename disagrees with source tree")
+            expected = {"fdisbull_core/" + name for name in SHARED_MODULES}
+            package_files = {name for name in names if name.startswith("fdisbull_core/")}
+            if package_files != expected:
+                raise ValueError(f"Shared wheel has missing or unexpected modules: {sorted(expected ^ package_files)}")
+            with zipfile.ZipFile(path) as archive:
+                try:
+                    metadata_bytes = archive.read(metadata + "/METADATA")
+                    wheel = BytesParser().parsebytes(archive.read(metadata + "/WHEEL"))
+                    archive.getinfo(metadata + "/RECORD")
+                    package_init = archive.read("fdisbull_core/__init__.py")
+                except KeyError:
+                    raise ValueError("Shared wheel is missing METADATA, WHEEL, RECORD, or package version") from None
+            message = BytesParser().parsebytes(metadata_bytes)
+            if len(message.get_all("Name", [])) != 1 or message.get("Name", "").lower().replace("_", "-") != "fdisbull-core":
+                raise ValueError("Shared wheel distribution metadata has wrong Name")
+            if message.get_all("Version") != [version]:
+                raise ValueError("Shared wheel distribution metadata disagrees with source tree")
+            if _declared_version(package_init, "Shared wheel package") != version:
+                raise ValueError("Shared wheel package version disagrees with source tree")
+            if message.get_all("Requires-Dist"):
+                raise ValueError("Shared wheel must have no runtime dependencies")
+            if message.get_all("Requires-Python") != [">=3.12"]:
+                raise ValueError("Shared wheel must require Python >=3.12")
+            if wheel.get_all("Root-Is-Purelib") != ["true"] or wheel.get_all("Tag") != ["py3-none-any"]:
+                raise ValueError("Shared wheel must be platform-independent pure Python")
+        elif len(player_metadata) == 1 and roots == {"fdisbull_player", *player_metadata}:
             metadata = next(iter(player_metadata))
             expected = {"fdisbull_player/" + name for name in PLAYER_MODULES}
             package_files = {
@@ -1042,6 +1244,7 @@ def check_archive(path: Path) -> int:
             if message.get("Name", "").lower().replace("_", "-") != "fdisbull-player":
                 raise ValueError("Player wheel distribution metadata has wrong Name")
         elif len(core_metadata) == 1 and roots == {"fdisbull", *core_metadata}:
+            metadata = next(iter(core_metadata))
             if "fdisbull/__init__.py" not in names:
                 raise ValueError("Wheel is missing fdisbull/__init__.py")
             missing = {"fdisbull/" + name for name in REQUIRED_PE_RESOURCES} - set(
@@ -1065,15 +1268,86 @@ def check_archive(path: Path) -> int:
                 raise ValueError(
                     f"Wheel is missing console compiler resources: {sorted(missing)}"
                 )
+            version = shared_source_version(
+                source_root or Path(__file__).resolve().parents[1]
+            )
+            with zipfile.ZipFile(path) as archive:
+                try:
+                    message = BytesParser().parsebytes(
+                        archive.read(metadata + "/METADATA")
+                    )
+                except KeyError:
+                    raise ValueError("Wheel is missing METADATA") from None
+            if [s.lower() for s in message.get_all("Name", [])] != ["fdisbull"]:
+                raise ValueError("Application wheel distribution metadata has wrong Name")
+            _require_shared_core_pin(message.get_all("Requires-Dist", []), version, "fdisbull wheel")
         else:
             raise ValueError(
                 f"Wheel contains unexpected package or metadata roots: {sorted(roots)}"
             )
     else:
         roots = {entry.parts[0] for entry in entries}
+        if len(roots) == 1 and next(iter(roots)).startswith(("fdisbull_core-", "fdisbull-core-")):
+            root = next(iter(roots))
+            version = shared_source_version(
+                source_root or Path(__file__).resolve().parents[1]
+            )
+            if root != f"fdisbull_core-{version}" or path.name != f"fdisbull_core-{version}.tar.gz":
+                raise ValueError("Shared source archive name or root disagrees with source tree")
+            relative = {PurePosixPath(*entry.parts[1:]).as_posix() for entry in entries}
+            forbidden = {
+                name for name in relative
+                if name.startswith(("apps/", "dotbox/", "fdisbull/", "src/dotbox/", "src/fdisbull/"))
+                or PurePosixPath(name).suffix.lower() in {".pyd", ".a", ".lib"}
+            }
+            if forbidden:
+                raise ValueError(
+                    f"Shared source archive contains product or native entries: {sorted(forbidden)}"
+                )
+            unexpected = {name for name in relative if name.startswith("src/")
+                          and not name.startswith(("src/fdisbull_core/", "src/fdisbull_core.egg-info/"))}
+            if unexpected:
+                raise ValueError(f"Shared source archive contains unexpected packages: {sorted(unexpected)}")
+            missing = SHARED_SOURCE_FILES - relative
+            if missing:
+                raise ValueError(f"Shared source archive is missing required files: {sorted(missing)}")
+            modules = {name for name in relative if name.startswith("src/fdisbull_core/")}
+            if modules != {"src/fdisbull_core/" + name for name in SHARED_MODULES}:
+                raise ValueError("Shared source archive contains unexpected modules")
+            metadata_files = {"PKG-INFO", "src/fdisbull_core.egg-info/PKG-INFO"}
+            missing = metadata_files - relative
+            if missing:
+                raise ValueError(f"Shared source archive is missing metadata: {sorted(missing)}")
+            with tarfile.open(path, "r:gz") as archive:
+                def read(name: str) -> bytes:
+                    member = archive.extractfile(root + "/" + name)
+                    if member is None:
+                        raise ValueError(f"Shared source archive is missing {name}")
+                    return member.read()
+                try:
+                    project = tomllib.loads(read("pyproject.toml").decode("utf-8"))["project"]
+                except (UnicodeDecodeError, ValueError, KeyError) as error:
+                    raise ValueError("Shared source archive has invalid pyproject.toml") from error
+                if (not isinstance(project, dict) or project.get("name") != "fdisbull-core"
+                        or project.get("version") != version or project.get("dependencies", [])):
+                    raise ValueError("Shared source archive pyproject disagrees with source tree")
+                if _declared_version(
+                        read("src/fdisbull_core/__init__.py"), "Shared source archive") != version:
+                    raise ValueError("Shared source archive package version disagrees with source tree")
+                for name in sorted(metadata_files):
+                    message = BytesParser().parsebytes(read(name))
+                    if (len(message.get_all("Name", [])) != 1 or message.get_all("Requires-Dist")
+                            or message.get("Name", "").lower().replace("_", "-") != "fdisbull-core"
+                            or message.get_all("Version") != [version]):
+                        raise ValueError(
+                            f"Shared source archive metadata disagrees with source tree: {name}"
+                        )
+            return len(names)
         if len(roots) != 1 or not next(iter(roots)).startswith("fdisbull-"):
             raise ValueError(f"Unexpected source archive root: {sorted(roots)}")
         relative = {PurePosixPath(*entry.parts[1:]).as_posix() for entry in entries}
+        if any(name == "apps/dotbox" or name.startswith("apps/dotbox/") for name in relative):
+            raise ValueError("Product source archive contains DotBox application sources")
         required = (
             REQUIRED_TEST_HELPERS
             | REQUIRED_PLAYER_SOURCE
@@ -1084,6 +1358,7 @@ def check_archive(path: Path) -> int:
         required |= {"src/fdisbull/" + name for name in REQUIRED_CONSOLE_RESOURCES}
         required |= {"AGENTS.md", "CLAUDE.md", "docs/AGENT_QUICKSTART.md"}
         required |= {"scripts/check_agent_skill.py"}
+        required |= REQUIRED_SHARED_SOURCE
         required |= (
             REQUIRED_SOURCE_EVIDENCE | REVIEWED_SOURCE_RECIPES | REQUIRED_SOURCE_DELIVERY
         )

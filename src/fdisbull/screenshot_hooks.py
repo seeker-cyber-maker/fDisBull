@@ -94,7 +94,9 @@ class ScreenshotHookSessionMixin:
         self._screenshot_hooks_running=True
         barrier_stack=list(original)
         def frame_barrier():
-            try:report['before_frame_id']=self.frame_probe([])['frame_id']
+            try:
+                snapshot = self.frame_probe([])
+                report['before_frame_id'] = snapshot[getattr(self, '_screenshot_barrier_field', 'frame_id')]
             except ValueError as error:
                 if 'No complete framebuffer' not in str(error):raise
                 report['before_frame_id']=None

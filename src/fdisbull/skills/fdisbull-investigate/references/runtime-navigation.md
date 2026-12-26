@@ -22,6 +22,7 @@ collapsing a learned diagnostic shortcut into proof of ordinary play.
 
 - [Build the smallest useful Z harness](#build-the-smallest-useful-z-harness)
 - [Establish one input and outcome](#establish-one-input-and-outcome)
+- [Map several controls in one pass](#map-several-controls-in-one-pass)
 - [Batch a HUD experiment](#batch-a-hud-experiment)
 - [Movement ladder](#movement-ladder)
 - [Settle a route when required](#settle-a-route-when-required)
@@ -72,8 +73,9 @@ ACTIONS = {"look": {"handler": look, "entry": "live guest",
 
 Send `{"verb":"list"}` or `{"verb":"look"}` as JSON lines to the same process.
 Pass handler arguments in `params`, for example
-`{"verb":"run","params":{"guest_ms":250}}`. A raw backend call nests its own
-arguments: `{"verb":"call","params":{"method":"state.get_registers","params":{}}}`.
+`{"verb":"run","params":{"guest_ms":250}}`. The `call` verb nests method arguments
+inside the outer `params` object, as in
+`{"verb":"call","params":{"method":"state.get_registers","params":{}}}`.
 There is no `invoke` wrapper or `args` key. `list` returns descriptive contracts
 and accepted required/optional parameter names, including `builtin_parameters`.
 It derives these from the actual signatures; entry/next-state text is still not
@@ -132,20 +134,108 @@ def inventory_route(ctx):
 ```
 
 The example rectangle is illustrative; choose `[left,top,right,bottom]` from the
-actual reference and exclude clocks, cursors and mutable HUD values. Both images
-must have the same dimensions. The score is mean absolute RGB-channel error on
+actual reference and exclude clocks, cursors and mutable HUD values. With the
+default `comparison="native"`, both images must have the same dimensions.
+The score is mean absolute RGB-channel error on
 0..255; the default zero requires an exact rectangle match. This checks the last
-completed stored guest frame and does not run the guest, send input, wait for a
-redraw or assign a scene label. The caller owns any required continuation before
-checking. Each check retains a unique PNG and score JSON; mismatch raises
-`FrameExpectationError`, stops the route and exposes `frame_expectation` with the
-frame path and score in the JSON error reply. Inspect that evidence before choosing
-recovery; the helper never retries. Use checks where a mismatch changes the next
-decision, rather than after every input.
+completed stored guest frame without running screenshot hooks, sending input,
+waiting for a redraw or assigning a scene label. A normal `frame` still uses
+the configured hooks. The caller owns any continuation before checking.
+Each check attempts to retain a unique PNG and score JSON. A mismatch raises
+`FrameExpectationError`, stops the route and exposes `frame_expectation` with
+the frame path and score. If export fails, use `frame.artifact` from that
+diagnostic to locate the stored screenshot. Inspect the evidence before
+choosing recovery. Use checks where a mismatch changes the next
+decision.
 
-Use `ctx.run(guest_ms=..., timeout_ms=...)`, `ctx.frame(output=...)` and
-`ctx.call(method, params)` for supported native operations. The reserved JSON
-verbs `run`, `frame` and `call` expose the same operations. `ctx.dos_click` reuses
+For Rust-DOS pass `--backend rust-dos` to `z-controller`. Add
+`--deterministic` for guest-time stops, `--real-mode` if needed, and
+`--native-extensions` only for a compatible build. Confirm the profile
+and executable digest in the ready event's `debugger` object. Check
+`list` for unsupported DOSBox-X commands and dependent recipes. Trusted
+actions can use `ctx.d.keyboard_press("a")` and other shared session
+methods. Keep the last program picture at a pre-exit stop. Rust-DOS
+can show the shell after exit.
+
+On Rust-DOS, `call` and `ctx.call(method, params)` are read-only diagnostics.
+Inspect `builtin_parameters.call.methods` in the `list` result. Use
+`session.status` or `state.get_registers` with no method arguments.
+When offered, `agent.capabilities` copies the backend map negotiated at
+launch. It does not authorize every backend feature through `call`.
+`input.keyboard.state` reports owned keys and pending input. The queue
+can include mouse events. Both methods take no arguments.
+DOSBox-X also uses the capability reply from launch. Its
+`agent.capabilities` request is connection-wide and takes no session ID.
+For `memory.read`, pass `address` with `space` (`linear` or `physical`) and
+`offset` (unsigned 32-bit integer or `0x` hex string), plus `length` of
+1–4096 bytes. The only optional `view` is `ram`. Use a verified guest span
+that does not wrap. Each request returns one complete Rust-DOS reply.
+Separate reads can describe different stops. Raw backend dispatch through
+`call` is specific to DOSBox-X.
+
+For a short Rust-DOS register history, use `--deterministic` or an
+opted-in native build that offers `ordinary_sample_v1`. Check `list`
+for the current session's sample command, then send
+`{"verb":"sample-contexts","params":{"probes":3,"guest_ms":2}}` at
+`program_start`. Require `status=sampled` and check the actual guest
+times in `observations`. The first row describes entry. Later rows
+describe individual stops, including the native CPU mode and the
+32-bit flags. The operation leaves previous pauses in place and stops
+at an intervening breakpoint. A saved action reports incomplete results
+under `samples` and halts. Inspect the stop before issuing another run.
+On the ordinary clock each interval starts at the actual preceding
+stop. A batch can pass its `guest_target_ns`. Compare `guest_ns` with
+that target. The deterministic clock uses whole guest millisecond
+boundaries. On both clocks, `linear_bytes` defaults to zero. Use
+1–64 to read qualified RAM at the numeric IP or EIP as a linear
+address. The controller never adds CS to that number. Each
+`linear_ip_probe` reports `observed_bytes` or `unresolved`. Missing RAM
+can leave an unresolved row. A changed pause or invalid reply stops
+the series. Check `errors`, the retained stop and the count of completed
+intervals. Treat the observations as address hypotheses only.
+Protected-mode rows with the VM flag clear can also contribute to
+`selector_candidates`. Check `qualified=false` and the observation
+indices. A selector value alone cannot establish a descriptor base.
+
+On either DOS debugger, use `session-status` for the current run, stop
+state and available save slots. Request `session-press` with a physical
+`key` and optional `modifiers`, then use an explicit `run`. Inspect
+`session-keyboard` for pending events and verify the program's response.
+Use `session-save` and `session-restore` with a named `slot` in the
+same controller. Each replay on a new controller must create its own
+slot. A restore leaves host files and authored Python state unchanged.
+Check a known state value, such as a room number, at the restored pause
+before advancing the guest. Reacquire any runtime binding that expired
+on restore. DOSBox-X can report
+`framebuffer=invalidated_until_next_completed_frame`. If a picture is
+unavailable, record that separately. When advancing the guest is
+acceptable, send an explicit `run`, check its actual elapsed guest time
+and read the state value again. A matching picture after the run can
+hide a changed counter or game state.
+
+To exchange original, opaque PNGs from a known VGA mode 13h screen, use
+`ctx.expect_frame(reference, [0, 0, 320, 200], comparison="mode13h-rgb6")`.
+The box addresses logical cells with exclusive right and bottom edges.
+Each capture may be 320×200 or 640×400. Each selected doubled cell must
+be uniform before comparison. `mode13h-rgb6` compares the upper six bits
+of each channel. `mode13h-rgb8` compares all eight. Both require a zero
+threshold. Read `different_pixels` alongside `rgb8_different_pixels`.
+An equal image alone cannot establish a matching VGA palette, memory
+index or execution point.
+
+For planar VGA, declare the BIOS mode. Use `mode0dh-rgb8` for
+320×200, `mode0eh-rgb8` for 640×200, `mode10h-rgb8` for 640×350
+and `mode12h-rgb8` for 640×480. Replace `rgb8` with `rgb6` to compare
+the upper six bits. The 200-line modes also accept 640×400 captures.
+Check `reference_scale_xy` and `frame_scale_xy`. In mode 0Eh only
+the rows double. All copies must agree at eight bits. For example,
+`ctx.expect_frame("planar.png", [0, 0, 640, 200], comparison="mode0eh-rgb8")`
+checks every logical pixel. Size alone cannot identify the mode.
+
+Use `ctx.run(guest_ms=..., timeout_ms=...)` and `ctx.frame(output=...)`
+for supported native operations. On DOSBox-X `ctx.call(method, params)`
+provides raw requests. The reserved JSON verbs `run`, `frame` and `call`
+expose the corresponding operations where available. `ctx.dos_click` reuses
 the qualified bounded INT33 recipe in `fdisbull.z_dos`; that module also provides
 complete `read_linear` and `write_linear_guarded` helpers for supported backends.
 The helper delivers input; the target action observes the resulting scene.
@@ -158,7 +248,18 @@ the successful continuation. Serialization identifies candidate persistent state
 and can prioritize field, writer and reader branches before the whole format is
 understood. Use original routines once their call/initialization contract is known;
 do not leave repeated Save/Load menu navigation behind a supposedly semantic verb.
+
 ### Cold serializer discovery
+
+On Rust-DOS, check `list` for `serializer-discovery` and
+`serializer-candidates`. Both use the existing pause, on either clock.
+Choose half-open `linear32` ranges in qualified RAM and verify that
+the selected data describes x86-32 instructions even if the CPU is
+stopped in another mode. Paged reads must agree with physical memory.
+Inspect unresolved literals and `issues` separately. A changed session
+or invalid read fails the inspection before replacing any prior result.
+Check the reply before using a file left by an earlier request.
+The controller leaves the guest stopped.
 
 When the extractor has no caller/ABI inputs yet, run `serializer-discovery` (or
 `ctx.serializer_discovery`) with bounded half-open linear RAM `ranges`, optional
@@ -200,8 +301,11 @@ candidate evidence. It does not prove arbitrary function boundaries or infer
 scene readiness. If a source-to-runtime mapping matters, use
 `fdisbull.serializer_discovery.map_le_module(read_bytes, source_bytes=..., ranges=...)`.
 It matches dispersed LE code windows while masking relocation fields and retains
-ambiguity. Do not require that optional mapping when loaded-byte discovery already
-supplies the next action. A COM-launcher FDB does not describe its loaded LE
+ambiguity. For an LE project on Rust-DOS, `debug-le-entry` or `debug-le-map`
+adds fixup verification and binds project addresses. Check each object's
+placement separately and rerun `debug-le-map` after a checkpoint restore.
+Loaded-byte discovery can also supply the next action without a static map.
+A COM-launcher FDB does not describe its loaded LE
 module, and an unsupported static fixup does not prevent live code inspection.
 
 If repeated register snapshots show a service or extender context, use
@@ -214,16 +318,57 @@ sampling without being resumed. A mapped code signature or original call event
 can then qualify the relevant application context. This bounded sample avoids
 repeating a fast-forward slice that always stops in the same callback.
 
+### Original near calls
+
+On Rust-DOS, `invoke-native`, `capture-native-call`, `native-capture-watch`
+and `invoke-captured-call` require a compatible fork with `--native-extensions`.
+Check `builtin_parameters` for each verb's `requires.feature` of `near_frame_v1`.
+These verbs operate only inside the guest. Qualify the active CS against
+`code_selector` in flat, unpaged 32-bit protected mode. Check the exact paused
+instruction, original bytes and caller stack before execution. Leave unrelated
+debugger stops in place. For watch arming or replay, `qualification_guest_ms`
+defaults to 1000. Set it to zero to require an already qualified context.
+
+For Rust-DOS replay require `status="returned"` and all three true fields
+`return_address_matches`, `returned_stack_matches` and `returned_segments_match`.
+An input observation alone cannot authorize replay. The same live owner must
+still hold the original caller frame. It retains at most the 32 most recent
+marks. Loading a checkpoint invalidates them. Capture again after load,
+eviction or owner replacement. A JSON record alone cannot restore a mark.
+After failure inspect the reported phase and stop manually before taking
+another action. There is no automatic retry.
+
+To inspect a watched hit before deciding to execute it, use
+`native-capture-watch` with `op="finish"` and `execute=false`. Check for
+`inputs_observed`, finished cleanup and an unchanged caller. Then use
+`capture-native-call` with a new name at the same site to execute it once.
+An input observation alone cannot be replayed.
+
+For a near call directly after ordinary `sample-contexts`, check the
+negotiated features for `ordinary_sample_v1`, `near_frame_v1` and
+`near_sample_v1`. Only the final verified timer stop in this live session
+can carry over. A sample interrupted by a breakpoint or a pause needs
+separate inspection. A missing feature leaves sampling available on its
+own. Do not resubmit the call on an uncertain stop.
+
+The invocation's `refusal_receipt.available` indicates support for
+`near_refusal_v1`. A verified `RustDOSNearRefusal` means preparation
+failed before that call started. Check the paused boundary before
+continuing. An ordinary conflict or lost acknowledgement leaves the
+outcome uncertain. Cancel a watch before restoring a checkpoint. If
+point cleanup remains unconfirmed, close the disposable guest.
+
 Use the shared `invoke-native` verb (or `ctx.invoke_native`) after qualifying the
 contract: `entry`, `boundary`, `code_selector` are integer live addresses/selector;
 `expected_hex` contains 8..256 original callee signature bytes. `args` maps general
 registers except ESP to values. Optional `directory` passes an ASCII string of at
 most 15 bytes in EAX, only for an observed EAX-directory ABI. The original callee
-must near-return with the same stack and segment context. The helper restores its
-temporary code, general registers, flags and bounded stack window while retaining
-the requested game/file effects. It preserves a foreign stop and leaves
-`native_call_pending` recovery details after interruption; inspect that state
-instead of retrying blindly. The helper does not supply the target's boundary or
+must near-return with the same stack and segment context. Successful restoration
+covers the borrowed CPU state and bounded stack window. DOSBox-X also restores
+its temporary code. Rust-DOS uses the fork's guest frame controls and leaves
+the program code intact. Callee effects on game data and files persist.
+The helper preserves a foreign stop. Inspect `native_call_pending` after an
+interruption before deciding how to recover. The helper does not supply the target's boundary or
 redraw continuation. Keep an input recipe as a fallback, but label a save/load
 verb native only when its implementation actually bypasses the menu.
 
@@ -245,7 +390,7 @@ owned breakpoint is armed, so the first original event can supply the contract.
 If already stopped at that call, omit the trigger. Default argument samples cover
 general registers; selected `argument_registers` and `argument_bytes` bound the
 read. `execute:false` retains inputs only. `continuation_steps` defaults to zero
-and is bounded to32; it observes original steps after the return. A return and a
+and observes up to 32 original steps after the return. A return and a
 scene redraw are distinct outputs. The reply is compact; `path` retains the full
 contract, including partial input observations when a later phase fails.
 Compact replies also retain bounded before/after argument-buffer deltas and
@@ -265,7 +410,9 @@ The current selector context and original bytes must match; failed calls retain
 Choose a compatible game state; captured pointers and samples are not a complete
 ABI or arbitrary-state safety proof. A fresh owner requires a fresh capture.
 Optional `args` override general registers; `string_args` can replace an observed
-register C string within its measured capacity, including stack-resident input strings; their current bytes are restored afterward.
+register C string within its measured capacity. DOSBox-X supports stack-resident
+input strings. Rust-DOS requires unchanged original bytes and disjoint string
+and stack windows. Successful restoration puts the borrowed bytes back.
 Optional continuation replay is limited to its captured instruction path. Resume
 the known current scene to obtain a new frame rather than assuming the core call
 draws it. The helper does not initialize a fresh scene.
@@ -301,15 +448,15 @@ When one discovery trigger is too fragile, keep the event predicate armed:
 ```
 
 These addresses are synthetic. Supply only your discovered original E8 sites;
-one candidate is enough, maximum16. Operate selection and submission through
+one candidate is enough, up to 16. Operate selection and submission through
 ordinary separate requests between arm and status/finish. Input interruptions
 leave the watch armed. Finish requires a currently stopped owned candidate,
 cleans only its breakpoints and delegates to the normal capture, which retains
 inputs, return and continuation and releases their corresponding facts. Cancel
 explicitly with `op:"cancel"`; status and cancellation never resume the guest.
-A failed finish retains its phase rather than silently retrying. New controllers
-provide the builtin; older retained controllers can import the module's ACTIONS
-adapter once without restarting the guest.
+Inspect the phase after a failed finish. Use the built-in verb on Rust-DOS.
+Older DOSBox-X controllers can import the `z_capture_watch.ACTIONS` adapter
+once without restarting the guest.
 
 A formal operation goal can guide the research behind the harness:
 
@@ -503,6 +650,32 @@ Give a dependent worker that action recipe, its question, relevant guide claim
 or field candidates, required output and next consumer. Publish the action as
 soon as it works; the worker need not read the failed probes or wait for the
 underlying input mechanism to be fully recovered.
+
+## Map several controls in one pass
+
+**Goal:** a table showing which code each unknown control reaches. Explaining what
+that code does can wait.
+
+| Do | You should see | If not |
+| --- | --- | --- |
+| On a disposable guest, save a baseline with no key or button held | The starting screen | Release the input and save again |
+| Set breakpoints on all candidate handlers, branches or state writes | Each one listed as set | The backend has a limit: note which are missing |
+| Send **one** control once | One or more stops, in order | Write "no hit among the sites set". Other paths may exist |
+| Write down the control, the sites hit and the values there | One row in your notes | Keep these notes outside the guest |
+| Restore the baseline and check the screen, then set the breakpoints again | The same starting screen | Files the guest changed are not restored: use a fresh copy |
+| Repeat with the next control | A new row | |
+
+**How to read the table**
+
+- Two controls reach one site with different values: a shared dispatcher. Keep both
+  values. What each does is still open.
+- A control writes a value and nothing else is hit: find later what reads it.
+
+**Done when:** every control has a row, including those with no hit.
+
+**Rule to keep:** stopping at the first hit hides everything after it. Continue from
+each hit when a longer path matters. This recipe has not been measured against
+testing controls one at a time.
 
 ## Batch a HUD experiment
 

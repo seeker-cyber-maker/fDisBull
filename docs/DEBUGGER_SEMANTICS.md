@@ -20,6 +20,17 @@ unknown (`null`); `registers_stage` follows the native boundary. A timeout does
 not prove that an instruction or access never occurs. Unsupported operations
 continue to fail explicitly; inspect capabilities before choosing a route.
 
+On DOSBox-X and Rust-DOS, a run with `stop_on_hook=true` can return
+`outcome="hook"` after the hook has edited the paused CPU. An execution
+breakpoint remains the trigger. Its original address is the causing
+instruction, even when a redirect leaves a different instruction pending.
+For a hook stop, `resume_pc` and `after_hooks_pc` report the final observed
+CPU location. Consult `hook_hits` for the original stops and the actions
+taken. If the run instead continued to a process exit, the restored
+parent's PC cannot establish where the exited program would resume.
+The [saved script test](../tests/test_rust_dos_portable_hook.py) inspects
+a pending store before stepping once.
+
 Starting with the 0.26 candidate, DOS data stops use
 `registers_stage="after-access"` and `instruction_completed=null`. Earlier
 versions reported completed unconditionally. A repeated string instruction can

@@ -21,6 +21,7 @@ import sys
 import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
 from execution_identity import canonical_uuid, execution_identity, validate_boat_receipt_identity
+import package_contract
 import xml.etree.ElementTree as ET
 
 JOBS = {"ordinary": "test-and-package", "stable": "native-debugger-stable",
@@ -33,7 +34,7 @@ JUNIT = {"ordinary": ['artifacts/ordinary/tests.xml', 'artifacts/ordinary/requir
 def read(path):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 2 * 1024 * 1024:
         raise ValueError(f"Missing or invalid receipt: {path}")
-    value = json.loads(path.read_text())
+    value = package_contract.loads(path.read_bytes())
     if not isinstance(value, dict):
         raise ValueError(f"Invalid receipt object: {path}")
     return value
@@ -225,7 +226,7 @@ def verify_local_unified_preparation(root, source_commit, run_id, canonical_job_
     if (receipt.get('runtime_inputs') != list(checked['inputs'].values())
         or receipt.get('resource_receipts') != list(checked['resource_receipts'].values())
         or receipt.get('firmware') != checked['firmware']
-        or receipt.get('artifacts') != [checked['tested_wheel'], *checked['inputs'].values()]
+        or receipt.get('artifacts') != [checked['tested_wheel'], checked['tested_shared_wheel'], *checked['inputs'].values()]
         or receipt.get('backend_identity') != read(local_path(root, checked['backend_identity']['path']))):
         raise ValueError('Unified acceptance receipt does not match prepared runtime')
     windows = module.required_windows_cases(root, checked)
@@ -245,7 +246,7 @@ def passing_junit(path, *, native=False):
 
 CHAT_CHECKS = frozenset({'dos_screenshot','dos_keyboard','dos_restore','pe_breakpoint','pe_memory',
     'pe_screenshot','pe_click','pe_trace','pe_restore','solver_counterexample','solver_equivalence',
-    'player_save','player_resume','skill_fdisbull','skill_gamefaqs'})
+    'player_save','player_resume','skill_fdisbull','skill_gamefaqs','cli_import','cli_analyze','cli_restart'})
 
 
 def verify_chat_consumer(root, source_commit, local_run_id, other_jobs, package_artifacts, origin, boat):
@@ -271,7 +272,7 @@ def verify_chat_consumer(root, source_commit, local_run_id, other_jobs, package_
         or receipt.get('execution_origin') != origin or receipt.get('local_run_id') != local_run_id
         or receipt.get('source_access') != 'absent' or receipt.get('source_check') != 'artifact-and-host-clone'):
         raise ValueError('Chat consumer receipt source or run mismatch')
-    for observed, expected_id, name in ((process,job_id,'chat-native-consumer'),(producer,producer_id,'chat-native-prepare')):
+    for observed, expected_id, name in ((process,job_id,'native-chat-consumer'),(producer,producer_id,'native-chat-prepare')):
         if (observed.get('execution_origin') != origin or observed.get('local_run_id') != local_run_id
             or observed.get('local_job_id') != expected_id or observed.get('job_name') != name
             or observed.get('source_commit') != source_commit or observed.get('termination') != 'exited'
@@ -319,7 +320,7 @@ def verify_chat_consumer(root, source_commit, local_run_id, other_jobs, package_
         if not re.fullmatch(r'[0-9a-f]{64}', str(result.get(name, ''))):
             raise ValueError('Chat screenshot identity missing')
     runtime = result.get('runtime_sha256')
-    if not isinstance(runtime, dict) or set(runtime) != {'dos','wine'} or any(not re.fullmatch(r'[0-9a-f]{64}', str(x)) for x in runtime.values()):
+    if not isinstance(runtime, dict) or set(runtime) != {'dos','wine','windows'} or any(not re.fullmatch(r'[0-9a-f]{64}', str(x)) for x in runtime.values()):
         raise ValueError('Chat prepared runtime identity missing')
     with zipfile.ZipFile(local_path(root, archive['path'])) as zipped:
         members = [i for i in zipped.infolist() if i.filename == 'fdisbull-chat-offline/MANIFEST.json']
@@ -328,16 +329,12 @@ def verify_chat_consumer(root, source_commit, local_run_id, other_jobs, package_
         data = zipped.read(members[0])
     if hashlib.sha256(data).hexdigest() != result.get('manifest_sha256'):
         raise ValueError('Chat manifest differs from consumer evidence')
-    manifest = json.loads(data)
+    manifest = package_contract.loads(data)
     if manifest.get('identities', {}).get('source_commit') != source_commit or manifest.get('identities', {}).get('test_source_commit') != source_commit:
         raise ValueError('Chat manifest source identity mismatch')
-    wheels = manifest.get('wheel_artifacts')
-    if not isinstance(wheels, list): raise ValueError('Chat wheel identities missing')
-    for kind in ('core','player'):
-        expected = package_artifacts[kind]
-        matches = [w for w in wheels if isinstance(w, dict) and w.get('name') == expected['name']]
-        if len(matches) != 1 or matches[0] != {'name':expected['name'],'sha256':expected['sha256'],'size':expected['size_bytes']}:
-            raise ValueError('Chat wheel differs from ordinary package: ' + kind)
+    if manifest['identities'].get('version') != package_contract.VERSION:
+        raise ValueError('Chat manifest version mismatch')
+    package_contract.check_kit_wheels(manifest.get('wheel_artifacts'), package_artifacts)
     return {'receipt':identity(root, receipt_path),'process_receipt':identity(root,process_path),
             'producer_process_receipt':identity(root,producer_path),'preparation_receipt':identity(root,prepare_path),'archive':archive,'verifier':verification,
             'local_job_id':job_id,'producer_job_id':producer_id}
@@ -433,24 +430,40 @@ def validate(root, source_commit, pipeline_id=None, *, local_run_id=None, legacy
             results[job]['build_provenance'] = reuse
         if local_run_id is not None:
             results[job]['process_receipt'] = identity(root, str(process_path.relative_to(root)))
-            if profile == 'unified':
-                unified_receipt, unified_process = receipt, process
+        if profile == 'unified':
+            unified_receipt, unified_process = receipt, process
     payload = read(root / 'artifacts/receipts/package-payloads.json')
-    if payload.get('source_commit') != source_commit or payload.get('tracked_worktree_dirty') is not False:
-        raise ValueError("Package inventory is absent, dirty or from another commit")
-    package_artifacts = payload.get('artifacts', {})
-    if set(package_artifacts) != {'core', 'player', 'sdist', 'tool'}:
-        raise ValueError("Package inventory lacks an artifact kind")
-    ordinary = {item['path']: item for item in results['test-and-package']['artifacts']}
+    package_artifacts = package_contract.validate(payload, source_commit)
+    ordinary_items = results['test-and-package']['artifacts']
+    if not isinstance(ordinary_items, list) or len(ordinary_items) != len(package_contract.ROLES):
+        raise ValueError("Ordinary job must export exactly the five package artifacts")
+    ordinary = {}
+    for item in ordinary_items:
+        if not isinstance(item, dict) or not isinstance(item.get('path'), str) or type(item.get('size')) is not int or item['path'] in ordinary:
+            raise ValueError("Duplicate or invalid ordinary package artifact")
+        ordinary[item['path']] = item
+    expected_paths = {'dist/' + item['name'] for item in package_artifacts.values()}
+    if set(ordinary) != expected_paths:
+        raise ValueError("Ordinary job package artifacts do not match the package inventory")
     for item in package_artifacts.values():
         p = 'dist/' + item['name']
         if ordinary.get(p) != {"path": p, "sha256": item['sha256'], "size": item['size_bytes']}:
             raise ValueError(f"Package inventory and ordinary job disagree: {p}")
-    core = package_artifacts['core']
     tested = results['native-unified']['artifacts']
-    if (not tested or (local_run_id is None and len(tested) != 1)
-        or (tested[0]['sha256'], tested[0]['size']) != (core['sha256'], core['size_bytes'])):
-        raise ValueError("The installed-wheel native acceptance did not test the ordinary core wheel")
+    if len(tested) < 2 or (local_run_id is None and len(tested) != 2):
+        raise ValueError("The installed-wheel native acceptance requires the core and shared wheels")
+    for observed, kind, identity_key in zip(tested[:2], ('core', 'shared'), ('wheel', 'shared_wheel')):
+        expected = package_artifacts[kind]
+        if (PurePosixPath(observed['path']).name, observed['sha256'], observed['size']) != (
+            expected['name'], expected['sha256'], expected['size_bytes']
+        ):
+            raise ValueError(f"The installed-wheel native acceptance did not test the ordinary {kind} wheel")
+        reference = unified_receipt['backend_identity'].get(identity_key)
+        if not isinstance(reference, dict) or (reference.get('sha256'), reference.get('size')) != (observed['sha256'], observed['size']):
+            raise ValueError(f"The native backend identity does not match the tested {kind} wheel")
+    package_contract.verify_wheels(
+        package_artifacts,
+        {role: root / 'dist' / package_artifacts[role]['name'] for role in package_contract.WHEELS})
     if local_run_id is not None:
         results['native-unified']['preparation'] = verify_local_unified_preparation(
             root, source_commit, local_run_id, job_ids, unified_receipt, unified_process, origin, boat)
@@ -472,8 +485,20 @@ def validate(root, source_commit, pipeline_id=None, *, local_run_id=None, legacy
 
 def write_ordinary(root):
     payload = read(root / 'artifacts/receipts/package-payloads.json')
-    if payload.get('source_commit') != os.environ['CI_COMMIT_SHA'] or payload.get('tracked_worktree_dirty') is not False:
-        raise ValueError("Cannot certify dirty or wrong-source package inventory")
+    try:
+        package_artifacts = package_contract.validate(payload, os.environ['CI_COMMIT_SHA'])
+    except ValueError as exc:
+        raise ValueError("Cannot certify dirty or wrong-source package inventory") from exc
+    observed = []
+    for role in package_contract.ROLES:
+        package = package_artifacts[role]
+        item = identity(root, 'dist/' + package['name'])
+        if (item['sha256'], item['size']) != (package['sha256'], package['size_bytes']):
+            raise ValueError('Ordinary artifact bytes disagree with the receipt: ' + role)
+        observed.append(item)
+    package_contract.verify_wheels(
+        package_artifacts,
+        {role: root / 'dist' / package_artifacts[role]['name'] for role in package_contract.WHEELS})
     passing_junit(root / 'artifacts/ordinary/tests.xml')
     required = passing_junit(root / 'artifacts/ordinary/required-contracts.xml', native=True)
     if required['tests'] != 26:
@@ -483,7 +508,7 @@ def write_ordinary(root):
             "node_version": subprocess.check_output(['node', '--version'], text=True).strip(),
             "test_results": [identity(root, 'artifacts/ordinary/tests.xml'),
                               identity(root, 'artifacts/ordinary/required-contracts.xml')],
-            "artifacts": [identity(root, 'dist/' + v['name']) for v in payload['artifacts'].values()]}
+            "artifacts": observed}
 
 
 def main():

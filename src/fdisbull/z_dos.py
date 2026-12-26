@@ -57,6 +57,27 @@ def _delete_owned_temporary_breakpoint(session, breakpoint_id):
         return {'breakpoint_id': breakpoint_id, 'already_absent': True}
 
 
+def _observed_selectors(observations):
+    """Group hypotheses from protected-mode register rows in observation order."""
+    candidates = {}
+    for observation in observations:
+        try:
+            selector = int(observation['cs'], 16)
+            flags = int(observation['flags'], 16)
+            ip = int(observation['ip'], 16)
+        except (TypeError, ValueError):
+            continue
+        if observation['cpu_mode'] != 'protected' or flags & 0x20000 or not 0 < selector <= 65535:
+            continue
+        candidate = candidates.setdefault(selector, {'selector': hex(selector), 'observation_indices': [],
+                                                     'observed_ips': [], 'qualified': False,
+                                                     'basis': 'Observed with protected mode and VM flag clear; role and descriptor base remain unknown.'})
+        candidate['observation_indices'].append(observation['index'])
+        if hex(ip) not in candidate['observed_ips']:
+            candidate['observed_ips'].append(hex(ip))
+    return list(candidates.values())
+
+
 def sample_execution_contexts(session, probes=12, guest_ms=1, timeout_ms=5000, *, linear_bytes=0):
     """Observe short normal-speed intervals without guessing a call-safe selector.
 
@@ -174,23 +195,7 @@ def sample_execution_contexts(session, probes=12, guest_ms=1, timeout_ms=5000, *
                         break
                     if not observed:
                         break
-    candidates = {}
-    for observation in result['observations']:
-        try:
-            selector = int(observation['cs'], 16)
-            flags = int(observation['flags'], 16)
-            ip = int(observation['ip'], 16)
-        except (TypeError, ValueError):
-            continue
-        if observation['cpu_mode'] != 'protected' or flags & 0x20000 or not 0 < selector <= 65535:
-            continue
-        candidate = candidates.setdefault(selector, {'selector': hex(selector), 'observation_indices': [],
-                                                     'observed_ips': [], 'qualified': False,
-                                                     'basis': 'Observed with protected mode and VM flag clear; role and descriptor base remain unknown.'})
-        candidate['observation_indices'].append(observation['index'])
-        if hex(ip) not in candidate['observed_ips']:
-            candidate['observed_ips'].append(hex(ip))
-    result['selector_candidates'] = list(candidates.values())
+    result['selector_candidates'] = _observed_selectors(result['observations'])
     result['elapsed_ms'] = round((time.monotonic()-started)*1000, 3)
     if result['elapsed_ms'] >= timeout_ms and result['status'] == 'sampled':
         result['status'] = 'deadline'

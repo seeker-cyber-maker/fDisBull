@@ -4,12 +4,22 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import tomllib
 import zipfile
 
 import pytest
 
 
 REQUIRED_SOURCE_FILES = (
+    "packages/fdisbull-core/pyproject.toml",
+    "packages/fdisbull-core/MANIFEST.in",
+    "packages/fdisbull-core/README.md",
+    "packages/fdisbull-core/PROVENANCE.json",
+    "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+    "packages/fdisbull-core/src/fdisbull_core/memory_search.py",
+    "packages/fdisbull-core/src/fdisbull_core/pipe_rpc.py",
+    "packages/fdisbull-core/src/fdisbull_core/agi_scene.py",
+    "packages/fdisbull-core/src/fdisbull_core/agi_view.py",
     ".gitlab-ci.yml",
     ".github/workflows/ovh-bootstrap.yml",
     ".github/workflows/ci.yml",
@@ -36,15 +46,16 @@ REQUIRED_SOURCE_FILES = (
     "player/fdisbull_player/game_intents.py",
     "player/fdisbull_player/intent_runtime.py",
     "player/fdisbull_player/batch.py",
-    "src/fdisbull/media.py",
+    "src/fdisbull/media.py", "src/fdisbull/shi.py",
     "src/fdisbull/skills/fdisbull-investigate/references/media-modules.md",
-    "tests/test_media_modules.py",
+    "tests/test_media_modules.py", "tests/test_shi.py",
     "src/fdisbull/__init__.py",
     "pyproject.toml",
     "tests/fixtures_formats.py",
     "tests/fixtures_macho.py",
     "tests/fixtures_z_scenes.py",
     "tests/wine_gui_fixture.c",
+    "tests/offline_win16_oracle.c",
     "tests/dosbox_zip_empty_write.cpp",
     "src/fdisbull/wine_guest/agent.c",
     "src/fdisbull/wine_guest/init.sh",
@@ -64,6 +75,12 @@ REQUIRED_SOURCE_FILES = (
     "src/fdisbull/dos_qemu.py",
     "src/fdisbull/dos_runtime.py",
     "src/fdisbull/qemu_machine.py",
+    "native/qemu-display-probe/README.md",
+    "native/qemu-display-probe/source-manifest.json",
+    "native/qemu-display-probe/qemu-10.0.13-fdisbull-display-probe-v1.patch",
+    "native/qemu-vga-configuration/README.md",
+    "native/qemu-vga-configuration/source-manifest.json",
+    "native/qemu-vga-configuration/qemu-10.0.13-fdisbull-vga-configuration-v1.patch",
     "src/fdisbull/gdb_rpc.py",
     "src/fdisbull/guest_assets.py",
     "src/fdisbull/wine_deltas.py",
@@ -78,6 +95,8 @@ REQUIRED_SOURCE_FILES = (
     "src/fdisbull/skills/fdisbull-investigate/references/analysis-approach.md",
     "tests/test_analysis_approach_skill.py",
     "src/fdisbull/skills/fdisbull-investigate/references/recovery-research.md",
+    "src/fdisbull/skills/fdisbull-investigate/references/simulation-experiments.md",
+    "src/fdisbull/skills/fdisbull-investigate/references/code-cues.md",
     "src/fdisbull/skills/fdisbull-investigate/references/semantic-contracts.md",
     "src/fdisbull/skills/fdisbull-investigate/references/formats-and-media.md",
     "src/fdisbull/skills/fdisbull-investigate/references/udl-uil-udc.md",
@@ -109,6 +128,13 @@ SELECTED_DELIVERY_FILES = (
 )
 REQUIRED_SOURCE_FILES += SELECTED_DELIVERY_FILES
 REQUIRED_SOURCE_FILES += ("tests/fixtures/protected_mode_mouse.S",)
+DOS_DEBUGGER_SOURCES = (
+    "tests/fixtures/le_synthetic.asm",
+    "tests/fixtures/near_label.asm",
+    "tests/fixtures/near_orbit.asm",
+    "tests/fixtures/near_tally.asm",
+)
+REQUIRED_SOURCE_FILES += DOS_DEBUGGER_SOURCES
 REQUIRED_SOURCE_FILES += ("src/fdisbull/data/dinopark-e55-terminal.json",)
 UDC_EVIDENCE_FILES = {
     "docs/evidence/udc-2026-10-29/dino.json",
@@ -955,6 +981,25 @@ DESKTOP_EVIDENCE_FILE = "docs/evidence/common-uil-desktop-2026-11-01/verificatio
 
 WINDOWS_RUNTIME_MODULES=('wine_guest/selftest32.c','wine_arch.py','windows_ui.py','win16_debugger.py')
 
+KINT_SOURCE_FILES = (
+    'src/fdisbull/kint6_format.py', 'src/fdisbull/kint6_processor.py',
+    'src/fdisbull/sherlock7_media.py',
+    'src/fdisbull/skills/fdisbull-investigate/references/kint6-sherlock7.md',
+    'tests/test_kint6_format.py', 'tests/test_kint6_processor.py', 'tests/test_sherlock7_media.py',
+    'tests/test_sherlock7_modules.py', 'docs/SHERLOCK7_MEDIA.md',
+    'tests/kint6_vectors.json', 'tests/test_kint6_vectors.py',
+)
+REQUIRED_SOURCE_FILES += KINT_SOURCE_FILES
+
+@pytest.mark.parametrize('required', KINT_SOURCE_FILES)
+def test_distribution_requires_kint_modules_and_specification(tmp_path, required):
+    check = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/check_dist.py'))['check_archive']
+    archive = tmp_path / 'fdisbull-missing-kint.zip'
+    source_archive(archive, tuple(path for path in REQUIRED_SOURCE_FILES if path != required))
+    with pytest.raises(ValueError, match=re.escape(required)):
+        check(archive)
+
+
 WINDOWS_RUNTIME_FILES=tuple('src/fdisbull/'+name for name in WINDOWS_RUNTIME_MODULES)+tuple('tests/'+name for name in (
     'test_wine_pe32.py','test_wine_pe32_state.py','test_wine_guest_bridge.py','test_windows_interfaces.py',
     'test_windows_scenes.py','test_windows_dot_mode.py','test_windows_native.py','test_win16_debugger.py','test_win16_native.py'))
@@ -962,10 +1007,32 @@ WINDOWS_RUNTIME_FILES=tuple('src/fdisbull/'+name for name in WINDOWS_RUNTIME_MOD
 REQUIRED_SOURCE_FILES+=WINDOWS_RUNTIME_FILES
 
 
+RECOVERED_UDC_RESOURCES = runpy.run_path(
+    str(Path(__file__).resolve().parents[1] / 'scripts/check_dist.py')
+)['REQUIRED_RECOVERED_UDC_RESOURCES']
+REQUIRED_SOURCE_FILES += tuple(
+    'src/fdisbull/' + name for name in sorted(RECOVERED_UDC_RESOURCES)
+    if 'src/fdisbull/' + name not in REQUIRED_SOURCE_FILES
+)
+
+
 def source_archive(path, files=REQUIRED_SOURCE_FILES):
     with zipfile.ZipFile(path, "w") as output:
         for required in files:
             output.writestr("fdisbull-test/" + required, "")
+
+
+@pytest.mark.parametrize("missing", DOS_DEBUGGER_SOURCES)
+def test_dos_debugger_fixtures_ship_with_their_rebuild_tests(tmp_path, missing):
+    root = Path(__file__).resolve().parents[1]
+    assert "include " + missing in (root / "MANIFEST.in").read_text().splitlines()
+    release_files = runpy.run_path(str(root / "scripts/build_release.py"))["release_files"]
+    assert root / missing in release_files(root)
+    archive = tmp_path / "fdisbull-test-tool.zip"
+    source_archive(archive, tuple(name for name in REQUIRED_SOURCE_FILES if name != missing))
+    check = runpy.run_path(str(root / "scripts/check_dist.py"))["check_archive"]
+    with pytest.raises(ValueError, match=re.escape(missing)):
+        check(archive)
 
 
 @pytest.mark.parametrize("missing", sorted(SCUMMVM_EVIDENCE_FILES))
@@ -1189,8 +1256,8 @@ def test_distribution_check_requires_runtime_navigation_reference(tmp_path):
         "src/fdisbull/skills/fdisbull-investigate/references/semantic-contracts.md",
         "src/fdisbull/skills/fdisbull-investigate/references/formats-and-media.md",
         "src/fdisbull/skills/fdisbull-investigate/references/media-modules.md",
-        "src/fdisbull/media.py",
-        "tests/test_media_modules.py",
+        "src/fdisbull/media.py", "src/fdisbull/shi.py",
+        "tests/test_media_modules.py", "tests/test_shi.py",
     ],
 )
 def test_distribution_check_requires_agent_onboarding_resources(tmp_path, required):
@@ -1341,6 +1408,57 @@ def test_desktop_release_evidence_selector_excludes_unreviewed_receipts(tmp_path
     )
 
 
+def _application_wheel_metadata():
+    """Use the two selected source projects independently of the guard."""
+    root = Path(__file__).resolve().parents[1]
+    with (root / 'pyproject.toml').open('rb') as stream:
+        project = tomllib.load(stream)['project']
+    with (root / 'packages/fdisbull-core/pyproject.toml').open('rb') as stream:
+        version = tomllib.load(stream)['project']['version']
+    assert project['dependencies'].count(f'fdisbull-core=={version}') == 1
+    name = project['name']
+    product_version = project['version']
+    lines = [
+        'Metadata-Version: 2.1',
+        f'Name: {name}',
+        f'Version: {product_version}',
+        f'Requires-Dist: fdisbull-core=={version}',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+def _write_archive_members(output, members, metadata=''):
+    for member in sorted(members):
+        output.writestr(
+            member,
+            metadata if member.endswith('.dist-info/METADATA') else '',
+        )
+
+
+@pytest.mark.parametrize(
+    ('metadata', 'message'),
+    [(None, 'missing METADATA'), ('', 'wrong Name')],
+    ids=['missing', 'empty'],
+)
+def test_application_wheel_requires_metadata(tmp_path, metadata, message):
+    check = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / 'scripts/check_dist.py')
+    )['check_archive']
+    members = {
+        path.removeprefix('src/')
+        for path in REQUIRED_SOURCE_FILES
+        if path.startswith('src/fdisbull/')
+    }
+    members.add('fdisbull-0.dist-info/WHEEL')
+    if metadata is not None:
+        members.add('fdisbull-0.dist-info/METADATA')
+    archive = tmp_path / 'fdisbull-metadata.whl'
+    with zipfile.ZipFile(archive, 'w') as output:
+        _write_archive_members(output, members, metadata or '')
+    with pytest.raises(ValueError, match=message):
+        check(archive)
+
+
 @pytest.mark.parametrize("kind", ["source", "wheel"])
 def test_distribution_check_requires_macos_swift_capture(tmp_path, kind):
     check = runpy.run_path(
@@ -1359,15 +1477,14 @@ def test_distribution_check_requires_macos_swift_capture(tmp_path, kind):
         members.add("fdisbull-0.dist-info/METADATA")
         required = "fdisbull/" + resource
     archive = tmp_path / (
-        "fdisbull-macos.whl" if kind == "wheel" else "fdisbull-macos.zip"
+        'fdisbull-macos.whl' if kind == 'wheel' else 'fdisbull-macos.zip'
     )
-    with zipfile.ZipFile(archive, "w") as output:
-        for member in sorted(members):
-            output.writestr(member, "")
+    metadata = _application_wheel_metadata() if kind == 'wheel' else ''
+    with zipfile.ZipFile(archive, 'w') as output:
+        _write_archive_members(output, members, metadata)
     assert check(archive) == len(members)
-    with zipfile.ZipFile(archive, "w") as output:
-        for member in sorted(members - {required}):
-            output.writestr(member, "")
+    with zipfile.ZipFile(archive, 'w') as output:
+        _write_archive_members(output, members - {required}, metadata)
     with pytest.raises(ValueError, match=re.escape(resource)):
         check(archive)
 
@@ -1390,15 +1507,14 @@ def test_distribution_check_requires_dinopark_terminal_resource(tmp_path, kind):
         members.add("fdisbull-0.dist-info/METADATA")
         required = "fdisbull/" + resource
     archive = tmp_path / (
-        "fdisbull-resource.whl" if kind == "wheel" else "fdisbull-resource.zip"
+        'fdisbull-resource.whl' if kind == 'wheel' else 'fdisbull-resource.zip'
     )
-    with zipfile.ZipFile(archive, "w") as output:
-        for member in sorted(members):
-            output.writestr(member, "")
+    metadata = _application_wheel_metadata() if kind == 'wheel' else ''
+    with zipfile.ZipFile(archive, 'w') as output:
+        _write_archive_members(output, members, metadata)
     assert check(archive) == len(members)
-    with zipfile.ZipFile(archive, "w") as output:
-        for member in sorted(members - {required}):
-            output.writestr(member, "")
+    with zipfile.ZipFile(archive, 'w') as output:
+        _write_archive_members(output, members - {required}, metadata)
     with pytest.raises(ValueError, match=re.escape(resource)):
         check(archive)
 
@@ -1449,10 +1565,14 @@ def test_selected_delivery_inventory_detects_omission_and_changed_bytes(tmp_path
     source = {
         "src/fdisbull/__init__.py": b"core",
         "player/fdisbull_player/__init__.py": b"player",
+        "packages/fdisbull-core/src/fdisbull_core/__init__.py": b"shared",
     }
     delivery = SELECTED_DELIVERY_FILES + tuple(sorted(SCUMMVM_EVIDENCE_FILES))
     for name in delivery:
         source[name] = ("authored source receipt: " + name).encode()
+    projects = ('pyproject.toml', 'player/pyproject.toml')
+    for name in projects:
+        source[name] = (Path(__file__).resolve().parents[1] / name).read_bytes()
     for name, data in source.items():
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1463,15 +1583,29 @@ def test_selected_delivery_inventory_detects_omission_and_changed_bytes(tmp_path
     assert inventory == source
     archive = {"fdisbull-test/" + name: data for name, data in source.items()}
     gate["check_payload"](inventory, archive, kind)
-    for name in delivery:
+    for name in delivery + projects:
         damaged = dict(archive)
-        member = "fdisbull-test/" + name
-        if damage == "missing":
+        member = 'fdisbull-test/' + name
+        if damage == 'missing':
             del damaged[member]
         else:
-            damaged[member] = b"modified after source inventory"
+            damaged[member] = b'modified after source inventory'
         with pytest.raises(ValueError, match=re.escape(name)):
-            gate["check_payload"](inventory, damaged, kind)
+            gate['check_payload'](inventory, damaged, kind)
+    if damage == 'changed':
+        member = 'fdisbull-test/pyproject.toml'
+        root_project = source['pyproject.toml']
+        pin = re.search(rb'fdisbull-core==[A-Za-z0-9.!+-]+', root_project)
+        assert pin is not None
+        for payload in (
+            root_project.replace(pin.group(), b'fdisbull-core==0.0.0'),
+            root_project.replace(b'[project]', b'[project]  # changed', 1),
+        ):
+            assert payload != root_project
+            damaged = dict(archive)
+            damaged[member] = payload
+            with pytest.raises(ValueError, match=re.escape('pyproject.toml')):
+                gate['check_payload'](inventory, damaged, kind)
 
 
 @pytest.mark.parametrize('kind', ['source', 'wheel'])
@@ -1488,12 +1622,52 @@ def test_distribution_check_requires_source_concepts_reference(tmp_path, kind):
         required = 'fdisbull/' + resource
     suffix = '.whl' if kind == 'wheel' else '.zip'
     archive = tmp_path / ('fdisbull-resource' + suffix)
+    metadata = _application_wheel_metadata() if kind == 'wheel' else ''
     with zipfile.ZipFile(archive, 'w') as output:
-        for member in sorted(members):
-            output.writestr(member, '')
+        _write_archive_members(output, members, metadata)
     assert check(archive) == len(members)
     with zipfile.ZipFile(archive, 'w') as output:
-        for member in sorted(members - {required}):
-            output.writestr(member, '')
+        _write_archive_members(output, members - {required}, metadata)
     with pytest.raises(ValueError, match=re.escape(resource)):
         check(archive)
+
+
+def test_authored_windows_source_contracts_include_both_fixtures(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    win16 = "tests/offline_win16_oracle.c"
+    pe32 = "src/fdisbull/wine_guest/selftest32.c"
+    build = runpy.run_path(str(root / "scripts/build_release.py"))
+    selected = {path.relative_to(root).as_posix() for path in build["release_files"](root)}
+    assert {win16, pe32} <= selected
+    manifest = (root / "MANIFEST.in").read_text().splitlines()
+    assert "include " + win16 in manifest
+    assert "recursive-include src/fdisbull *.py *.c *.sh" in manifest
+    checker = runpy.run_path(str(root / "scripts/check_dist.py"))
+    assert win16 in checker["REQUIRED_TEST_HELPERS"]
+    assert "wine_guest/selftest32.c" in checker["REQUIRED_PE_RESOURCES"]
+    for missing in (win16, pe32):
+        archive = tmp_path / ("missing-" + Path(missing).name + ".zip")
+        source_archive(archive, tuple(item for item in REQUIRED_SOURCE_FILES if item != missing))
+        with pytest.raises(ValueError, match=re.escape(missing)):
+            checker["check_archive"](archive)
+
+
+@pytest.mark.parametrize('resource', ['dos_udc.py','dos_mz_udc.py','zmachine_udc.py',
+    'uil_record.py','llvm_scalar_pilot.py','influence_pilot.py','dcc_asm_c.py',
+    'ghidra_asm_c.py','reko_asm_c.py','data/FdisbullGhidraAsmC.txt',
+    'shadowrun_snes_dialogue.py','game_sources/shadowrun_snes_transition.c'])
+def test_source_package_requires_recovered_compiler_seams(tmp_path, resource):
+    checker = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/check_dist.py'))
+    archive = tmp_path / 'fdisbull-recovered-source.zip'
+    missing = 'src/fdisbull/' + resource
+    source_archive(archive, tuple(p for p in REQUIRED_SOURCE_FILES if p != missing))
+    with pytest.raises(ValueError, match=re.escape(missing)):
+        checker['check_archive'](archive)
+
+
+def test_tool_zip_selects_all_tracked_runtime_and_test_support():
+    root = Path(__file__).resolve().parents[1]
+    build = runpy.run_path(str(root / "scripts/build_release.py"))
+    gate = runpy.run_path(str(root / "scripts/check_package_payloads.py"))
+    selected = {path.relative_to(root).as_posix() for path in build["release_files"](root)}
+    assert set(gate["tracked_payload"](root)) <= selected

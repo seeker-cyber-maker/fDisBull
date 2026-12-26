@@ -9,7 +9,7 @@ import hashlib
 import json
 import time
 
-from .movement import matches, validate_predicate
+from .movement import _action_slice, matches, validate_predicate
 from .runtime_observations import capture_observations, validate_observations
 from .operation_budget import rpc_budget
 
@@ -75,6 +75,15 @@ def validate_travel(plan):
     if len(json.dumps(plan, allow_nan=False).encode()) > 65536:
         raise ValueError('Travel plan exceeds 64 KiB')
     return plan
+
+
+def _write_field(session, field, address, old, new):
+    if getattr(session, 'backend_name', None) == 'rust-dos':
+        session.write_runtime_memory(field['binding'], new.hex(), expected_hex=old.hex(),
+                                     offset=field['offset'])
+    else:
+        session.call('memory.write', {'address': {'space': 'linear', 'offset': f'0x{address:08X}'},
+            'expected_sha256': hashlib.sha256(old).hexdigest(), 'data_base64': base64.b64encode(new).decode()})
 
 
 class AssistedTravelSessionMixin:
@@ -158,8 +167,7 @@ class AssistedTravelSessionMixin:
                 record = {'field': edit, 'before_hex': raw.hex(), 'expected_after_hex': data.hex(),
                           'write_outcome': 'unknown', 'verified': False}
                 result['writes'].append(record)
-                self.call('memory.write', {'address': {'space': 'linear', 'offset': f'0x{address:08X}'},
-                    'expected_sha256': hashlib.sha256(raw).hexdigest(), 'data_base64': base64.b64encode(data).decode()})
+                _write_field(self, edit, address, raw, data)
                 record['write_outcome'] = 'acknowledged'
                 actual = self.runtime_memory(edit['binding'], offset=edit['offset'], length=len(data))
                 record.update(after_hex=actual['hex'], verified=actual['hex'] == data.hex())
@@ -179,7 +187,7 @@ class AssistedTravelSessionMixin:
                 remaining = timeout_ms - int((time.monotonic() - started) * 1000)
                 guest_remaining = plan['guest_ms'] - result['guest_elapsed_ms']
                 if remaining <= 0 or guest_remaining <= 0: raise TimeoutError('Travel budget expired')
-                stop = self.run(guest_ms=min(plan['slice_ms'], guest_remaining), timeout_ms=remaining,
+                stop = _action_slice(self, guest_ms=min(plan['slice_ms'], guest_remaining), timeout_ms=remaining,
                                 fast_forward=True, stop_on_hook=True)
                 result['runs'].append(stop); result['guest_elapsed_ms'] += stop.get('guest_elapsed_ms', 0)
                 if stop.get('outcome') != 'guest_time' or stop.get('hook_hits'):

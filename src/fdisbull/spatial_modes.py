@@ -4,11 +4,12 @@ A map checker and assisted plan builder are supplied by the caller at their
 stable integration seams. They do not execute an action on the guest's behalf.
 """
 from copy import deepcopy
-import base64
+import math
 import hashlib
 import time
 
-from .movement import matches, validate_predicate
+from .movement import _action_slice, matches, validate_predicate
+from .assisted_travel import _write_field
 from .runtime_observations import capture_observations, validate_observations
 from .keyboard_input import validate_keyboard
 
@@ -204,8 +205,7 @@ class SpatialActionHandle:
                     # backend operation and needs a guarded restoration attempt.
                     record={'guard':deepcopy(guard),'address':item['address'],'write_outcome':'unknown','restored':False}
                     resource_patches.append(record); result['guards'].append(record)
-                    self.session.call('memory.write',{'address':{'space':'linear','offset':f"0x{item['address']:08X}"},
-                        'expected_sha256':hashlib.sha256(old).hexdigest(),'data_base64':base64.b64encode(new).decode()})
+                    _write_field(self.session, guard, item['address'], old, new)
                     record['write_outcome']='acknowledged'
                     actual=self.session.runtime_memory(guard['binding'],offset=offset,length=6)
                     if bytes.fromhex(actual['hex'])!=new: raise ValueError('Resource guard write readback differs')
@@ -220,13 +220,15 @@ class SpatialActionHandle:
                 nonlocal elapsed
                 remaining=timeout_ms-int((time.monotonic()-start)*1000)
                 if remaining<=0 or elapsed>=d['guest_ms']: raise TimeoutError('Action budget expired')
-                stop=self.session.run(guest_ms=min(d['slice_ms'],d['guest_ms']-elapsed),timeout_ms=remaining,fast_forward=True,stop_on_hook=True)
+                stop=_action_slice(self.session, guest_ms=min(d['slice_ms'],d['guest_ms']-elapsed),timeout_ms=remaining,fast_forward=True,stop_on_hook=True)
                 result['runs'].append(stop)
                 if stop.get('outcome')!='guest_time' or stop.get('hook_hits'):
                     result.update(status='stopped',stop=stop)
                     return None
                 delta=stop.get('guest_elapsed_ms')
-                if type(delta) is not int or delta<=0: raise ValueError('Guest time did not advance')
+                fractional = (getattr(self.session,'backend_name',None)=='rust-dos'
+                              and type(delta) is float and math.isfinite(delta))
+                if (type(delta) is not int and not fractional) or delta<=0: raise ValueError('Guest time did not advance')
                 elapsed+=delta; result['guest_elapsed_ms']=elapsed
                 if elapsed>d['guest_ms'] or (time.monotonic()-start)*1000>=timeout_ms: raise TimeoutError('Action budget expired')
                 after=observe(); result['after']=after
@@ -265,8 +267,7 @@ class SpatialActionHandle:
                 try:
                     current=bytes.fromhex(self.session.runtime_memory(guard['binding'],offset=guard['offset'],length=6)['hex'])
                     if current==new:
-                        self.session.call('memory.write',{'address':{'space':'linear','offset':f"0x{record['address']:08X}"},
-                            'expected_sha256':hashlib.sha256(new).hexdigest(),'data_base64':base64.b64encode(old).decode()})
+                        _write_field(self.session, guard, record['address'], new, old)
                     elif current!=old: raise ValueError('Resource guard bytes changed unexpectedly')
                     actual=bytes.fromhex(self.session.runtime_memory(guard['binding'],offset=guard['offset'],length=6)['hex'])
                     if actual!=old: raise ValueError('Resource guard restoration readback differs')

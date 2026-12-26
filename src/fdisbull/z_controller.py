@@ -20,6 +20,7 @@ import base64
 import inspect
 import json
 import math
+import re
 from pathlib import Path
 import sys
 import threading
@@ -27,13 +28,29 @@ import time
 from types import ModuleType
 import uuid
 
+from .z_rust_requests import NEAR as _NEAR_CALLS
+from .z_vga import LOGICAL_SIZES
+
+
+_SESSION_VERBS = {
+    'session-status': 'Read the owned debugger state and the names of this controller’s checkpoints',
+    'session-keyboard': 'Inspect pending keyboard input and key ownership without advancing the guest',
+    'session-press': 'Submit one physical key or chord at default timing. Run separately and verify the result',
+    'session-click': 'Click a cell on a paused frame with center or dosbox placement. Run separately and check the guest',
+    'session-save': 'Save a guest checkpoint under a name local to this controller',
+    'session-restore': 'Reload a checkpoint from this controller. Host files and authored state stay unchanged',
+}
+
+_FRAME_COMPARISONS = ('native', *(f'{mode}-rgb{bits}' for mode in LOGICAL_SIZES for bits in (6, 8)))
 
 BUILTINS = {
+    **_SESSION_VERBS,
     'list': 'List freshly loaded action contracts',
     'call': 'Explicit raw backend call through the owned session',
     'run': 'Run with an explicit guest-time budget and host deadline',
     'frame': 'Capture a retained frame; optionally export it',
-    'expect-frame': 'Compare a stable rectangle of the stored guest frame with a reference; stop on mismatch',
+    'expect-frame': 'Check a stored rectangle and stop on mismatch. Comparisons include ' + ', '.join(_FRAME_COMPARISONS)
+                    + '. Only text80-rgb6 accepts an optional cursor_band [column,row,first_scanline,last_scanline].',
     'serializer-candidates': 'Extract bounded candidate state bindings from identified x86-32 serializer callers',
     'serializer-discovery': 'Find loaded filename anchors, caller ranges and register ABI candidates without a source mapping',
     'invoke-native': 'Call a signature-checked original flat32 near-return routine at a caller-qualified boundary',
@@ -52,15 +69,71 @@ BUILTINS = {
 }
 MAX_REQUEST_BYTES = 1024 * 1024
 
+_SAVE_INSPECTORS = frozenset({'serializer-candidates', 'serializer-discovery'})
+
+
+def _check_save_request(verb, params, root):
+    """Preflight even nested Rust-DOS steps without starting a RAM capture."""
+    options = dict(params)
+    if type(options.pop('summary', True)) is not bool:
+        raise ValueError('summary must be boolean')
+    candidates = verb == 'serializer-candidates'
+    output = options.pop('output', None if candidates else 'evidence/serializer-discovery.json')
+    if not (candidates and output is None):
+        if (not isinstance(output, (str, Path)) or not str(output).strip()
+                or '\x00' in str(output) or Path(output).name in ('', '..')):
+            raise ValueError('output must name a file')
+        destination = root / output
+        try:
+            if destination.exists() and not destination.is_file():
+                raise ValueError('output must name a file')
+        except OSError as error:
+            raise ValueError('Cannot inspect the output path') from error
+    if candidates:
+        from .serializer_candidates import extract_serializer_candidates as analyze, _candidate_inputs as validate
+        if options.get('address_space', 'linear32') != 'linear32':
+            raise ValueError('Rust-DOS save inspection needs linear32 addresses')
+    else:
+        from .serializer_discovery import discover_serializer_calls as analyze, _discovery_inputs as validate
+        if options.get('code_ranges') is not None and not options['code_ranges']:
+            raise ValueError('code_ranges must select at least one range')
+    bound = inspect.signature(analyze).bind(None, **options)
+    bound.apply_defaults()
+    del bound.arguments['read_bytes']
+    validate(**bound.arguments)
+
+
+class SamplingInterrupted(ValueError):
+    """Leave the guest paused and expose partial results to a composed caller."""
+
+    def __init__(self, samples):
+        self.samples = samples
+        super().__init__(f"Context sampling ended with status {samples['status']}. Inspect the retained stop.")
+
 
 class FrameExpectationError(ValueError):
     """A failed comparison with retained, JSON-ready observation evidence."""
 
     def __init__(self, diagnostic):
         self.diagnostic = diagnostic
+        frame = diagnostic['frame']
         super().__init__(f"frame expectation failed: {diagnostic['reason']}; "
                          f"mean_error={diagnostic['mean_error']}; "
-                         f"frame={diagnostic['frame']['path']}")
+                         f"frame={frame.get('path') or frame.get('artifact')}")
+
+
+class SessionClickError(RuntimeError):
+    """Keep the pre-click image if dispatch ends without a reliable reply."""
+
+    def __init__(self, target, error):
+        self.target = target
+        super().__init__(f'Unconfirmed session click. {error}')
+
+
+class _FrameExportError(RuntimeError):
+    def __init__(self, frame, error):
+        self.frame = frame
+        super().__init__(str(error))
 
 
 def _parameter_contract(function, *, skip=(), skip_first=False):
@@ -164,6 +237,7 @@ class ZContext:
         self.d = session
         self.root = root
         self.state = {}
+        self._session_slots = {}
         self.request_started_ns = None
 
     def invoke(self, verb, **params):
@@ -171,42 +245,231 @@ class ZContext:
         return self._controller._invoke(verb, params)
 
     def call(self, method, params=None):
+        self._controller._require_available('call')
         if not isinstance(method, str) or not method.strip():
             raise ValueError('method must be a nonempty backend method name')
         if params is not None and not isinstance(params, dict):
             raise ValueError('raw call params must be an object')
         if params and 'session_id' in params:
             raise ValueError('the controller supplies its owned session_id')
+        if self._session_backend() == 'rust-dos':
+            from .z_rust_call import call
+            return call(self.d, method, params)
+        if method == 'agent.capabilities' and self._session_backend() == 'dosbox':
+            from .debugger import DebugSession
+
+            if isinstance(self.d, DebugSession):
+                # This is a connection-level query. The regular session
+                # request would add session_id, which DOSBox-X rejects.
+                from copy import deepcopy
+
+                if self.d.closed or params:
+                    raise ValueError('agent.capabilities needs an open session and no arguments')
+                return deepcopy(self.d.rpc.capabilities)
         return self.d.call(method, params)
 
-    def run(self, *, guest_ms, timeout_ms=10000, fast_forward=True, stop_on_hook=False):
-        """Guest time is required; host time and input hold are separate limits."""
+    def _session_backend(self):
+        return getattr(self.d, 'backend_name', None) or getattr(self.d, 'metadata', {}).get('backend', 'dosbox')
+
+    def _session_identity(self, reply):
+        if reply.get('run', self.d.run_id) != self.d.run_id:
+            raise ValueError('Debugger reply belongs to a different run')
+        if 'session_id' in reply and getattr(self.d, 'session_id', reply['session_id']) != reply['session_id']:
+            raise ValueError('Debugger reply belongs to a different session')
+        return {'backend': self._session_backend(), 'run': self.d.run_id}
+
+    def session_status(self):
+        """Preserve each debugger's native state and revision vocabulary."""
+        result = self.d.status()
+        keys = ('version', 'live', 'state', 'session_id', 'state_revision', 'state_seq', 'stop_seq',
+                'paused', 'cpu_mode', 'guest_time_ns')
+        compact = {**self._session_identity(result), 'slots': sorted(self._session_slots),
+                   **{k: result[k] for k in keys if k in result}}
+        if compact['backend'] == 'rust-dos':
+            stop = result.get('stop') or {}
+            if 'reason' in stop:
+                compact['stop_reason'] = stop['reason']
+            activity = result.get('activity') or {}
+            if 'emulated_ns' in activity:
+                compact['guest_time_ns'] = activity['emulated_ns']
+        return compact
+
+    def session_keyboard(self):
+        result = self.d.keyboard_state()
+        keyboard = result['keyboard']
+        keys = ('pending_events', 'owned_keys', 'queued_guest_ms', 'frame_keys')
+        return {**self._session_identity(result), 'keyboard': {k: keyboard[k] for k in keys if k in keyboard}}
+
+    def _check_press(self, key, *, modifiers=()):
+        from .keyboard_input import validate_keyboard
+        validate_keyboard(key=key, modifiers=modifiers)
+        if self._session_backend() == 'rust-dos':
+            from .rust_dos_keyboard import validate_guest_chord
+            validate_guest_chord(key, modifiers)
+
+    def session_press(self, key, *, modifiers=()):
+        self._check_press(key, modifiers=modifiers)
+        result = self.d.keyboard_press(key, modifiers=modifiers)
+        return {**self._session_identity(result), 'key': key, 'modifiers': list(modifiers),
+                **self._input_receipt(result)}
+
+    @staticmethod
+    def _input_receipt(result):
+        keys = ('op', 'queued', 'held', 'delivered', 'pacing', 'accepted', 'delivery',
+                'queued_guest_ms', 'pending_input_events')
+        return {k: result[k] for k in keys if k in result}
+
+    def _check_click(self, x, y, cell_grid, *, button='left', hold_ms=80, placement='center'):
+        from .screenshot_grid import validate_frame_click
+        if cell_grid is None:
+            raise ValueError('session-click requires a cell_grid')
+        validate_frame_click(x, y, backend=self._session_backend(), cell_grid=cell_grid,
+                             button=button, hold_ms=hold_ms, placement=placement)
+
+    def session_click(self, x, y, cell_grid, *, button='left', hold_ms=80, placement='center'):
+        """Measure this guest's screen and submit one click without running it."""
+        self._check_click(x, y, cell_grid, button=button, hold_ms=hold_ms, placement=placement)
+        shot = self._capture_frame(f'click-{time.monotonic_ns()}.png', stationary=True, check_owner=True)
+        if (not isinstance(shot.get('artifact'), str) or not shot['artifact']
+                or not isinstance(shot.get('sha256'), str) or not re.fullmatch(r'[0-9a-f]{64}', shot['sha256'])
+                or 'width' not in shot or 'height' not in shot):
+            raise ValueError('Missing click frame evidence')
+        from .screenshot_grid import click_target
+        px, py, cell = click_target(cell_grid, x, y, shot, placement=placement, backend=self._session_backend())
+        binding = {'mode_id': shot.get('mode_id')}
+        if self._session_backend() == 'rust-dos' or 'frame_id' in shot:
+            binding['frame_id'] = shot.get('frame_id')
+        if any(type(value) is not int or not 0 <= value < (1 << 53) for value in binding.values()):
+            raise ValueError('Missing or invalid click frame identity')
+        target = dict(backend=self._session_backend(), run=self.d.run_id, x=px, y=py, cell=cell, placement=placement,
+                      button=button, hold_ms=hold_ms, frame=shot, frame_phase='before_queued_click')
+        try:
+            result = self.d.click(px, py, button=button, hold_ms=hold_ms, **binding)
+            self._session_identity(result)
+            for key, expected in dict(binding, x=px, y=py, button=button).items():
+                if key in result and (type(result[key]) is not type(expected) or result[key] != expected):
+                    raise ValueError(f'Click receipt disagrees on {key}')
+            if target['backend'] == 'rust-dos':
+                held, delivered = result.get('held'), result.get('delivered')
+                if type(held) is not bool or type(delivered) is not bool or held == delivered:
+                    raise ValueError('Expected a held or delivered click')
+                if held and (type(result.get('op')) is not int or
+                             type(result.get('queued')) is not int or result['queued'] <= 0):
+                    raise ValueError('Missing queued click identity or count')
+            elif result.get('accepted') is not True:
+                raise ValueError('Missing click acceptance')
+        except Exception as error:
+            raise SessionClickError(target, error) from error
+        return dict(target, click=self._input_receipt(result))
+
+    @staticmethod
+    def _check_slot(slot, *, replace=False):
+        if not isinstance(slot, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}', slot):
+            raise ValueError('Use 1..64 ASCII letters, digits, underscores or hyphens for a slot name. '
+                             'Start with a letter or digit.')
+        if type(replace) is not bool:
+            raise ValueError('replace must be boolean')
+
+    def session_save(self, slot, *, replace=False):
+        self._check_slot(slot, replace=replace)
+        if slot in self._session_slots and not replace:
+            raise ValueError('Slot already exists in this controller. Use replace=true to save a new checkpoint')
+        if self._session_backend() == 'rust-dos' and (
+                self.state.get('native_contract_pending') or self.state.get('native_call_pending')):
+            raise ValueError('Do not save an interrupted caller as a recovery point')
+        result = self.d.save_state()
+        owner = self._session_identity(result)
+        artifact, digest = result.get('artifact'), result.get('sha256')
+        if (not isinstance(artifact, str) or not artifact or not isinstance(digest, str)
+                or not re.fullmatch(r'[0-9a-f]{64}', digest)):
+            raise ValueError('Checkpoint is missing its artifact or SHA-256')
+        # Publish the new binding only after the owning session saved it.
+        saved = dict(owner, slot=slot, artifact=artifact, sha256=digest, disk_restore=False)
+        self._session_slots[slot] = self.d, saved
+        return saved.copy()
+
+    def session_restore(self, slot):
+        self._check_slot(slot)
+        if slot not in self._session_slots:
+            raise ValueError('Unknown checkpoint slot in this controller')
+        session, saved = self._session_slots[slot]
+        if self.d is not session or self.d.run_id != saved['run'] or self._session_backend() != saved['backend']:
+            raise ValueError('Checkpoint belongs to another debugger run')
+        if saved['backend'] == 'rust-dos' and self.state.get('native_capture_watch'):
+            from .z_rust_watch import _INACTIVE
+            if self.state['native_capture_watch'].get('phase') not in _INACTIVE:
+                raise ValueError('Cancel the active capture watch before restoring')
+        options = {'expected_sha256': saved['sha256']} if saved['backend'] == 'rust-dos' else {}
+        result = self.d.load_state(saved['artifact'], **options)
+        self._session_identity(result)
+        if result.get('artifact') != saved['artifact'] or result.get('sha256', saved['sha256']) != saved['sha256']:
+            raise ValueError('Debugger returned a different checkpoint artifact')
+        if saved['backend'] == 'rust-dos':
+            # Retain earlier evidence but retire all authority over that
+            # guest. Only a verified load can end a pending frame here.
+            keys = ('native_call_pending', 'native_contract_pending', 'native_capture_pending',
+                    'native_capture_watch', 'native_call_contracts')
+            history = {k: self.state.pop(k) for k in keys if k in self.state}
+            if history:
+                self.state.setdefault('retired_guest_calls', []).append(history)
+        keys = ('breakpoints_cleared', 'input_leases_cleared', 'check_files', 'state_revision', 'state_seq',
+                'framebuffer')
+        return {**saved, 'authored_state_restored': False, **{k: result[k] for k in keys if k in result}}
+
+    @staticmethod
+    def _check_run(*, guest_ms, timeout_ms=10000, fast_forward=True, stop_on_hook=False):
         _bounded(guest_ms, 'guest_ms', 3600000)
         _bounded(timeout_ms, 'timeout_ms', 600000)
         if type(fast_forward) is not bool or type(stop_on_hook) is not bool:
             raise ValueError('fast_forward and stop_on_hook must be boolean')
+
+    def run(self, *, guest_ms, timeout_ms=10000, fast_forward=True, stop_on_hook=False):
+        """Guest time is required. Host time and input hold are separate limits."""
+        self._check_run(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward, stop_on_hook=stop_on_hook)
         result = self.d.run(guest_ms=guest_ms, timeout_ms=timeout_ms,
                             fast_forward=fast_forward, stop_on_hook=stop_on_hook)
         keys = ('outcome', 'timed_out', 'requested_guest_ms', 'guest_elapsed_ms',
                 'host_elapsed_ms', 'fast_forward', 'stop', 'hook_hits')
+        if getattr(self.d, 'backend_name', None) == 'rust-dos':
+            keys += ('guest_start_ns', 'guest_stop_ns', 'guest_boundary_delta_ns',
+                     'fast_forward_requested', 'fast_forward_effective')
         return {key: result[key] for key in keys if key in result}
+
+    def _capture_frame(self, name, *, stationary=False, check_owner=False):
+        screenshot = self.d.screenshot
+        # A screenshot policy can run the guest. Suppress it for an
+        # expectation without changing the policy or retrying a capture.
+        params = {}
+        if stationary and (hasattr(self.d, 'screenshot_hooks') or
+                           'hooks' in inspect.signature(screenshot).parameters):
+            params['hooks'] = False
+        if check_owner and not params:
+            raise ValueError('A click requires stationary frame capture')
+        result = screenshot(name, **params)
+        if check_owner:
+            self._session_identity(result)
+        frame = {key: result[key] for key in ('artifact', 'name', 'sha256') if key in result}
+        metadata = result.get('metadata', {})
+        if check_owner and 'video_mode' in metadata:
+            frame['video_mode'] = metadata['video_mode']
+        frame.update({key: metadata[key] for key in
+                      ('width', 'height', 'frame_id', 'mode_id', 'captured_ticks')
+                      if key in metadata})
+        if params:
+            frame['hooks'] = False
+        return frame
 
     def frame(self, name=None, *, output=None, grid=None, boxes=None):
         if grid is not None and (type(grid) is not int or not 10 <= grid <= 512):
             raise ValueError('grid must be a pixel spacing in 10..512')
         name = name or f'z-frame-{time.monotonic_ns()}.png'
-        result = self.d.screenshot(name)
-        frame = {key: result[key] for key in ('artifact', 'name', 'sha256') if key in result}
-        metadata = result.get('metadata', {})
-        frame.update({key: metadata[key] for key in
-                      ('width', 'height', 'frame_id', 'mode_id', 'captured_ticks')
-                      if key in metadata})
+        frame = self._capture_frame(name)
         if output is not None or grid is not None:
             output = output or f'evidence/{name}'
             destination = Path(output)
             if not destination.is_absolute():
                 destination = self.root / destination
-            self.p.debug_export(result['artifact'], destination)
+            self.p.debug_export(frame['artifact'], destination)
             frame['path'] = str(destination)
             if grid is not None:
                 from .z_capture import coordinate_grid
@@ -216,30 +479,95 @@ class ZContext:
 
     def dos_click(self, x, y, **options):
         """Use the shared DOS helper without copying its target-input mechanics."""
+        self._controller._require_available('call')
+        if self._session_backend() == 'rust-dos':
+            raise ValueError('Use session-click for Rust-DOS mouse input')
         from .z_dos import click_at_dos_mouse_poll
         return click_at_dos_mouse_poll(self.d, x, y, **options)
 
-    def expect_frame(self, reference, box, *, max_mean_error=0):
-        """Check a caller-chosen stable region; do not run, input or infer a scene."""
-        from PIL import Image, ImageChops, ImageStat
-
+    @staticmethod
+    def _check_expectation(reference, box, *, max_mean_error=0, comparison='native', cursor_band=None):
         if (not isinstance(box, (list, tuple)) or len(box) != 4
                 or any(type(value) is not int for value in box)
                 or not 0 <= box[0] < box[2] or not 0 <= box[1] < box[3]):
             raise ValueError('box must be integer [left, top, right, bottom] with positive area')
-        if (type(max_mean_error) not in (int, float) or not math.isfinite(max_mean_error)
-                or not 0 <= max_mean_error <= 255):
+        if (type(max_mean_error) not in (int, float) or not 0 <= max_mean_error <= 255
+                or not math.isfinite(max_mean_error)):
             raise ValueError('max_mean_error must be a finite number in 0..255')
-        reference = Path(reference)
+        if type(comparison) is not str or comparison not in _FRAME_COMPARISONS:
+            raise ValueError('comparison must be one of ' + ', '.join(_FRAME_COMPARISONS))
+        if comparison != 'native' and max_mean_error != 0:
+            raise ValueError('A logical comparison requires max_mean_error=0')
+        if comparison != 'native':
+            width, height = LOGICAL_SIZES[comparison.split('-')[0]]
+            if box[2] > width or box[3] > height:
+                raise ValueError(f'box extends outside the logical {width}×{height} screen')
+        if cursor_band is not None:
+            from .z_vga import cursor_region
+            cursor_region(cursor_band, box, comparison)
+        # An earlier frame step can create this file during playback.
+        return Path(reference)
+
+    def expect_frame(self, reference, box, *, max_mean_error=0, comparison='native', cursor_band=None):
+        """Check a stable rectangle without advancing the guest or sending input."""
+        reference = self._check_expectation(reference, box, max_mean_error=max_mean_error,
+                                            comparison=comparison, cursor_band=cursor_band)
         if not reference.is_absolute():
             reference = self.root / reference
+        stem = f'expect-frame-{time.monotonic_ns()}'
+
+        def capture():
+            shot = self._capture_frame(stem + '.png', stationary=True)
+            destination = self.root / 'evidence' / (stem + '.png')
+            try:
+                self.p.debug_export(shot['artifact'], destination)
+            except (OSError, ValueError, RuntimeError) as error:
+                raise _FrameExportError(shot, error) from error
+            return dict(shot, path=str(destination))
+
+        try:
+            if comparison == 'native':
+                result = self._compare_native(reference, box, max_mean_error, capture)
+            elif comparison.startswith('text80-'):
+                from .z_vga import compare_text80
+                result = compare_text80(reference, box, comparison, capture, cursor_band=cursor_band)
+            elif comparison.startswith('mode13h-'):
+                from .z_vga import compare_mode13h
+                result = compare_mode13h(reference, box, comparison, capture)
+            else:
+                from .z_vga import compare_planar
+                result = compare_planar(reference, box, comparison, capture)
+        except _FrameExportError as error:
+            result = dict(matched=False, reason='export_failed', detail=str(error),
+                          reference=str(reference), comparison=comparison, box=list(box),
+                          frame=error.frame, mean_error=None, max_mean_error=max_mean_error)
+            if cursor_band is not None:
+                from .z_vga import cursor_region
+                result.update(cursor_band=cursor_region(cursor_band, box, comparison), strict_match=None)
+        try:
+            path = self._retain_analysis('frame_expectation', result, f'evidence/{stem}.json')
+        except OSError as error:
+            # The image can still be recovered from the project. Keep
+            # the original failure and its artifact in the JSON reply.
+            result['diagnostic_write_error'] = str(error)
+            if result['matched']:
+                result.update(matched=False, reason='diagnostic_write_failed')
+            raise FrameExpectationError(result) from error
+        result = result | {'path': path}
+        if not result['matched']:
+            raise FrameExpectationError(result)
+        return result
+
+    @staticmethod
+    def _compare_native(reference, box, max_mean_error, capture):
+        from PIL import Image, ImageChops, ImageStat
+
         with Image.open(reference) as expected:
             reference_size = expected.size
             if box[2] > expected.width or box[3] > expected.height:
                 raise ValueError('box extends outside the reference image')
             expected_crop = expected.convert('RGB').crop(box)
-        stem = f'expect-frame-{time.monotonic_ns()}'
-        frame = self.frame(stem + '.png', output=f'evidence/{stem}.png')
+        frame = capture()
         result = {'matched': False, 'reference': str(reference), 'box': list(box),
                   'metric': 'mean absolute RGB channel error, 0..255',
                   'mean_error': None, 'max_mean_error': max_mean_error,
@@ -254,10 +582,6 @@ class ZContext:
                 result['mean_error'] = sum(ImageStat.Stat(difference).mean) / 3
                 result['matched'] = result['mean_error'] <= max_mean_error
                 result['reason'] = 'within_threshold' if result['matched'] else 'mean_error_exceeded'
-        path = self._retain_analysis('frame_expectation', result, f'evidence/{stem}.json')
-        result = result | {'path': path}
-        if not result['matched']:
-            raise FrameExpectationError(result)
         return result
 
     def _retain_analysis(self, key, result, output):
@@ -268,23 +592,65 @@ class ZContext:
         if not destination.is_absolute():
             destination = self.root / destination
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(result, indent=2) + '\n')
+        payload = json.dumps(result, indent=2) + '\n'
+        if (key in ('native_contract', 'native_contract_partial', 'native_replay')
+                and self._session_backend() == 'rust-dos'):
+            # A different report may have appeared since preflight. Keep
+            # the observed result in memory without replacing that file.
+            with destination.open('x') as stream:
+                stream.write(payload)
+        else:
+            destination.write_text(payload)
         return str(destination)
+
+    def _retain_save(self, key, result, output):
+        if output is None or self._session_backend() != 'rust-dos':
+            return self._retain_analysis(key, result, output)
+        from tempfile import NamedTemporaryFile
+
+        # A failed write must leave both the old report and ctx.state intact.
+        path = self.root / output
+        destination = path.resolve()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with NamedTemporaryFile(mode='w', dir=destination.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                json.dump(result, stream, indent=2)
+                stream.write('\n')
+            temporary.replace(destination)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        self.state[key] = result
+        return str(path)
+
+    def _analyze_save(self, verb, analyze, output, options):
+        if self._session_backend() == 'rust-dos':
+            _check_save_request(verb, dict(options, output=output), self.root)
+            session = self.d
+            with session._serializer_reader() as read_bytes:
+                result = analyze(read_bytes, **options)
+            if self.d is not session:
+                raise ValueError('Controller changed session during save inspection')
+            return result
+
+        from .z_dos import read_linear
+
+        def read_bytes(address, size):
+            return base64.b64decode(read_linear(self.d, address, size)['data_base64'], validate=True)
+
+        return analyze(read_bytes, **options)
 
     def serializer_candidates(self, *, summary=False, output=None, **options):
         """Analyze explicit native code ranges and known serializer register ABIs."""
+        self._controller._require_available('serializer-candidates')
         from .serializer_candidates import extract_serializer_candidates, summarize_serializer_candidates
-        from .z_dos import read_linear
 
         if type(summary) is not bool:
             raise ValueError('summary must be boolean')
-
-        def read_bytes(address, size):
-            result = read_linear(self.d, address, size)
-            return base64.b64decode(result['data_base64'], validate=True)
-
-        result = extract_serializer_candidates(read_bytes, **options)
-        path = self._retain_analysis('serializer_candidates', result, output)
+        result = self._analyze_save('serializer-candidates', extract_serializer_candidates, output, options)
+        path = self._retain_save('serializer_candidates', result, output)
         reply = summarize_serializer_candidates(result) if summary else result
         return reply | {'path': path} if path is not None else reply
 
@@ -295,28 +661,26 @@ class ZContext:
         return {'state': state, 'observation': observation, 'source': 'caller observation'}
 
     def serializer_discovery(self, *, summary=True, output='evidence/serializer-discovery.json', **options):
+        self._controller._require_available('serializer-discovery')
         from .serializer_discovery import discover_serializer_calls
-        from .z_dos import read_linear
-        def read_bytes(address, size):
-            return base64.b64decode(read_linear(self.d, address, size)['data_base64'], validate=True)
+
         if type(summary) is not bool:
             raise ValueError('summary must be boolean')
-        result = discover_serializer_calls(read_bytes, **options)
-        self.state['serializer_discovery'] = result
-        destination = Path(output)
-        if not destination.is_absolute():
-            destination = self.root / destination
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(result, indent=2) + '\n')
+        result = self._analyze_save('serializer-discovery', discover_serializer_calls, output, options)
+        destination = self._retain_save('serializer_discovery', result, Path(output))
         if not summary:
-            return {**result, 'path': str(destination)}
+            return {**result, 'path': destination}
         compact = {key: result[key] for key in ('format', 'address_space', 'status', 'anchors', 'callers',
                                                'serializer_targets', 'issues', 'next_step', 'scope')}
-        return compact | {'path': str(destination), 'reference_count': len(result['references']),
+        return compact | {'path': destination, 'reference_count': len(result['references']),
                           'call_count': len(result['calls'])}
 
     def invoke_native(self, **options):
-        from .z_native import invoke_native
+        self._controller._require_available('invoke-native')
+        if self._session_backend() == 'rust-dos':
+            from .z_rust_invoke import invoke_native
+        else:
+            from .z_native import invoke_native
         return invoke_native(self, **options)
 
     def _work_queue(self):
@@ -324,7 +688,13 @@ class ZContext:
         return DependencyQueue.load(self.root / 'work.z.json')
 
     def native_capture_watch(self, op='status', **options):
-        from .z_capture_watch import native_capture_watch
+        self._controller._require_available('native-capture-watch')
+        if self._session_backend() == 'rust-dos':
+            from .z_rust_watch import native_capture_watch
+            from .z_rust_requests import validate
+            validate('native-capture-watch', dict(op=op, **options), self.root)
+        else:
+            from .z_capture_watch import native_capture_watch
         return native_capture_watch(self, op=op, **options)
 
     def operation_goal(self, document, goal, *, available=None, enqueue=False, output=None):
@@ -398,7 +768,18 @@ class ZContext:
 
     def capture_native_call(self, name, callsite, code_selector, *, trigger=None,
                             summary=True, output=None, **options):
-        from .z_call_contract import capture_native_call
+        self._controller._require_available('capture-native-call')
+        if self._session_backend() == 'rust-dos':
+            from .z_rust_near import capture_native_call
+            from .z_rust_requests import validate
+            validate('capture-native-call', dict(name=name, callsite=callsite, code_selector=code_selector,
+                                                 summary=summary, output=output, trigger=trigger, **options), self.root)
+            if trigger is not None:
+                from .z_rust_requests import bind_trigger
+                bind_trigger(self, trigger, self._controller._active_actions)
+                self._controller._check_session_plan([trigger])
+        else:
+            from .z_call_contract import capture_native_call
         from .z_argument_changes import summarize_argument_changes
         if type(summary) is not bool:
             raise ValueError('summary must be boolean')
@@ -410,11 +791,12 @@ class ZContext:
             action = lambda: self.invoke(trigger['verb'], **trigger.get('params', {}))
         else:
             action = None
+        previous = self.state.get('native_capture_pending')
         try:
             contract = capture_native_call(self, name, callsite, code_selector, trigger=action, **options)
         except Exception:
             partial = self.state.get('native_capture_pending')
-            if partial and partial.get('name') == name:
+            if partial and partial is not previous and partial.get('name') == name:
                 partial['argument_changes'] = summarize_argument_changes(partial)
                 path = self._retain_analysis('native_contract_partial', partial,
                     output or f'evidence/native-contract-partial-{time.monotonic_ns()}.json')
@@ -439,7 +821,13 @@ class ZContext:
             'returned_eax': contract.get('return_registers', {}).get('general', {}).get('eax')}
 
     def invoke_captured_call(self, name=None, *, contract=None, output=None, **options):
-        from .z_call_contract import invoke_captured_call
+        self._controller._require_available('invoke-captured-call')
+        if self._session_backend() == 'rust-dos':
+            from .z_rust_invoke import invoke_captured_call
+            from .z_rust_requests import validate
+            validate('invoke-captured-call', dict(name=name, contract=contract, output=output, **options), self.root)
+        else:
+            from .z_call_contract import invoke_captured_call
         if contract is None:
             contract = self.state.get('native_call_contracts', {}).get(name)
             if contract is None:
@@ -447,6 +835,9 @@ class ZContext:
         elif isinstance(contract, str):
             source = Path(contract)
             contract = json.loads((source if source.is_absolute() else self.root / source).read_text())
+        if (self._session_backend() == 'rust-dos' and name is not None
+                and (not isinstance(contract, dict) or name != contract.get('name'))):
+            raise ValueError('Replay name differs from the recorded observation')
         result = invoke_captured_call(self, contract, **options)
         output = output or f'evidence/native-replay-{time.monotonic_ns()}.json'
         path = self._retain_analysis('native_replay', result, output)
@@ -461,6 +852,11 @@ class ZContext:
             if not ready:
                 return {'status': 'no_ready_work', 'queue': queue.summary()}
             id = ready[0]['id']
+        for candidate in ready:
+            if candidate['id'] == id and candidate.get('operation'):
+                self._controller._require_available(candidate['operation']['verb'])
+                self._controller._check_session_plan([candidate['operation']], claimed=id)
+                break
         task = queue.claim(id)
         operation = task.get('operation')
         if operation and operation['verb'] in ('run-work', 'close'):
@@ -543,6 +939,15 @@ class ZContext:
         return reply | {'path': path} if path is not None else reply
 
     def sample_contexts(self, **options):
+        self._controller._require_available('sample-contexts')
+        if self._session_backend() == 'rust-dos':
+            from .z_rust_samples import sample_contexts
+            result = sample_contexts(self.d, **options)
+            # Recipes, queue workers and Python wrappers must not treat
+            # a retained stop as permission to run their next step.
+            if self._controller._active_actions is not None and result['status'] != 'sampled':
+                raise SamplingInterrupted(result)
+            return result
         from .z_dos import sample_execution_contexts
         return sample_execution_contexts(self.d, **options)
 
@@ -595,6 +1000,127 @@ class ZController:
     def __exit__(self, *args):
         self.close()
 
+    def _unavailable_builtins(self):
+        if self.ctx._session_backend() == 'rust-dos':
+            from .z_rust_samples import can_sample
+            from .z_rust_call import can_call
+            from .z_rust_near import supported
+            disabled = frozenset() if supported(self.ctx.d) else _NEAR_CALLS
+            if not can_call(self.ctx.d):
+                disabled |= {'call'}
+            if not callable(getattr(self.ctx.d, '_serializer_reader', None)):
+                disabled |= _SAVE_INSPECTORS
+            if not can_sample(self.ctx.d):
+                disabled |= {'sample-contexts'}
+            return disabled
+        return frozenset()
+
+    @staticmethod
+    def _unavailable_reason(verb):
+        if verb in _SAVE_INSPECTORS:
+            return f'{verb} needs a paused RAM reader on Rust-DOS'
+        if verb == 'sample-contexts':
+            return 'sample-contexts needs --deterministic or an ordinary_sample_v1 native Rust-DOS session'
+        if verb in _NEAR_CALLS:
+            return f'{verb} requires a Rust-DOS guest with the negotiated near_frame_v1 extension'
+        return f'{verb} is unavailable on this Rust-DOS session'
+
+    def _require_available(self, verb):
+        spec = (self._active_actions or {}).get(verb)
+        if spec and spec.get('unavailable'):
+            raise ValueError(f"{verb} is unavailable. {spec['unavailable']}")
+        if verb in self._unavailable_builtins():
+            raise ValueError(self._unavailable_reason(verb))
+
+    def _validate_session_step(self, step, *, actions=None):
+        verb, params = step['verb'], step.get('params', {})
+        if self.ctx._session_backend() == 'rust-dos' and (verb == 'call' or verb in _NEAR_CALLS):
+            from .z_rust_requests import validate
+            validate(verb, params, self.ctx.root, session=self.ctx.d)
+            if verb == 'capture-native-call' and params.get('trigger') is not None:
+                trigger = params['trigger']
+                from .z_rust_requests import bind_trigger
+                self._require_available(trigger['verb'])
+                bind_trigger(self.ctx, trigger, self._active_actions if actions is None else actions)
+                self._validate_session_step(trigger, actions=actions)
+            return
+        if verb in _SAVE_INSPECTORS and self.ctx._session_backend() == 'rust-dos':
+            _check_save_request(verb, params, self.ctx.root)
+            return
+        if verb == 'sample-contexts' and self.ctx._session_backend() == 'rust-dos':
+            from .z_rust_samples import check_options
+            check_options(**params)
+            return
+        if verb == 'run':
+            self.ctx._check_run(**params)
+            return
+        if verb == 'expect-frame':
+            self.ctx._check_expectation(**params)
+            return
+        if verb not in _SESSION_VERBS:
+            return
+        operation = getattr(self.ctx, verb.replace('-', '_'))
+        inspect.signature(operation).bind(**params)
+        if verb == 'session-press':
+            self.ctx._check_press(**params)
+        elif verb == 'session-click':
+            self.ctx._check_click(**params)
+        elif verb in ('session-save', 'session-restore'):
+            self.ctx._check_slot(**params)
+
+    def _recipe_steps(self, steps, queue_state):
+        """Include queued work that can be identified before this request."""
+        for step in steps:
+            yield step
+            if step['verb'] != 'run-work':
+                continue
+            if 'tasks' not in queue_state:
+                queue = self.ctx._work_queue()
+                queue_state['tasks'] = queue.snapshot()['tasks']
+                queue_state['tasks'].pop(queue_state.get('claimed'), None)
+                queue_state['ready'] = iter(item['id'] for item in queue.ready())
+            tasks = queue_state['tasks']
+            task_id = step.get('params', {}).get('id')
+            if task_id is None:
+                task_id = next((key for key in queue_state['ready'] if key in tasks), None)
+            elif not isinstance(task_id, str):
+                raise ValueError('Expected a queued task name')
+            task = tasks.pop(task_id, None)
+            if task and task.get('operation'):
+                yield task['operation']
+
+    def _check_session_plan(self, steps, *, claimed=None):
+        """Check known slot use before input, without executing or claiming any step."""
+        slots = set(self.ctx._session_slots)
+        queue_state = {'claimed': claimed}
+        plan = None
+        if self.ctx._session_backend() == 'rust-dos':
+            from .z_rust_requests import Plan
+            plan = Plan(self.ctx)
+
+        def check(sequence, path):
+            for step in self._recipe_steps(sequence, queue_state):
+                verb, params = step['verb'], step.get('params', {})
+                self._require_available(verb)
+                self._validate_session_step(step)
+                if plan is not None:
+                    if verb == 'capture-native-call' and params.get('trigger') is not None:
+                        check([params['trigger']], path)
+                    plan.admit(verb, params)
+                if verb == 'session-save':
+                    if params['slot'] in slots and not params.get('replace'):
+                        raise ValueError('Checkpoint slot already exists. Use replace=true to replace it')
+                    slots.add(params['slot'])
+                elif verb == 'session-restore' and params['slot'] not in slots:
+                    raise ValueError('Unknown checkpoint slot in this controller')
+                nested = (self._active_actions or {}).get(verb, {}).get('capture')
+                if nested:
+                    if verb in path or len(path) + self._depth >= 32:
+                        raise ValueError('composed action depth exceeds 32')
+                    check(nested['steps'], (*path, verb))
+
+        check(steps, ())
+
     def _load_actions(self):
         source = self.actions_path.read_bytes()
         code = compile(source, str(self.actions_path), 'exec', dont_inherit=True)
@@ -627,6 +1153,25 @@ class ZController:
                              'description': 'Captured input/operation recipe',
                              'entry': recipe['entry'], 'next_state': recipe['next_state'],
                              'capture': recipe}
+        # A stored recipe can predate the choice of backend. Check its
+        # transitive dependencies before any earlier step can send input.
+        pending = [(verb, self._unavailable_reason(verb)) for verb in self._unavailable_builtins()]
+        parents = {}
+        for name, spec in actions.items():
+            if 'capture' in spec:
+                for step in self._recipe_steps(spec['capture']['steps'], {}):
+                    parents.setdefault(step['verb'], set()).add(name)
+                    try:
+                        self._validate_session_step(step, actions=actions)
+                    except (ValueError, TypeError) as error:
+                        spec['unavailable'] = str(error)
+                        pending.append((name, str(error)))
+        while pending:
+            dependency, reason = pending.pop()
+            for name in parents.pop(dependency, ()):
+                if not actions[name].get('unavailable'):
+                    actions[name]['unavailable'] = reason
+                    pending.append((name, reason))
         return actions
 
     def _builtin_parameters(self):
@@ -647,6 +1192,10 @@ class ZController:
                     'capture-native-call': capture_native_call, 'invoke-captured-call': invoke_captured_call,
                     'work-queue': self.ctx.work_queue, 'run-work': self.ctx.run_work,
                     'native-capture-watch': native_capture_watch, 'operation-goal': self.ctx.operation_goal}
+        if self.ctx._session_backend() == 'rust-dos':
+            from .z_rust_samples import sample_contexts
+            handlers['sample-contexts'] = sample_contexts
+        handlers.update({name: getattr(self.ctx, name.replace('-', '_')) for name in _SESSION_VERBS})
         result = {name: _parameter_contract(handler, skip=('ctx', 'read_bytes', 'session'))
                   for name, handler in handlers.items()}
         for verb in ('serializer-discovery', 'serializer-candidates', 'record-frontier'):
@@ -680,7 +1229,8 @@ class ZController:
     def _invoke(self, verb, params):
         if self._active_actions is None:
             raise RuntimeError('ctx.invoke is available inside a loaded action request')
-        if verb in ('call', 'run', 'frame', 'expect-frame'):
+        self._require_available(verb)
+        if verb in _SESSION_VERBS or verb in ('call', 'run', 'frame', 'expect-frame'):
             return getattr(self.ctx, verb.replace('-', '_'))(**params)
         if verb in ('serializer-candidates', 'record-rows'):
             return getattr(self, '_' + verb.replace('-', '_') + '_reply')(**params)
@@ -692,6 +1242,8 @@ class ZController:
             raise ValueError(f'unknown action: {verb!r}')
         if self._depth >= 32:
             raise ValueError('composed action depth exceeds 32')
+        if 'capture' in self._active_actions[verb]:
+            self._check_session_plan([{'verb': verb}])
         self._depth += 1
         try:
             return self._active_actions[verb]['handler'](self.ctx, **params)
@@ -705,7 +1257,14 @@ class ZController:
             raise ValueError('execute and replace must be boolean')
         recipe = validate_recipe(name, steps, reserved=BUILTINS, entry=entry,
                                  next_state=next_state, observation=observation, requires=requires)
+        for step in self._recipe_steps(recipe['steps'], {}):
+            self._require_available(step['verb'])
+            self._validate_session_step(step)
+        if execute:
+            self._check_session_plan(recipe['steps'])
         for step in recipe['steps']:
+            if step['verb'] in _SESSION_VERBS:
+                continue
             if step['verb'] not in self._active_actions and step['verb'] not in (
                     'call', 'run', 'frame', 'expect-frame', 'serializer-candidates', 'serializer-discovery',
                     'invoke-native', 'record-frontier', 'record-rows', 'sample-contexts',
@@ -737,7 +1296,8 @@ class ZController:
             return {'closed': True}
         if self.closed or getattr(self.ctx.d, 'closed', False):
             raise RuntimeError('controller debugger is closed')
-        if verb in ('call', 'run', 'frame', 'expect-frame'):
+        self._require_available(verb)
+        if verb in _SESSION_VERBS or verb in ('call', 'run', 'frame', 'expect-frame'):
             return getattr(self.ctx, verb.replace('-', '_'))(**params)
         if verb in ('serializer-candidates', 'record-rows'):
             return getattr(self, '_' + verb.replace('-', '_') + '_reply')(**params)
@@ -752,11 +1312,34 @@ class ZController:
                 if verb == 'list':
                     if params:
                         raise ValueError('list takes no params')
-                    return {'actions': [dict(name=name, **{k: v for k, v in spec.items()
-                                             if k != 'handler'})
-                                        for name, spec in self._active_actions.items()],
-                            'builtins': BUILTINS.copy(), 'builtin_parameters': self._builtin_parameters(),
-                            'metadata_is_descriptive': True}
+                    disabled = self._unavailable_builtins()
+                    listing = {
+                        'actions': [dict(name=name, **{k: v for k, v in spec.items() if k != 'handler'})
+                                    for name, spec in self._active_actions.items() if not spec.get('unavailable')],
+                        'builtins': {k: v for k, v in BUILTINS.items() if k not in disabled},
+                        'builtin_parameters': {k: v for k, v in self._builtin_parameters().items() if k not in disabled},
+                        'metadata_is_descriptive': True,
+                    }
+                    if self.ctx._session_backend() == 'rust-dos':
+                        from .z_rust_requests import describe
+                        describe(listing, self.ctx.d)
+                        for name in _SAVE_INSPECTORS - disabled:
+                            listing['builtins'][name] += (
+                                '. Read paused linear32 RAM as x86-32 data. Verify any candidates separately.')
+                    if self.ctx._session_backend() == 'rust-dos' and 'sample-contexts' not in disabled:
+                        clock = ('absolute guest millisecond boundaries' if self.ctx.d.deterministic
+                                 else 'relative guest intervals at ordinary batch boundaries')
+                        listing['builtins']['sample-contexts'] = (
+                            f'Observe paused registers from program_start at {clock}. '
+                            'Existing and intervening stops end sampling. Optional linear_bytes reads up to 64 '
+                            'bytes at the numeric IP as an unqualified linear address.')
+                    if disabled or any(spec.get('unavailable') for spec in self._active_actions.values()):
+                        listing['unavailable_builtins'] = sorted(disabled)
+                        listing['unavailable_actions'] = sorted(k for k, v in self._active_actions.items()
+                                                                if v.get('unavailable'))
+                        listing['unavailable_reasons'] = {k: v['unavailable'] for k, v in self._active_actions.items()
+                                                          if v.get('unavailable')}
+                    return listing
                 if verb == 'capture-action':
                     return self._capture_action(**params)
                 return self._invoke(verb, params)
@@ -792,6 +1375,10 @@ class ZController:
                                 effects='not rolled back; inspect current state before retrying')
                 if isinstance(error, FrameExpectationError):
                     response['frame_expectation'] = error.diagnostic
+                if isinstance(error, SamplingInterrupted):
+                    response['samples'] = error.samples
+                if isinstance(error, SessionClickError):
+                    response['unconfirmed_click'] = error.target
                 if self._recipe_progress:
                     response['recipe_progress'] = self._recipe_progress
                 if self._capture_progress:
@@ -831,11 +1418,22 @@ def serve_controller(controller, input_stream, output_stream, *, error_stream=No
         output_stream.flush()
 
     try:
-        emit({'event': 'ready', 'protocol': 'fdisbull-z-controller-1',
-              'actions_path': str(controller.actions_path),
-              'trust': 'explicit local action file executes arbitrary trusted Python',
-              'controller_started_monotonic_ns': controller.started_ns,
-              'ready_monotonic_ns': time.monotonic_ns()})
+        ready = {'event': 'ready', 'protocol': 'fdisbull-z-controller-1',
+                 'actions_path': str(controller.actions_path),
+                 'trust': 'explicit local action file executes arbitrary trusted Python',
+                 'controller_started_monotonic_ns': controller.started_ns,
+                 'ready_monotonic_ns': time.monotonic_ns()}
+        session = controller.ctx.d
+        if getattr(session, 'backend_name', None) == 'rust-dos':
+            ready['debugger'] = dict(backend='rust-dos', run=session.run_id,
+                                     real_mode=session.real_mode, deterministic=session.deterministic,
+                                     native_extensions=session.native_extensions,
+                                     runtime_profile=session.metadata['runtime_profile'],
+                                     emulator_sha256=session.metadata['emulator_sha256'],
+                                     native_features=session.metadata.get('native_features', []))
+            if 'requested_sdl_video_driver' in session.metadata:
+                ready['debugger']['requested_sdl_video_driver'] = session.metadata['requested_sdl_video_driver']
+        emit(ready)
         while not controller.closed:
             line = input_stream.readline(MAX_REQUEST_BYTES + 1)
             if not line:

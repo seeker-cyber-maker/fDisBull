@@ -15,6 +15,7 @@ import uuid
 from .scene_geometry import dimensions, integer, region
 from .scene_values import ObservationReads, before_refs, comparison, evaluate_comparison, compact_result
 from .scene_bundles import SceneBundleMixin
+from .screenshot_grid import describe_probe_cells, probe_centers, validate_probe_cells
 
 
 def register_scene_observer(session, observer, *, breakpoint_ids):
@@ -82,6 +83,13 @@ def encoded(value):
 
 def video_signature(metadata):
     result={k:metadata[k] for k in ('width','height','source_bpp','double_width','double_height')}
+    if metadata.get('backend')=='rust-dos':
+        for key in ('source_sha256','emulator_sha256'):
+            if not isinstance(metadata.get(key),str) or not re.fullmatch('[0-9a-f]{64}',metadata[key]):
+                raise ValueError('Rust-DOS scenes require source and emulator identity')
+        result.update(backend='rust-dos',source_sha256=metadata['source_sha256'],
+                      emulator_sha256=metadata['emulator_sha256'],mode_id=metadata['mode_id'],
+                      runtime_profile=metadata['runtime_profile'])
     if metadata.get('coordinate_space')=='client-native-pixels' and metadata.get('backend'):
         source=metadata.get('source_sha256')
         if not isinstance(source,str) or not re.fullmatch('[0-9a-f]{64}',source):
@@ -443,10 +451,39 @@ def reply_option(method):
     return wrapped
 
 
+def _probe_identity(probe):
+    session = probe.get('session_id')
+    fields = tuple(probe.get(k) for k in ('state_revision', 'mode_id', 'frame_id', 'width', 'height'))
+    if not isinstance(session, str) or not session or any(type(v) is not int or v < 0 for v in fields):
+        raise ValueError('Incomplete probe frame identity')
+    return (session, *fields)
+
+
 class SceneSessionMixin:
     def scene(self, scene):return SceneHandle(self,scene)
 
-    def frame_probe(self, points):
+    def frame_probe(self, points, *, cell_grid=None, mode13h=False):
+        from .dos_mode13 import add_mode13h, validate_mode13h
+        validate_mode13h(mode13h, cell_grid)
+        if cell_grid is not None:
+            validate_probe_cells(cell_grid, points)
+            # DOSBox-X accepts native pixels only. Bind the geometry query and
+            # actual samples to the same completed frame and paused revision.
+            before = self._native_frame_probe([])
+            identity = _probe_identity(before)
+            native = probe_centers(cell_grid, points, before)
+            result = self._native_frame_probe(native) if native else before
+            if _probe_identity(result) != identity:
+                raise ValueError('Probe frame changed while resolving cells')
+            result = describe_probe_cells(result, cell_grid, points)
+        else:
+            result = self._native_frame_probe(points)
+        if mode13h:
+            add_mode13h(self, result, rust=False)
+        self._event('frame-probe',result)
+        return result
+
+    def _native_frame_probe(self, points):
         if not isinstance(points,list) or len(points)>4096:raise ValueError('Probe requires at most 4096 native points')
         for point in points:
             if not isinstance(point,(list,tuple)) or len(point)!=2:raise ValueError('Invalid probe point')
@@ -456,10 +493,10 @@ class SceneSessionMixin:
         result=self.call('video.probe',{'points':[list(p) for p in points]})
         if result.get('format')!='rgb-samples' or len(result.get('samples',[]))!=len(points):raise ValueError('Incomplete native pixel probe')
         for point,sample in zip(points,result['samples'],strict=True):
+            integer(sample['x'],0,4095);integer(sample['y'],0,4095)
             if [sample['x'],sample['y']]!=list(point) or len(sample['rgb'])!=3:raise ValueError('Native probe identity mismatch')
             for channel in sample['rgb']:integer(channel,0,255)
         if 'png_base64' in result:raise ValueError('Native probe unexpectedly transferred a screenshot')
-        self._event('frame-probe',result)
         return result
 
     def scene_navigation(self, scene, point, *, footprint=None):return self.scene(scene).navigation_check(point,footprint=footprint)
@@ -509,7 +546,7 @@ class SceneHandle:
         reads=ObservationReads(d)
         try:
             status=getattr(d,'status',None)
-            if (status() if callable(status) else d.call('session.status'))['state']!='stopped':
+            if (status() if callable(status) else d.call('session.status'))['state']!=getattr(d,'scene_stopped_state','stopped'):
                 raise ValueError('Scene checks require a paused guest')
             specs=list(_predicates(doc))+[s['definition']['match'] for s in others]+([extra] if extra else [])
             coordinates=sorted(set().union(*(points(v) for v in specs)))

@@ -54,6 +54,7 @@ def test_dos_guest_exit_retains_process_evidence_without_inventing_final_registe
         native={'kind':kind,'guest_exit':{**exit_info,'resident':kind=='guest_tsr'}}
         result=normalize_stop('dosbox',native,outcome=kind)
         assert result['guest_exit']==native['guest_exit']
+        assert result['exit_code']==37 and result['exit_code_source']=='requested_exit_code'
         assert result['context']=='dos-process' and result['trigger']==kind
         assert result['causing_instruction'] is None and result['resume_pc'] is None
         assert result['instruction_completed'] is None
@@ -64,3 +65,26 @@ def test_session_shutdown_does_not_acquire_guest_exit_evidence():
     result=normalize_stop('dosbox',{'kind':'program_exit'},outcome='program_exit')
     assert 'guest_exit' not in result
     assert result['context']=='dos-cpu'
+    assert 'exit_code' not in result
+
+
+def test_invalid_dos_return_byte_keeps_original_evidence_only():
+    for code in (None, -1, True, 256, "2a"):
+        for backend, native in [('dosbox', dict(kind='guest_exit', guest_exit=dict(requested_exit_code=code))),
+                                ('rust-dos', dict(kind='program_exit', exit=dict(code=code)))]:
+            result = normalize_stop(backend, native, outcome='guest_exit')
+            assert result['guest_exit']
+            assert 'exit_code' not in result and 'exit_code_source' not in result
+
+
+def test_rust_dos_stages_do_not_turn_a_value_change_into_a_memory_instruction():
+    pc = dict(space='segmented', segment='0x05aa', offset='0x0109')
+    watched = normalize_stop('rust-dos', {'kind': 'breakpoint', 'native_kind': 'watchpoint',
+                                         'observation': 'value_change', 'cpu_mode': 'v86'},
+                             outcome='watchpoint', stopped_pc=pc)
+    assert watched['context'] == 'dos-cpu' and watched['cpu_mode'] == 'v86'
+    assert watched['trigger'] == 'watchpoint' and watched['resume_pc'] == pc
+    assert watched['causing_instruction'] is None and watched['instruction_completed'] is None
+    assert watched['registers_stage'] == 'after-value-change'
+    assert 'profile worker' in contract('rust-dos', deterministic=True)['timing']
+    assert 'no acceleration' in contract('rust-dos')['timing']

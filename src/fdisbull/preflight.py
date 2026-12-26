@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import json
+from importlib import resources
 from pathlib import Path
 
 from . import __version__
@@ -34,6 +35,16 @@ def _distribution_identity():
         return {"distribution_version": None, "runtime_version": __version__}
 
 
+def _readable_reference(skill, reference):
+    """Check the same UTF-8 resource that agent-skill would return."""
+    try:
+        root = resources.files("fdisbull").joinpath("skills", skill)
+        root.joinpath(reference).read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return False
+    return True
+
+
 def _skill_checks(expected):
     checks = []
     available = _skills()
@@ -49,17 +60,15 @@ def _skill_checks(expected):
                 }
             )
         else:
-            missing = [item for item in references if item not in present]
-            checks.append(
-                {
-                    "kind": "skill",
-                    "name": name,
-                    "status": "ready",
-                    "missing_references": missing,
-                }
-                if missing
-                else {"kind": "skill", "name": name, "status": "ready"}
-            )
+            # Only the bundled guide index may supply resource paths.
+            missing = [
+                item for item in references
+                if item not in present or not _readable_reference(name, item)
+            ]
+            check = {"kind": "skill", "name": name, "status": "ready"}
+            if missing:
+                check.update(status="missing", missing_references=missing)
+            checks.append(check)
     return checks
 
 

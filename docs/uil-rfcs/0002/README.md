@@ -89,3 +89,35 @@ source/archive identities to the receipt first. Tool or host differences require
 a new receipt; do not assume identical native module hashes across toolchains.
 No whole-repository test suite or new native-game investigation was run for this
 principles-only change.
+
+## Draft design discussion from [#29](https://github.com/seeker-cyber-maker/fDisBull/pull/29)
+
+The October 30 revision remains open for discussion. Its proposals do not
+establish an approved schema or qualify a production compiler. The earlier
+experiments above retain their original scope.
+
+- [Agent-first topology](AGENT_FIRST_TOPOLOGY.md) and the [pipeline map](PIPELINE_MAP.md)
+  ([editable diagram](pipeline-map.mmd)) show where implementations can diverge
+  and rejoin.
+- [Semantic ports and services](SEMANTIC_PORTS_AND_SERVICES.md) describes recovering
+  16-bit program behavior through executable UDL and UIL, then generating native
+  x64 Windows code with a PE32+ scaffold. A target can implement file, video and
+  sound services without recreating segmented memory. SVC01–SVC08 are proposed
+  cases. The draft reports no new native port or playback run.
+- [Labels, orchestration and round trips](LABELS_ORCHESTRATION_AND_ROUNDTRIPS.md)
+  covers D01–D20, including component replacement, deduplication and inverse
+  ambiguity. [Research and verification](RESEARCH_AND_VERIFICATION.md) outlines
+  Q01–Q12 for dataflow and execution history.
+- [Illustration notes](ILLUSTRATION_NOTES.md) preserve the captions and identities
+  of two diagrams. The image binaries are absent from this checkout.
+
+Run the [component witnesses](check_component_witnesses.py) from the repository root.
+
+```sh
+python docs/uil-rfcs/0002/check_component_witnesses.py
+```
+
+The [recorded result](component-witness-results.json) covers 16 authored Python
+cases, including identity, activation state and ambiguous inverses. It establishes
+no native execution or general reversibility. The original design contribution
+is preserved at `cbeb6ce6`.

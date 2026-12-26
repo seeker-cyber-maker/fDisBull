@@ -57,22 +57,14 @@ def _join(old, new):
     return regs, stack, old[2] | new[2]
 
 
-def extract_serializer_candidates(read_bytes, *, ranges, serializers, code_base=0,
-                                 address_space='linear32', max_instructions=20000,
-                                 max_string_bytes=256, max_string_reads=512):
-    """Return JSON-ready call candidates, paired filename families and limits.
-
-    ``ranges`` are absolute [start, end) pairs in ``address_space``; ``code_base``
-    records their binding and supplies callsite offsets, without rebasing bytes.
-    Each range starts with unknown registers and a symbolic entry stack pointer.
-    A reader must return bytes (short/unmapped reads stay unresolved). Code reads
-    are at most 64 KiB; literal reads are cached and bounded. No state is written.
-    """
+def _candidate_inputs(*, ranges, serializers, code_base, address_space, max_instructions,
+                      max_string_bytes, max_string_reads):
+    """Validate a saved or immediate request without reading the guest."""
     _integer(code_base, 'code_base')
     _integer(max_instructions, 'max_instructions', 1, 100000)
     _integer(max_string_bytes, 'max_string_bytes', 2, 4096)
     _integer(max_string_reads, 'max_string_reads', 1, 4096)
-    if not callable(read_bytes) or not isinstance(address_space, str) or not address_space:
+    if not isinstance(address_space, str) or not address_space:
         raise ValueError('read_bytes and an explicit address-space name are required')
     if not isinstance(ranges, (list, tuple)) or not 1 <= len(ranges) <= 64:
         raise ValueError('ranges must contain 1..64 half-open instruction ranges')
@@ -110,6 +102,25 @@ def extract_serializer_candidates(read_bytes, *, ranges, serializers, code_base=
         if not isinstance(preserves, (list, tuple)) or any(r not in REGISTERS for r in preserves):
             raise ValueError('preserves must list 32-bit registers')
         abis[spec['entry']] = spec
+    return selected, abis
+
+
+def extract_serializer_candidates(read_bytes, *, ranges, serializers, code_base=0,
+                                 address_space='linear32', max_instructions=20000,
+                                 max_string_bytes=256, max_string_reads=512):
+    """Return JSON-ready call candidates, paired filename families and limits.
+
+    ``ranges`` are absolute [start, end) pairs in ``address_space``; ``code_base``
+    records their binding and supplies callsite offsets, without rebasing bytes.
+    Each range starts with unknown registers and a symbolic entry stack pointer.
+    A reader must return bytes (short/unmapped reads stay unresolved). Code reads
+    are at most 64 KiB; literal reads are cached and bounded. No state is written.
+    """
+    if not callable(read_bytes):
+        raise ValueError('read_bytes and an explicit address-space name are required')
+    selected, abis = _candidate_inputs(
+        ranges=ranges, serializers=serializers, code_base=code_base, address_space=address_space,
+        max_instructions=max_instructions, max_string_bytes=max_string_bytes, max_string_reads=max_string_reads)
 
     decoder = cs.Cs(cs.CS_ARCH_X86, cs.CS_MODE_32)
     decoder.detail = True

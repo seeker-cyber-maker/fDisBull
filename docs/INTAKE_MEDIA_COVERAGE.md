@@ -66,3 +66,25 @@ Port it into a bounded production API with authored fixtures, then compare its
 results with the original consumer or an independent reader to the promised
 scope. Preserve missing observations as unknown and keep licensed bytes outside
 source/tool packages.
+
+## Game archive, speech and video headers (2026-12-23)
+
+`file-identify` and `intake-inventory` recognise these headers through
+`fdisbull.game_media_headers`. Declared sizes and tables are checked against the
+source. Nothing is decoded, decompressed or rewritten.
+
+| Format ID | Seen in | Checked | Still open |
+| --- | --- | --- | --- |
+| `quake-pack` | Quake | Directory names and extents | Member extraction |
+| `doom-wad` | DOOM packages | Directory extents | Linked to the existing `doom-wad` module |
+| `ogg` | Battle Isle 2, DOOM, Quake | First page and codec tag | Audio decode |
+| `sierra-vmd` | Space Quest 6 | Dimensions and frame index extent | Decode, framing |
+| `sierra-sol` | Police Quest 4, Space Quest 4 to 6 | First record | Map-driven record listing, DPCM |
+| `sierra-robot` | Space Quest 6 | Fixed header | Cels, audio, cues |
+| `scumm-sou` | Fate of Atlantis | First tag | Script-offset entry listing |
+| `fmod-fsb5` | DOOM I Enhanced | First bank extent | Samples |
+| `rnc` | Bullfrog games | Packed and unpacked lengths | Decompression, CRCs |
+| `ms-szdd`, `ms-kwaj` | Windows installers | Header | Decompression |
+| `blue-byte-tpwm` | Battle Isle | Signature only | Field layout, decompression |
+
+Loom's `CDDA.SOU` is not `scumm-sou` and stays unknown.

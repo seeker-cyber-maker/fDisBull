@@ -37,8 +37,13 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, b'{"paused":false}')
 
     def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path == '/api/control/fast_forward':
+            assert body in ({'on': True}, {'on': False})
+            self.reply(200, json.dumps({'requested': body['on']}).encode())
+            return
         assert self.path == '/api/control/quit'
-        assert json.loads(self.rfile.read(int(self.headers['Content-Length']))) == {}
+        assert body == {}
         if mode == 'error':
             self.reply(500, b'quit unavailable')
         elif mode == 'bad-ack':

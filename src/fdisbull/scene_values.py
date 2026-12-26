@@ -93,7 +93,8 @@ def before_refs(value):
 
 
 class ObservationReads:
-    def __init__(self,session):
+    def __init__(self,session,*,runtime_group=None):
+        self._runtime_group = runtime_group
         self.session=session;self.captures={};self.evaluations=0;self.hits=0
         self.engine_snapshot=None
         self.engine_variable_revision=None
@@ -186,7 +187,11 @@ class ObservationReads:
         else:
             capture=dict(id='m'+str(len(self.captures)+1),binding=binding,offset=offset,length=length)
             try:
-                result=self.session.runtime_memory(binding,offset=offset,length=length)
+                if self._runtime_group is None:
+                    result=self.session.runtime_memory(binding,offset=offset,length=length)
+                else:
+                    result=self._runtime_group[binding,offset,length]
+                    if 'error' in result:raise ValueError(result['error'])
                 data=bytes.fromhex(result['hex'])
                 if len(data)!=length:raise ValueError('Incomplete runtime memory capture')
                 capture.update(result)

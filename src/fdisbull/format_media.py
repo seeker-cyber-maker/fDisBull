@@ -9,6 +9,15 @@ import struct
 
 def definitions(make, field, magic):
     rows = [
+        ('doom-wad', 'Classic Doom IWAD / PWAD', 'resource-container', [magic(0,b'IWAD'),magic(0,b'PWAD')],
+         [field('lump_count',4,'i32le','Directory entries, preserving duplicates'),field('directory_offset',8,'i32le','Absolute source directory offset')], 'little',
+         'Bounded directory extents; use doom-wad media adapter for asset decoding. Gameplay and source-port extensions remain separate.', 'https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/w_wad.c'),
+        ('interplay-mve', 'Interplay MVE', 'video', [magic(0,b'Interplay MVE File\x1a\x00')],
+         [field('header_constants',20,'3*u16le','0x001a, 0x0100, 0x1133'),
+          field('chunk_bytes',26,'u16le','First chunk payload length'),
+          field('chunk_type',28,'u16le','Initialization, audio/video, shutdown or end chunk')], 'little',
+         'Canonical header and first chunk extent only; opcode interpretation, complete decoding, framing and original-player compatibility require the explicit MVE module.',
+         'https://github.com/FFmpeg/FFmpeg/blob/7aab64c1f2187a3d4607b699eb18810bbd806387/libavformat/ipmovie.c'),
         ('iff', 'IFF FORM / LIST / CAT', 'container', [magic(0,b'FORM'),magic(0,b'LIST'),magic(0,b'CAT ')],
          [field('chunk_bytes',4,'u32be','First top-level chunk payload'),field('form_type',8,'fourcc','ILBM/PBM image, XDIR/XMID music, 8SVX audio, or other subtype')], 'big',
          'Top-level chunk extent/subtype only; nested chunks, image/audio/music payloads and subsequent top-level chunks need separate readers.', 'https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/iff.c'),
@@ -33,6 +42,39 @@ def definitions(make, field, magic):
 
 def probe(prefix, reader):
     from .format_registry import _result, MAX_TABLE_BYTES
+    if prefix[:4] in (b'IWAD', b'PWAD'):
+        valid = len(prefix) >= 12
+        meta = {}
+        if valid:
+            count, at = struct.unpack_from('<ii', prefix, 4)
+            valid = 0 <= count <= 100000 and at >= 12 and at + count * 16 <= reader.size
+            meta = dict(container=prefix[:4].decode('ascii'), lump_count=count, directory_offset=at)
+            # A table larger than the probe budget can have a valid header.
+            # Report the checked extent without pretending to have read its rows.
+            meta['directory_checked'] = False
+            if valid and count * 16 <= MAX_TABLE_BYTES:
+                directory = reader.read(at, count * 16)
+                meta['directory_checked'] = len(directory) == count * 16
+                valid = meta['directory_checked']
+                if valid:
+                    valid = all(o >= 0 and n >= 0 and o + n <= reader.size
+                                for o, n, _ in struct.iter_unpack('<ii8s', directory))
+        warnings = ['Header identification does not establish media decoding or gameplay.']
+        if valid and not meta['directory_checked']:
+            warnings.append('Directory exceeds the identification budget. Lump extents are unchecked.')
+        return _result('doom-wad', 'Classic Doom WAD', 'resource-container', valid=valid,
+                       metadata=meta, warnings=warnings)
+    if prefix.startswith(b'Interplay MVE File\x1a\x00'):
+        valid=len(prefix)>=30
+        meta={'header_bytes':26}
+        if valid:
+            constants=struct.unpack_from('<3H',prefix,20)
+            amount,kind=struct.unpack_from('<2H',prefix,26)
+            valid=constants==(0x1a,0x100,0x1133) and kind<=5 and 30+amount<=reader.size
+            meta.update(first_chunk_bytes=amount,first_chunk_type=kind,
+                first_chunk_end=30+amount)
+        return _result('interplay-mve','Interplay MVE','video',valid=valid,metadata=meta,
+            warnings=['Header/first extent only; full opcode, video/audio and native-player checks are separate'])
     if prefix[:4] in (b'FORM',b'LIST',b'CAT '):
         valid=len(prefix)>=12
         meta={}

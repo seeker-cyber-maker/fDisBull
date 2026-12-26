@@ -251,6 +251,35 @@ def _abi_hypotheses(call, filename, expected_size, ranges):
     return result
 
 
+def _basename(name):
+    return name.replace('\\', '/').rsplit('/', 1)[-1].casefold()
+
+
+def _discovery_inputs(*, ranges, filenames, file_sizes, code_ranges, max_bytes,
+                      max_anchors, max_xrefs, call_window, function_lookback):
+    """Validate a saved or immediate request without reading the guest."""
+    _number(max_bytes, 'max_bytes', 1, 64*1024*1024)
+    _number(max_anchors, 'max_anchors', 1, 4096)
+    _number(max_xrefs, 'max_xrefs', 1, 16384)
+    _number(call_window, 'call_window', 32, 4096)
+    _number(function_lookback, 'function_lookback', 32, 65536)
+    ranges = _ranges(ranges, max_bytes)
+    code_ranges = _ranges(code_ranges or ranges, max_bytes)
+    if any(not any(a <= start and end <= b for a, b in ranges) for start, end in code_ranges):
+        raise ValueError('code_ranges must be contained in acquired ranges')
+    if filenames is not None and (not isinstance(filenames, (list, tuple)) or not all(isinstance(s, str) and s for s in filenames)):
+        raise ValueError('filenames must be a list of nonempty names')
+    wanted = {_basename(s) for s in filenames} if filenames is not None else None
+    if file_sizes is not None and not isinstance(file_sizes, dict):
+        raise ValueError('file_sizes must map filenames to observed sizes')
+    sizes = {}
+    for name, size in (file_sizes or {}).items():
+        if not isinstance(name, str) or not name:
+            raise ValueError('file size keys must be names')
+        sizes[_basename(name)] = _number(size, 'file size', 0, 0xffffffff)
+    return ranges, code_ranges, wanted, sizes
+
+
 def discover_serializer_calls(read_bytes, *, ranges, filenames=None, file_sizes=None,
                               code_ranges=None, max_bytes=16*1024*1024,
                               max_anchors=256, max_xrefs=2048,
@@ -270,27 +299,10 @@ def discover_serializer_calls(read_bytes, *, ranges, filenames=None, file_sizes=
     """
     if not callable(read_bytes):
         raise ValueError('read_bytes must be callable')
-    _number(max_bytes, 'max_bytes', 1, 64*1024*1024)
-    _number(max_anchors, 'max_anchors', 1, 4096)
-    _number(max_xrefs, 'max_xrefs', 1, 16384)
-    _number(call_window, 'call_window', 32, 4096)
-    _number(function_lookback, 'function_lookback', 32, 65536)
-    ranges = _ranges(ranges, max_bytes)
-    code_ranges = _ranges(code_ranges or ranges, max_bytes)
-    if any(not any(a <= start and end <= b for a, b in ranges) for start, end in code_ranges):
-        raise ValueError('code_ranges must be contained in acquired ranges')
-    if filenames is not None and (not isinstance(filenames, (list, tuple)) or not all(isinstance(s, str) and s for s in filenames)):
-        raise ValueError('filenames must be a list of nonempty names')
-    def basename(name):
-        return name.replace('\\', '/').rsplit('/', 1)[-1].casefold()
-    wanted = {basename(s) for s in filenames} if filenames is not None else None
-    if file_sizes is not None and not isinstance(file_sizes, dict):
-        raise ValueError('file_sizes must map filenames to observed sizes')
-    sizes = {}
-    for name, size in (file_sizes or {}).items():
-        if not isinstance(name, str) or not name:
-            raise ValueError('file size keys must be names')
-        sizes[basename(name)] = _number(size, 'file size', 0, 0xffffffff)
+    ranges, code_ranges, wanted, sizes = _discovery_inputs(
+        ranges=ranges, filenames=filenames, file_sizes=file_sizes, code_ranges=code_ranges,
+        max_bytes=max_bytes, max_anchors=max_anchors, max_xrefs=max_xrefs,
+        call_window=call_window, function_lookback=function_lookback)
     chunks, issues = _snapshot(read_bytes, ranges)
     snapshot_read = _reader(chunks)
     decoder = _decoder()
@@ -300,7 +312,7 @@ def discover_serializer_calls(read_bytes, *, ranges, filenames=None, file_sizes=
             text = match.group()[:-1].decode('ascii')
             match_address = start+match.start()
             for offset, suffix in _filename_suffixes(text, wanted):
-                name = basename(suffix)
+                name = _basename(suffix)
                 if wanted is not None and name not in wanted:
                     continue
                 address = match_address+offset
