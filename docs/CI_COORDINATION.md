@@ -1,41 +1,49 @@
 # CI triggers and status coordination
 
-The user selected original GitHub [`seeker-cyber-maker/fDisBull`](https://github.com/seeker-cyber-maker/fDisBull), repository ID `1431097789`, as the preferred source/review platform. The connected `TiGa-RCE` account now has Write access. `TiGa-RCE/fdisbull` is a distinct partial import, not the restoration target.
+The local hub and [original GitHub](https://github.com/seeker-cyber-maker/fDisBull)
+(`seeker-cyber-maker/fDisBull`, repository ID `1431097789`) are the two active
+mirror peers. Keep private candidates outside the mirrored hub. An authorized
+update to either peer can propagate to the other. The separate
+`TiGa-RCE/fdisbull` import is outside this pair.
 
-The local hub and original GitHub are the active bidirectional pair. GitLab
-is a read-only archive. Keep earlier CI records, reviews and historical tag
-identities intact. See [the current mirror policy](MIRROR_SYNC.md). This
-policy supersedes prior instructions to propagate changes to GitLab.
-
-**CI owner: n8n. The manual GitHub → OVH bootstrap passed on 2026-11-13.** [Run 43512305780](https://github.com/seeker-cyber-maker/fDisBull/actions/runs/43512305780), attempt 1, completed successfully on runner `fdisbull-ovh-ca-gh1`; its artifact was independently verified and [handed back to PR #84](https://github.com/seeker-cyber-maker/fDisBull/pull/84#issuecomment-6865708771). Actions is enabled, `ovh-bootstrap.yml` is manual-only, and legacy workflow IDs `394106283` and `394474280` remain disabled. Its finite worker shares the OVH executor lock with GitLab and relinquishes the lock after owned-process cleanup. Pushes, PRs and tags do not automatically dispatch this workflow. Only n8n dispatches/observes jobs; other workers consume dated receipts.
-
-This establishes infrastructure and artifact handoff, not application/native qualification. The real qualification checker rejected missing ordinary/native receipts and emitted `release_ready=false`. Existing exact-candidate GitLab/local receipts retain their own scope. QEMU qualification, the full offline consumer kit and release publication remain separate gates.
+**GitLab is a read-only archive.** Preserve its merge requests, tags and CI
+receipts. Leave mirroring, publication and pipeline dispatch to GitLab
+inactive. See the [mirror policy](MIRROR_SYNC.md) and the
+[contribution handoff](AGENT_HANDOFF.md).
 
 ## Qualification and provider routing
 
 n8n owns the current 0.35.0 direct VPS source-to-release path described in
 [production CI automation](PRODUCTION_CI_AUTOMATION.md). The source integrator
-hands off one frozen primary-GitHub SHA; n8n alone queues and observes its finite
-ordinary/native, package, disconnected-consumer and delivery stages.
+hands off one frozen primary-GitHub SHA. Only n8n queues and observes the
+ordinary, native, package, disconnected-consumer and delivery stages.
+Other agents use its dated receipts. Keep private checks tied to the exact
+commit and artifacts tested. The [OVH bootstrap workflow](../.github/workflows/ovh-bootstrap.yml)
+requires manual dispatch by n8n. Pushes, pull requests and tags do not start it.
 
-Routine pushes, merge requests and tags do not admit GitLab pipelines. The
-finite Mac local Linux runner, `scripts/ci/local-linux.py`, remains available for
-explicit CI-owner diagnostics and fallback qualification. It is not a mandatory
-prelude to the VPS path. Inspect its help and prerequisites before an authorized
-local run, keep distinct identities/receipts, and do not launch a parallel worker
-for the same candidate. Missing prerequisites remain incomplete; local results
-do not establish hosted CI success.
+The finite Mac local Linux runner, `scripts/ci/local-linux.py`, remains
+available for explicit CI-owner diagnostics and fallback qualification.
+It is optional for the VPS path. Inspect its help and prerequisites before
+an authorized local run. Keep identities and receipts separate and avoid
+starting a second worker for the same candidate.
 
-The retained GitLab workflow admits only explicit web/API pipelines. The global
-`FDISBULL_DISABLE_CI=1` guard takes priority. A commit-message skip marker does
-not add a workflow veto to a later deliberate request; mirrors continue to use
-`ci.skip`, and push, merge-request and tag events are not admitted. Every job
-requires the `fdisbull-local-linux` runner tag, including the ordinary job; it
-must never fall back to hosted instance runners. A dedicated runner would need
-separate user authorization and setup before that route can run. No runner or
-credentials are created by this policy. Native qualification remains behind a
-blocking manual start and requires stable, layers, unified and summary jobs.
-Source configuration does not prove runner registration or provider settings.
+### Historical provider evidence
+
+The manual GitHub → OVH bootstrap passed on 2026-11-13 in
+[run 43512305780](https://github.com/seeker-cyber-maker/fDisBull/actions/runs/43512305780),
+attempt 1. The artifact was independently verified and
+[returned to PR #84](https://github.com/seeker-cyber-maker/fDisBull/pull/84#issuecomment-6865708771).
+The manual workflow used the shared OVH executor lock. Legacy workflow IDs
+`394106283` and `394474280` were disabled. This run established infrastructure
+and artifact handoff. The qualification checker reported `release_ready=false`
+because ordinary and native receipts were missing.
+
+The archived GitLab configuration described explicit web/API pipelines,
+the `FDISBULL_DISABLE_CI=1` guard and the `fdisbull-local-linux` runner tag.
+The former GitLab mirror used `ci.skip`. These details explain earlier
+records only. Keep that runner route inactive.
+
+### Local runner checks
 
 Use bounded external workspaces and finite commands. A local Linux run,
 including any emulation, records its actual platform and must not be presented
@@ -165,8 +173,10 @@ successful equality or qualification.
 
 ## Legacy local/GitLab helper
 
-Use the installed guarded three-way service for normal propagation. Push an ordinary source branch to `origin` or `local-hub`; the service preserves the other endpoints. The legacy `scripts/sync_mirrors.py` helper is only for reviewed local/GitLab operations. Do not use the old `dual` command or pass `ci.skip` to GitHub/local-hub. Manual GitLab pushes require `-o ci.skip`.
-
+Leave the former `dual` remote and `scripts/sync_mirrors.py` inactive.
+The managed service synchronizes the hub and original GitHub only. Keep
+`gitlab_archive` set to `true`. The GitLab push option `ci.skip` has no role
+on either active peer. See the [restoration guide](GITHUB_RESTORATION.md).
 
 ## Candidate and package acceptance
 
@@ -192,10 +202,9 @@ artifact directory. Local execution is a smoke check, not a hosted Linux result.
 The required evidence covers ordinary, stable DOSBox, layers DOSBox and
 installed-wheel PE64/DOS/QEMU/boot on the same exact source SHA. The layers leg
 also verifies the offline kit. Missing, skipped, canceled, failed or wrong-source
-required tests leave qualification incomplete. The local runner's receipts use
-local execution identities, not fabricated GitLab IDs. The retained GitLab
-`qualify-candidate` validates GitLab pipeline and job identities only when that
-explicit runner route actually executes.
+required tests leave qualification incomplete. Keep the local runner's actual
+execution identities in its receipts. Historical GitLab `qualify-candidate`
+records describe only the GitLab pipeline and jobs named in those records.
 
 A local pass does not establish hosted CI and does not by itself authorize
 merging, tagging, publication or installation. The exact-SHA Linux CI release
@@ -204,31 +213,39 @@ See the [migration handoff](CI_MIGRATION_HANDOFF.md) for the historical baseline
 
 ## One owner and a finite status command
 
-Name one CI owner per repository before observing hosted checks. The owner
-publishes the exact head, run IDs, observation time, terminal conclusions and
-next permitted refresh time. Other agents consume that receipt and continue
-independent work. They do not each refresh GitLab or GitHub.
+n8n maintains the release record and owns status refreshes. Use that record
+for VPS jobs. It identifies the revision, run IDs, observation time, outcome
+and next permitted refresh. Other agents can continue independent work.
+The examples below inspect GitHub Actions for a published commit. GitHub
+workflow observations cannot establish a VPS result.
 
-From a source checkout, any agent can read the local receipt without network
-access:
-
-```sh
-python scripts/ci_status.py --host gitlab.com --repo brewster-jennings-group/fdisbull --sha "$(git rev-parse HEAD)"
-```
-
-Only the named owner requests one refresh:
+From a checkout at the published revision, any agent can read the local cache
+without a network request.
 
 ```sh
-python scripts/ci_status.py --host gitlab.com --repo brewster-jennings-group/fdisbull --sha "$(git rev-parse HEAD)" --refresh --owner YOUR_CHAT_ID
+python scripts/ci_status.py --host github.com --repo seeker-cyber-maker/fDisBull --sha "$(git rev-parse HEAD)"
 ```
 
-The helper performs at most one bounded provider API request (`glab api` for GitLab or `gh api` for portable GitHub fallback) per invocation and has no watch, force or automatic retry mode. A repository-wide five-minute cooldown is reserved before network access, including failed requests. Cached results are separated by exact host, repository and full commit SHA. A different SHA does not bypass the repository cooldown. Receipts preserve their observation time; cached success is not a new live observation or a qualification verdict.
+Only the CI owner may request a refresh. Set `CI_OWNER_ID` to its stable
+owner ID and use the same published revision.
 
-The resolved Git common directory shares the owner, lock, cooldown and cache across sibling local worktrees. `--state-dir` supports an explicitly selected shared directory or isolated verification.
+```sh
+python scripts/ci_status.py --host github.com --repo seeker-cyber-maker/fDisBull --sha "$(git rev-parse HEAD)" --refresh --owner "${CI_OWNER_ID:?set the CI owner ID}"
+```
+
+The helper makes at most one bounded provider API request per invocation.
+A repository-wide five-minute cooldown starts before network access and
+covers failed requests. Cached observations retain the host, repository,
+full commit SHA and original observation time. Changing the SHA does not
+bypass the cooldown. Report a missing or stale observation as such.
+
+The Git common directory shares the owner, lock, cooldown and cache across
+sibling worktrees. `--state-dir` selects an explicit shared directory or an
+isolated verification directory.
 
 ## Failures and recovery
 
-Missing runs, incomplete pages, mismatched SHAs, stale data and provider errors remain explicit. Inspect failed job logs once after a terminal failure; do not poll each matrix job while it runs. Do not combine this command with separate connector loops, `glab ci trace`, or `gh run watch`.
+Missing runs, incomplete pages, mismatched SHAs, stale data and provider errors remain explicit. Inspect failed job logs once after a terminal failure; do not poll each matrix job while it runs. Do not combine this command with separate connector loops or `gh run watch`.
 
 Authentication/access failures, rate limits, CI quota exhaustion and confirmed account restrictions stop refreshes through a persisted `provider_stop`. Do not repeatedly retry, change accounts/repositories, weaken checks or push empty commits to evade the condition. Resolve normal provider access first.
 

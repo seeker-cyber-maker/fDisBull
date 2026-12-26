@@ -1,39 +1,87 @@
 # Agent contributions and file handoff
 
-## Preferred new handoff: original GitHub
+## Current handoff on original GitHub
 
-New contributions use `seeker-cyber-maker/fDisBull` (repository ID `1431097789`). Return a read-back **draft GitHub PR** with stable origin chat/task ID, exact source branch/head, target/base, relevant verification, limitations and verified attachment links. Use connected GitHub tools or reviewed Git/CLI access; the original owner connection is available, and connected `TiGa-RCE` also has Write permission. A successful repository listing and real PR creation/readback were demonstrated in [PR #84](https://github.com/seeker-cyber-maker/fDisBull/pull/84).
+Use [`seeker-cyber-maker/fDisBull`](https://github.com/seeker-cyber-maker/fDisBull)
+(repository ID `1431097789`) for new reviews. Original GitHub and the local hub
+synchronize in both directions. Keep private branches and bundles outside
+the mirrored hub until publication is authorized. See the
+[mirror policy](MIRROR_SYNC.md).
 
-Choose the existing stack parent deliberately. Preserve existing GitLab reviews and their targets instead of duplicating or retargeting them automatically. Missing access or upload capability remains an explicit handoff gap. Keep original/private inputs out of review uploads and leave manual CI dispatch to n8n under the shared OVH executor lock. The [verified bootstrap handoff](https://github.com/seeker-cyber-maker/fDisBull/pull/84#issuecomment-6865708771) demonstrates PR artifact delivery; it does not qualify a candidate or authorize release. Use the guarded mirror service for local/GitLab parity.
+**GitLab is a read-only archive.** Keep its merge requests, targets, comments
+and attachments intact. Link to an existing review when it explains a change.
+Leave GitLab publishing tools, synchronization, pipeline triggers and webhooks
+inactive. Do not duplicate or retarget an archived review to change providers.
 
-## Existing GitLab handoff procedure
+### Prepare and verify the change
 
-The procedure below remains for intentionally maintained GitLab contributions; it is not the default for new GitHub PRs.
+1. Read [the repository instructions](../AGENTS.md) and inspect the current
+   branch and worktree. Record the originating chat or task ID, the intended
+   stack parent and its exact commit. Use an isolated worktree and a unique
+   branch. Coordinate one publisher per origin and branch.
+2. Review the diff and run the relevant checks. Keep authored source and
+   eligible fixtures in the commit. Record the tested commit, commands,
+   results, skips and limitations. Keep unrelated working changes separate.
+3. When publication is authorized, use the GitHub connector or reviewed Git
+   and CLI tools. Confirm the repository and target before writing. Check for
+   an existing PR from the same branch, verify its identity and reuse it when
+   appropriate. If the head or base moved, reconcile the change before retrying.
+   Never overwrite another contributor's work.
+4. For an authorized new review, open a **draft GitHub PR** against the
+   intended parent.
+   Read back the URL, draft state, source branch and head, target branch and
+   base. Keep the PR focused on the change and its purpose. Put detailed
+   investigation notes and logs on the private Agent BBS when authorized.
+5. Return the verified links and receipt to the originating chat. PR creation
+   leaves approval, merging, CI dispatch and release as separate decisions.
+   n8n owns [CI coordination](CI_COORDINATION.md). The historical
+   [PR #84 artifact handoff](https://github.com/seeker-cyber-maker/fDisBull/pull/84#issuecomment-6865708771)
+   demonstrates delivery only.
 
-A completed GitLab contribution returns a verified draft GitLab MR URL to its originating
-chat, plus the exact source branch/head, target/base, tests, limitations and file
-links. Use one publisher per origin/ref. An origin is a stable chat/task ID, not a
-model name or a new ID on every retry. Existing stacked MRs keep their target.
-Do not merge, approve, force-push, retarget, install credentials or trigger agents
-as a side effect of submitting work.
+### Attachments and incomplete handoffs
 
-## Local agent with Git and API access
+Review reports before sharing. Keep credentials, private logs, proprietary
+game files, saves, emulator states, byte-retaining databases and private object
+stores out of uploads. Follow the [external target policy](EXTERNAL_TARGETS.md)
+for eligible freeware and homegrown fixtures, including binary and ZIP
+attachments. Retain license and provenance notices and distinguish original
+inputs from generated variants.
 
-1. Read the current `AGENTS.md`, inspect branch/status and identify the intended
-   stack parent. Work in an isolated worktree on a unique branch. Commit only
-   inspected authored source and eligible target fixtures under
-   [external targets](EXTERNAL_TARGETS.md). Review the diff and run relevant tests.
-2. Push that branch through the existing authorized GitLab remote, fast-forward
-   only. For a new branch use an empty lease so a concurrent creator cannot be
-   overwritten: `git push --force-with-lease=refs/heads/<branch>: gitlab HEAD:refs/heads/<branch>`.
-   This is creation-only, not permission to replace a branch. On retries read
-   the remote head first; an exact match needs no push. If it differs, stop and
-   reconcile ownership/history before any ordinary fast-forward update. Never
-   use a force update or silently switch to GitHub.
-3. Prepare the following JSON outside the checkout. Replace every example value
-   with actual evidence. `base` is the selected target's exact current head;
-   `head` is the already-pushed authored commit. `tests` and `limitations` are
-   explicitly reported evidence, not qualifications inferred by the helper.
+Use an authorized attachment route. Read back the uploaded content and compare
+its SHA-256 with the reviewed file. If an upload has an uncertain outcome,
+preserve the original receipt and inspect the destination before retrying.
+Report missing attachments as pending. Keep review reports separate from
+source commits.
+
+When writing or uploading is unavailable, return the inspected source diff,
+checksums and sanitized evidence privately. State what remains unprepared.
+Keep whole working directories, unrelated history and private bundles out
+of review attachments.
+
+### Receipt for the originating chat
+
+```text
+Status: verified | partial | blocked
+PR: <read-back URL or none>
+Origin: <stable chat or task ID>
+Source/head: <branch> @ <exact SHA or unprepared>
+Target/base: <branch> @ <exact SHA>
+Files: <verified URLs and SHA-256 values or pending reason>
+Tests: <commands, revision, results and execution environment>
+Limitations: <remaining checks or unresolved handoff steps>
+```
+
+## Historical GitLab records
+
+The [archived procedure at 9853c999](https://github.com/seeker-cyber-maker/fDisBull/blob/9853c99952c2c0b77f2d9e33f99a05f0a242882b/docs/AGENT_HANDOFF.md)
+preserves the original submission, upload and recovery instructions.
+Use it only to interpret existing receipts. The former
+`scripts/gitlab_handoff.py` publisher remains inactive.
+
+The example below preserves the historical schema for project `88349936`.
+The helper accepted at most eight reviewed UTF-8 text reports in Markdown,
+plain text, JSON or CSV, each up to 128 KiB. Binary and ZIP attachments
+used a separate upload route. Paths were relative to the manifest.
 
 ```json
 {
@@ -54,124 +102,7 @@ as a side effect of submitting work.
 }
 ```
 
-Reports resolve relative to the manifest. Inspect their entire content before
-setting `reviewed: true`; hash with `shasum -a 256 report.md`. The allowlist is
-UTF-8 `.md`, `.txt`, `.json`, `.csv`, at most 128 KiB each and eight reports.
-The secret/payload heuristic is only defense in depth. Reports must exclude
-private game bytes, saves, emulator/native states, byte-containing FDBs,
-credentials and private logs. Author a compact sanitized report.
-Authored code belongs in a source commit; a report attachment is a separate
-GitLab Markdown upload referenced by an MR note. Do not commit reports merely
-to disguise missing upload capability.
-
-Freeware and homegrown targets, including binaries, assets, generated variants
-and ZIPs, may be fixtures or PR/MR attachments under the
-[target exception](EXTERNAL_TARGETS.md). Preserve their included notices and
-original/variant identities. This allowance does not extend the helper's
-text-report schema: use GitLab's normal attachment control or an available upload
-API for an eligible binary/ZIP, retain its returned link and verify the uploaded
-artifact. Do not encode it inside a text report to bypass the helper. Commercial
-or private game deliveries, states and object stores remain excluded.
-
-```sh
-python3 scripts/gitlab_handoff.py --manifest /private/work/handoff.json
-python3 scripts/gitlab_handoff.py --manifest /private/work/handoff.json \
-  --receipt /private/work/handoff-receipt.json --publish
-```
-
-The first command is offline and writes nothing. The second uses existing
-`glab` API access for this fixed private project. It never commits or pushes.
-It reads back the branch and MR, uploads report bytes, downloads and compares
-SHA-256, then reads back the note before returning verified URLs. Existing MRs
-must match the stable identity marker, exact head, target, project and draft
-state. Closed/merged MRs and identity mismatches require reconciliation, not
-another MR. It appends dedicated report notes and never edits descriptions.
-If the target advanced, revalidate the intended stack, update the manifest base
-and use a new receipt path; never change an existing target to make it pass.
-
-Receipts must be retained outside the checkout, reused on retry, and relayed to
-the originating chat. `preview`, `blocked`, `partial` and `verified` are distinct.
-Exit 2 prints the reason and any known MR URL. Durable `pending` records reserve
-mutations before requests. A failed request may have executed: do not delete the
-receipt or blindly retry an upload. MR/note timeouts recover through remote
-identity markers; an upload timeout without a returned path needs a publisher
-or project maintainer to inspect project uploads before clearing its pending
-reservation. Confirm a known non-execution or reconcile the actual upload path
-and hash. Keep the original receipt as evidence. No automatic request retries.
-Separate clones must explicitly coordinate one publisher; local file locking
-cannot provide a distributed lock or exactly-once delivery across two machines.
-
-## Chat agents and connector-only agents
-
-Determine capabilities first; an authenticated website, Git transport and a
-connector are different access paths. Do not claim a chat can push without a
-working source-write tool. A connector may create authored commits/branches and
-draft MRs even when local CLI API access fails.
-
-With the GitLab connector, read the project, branch heads and all pages of MRs
-filtered by source branch. Reuse and validate the existing origin/ref marker
-using the same contract above. For a new contribution, create a unique branch
-from the exact approved stack/base and commit authored source or eligible target
-fixtures with explicit file actions. Use file-level optimistic commit IDs for
-updates; never force an
-existing branch. Read back the commit and changed files before creating a draft
-MR. Preserve the `fdisbull-handoff` marker generated by the offline preview.
-Read back the MR and source head before returning its URL.
-
-The current connector exposes upload download, but **no upload creation tool**.
-Do not fabricate an attachment URL or put a report in source just to get a link.
-Use an already-authenticated GitLab browser's normal file attachment control,
-or give the inspected report and manifest to an authorized publishing agent with
-working upload access. Add the SHA-256/head to the dedicated report note and
-verify the uploaded bytes through the authenticated download API or connector.
-Report `partial: attachment pending` until upload and note readback succeed.
-The local helper can later recognize notes using its exact report marker and
-link format; use the offline preview's key and current head/report hash.
-
-Without source-write access, export an authored-only patch (or individual source
-files), sanitized reports, hashes and the manifest to the originating chat's
-supported file attachment surface. Include project, origin, intended source ref,
-target/base, prepared head if one exists, touched paths, tests and limitations.
-If the chat has no checkout, say `head: unprepared` in its handoff narrative;
-never invent a commit. A publishing agent inspects/imports into a new isolated
-branch, records the actual new head, verifies tests, then prepares a valid
-manifest and submits. The pending handoff is not a filed MR. Do not export a
-whole working directory or indiscriminately attach a Git bundle containing
-private inputs or unrelated history.
-
-Return this receipt shape to the originating chat (and attach the MR to the task
-when the host supports it):
-
-```text
-Status: verified | partial | blocked
-MR: <read-back URL, or none>
-Origin: <stable ID>
-Source/head: <branch> @ <exact SHA, or unprepared>
-Target/base: <branch> @ <exact SHA>
-Files: <verified attachment URLs + SHA-256, or pending reason>
-Tests: <commands, exact revision, results; local vs hosted>
-Limitations/blockers: <what remains, whether denied/pending/uncertain>
-```
-
-## Optional GitLab-triggered Codex tasks
-
-The generic handoff above does not need an embedded model or webhook. As checked
-on 2026-11-01, the existing saved fDisBull Cloud environment is GitHub-backed;
-do not repoint it silently. A **new** GitLab project environment can support
-manual `@codex review` and coding requests. During environment creation,
-“Enable Codex activity from GitLab” installs a persistent project webhook for MR,
-comment and issue events. New OAuth grants, service credentials and that webhook
-need specific action-time approval. Propose the exact private project, access
-scope and environment first. Keep automatic reviews on MR open/every push and
-polling disabled. Group-wide activation is outside this workflow.
-
-Source: [OpenAI GitLab integration](https://learn.chatgpt.com/docs/third-party/gitlab).
-Upload contract: [GitLab Markdown uploads API](https://docs.gitlab.com/api/project_markdown_uploads/).
-
-Historical host state at implementation (not a current authentication hold): GitLab connector and repository-scoped Git
-fetch/push work; ordinary `glab` reports incomplete OAuth configuration, and
-reusing the current Git credential in memory returns API HTTP 401. No tokens
-were created or saved. CLI publishing was blocked for that observation. Recheck
-the current authenticated route before treating this historical result as a
-present blocker; do not recreate credentials merely to clear old text. Connector MR
-creation and an authenticated browser upload remain independent supported paths.
+Keep the original `fdisbull-handoff` marker, origin, ref, hashes and receipt
+together when reviewing a historical MR. The states `preview`, `blocked`,
+`partial` and `verified` describe distinct outcomes. Preserve pending records
+as evidence of uncertain requests. Leave the archived MR unchanged.
