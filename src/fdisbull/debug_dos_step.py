@@ -20,6 +20,50 @@ def _revision(d, reply, revision):
         raise DebuggerError("DOS step session or state revision changed")
 
 
+_PAUSE_SETTLE_SECONDS = 0.25
+_PAUSE_POLL_SECONDS = 0.01
+
+
+def _settle_pause(d, revision, owner, *, accept_other_stop):
+    """Observe only the current session. Only a confirmed racing stop can be returned."""
+    rpc = getattr(d, "rpc", None)
+    deadline = getattr(d, "_rpc_deadline", None)
+    lock = getattr(rpc, "lock", None)
+    locked = getattr(lock, "locked", None)
+    if not owner or rpc is None or deadline is None:
+        return None
+    limit = min(time.monotonic() + _PAUSE_SETTLE_SECONDS, deadline - 1.0)
+    if limit <= time.monotonic():
+        return None
+    # Bound the read itself as well as the poll loop. No new grace period.
+    with deadline_scope(d, limit, rpc_ms=250, admission_ms=0, cleanup_ms=0):
+        for _ in range(25):
+            if (time.monotonic() >= limit or d.closed or d.rpc is not rpc
+                    or getattr(d, "session_id", None) != owner
+                    or getattr(rpc, "reader", None) is None
+                    or getattr(rpc, "writer", None) is None
+                    or (locked is not None and locked())):
+                return None
+            status = d.call("session.status")
+            if not isinstance(status, dict) or status.get("session_id") != owner:
+                return None
+            state = status.get("state")
+            if state in ("stopped", "exited"):
+                _revision(d, status, revision + 1)
+                if accept_other_stop:
+                    stop = status.get("last_stop")
+                    if (isinstance(stop, dict)
+                            and isinstance(stop.get("kind"), str)
+                            and stop["kind"].strip() not in ("", "pause")):
+                        return status
+                return None
+            if state != "running":
+                return None
+            _revision(d, status, revision)
+            time.sleep(min(_PAUSE_POLL_SECONDS, max(0, limit - time.monotonic())))
+    return None
+
+
 def _inventory(d, revision):
     controls, page = _native_controls(d)
     _revision(d, page, revision)
@@ -166,14 +210,23 @@ def _wait(d, revision):
         status = d.call("session.status")
         if status.get("state") == "running":
             _revision(d, status, revision)
+            owner = d.session_id
             try:
                 pause = d.call("execution.pause")
-            except DebuggerError:
-                # A stop can win between status and the pause request.
-                terminal = d.call("session.status")
-                if terminal.get("state") not in ("stopped", "exited") or terminal["last_stop"]["kind"] == "pause":
-                    raise
-                return dict(terminal, stop_reason=terminal["last_stop"]), True
+            except RpcAdmissionTimeout:
+                raise  # Refused before dispatch.
+            except Exception as error:
+                # A stop can win between status and the pause request. A lost
+                # reply may also leave a pause pending before the final stop.
+                try:
+                    terminal = _settle_pause(
+                        d, revision, owner, accept_other_stop=isinstance(error, DebuggerError))
+                    if terminal is not None:
+                        return dict(terminal, stop_reason=terminal["last_stop"]), True
+                except Exception:
+                    # An unverified readback cannot replace the pause failure.
+                    pass
+                raise
             _revision(d, pause, revision)
             if not pause.get("operation_id"):
                 raise DebuggerError("DOS step-over pause identity missing")
@@ -264,7 +317,15 @@ def dos_step(d, count, timeout_ms, mode):
                     # A lost reply can leave an armed point or a running guest.
                     # No replay, speculative deletion or unconfirmed resumption.
                     if not d.closed:
-                        d.close()
+                        try:
+                            # Use the same fixed cleanup deadline as pause
+                            # readback, even when step admission has expired.
+                            with run_cleanup_scope(d):
+                                d.close()
+                        except Exception:
+                            # Match DebugSession.__exit__. The close receipt
+                            # records cleanup without hiding the failed step.
+                            pass
                     raise
                 if outcome != "step":
                     break

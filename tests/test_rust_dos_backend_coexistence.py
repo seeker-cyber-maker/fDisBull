@@ -189,3 +189,162 @@ def test_rust_close_error_propagates_when_status_is_unknown(tmp_path, has_receip
     with pytest.raises(TimeoutError, match='fixture'):
         workspace.invoke('debug-stop', tmp_path, {'run': 'run'})
     assert workspace.sessions == {} and calls == ['session', 'project']
+
+
+def test_failed_dos_step_preserves_original_error_when_shutdown_fails(monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+    from fdisbull import debug_dos_step
+    from fdisbull.dosbox_rpc import DOSBoxRPC, DebuggerShutdownError
+
+    original = RuntimeError('lost step reply')
+    receipt = {'closed': False, 'status': 'interrupted'}
+    dispatched, closes = [], []
+    session = SimpleNamespace(closed=False, metadata={'backend': 'dosbox'},
+                               rpc=Mock(spec=DOSBoxRPC), run_id='run', _hooks=None,
+                               _layers=None, close_receipt=None)
+
+    def close():
+        closes.append(True)
+        session.closed = True
+        session.close_receipt = receipt
+        raise DebuggerShutdownError(receipt)
+
+    def prepare(*args):
+        return {}, 0, None, {}
+
+    def single(*args):
+        dispatched.append(True)
+        raise original
+
+    session.close = close
+    monkeypatch.setattr(debug_dos_step, 'request_deadline', lambda *args: 1e18)
+    monkeypatch.setattr(debug_dos_step, 'deadline_scope', lambda *args, **kwargs: nullcontext())
+    monkeypatch.setattr(debug_dos_step, '_trace_idle', lambda d: None)
+    monkeypatch.setattr(debug_dos_step, '_prepare', prepare)
+    monkeypatch.setattr(debug_dos_step, '_single', single)
+
+    with pytest.raises(RuntimeError) as raised:
+        debug_dos_step.dos_step(session, 1, 300, 'into')
+    assert raised.value is original
+    assert session.close_receipt is receipt
+    assert dispatched == [True] and closes == [True]
+
+
+def test_uncertain_pause_settles_before_close(monkeypatch):
+    from types import SimpleNamespace
+    from fdisbull import debug_dos_step
+
+    class FakeRPC:
+        reader = object()
+        writer = object()
+
+    original = RuntimeError('lost pause reply')
+    receipt = {'closed': True, 'status': 'closed', 'state': 'exited'}
+    calls, closes = [], []
+    status_polls = iter([
+        {'session_id': 'session-1', 'state_revision': 1, 'state': 'running'},
+        {'session_id': 'session-1', 'state_revision': 2, 'state': 'stopped',
+         'last_stop': {'kind': 'pause'}},
+    ])
+    waits = 0
+    session = SimpleNamespace(closed=False, metadata={'backend': 'dosbox'},
+                               rpc=FakeRPC(), run_id='run', session_id='session-1',
+                               _hooks=None, _layers=None, close_receipt=None)
+
+    def call(method, params=None):
+        nonlocal waits
+        calls.append(method)
+        if method == 'execution.continue':
+            return {'session_id': 'session-1', 'state_revision': 1,
+                    'operation_id': 'continue-1', 'state': 'running'}
+        if method == 'execution.wait':
+            if waits == 0:
+                waits += 1
+                return {'session_id': 'session-1', 'state_revision': 1, 'running': True}
+            raise debug_dos_step.RpcAdmissionTimeout('wait budget exhausted')
+        if method == 'session.status':
+            if 'execution.pause' not in calls:
+                return {'session_id': 'session-1', 'state_revision': 1,
+                        'state': 'running', 'last_stop': {'kind': 'startup'}}
+            return next(status_polls)
+        if method == 'execution.pause':
+            raise original
+        raise AssertionError(method)
+
+    def close():
+        closes.append(True)
+        session.closed = True
+        session.close_receipt = receipt
+
+    def prepare(*args):
+        return {}, 1, SimpleNamespace(code=debug_dos_step.ix.Code.CALL_REL16), {}
+
+    def over(d, before, revision, ins, points):
+        return debug_dos_step._wait(d, revision)
+
+    session.call = call
+    session.close = close
+    monkeypatch.setattr(debug_dos_step, 'DOSBoxRPC', FakeRPC)
+    monkeypatch.setattr(debug_dos_step, 'request_deadline', lambda *args: 1e18)
+    monkeypatch.setattr(debug_dos_step, '_trace_idle', lambda d: None)
+    monkeypatch.setattr(debug_dos_step, '_prepare', prepare)
+    monkeypatch.setattr(debug_dos_step, '_over', over)
+
+    with pytest.raises(RuntimeError) as raised:
+        debug_dos_step.dos_step(session, 1, 300, 'over')
+    assert raised.value is original
+    assert session.close_receipt is receipt
+    assert closes == [True]
+    assert calls == ['execution.continue', 'execution.wait', 'execution.wait',
+                      'session.status', 'execution.pause',
+                      'session.status', 'session.status']
+
+
+def test_debugger_error_first_status_read_bounded(monkeypatch):
+    from threading import Lock
+    from fdisbull import debug_dos_step as step, operation_budget as budget
+    from fdisbull.dosbox_rpc import DebuggerError
+
+    clock = SimpleNamespace(instant=60.0)
+    clock.monotonic = lambda: clock.instant
+    def tick(seconds):
+        assert 0 <= seconds <= 0.05
+        clock.instant += seconds
+    clock.sleep = tick
+    monkeypatch.setattr(step, 'time', clock)
+    monkeypatch.setattr(budget, 'time', clock)
+
+    class RPC:
+        reader = writer = object()
+        lock = Lock()
+    rpc = RPC()
+    session = SimpleNamespace(session_id='s', rpc=rpc, closed=False)
+    reads, failed = [], False
+    error = DebuggerError('lost pause reply')
+    def call(method, params=None):
+        nonlocal failed
+        row = {'session_id': 's', 'state_revision': 2, 'state': 'running'}
+        if method == 'execution.continue':
+            clock.instant = 60.290
+            return dict(row, operation_id='op')
+        if method == 'execution.pause':
+            failed = True
+            raise error
+        if method == 'session.status':
+            if not failed:
+                return row
+            reads.append((clock.instant, session._rpc_deadline, session._rpc_timeout_cap_ms))
+            clock.instant = session._rpc_deadline
+            raise TimeoutError('bounded')
+        raise AssertionError(method)
+    session.call = call
+
+    with budget.deadline_scope(session, 60.300, rpc_ms=15000,
+                                admission_ms=5, cleanup_ms=3000):
+        with pytest.raises(DebuggerError) as raised:
+            step._wait(session, 2)
+        assert raised.value is error
+    assert len(reads) == 1
+    start, end, cap = reads[0]
+    assert start <= end <= 60.540001 and cap == 250
