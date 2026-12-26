@@ -320,14 +320,18 @@ def windows_debugger(project, root, workspace, kernel, initramfs, *, full_window
 
 
 def verify_pe_oracle(project, root, workspace, kernel, initramfs, checkpoint, counter, *, full_windows=False, fresh_restore=False):
-    """Run the authored PE64 contract through the normal resource-bound guest."""
+    """Run the authored PE contract through the normal resource-bound guest."""
     with windows_debugger(project, root, workspace, kernel, initramfs, full_windows=full_windows) as debug:
         bp=debug.breakpoint(checkpoint)
         if not bp['bytes_verified'] or debug.run(timeout_ms=60000)['outcome'] != 'breakpoint': raise ValueError('PE breakpoint failed')
         if debug.memory(counter,length=4)['hex'] != '07000000': raise ValueError('PE memory failed')
-        frame=wait_for_pe_frame(debug); trace=debug.trace('pe-trace.json',count=4,timeout_ms=20000)
+        frame=wait_for_pe_frame(debug)
+        # Tracing executes guest instructions. Save at the exported checkpoint
+        # so a fresh VM can verify the original instruction address.
+        state=debug.save_state('pe.sav')
+        trace=debug.trace('pe-trace.json',count=4,timeout_ms=20000)
         if not trace['metadata']['complete']: raise ValueError('PE trace incomplete')
-        state=debug.save_state('pe.sav'); debug.click(80,80,mode_id=frame['metadata']['mode_id'])
+        debug.click(80,80,mode_id=frame['metadata']['mode_id'])
         if debug.run(timeout_ms=30000)['outcome'] != 'breakpoint' or debug.memory(counter,length=4)['hex'] != '08000000': raise ValueError('PE click failed')
         debug.load_state(state['artifact'])
         if debug.memory(counter,length=4)['hex'] != '07000000': raise ValueError('PE native restore failed')
