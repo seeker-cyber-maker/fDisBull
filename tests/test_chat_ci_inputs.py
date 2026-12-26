@@ -111,3 +111,43 @@ def test_extended_windows_inputs_require_and_bind_authored_fixtures(tmp_path):
     with pytest.raises(ValueError, match='missing or changed'):
         module.extended_windows_inputs(manifest, root, tmp_path, {'FDISBULL_NE_AUTHORED_FIXTURE': str(fixture)})
     assert module.extended_windows_inputs({}, root, tmp_path, {'FDISBULL_CHAT_WINDOWS_ACCEPTANCE': 'pe64'}) == (None, [])
+
+
+@pytest.mark.parametrize('change', ['omitted', 'matching', 'same-size', 'manifest', 'path', 'link', 'empty', 'wrong-type'])
+def test_retained_wine_packages_follow_verified_manifest(tmp_path, change):
+    pe = tmp_path / 'native-evidence/pe'
+    pe.mkdir(parents=True)
+    stage = tmp_path / 'chat'
+    stage.mkdir()
+    packages = 'wine\t11.0\nlibexample\t2.1\n'
+    doc = pe / 'retained-base-manifest.json'
+    original = {'empty': '  ', 'wrong-type': [packages]}.get(change, packages)
+    doc.write_text(json.dumps({'original_os_packages': original}))
+    ref = {'path': doc.relative_to(tmp_path).as_posix(), **module.identity(doc)}
+    supplied = pe / 'runtime-packages.txt'
+    if change == 'matching': supplied.write_bytes(packages.encode())
+    if change == 'same-size': supplied.write_bytes(packages.replace('2.1', '2.2').encode())
+    if change == 'link': supplied.symlink_to(pe / 'other')
+    if change == 'manifest': doc.write_text(doc.read_text().replace('2.1', '2.2'))
+    if change == 'path': ref['path'] = 'other-manifest.json'
+    manifest = {'retained_base': {'manifest': ref}}
+    if change in ('omitted', 'matching'):
+        path = module.wine_packages(manifest, tmp_path, stage)
+        assert path.read_bytes() == packages.encode()
+        assert supplied.exists() == (change == 'matching')
+        assert path == (supplied if change == 'matching' else stage / 'wine-packages.txt')
+        assert module.identity(path)['sha256'] == hashlib.sha256(packages.encode()).hexdigest()
+    else:
+        with pytest.raises(ValueError, match='Wine package'):
+            module.wine_packages(manifest, tmp_path, stage)
+        assert not list(stage.iterdir())
+
+
+def test_fresh_wine_packages_still_require_original_file(tmp_path):
+    pe = tmp_path / 'native-evidence/pe'
+    pe.mkdir(parents=True)
+    path = pe / 'runtime-packages.txt'
+    with pytest.raises(ValueError, match='Wine package'):
+        module.wine_packages({}, tmp_path, tmp_path)
+    path.write_bytes(b'wine\t11.0\n')
+    assert module.wine_packages({}, tmp_path, tmp_path) == path

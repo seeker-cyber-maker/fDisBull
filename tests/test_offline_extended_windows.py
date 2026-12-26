@@ -32,17 +32,24 @@ def test_profile_and_roles_fail_closed(tmp_path):
 
 
 def test_public_api_sequence_restores_then_rebinds(monkeypatch, tmp_path):
-    """A scripted boundary checks orchestration, not guest behavior."""
-    import fdisbull.project
+    """Analyze a real NE project and script only the guest boundary."""
+    from fdisbull.ne import parse_address
+    from fdisbull.project import Project
     calls = []
     class Debug:
-        def __init__(self, restored):
+        def __init__(self, project, restored):
+            self.project = project
             self.value = 7; self.key = False
             self.metadata = {'original_entry_verified': True}
             calls.append(('launch', restored))
         def __enter__(self): return self
         def __exit__(self, *args): calls.append(('close',))
-        def breakpoint(self, address): calls.append(('breakpoint', address)); return {'bytes_verified': True}
+        def breakpoint(self, address):
+            instructions = self.project.disassembly(address=address, lines=1)['instructions']
+            assert instructions and parse_address(instructions[0]['address']) == parse_address(address)
+            assert instructions[0]['mnemonic'] == 'mov'
+            calls.append(('breakpoint', address))
+            return {'bytes_verified': True}
         def run(self, **kwargs):
             if self.key: self.value = 8; self.key = False
             return {'outcome': 'breakpoint'}
@@ -57,17 +64,15 @@ def test_public_api_sequence_restores_then_rebinds(monkeypatch, tmp_path):
         def load_state(self, artifact):
             assert artifact == 'saved'; self.value = 7; calls.append(('restore',)); return {'state': 'stopped'}
         def keyboard_press(self, key, **kwargs): assert key == 'right'; self.key = True; calls.append(('input',)); return {'queued': 2}
-    class Project:
-        def __init__(self, path): pass
-        @classmethod
-        def create(cls, path, fixture, **kwargs): return cls(path)
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
-        def analyze(self, **kwargs): pass
-        def debugger(self, *args, **kwargs): return Debug(kwargs.get('state'))
-    monkeypatch.setattr(fdisbull.project, 'Project', Project)
-    fixture = tmp_path / 'ORACLE.EXE'; fixture.write_bytes(sample_ne())
-    result = verify.verify_win16_authored(tmp_path / 'private.fdb', fixture, 'qemu', 'kernel', 'initramfs', win16_profile(sample_ne()))
+    def debugger(project, *args, **kwargs):
+        return Debug(project, kwargs.get('state'))
+    monkeypatch.setattr(Project, 'debugger', debugger)
+    # The entry returns before the checkpoint, so normal entry analysis cannot reach it.
+    data = bytearray(sample_ne())
+    data[0x100] = 0xC3
+    fixture = tmp_path / 'ORACLE.EXE'
+    fixture.write_bytes(data)
+    result = verify.verify_win16_authored(tmp_path / 'private.fdb', fixture, 'qemu', 'kernel', 'initramfs', win16_profile(bytes(data)))
     assert result['status'] == 'passed'
     assert calls == [('launch', None), ('breakpoint', 'ne:1:0x10'), ('save',), ('edit', 8), ('restore',), ('input',), ('close',), ('launch', 'saved'), ('input',), ('close',)]
 
@@ -119,3 +124,43 @@ def test_pe32_fresh_restore_requires_rebinding_and_new_click(monkeypatch, tmp_pa
     else:
         with pytest.raises(ValueError, match='fresh-session'):
             run()
+
+
+@pytest.mark.parametrize('case', [
+    'dos-version', 'different-build', 'different-site', 'wrong-code', 'second-chance',
+    'other-thread', 'different-register-ip', 'different-function', 'different-opcode',
+    'repeated', 'timeout', 'late',
+])
+def test_win16_startup_yields_only_one_known_watcom_dos_query(monkeypatch, case):
+    """A normal breakpoint requires no exception handling. Unknown stops remain errors."""
+    digest = 'c85cd37321544033cd1fa03fc1f0d2c96d173b21f163e730de29f73d5b4881c0'
+    stop = dict(kind='exception', first_chance=1, exception_code=0xc0000005,
+                project_address='ne:1:0x03c1', thread=424)
+    if case == 'different-build': digest = '0' * 64
+    if case == 'different-site': stop['project_address'] = 'ne:1:0x0404'
+    if case == 'wrong-code': stop['exception_code'] = 0x80000003
+    if case == 'second-chance': stop['first_chance'] = 0
+    if case == 'other-thread': stop['thread'] = 428
+    times = iter([0., 61. if case == 'late' else .75])
+    monkeypatch.setattr(verify, 'time', type('Clock', (), {'monotonic': lambda: next(times)}))
+    calls = []
+    class Debug:
+        def run(self, *, timeout_ms):
+            calls.append(timeout_ms)
+            if case == 'timeout': return {'outcome': 'timeout'}
+            if len(calls) == 1 or case == 'repeated':
+                return {'outcome': 'exception', 'session': {'stop_reason': stop}}
+            return {'outcome': 'breakpoint'}
+        def registers(self):
+            return dict(cpu_mode='protected16', thread=424,
+                        project_address='ne:1:0x0314' if case == 'different-register-ip' else 'ne:1:0x03c1',
+                        general={'eax': '0x4cff' if case == 'different-function' else '0x30ff'})
+        def memory(self, address, *, length):
+            assert address == 'ne:1:0x03bf' and length == 4
+            return {'hex': 'b44ccd21' if case == 'different-opcode' else 'b430cd21'}
+    if case == 'dos-version':
+        assert verify._win16_startup(Debug(), digest) == ['ne:1:0x03c1']
+    else:
+        with pytest.raises(ValueError, match='Win16'):
+            verify._win16_startup(Debug(), digest)
+    assert calls == ([60000, 59250] if case in ('dos-version', 'repeated') else [60000])

@@ -111,6 +111,40 @@ def full_windows_base(manifest, root):
     return path
 
 
+def wine_packages(manifest, root, output):
+    """Keep the Wine package list tied to the runtime verified by unified.verify()."""
+    path = root / 'native-evidence/pe/runtime-packages.txt'
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError('Invalid Wine package list')
+    retained = manifest.get('retained_base')
+    if retained is None:
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError('Original Wine package list required')
+        return path
+    # Retained preparation carries this text in the pinned manifest. Never
+    # borrow a similarly named file from a different runtime.
+    ref = retained['manifest']
+    name = 'native-evidence/pe/retained-base-manifest.json'
+    source = root / name
+    if ref.get('path') != name or source.is_symlink() or not source.is_file():
+        raise ValueError('Wine package manifest missing or misplaced')
+    raw = source.read_bytes()
+    if len(raw) != ref['size'] or hashlib.sha256(raw).hexdigest() != ref['sha256']:
+        raise ValueError('Wine package manifest changed')
+    packages = json.loads(raw).get('original_os_packages')
+    if not isinstance(packages, str) or not packages.strip() or '\0' in packages:
+        raise ValueError('Wine package list absent or invalid')
+    data = packages.encode('utf-8')
+    if path.exists():
+        if path.read_bytes() != data:
+            raise ValueError('Wine package list differs from retained manifest')
+        return path
+    staged = output / 'wine-packages.txt'
+    with staged.open('xb') as stream:
+        stream.write(data)
+    return staged
+
+
 def extended_windows_inputs(manifest, root, output, env):
     """Bind the authored fixtures; legacy PE64-only output requires an explicit choice."""
     acceptance = env.get('FDISBULL_CHAT_WINDOWS_ACCEPTANCE', 'pe64-pe32-win16')
@@ -170,6 +204,7 @@ def main():
     tool_source = only((ROOT / 'dist').glob('fdisbull-*-tool.zip'), 'tool source ZIP')
     CHAT.mkdir(parents=True, exist_ok=True)
     EVIDENCE.mkdir(parents=True, exist_ok=True)
+    wine_receipt = wine_packages(manifest, ROOT, CHAT)
     windows_acceptance, extended_inputs = extended_windows_inputs(manifest, ROOT, CHAT, os.environ)
     strip = Path('/usr/bin/strip')
     strip_version = subprocess.run([str(strip), '--version'], check=True, capture_output=True, text=True).stdout.splitlines()[0]
@@ -216,7 +251,7 @@ def main():
               item(receipt,'receipts/staging.json','python_receipt'),
               item(ROOT/'native-evidence/layers/backend-identity.json','receipts/dosbox.json','dosbox_receipt'),
               item(ROOT/'native-evidence/pe/backend-identity.json','receipts/qemu.json','qemu_receipt'),
-              item(ROOT/'native-evidence/pe/runtime-packages.txt','receipts/wine-packages.txt','wine_receipt')]
+              item(wine_receipt,'receipts/wine-packages.txt','wine_receipt')]
     inputs.extend(extended_inputs)
     for entry in manifest['firmware']:
         p = ROOT / entry['path']
@@ -229,7 +264,7 @@ def main():
         inputs.append(item(notice, 'licenses/' + notice.parent.name + '.txt', 'license'))
     loader = Path('/usr/bin/ldd')
     # Image identity is hash-bound when a specific Wine package version is absent.
-    wine = 'runtime-packages-sha256:' + identity(ROOT / 'native-evidence/pe/runtime-packages.txt')['sha256']
+    wine = 'runtime-packages-sha256:' + identity(wine_receipt)['sha256']
     config = {'python_prefix':sys.prefix, 'wheelhouse':str(CHAT/'wheels'), 'ldd':str(loader),
               'identities':{'source_commit':sha, 'test_source_commit':sha, 'python':'3.13.5',
                             'qemu':'9.2.4', 'wine':wine, 'version':version['fdisbull']},

@@ -398,6 +398,36 @@ def validate_win16_profile(fixture, profile):
     return {'checkpoint':checkpoint,'counter':counter,'frame':expected_frame}
 
 
+def _win16_startup(debug, executable_sha256):
+    """Let Wine handle the one observed DOS-version call in the authored Watcom build."""
+    deadline = time.monotonic() + 60
+    result = debug.run(timeout_ms=60000)
+    forwarded = []
+    if result.get('outcome') == 'exception':
+        stop = result['session']['stop_reason']
+        # Open Watcom asks DOS for its version before entering WinMain.
+        # Another run delivers the pending first-chance event to Wine. Never
+        # resume an unidentified fault, a repeat, or a second-chance event.
+        if (executable_sha256 != 'c85cd37321544033cd1fa03fc1f0d2c96d173b21f163e730de29f73d5b4881c0'
+                or stop.get('kind') != 'exception' or stop.get('exception_code') != 0xc0000005
+                or stop.get('first_chance') != 1 or stop.get('project_address') != 'ne:1:0x03c1'):
+            raise ValueError('Unexpected Win16 startup exception')
+        regs = debug.registers()
+        if (regs.get('cpu_mode') != 'protected16' or regs['thread'] != stop['thread']
+                or regs['project_address'] != stop['project_address']
+                or int(regs['general']['eax'], 16) & 0xff00 != 0x3000
+                or debug.memory('ne:1:0x03bf', length=4)['hex'] != 'b430cd21'):
+            raise ValueError('Win16 DOS-version query differs')
+        remaining = int((deadline - time.monotonic()) * 1000)
+        if remaining <= 0:
+            raise ValueError('Win16 startup deadline exceeded')
+        forwarded.append(stop['project_address'])
+        result = debug.run(timeout_ms=remaining)
+    if result.get('outcome') != 'breakpoint':
+        raise ValueError('Win16 authored breakpoint failed')
+    return forwarded
+
+
 def verify_win16_authored(project_path, fixture, qemu, kernel, initramfs, profile):
     """Run one bounded authored NE round trip, including fresh-session restore."""
     from fdisbull.project import Project
@@ -422,13 +452,15 @@ def verify_win16_authored(project_path, fixture, qemu, kernel, initramfs, profil
     options={'kernel':kernel,'initramfs':initramfs,'files':[fixture.name],
              'window':True,'memory_mib':8192,'boot_timeout_ms':600000}
     with Project.create(project_path,fixture,image='ne') as project:
-        project.analyze(max_instructions=64)
+        # The loader's entry path may never reach the window callback.
+        project.analyze(start=checkpoint,max_instructions=64)
         with project.debugger(qemu,game,**options) as debug:
             if debug.metadata.get('original_entry_verified') is not True:
                 raise ValueError('Win16 original entry not qualified')
             bp=debug.breakpoint(checkpoint)
-            if not bp.get('bytes_verified') or debug.run(timeout_ms=60000).get('outcome') != 'breakpoint':
-                raise ValueError('Win16 authored breakpoint failed')
+            if not bp.get('bytes_verified'):
+                raise ValueError('Win16 authored breakpoint bytes differ')
+            forwarded = _win16_startup(debug, profile['executable_sha256'])
             if read(debug) != '07': raise ValueError('Win16 initial counter differs')
             initial=frame(debug,'win16-before.png',frame_spec['initial_rgb'])
             trace=debug.trace('win16-trace.json',count=1,timeout_ms=20000)
@@ -451,6 +483,7 @@ def verify_win16_authored(project_path, fixture, qemu, kernel, initramfs, profil
             fresh_after=right(fresh)
     return {'status':'passed','fixture_sha256':profile['executable_sha256'],
             'source_sha256_declared':profile['source_sha256'],
+            'forwarded_startup_int21':forwarded,
             'initial_screenshot_sha256':initial['sha256'], 'after_screenshot_sha256':after['sha256'],
             'fresh_after_screenshot_sha256':fresh_after['sha256'],
             'assistance':['guarded counter mutation before same-session restore'],
