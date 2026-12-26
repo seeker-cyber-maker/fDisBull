@@ -115,23 +115,48 @@ def test_shared_protected_mode_observations_stay_unqualified(tmp_path, variable,
         session = owner.ctx.d
         rust = options['backend'] == 'rust-dos'
         if not rust:
-            session.step()
+            from native_fixture import prepare_native_fixture
+            from test_z_rust_near_live import ok
+
+            # This COM runs forever without installing a protected-mode IDT.
+            # Restore the original DOS entry before shutdown can deliver IRQ0.
+            prepare_native_fixture(session)
+            boot = session.registers()
+            startup = ok(owner, "session-save", slot="startup")
         elif not options['deterministic'] and not session._native_feature('ordinary_sample_v1'):
             pytest.skip('fork lacks ordinary_sample_v1')
-        reply = owner.handle({'verb': 'sample-contexts', 'params': {
-            'probes': 2, 'guest_ms': 10, 'timeout_ms': 15000, 'linear_bytes': 4}})
-        assert reply['ok'], reply
-        result = reply['result']
-        assert result['status'] == 'sampled' and not result['errors'], result
-        rows = result['observations']
-        candidate, = result['selector_candidates']
-        assert candidate['selector'] == '0x8' and candidate['qualified'] is False
-        assert candidate['observation_indices'] == [1, 2]
-        assert candidate['observed_ips'] == list(dict.fromkeys(hex(int(row['ip'], 16)) for row in rows[1:]))
-        for row in rows[1:]:
-            assert row['cpu_mode'] == 'protected' and int(row['cs'], 16) == 8
-            offset = int(row['ip'], 16) - session.runtime_base
-            assert 0x40 <= offset <= len(image) - 4
-            probe = row['linear_ip_probe']
-            assert probe['status'] == 'observed_bytes' and 'unqualified' in probe['mapping']
-            assert bytes.fromhex(probe['hex']) == image[offset:offset+4]
+        try:
+            if not rust:
+                session.step()
+            _observe_protected(owner, session, image)
+        finally:
+            if not rust:
+                reset = ok(owner, "session-restore", slot="startup")
+                assert reset["run"] == startup["run"] == session.run_id
+                assert reset["sha256"] == startup["sha256"]
+                restored = session.registers()
+                for field in ("cpu_mode", "instruction_pointer", "general", "segments"):
+                    assert restored[field] == boot[field]
+    if not rust:
+        assert session.rpc.process.returncode == 0
+    assert target.read_bytes() == image
+
+
+def _observe_protected(owner, session, image):
+    reply = owner.handle({'verb': 'sample-contexts', 'params': {
+        'probes': 2, 'guest_ms': 10, 'timeout_ms': 15000, 'linear_bytes': 4}})
+    assert reply['ok'], reply
+    result = reply['result']
+    assert result['status'] == 'sampled' and not result['errors'], result
+    rows = result['observations']
+    candidate, = result['selector_candidates']
+    assert candidate['selector'] == '0x8' and candidate['qualified'] is False
+    assert candidate['observation_indices'] == [1, 2]
+    assert candidate['observed_ips'] == list(dict.fromkeys(hex(int(row['ip'], 16)) for row in rows[1:]))
+    for row in rows[1:]:
+        assert row['cpu_mode'] == 'protected' and int(row['cs'], 16) == 8
+        offset = int(row['ip'], 16) - session.runtime_base
+        assert 0x40 <= offset <= len(image) - 4
+        probe = row['linear_ip_probe']
+        assert probe['status'] == 'observed_bytes' and 'unqualified' in probe['mapping']
+        assert bytes.fromhex(probe['hex']) == image[offset:offset+4]
