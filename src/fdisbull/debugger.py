@@ -5,6 +5,7 @@ import base64
 import hashlib
 import io
 import json
+from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
 import struct
@@ -74,13 +75,20 @@ def _native_dos_process_identity(value, data):
     """Validate a bridge-issued selected-PSP identity against exact state bytes."""
     if value is None:
         return None
+    return _native_dos_identity_header(value, hashlib.sha256(data).hexdigest())
+
+
+def _native_dos_identity_header(value, expected_sha256):
+    """Check the saved identity without resolving the checkpoint payload."""
+    if value is None:
+        return None
     if not isinstance(value, dict) or set(value) != {'sha256', 'psp'}:
         raise ValueError('Invalid saved DOS process identity')
     digest = value['sha256']
     psp = value['psp']
     if (not isinstance(digest, str) or len(digest) != 64 or
             any(c not in '0123456789abcdef' for c in digest) or
-            digest != hashlib.sha256(data).hexdigest()):
+            digest != expected_sha256):
         raise ValueError('Saved DOS process identity does not match native state bytes')
     if type(psp) is not int or not 1 <= psp <= 0xffff:
         raise ValueError('Invalid saved DOS process PSP')
@@ -1204,50 +1212,53 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             metadata['frame_keys'] = saved.get('frame_keys', [])
         if hasattr(self,'_state_provenance'):
             metadata['derivation'] = self._state_provenance
-        return dict(data=data, sha256=hashlib.sha256(data).hexdigest(), metadata=metadata)
+        digest = process_identity['sha256'] if process_identity else hashlib.sha256(data).hexdigest()
+        return dict(data=data, sha256=digest, metadata=metadata)
 
     @timeline_locked
     def load_state(self, artifact):
         # A QEMU artifact can include an entire disk. Check format before the
         # object store reads its bytes or a full load invalidates DOS history.
-        row = self.project.db.execute("""SELECT a.kind,a.metadata,a.sha256,r.version
+        row = self.project.db.execute("""SELECT a.run,a.kind,a.metadata,a.sha256,r.version
             FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?""",
             (artifact,)).fetchone()
         if row is None or row['kind'] != 'state' or row['version'] != self.version['id']:
             raise ValueError('State must belong to the selected project version')
         metadata = json.loads(row['metadata'])
         _check_dosbox_state_format(metadata)
+        _native_dos_identity_header(metadata.get('dos_process_identity'), row['sha256'])
 
         # Bind the payload read to the admitted header. The restore path also
         # rehashes the bytes, including for in-memory timeline checkpoints.
         payload = self.project.db.execute("""SELECT a.data FROM debug_artifacts a
             JOIN debug_runs r ON r.id=a.run WHERE a.id=? AND a.kind='state'
-            AND r.version=? AND a.sha256=? AND a.metadata=?""",
-            (artifact, row['version'], row['sha256'], row['metadata'])).fetchone()
+            AND a.run=? AND r.version=? AND a.sha256=? AND a.metadata=?""",
+            (artifact, row['run'], row['version'], row['sha256'], row['metadata'])).fetchone()
         if payload is None:
             raise ValueError('State changed before loading the native payload')
         checkpoint = dict(data=bytes(payload['data']), sha256=row['sha256'], metadata=metadata)
 
-        def restore():
-            result = DebugSession._restore_native_checkpoint(self, checkpoint)
+        # Only an explicit artifact load may recover a frozen CPU history.
+        # Keep recovery active through verification and recording the event.
+        with ExitStack() as recovery:
+            has_deltas = getattr(self, '_cpu_delta_history', None) is not None
+            result = DebugSession._restore_native_checkpoint(
+                self, checkpoint, cpu_recovery=recovery if has_deltas else None)
             result['artifact'] = artifact
-            self._event('load-state',result)
+            self._event('load-state', result)
+            if has_deltas:
+                self._cpu_delta_loaded(self.metadata.get('delta_experiment'))
             return result
 
-        if getattr(self,'_cpu_delta_history',None) is None:
-            return restore()
-        with self._cpu_delta_full_load():
-            result = restore()
-            self._cpu_delta_loaded(self.metadata.get('delta_experiment'))
-        return result
-
     @timeline_locked
-    def _restore_native_checkpoint(self, checkpoint):
+    def _restore_native_checkpoint(self, checkpoint, *, cpu_recovery=None):
         """Restore and verify a full native payload, including frame input ownership."""
         metadata = checkpoint['metadata']; data = checkpoint['data']
         if hashlib.sha256(data).hexdigest()!=checkpoint['sha256']:
             raise ValueError('Stored state hash mismatch')
         _check_dosbox_state_format(metadata)
+        process_identity = _native_dos_identity_header(
+            metadata.get('dos_process_identity'), checkpoint['sha256'])
         runtime_preflight=getattr(self,'_checkpoint_runtime_preflight',None)
         if runtime_preflight is not None:runtime_preflight(metadata)
         for field in ('source_sha256','version_sha256','emulator_sha256','runtime_load_segment','runtime_profile','game_dir'):
@@ -1266,15 +1277,19 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             raise ValueError('Invalid saved frame input ownership')
         if frame_keys and not self.rpc.capabilities.get('frame_timeline'):
             raise ValueError('Backend cannot restore saved frame input ownership')
-        with FrameTimelineSessionMixin._timeline_full_load(self), tempfile.TemporaryDirectory(prefix='fdisbull-state-') as directory:
-            path = Path(directory)/'state.sav'; path.write_bytes(data)
+        with ExitStack() as staged:
+            directory = staged.enter_context(tempfile.TemporaryDirectory(prefix='fdisbull-state-'))
+            path = Path(directory)/'state.sav'
+            path.write_bytes(data)
+            # No native state has changed if validation or staging failed.
+            if cpu_recovery is not None:
+                cpu_recovery.enter_context(self._cpu_delta_full_load())
+            staged.enter_context(FrameTimelineSessionMixin._timeline_full_load(self))
             try:
                 params = {'path':str(path)}
                 # This is trusted only as provenance carried by a compatible
                 # fDisBull artifact; the bridge must confirm it against the
                 # restored guest before process-exit tracking is enabled.
-                process_identity = _native_dos_process_identity(
-                    metadata.get('dos_process_identity'), data)
                 if process_identity is not None:
                     params['dos_process_identity'] = process_identity
                 if self.rpc.capabilities.get('frame_timeline'):

@@ -339,10 +339,12 @@ def test_standalone_core_control_selects_the_authored_native_case():
 
 
 def test_large_page_restore_requires_its_own_reference_when_selected(tmp_path, monkeypatch):
+    import test_dosbox_pse_checkpoint_format_native as archive
     import test_qemu_le_remap_tracking_native as remap
 
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     spec = plan['test_sets']['protected-remap-tracking-paired']
+    assert 'tests/test_dosbox_pse_checkpoint_format_native.py' in spec['argv']
     profile = plan['environment_profiles'][spec['environment_profile']]
     assert 'paired-code-layers' in profile['extends']
     key = 'FDISBULL_DOSBOX_LARGE_PAGE_CANDIDATE'
@@ -353,7 +355,11 @@ def test_large_page_restore_requires_its_own_reference_when_selected(tmp_path, m
     monkeypatch.delenv(flag, raising=False)
     with pytest.raises(pytest.skip.Exception):
         remap.test_dosbox_large_page_candidate_paired_unassisted(tmp_path, {})
+    with pytest.raises(pytest.skip.Exception, match=key):
+        archive._candidate()
     monkeypatch.setenv(flag, '1')
+    with pytest.raises(pytest.fail.Exception, match=key):
+        archive._candidate()
     with pytest.raises(pytest.fail.Exception, match=key):
         remap.test_dosbox_large_page_candidate_paired_unassisted(tmp_path, {})
 

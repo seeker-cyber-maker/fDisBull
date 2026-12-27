@@ -1710,9 +1710,9 @@
     },
     "protected-remap-tracking-paired": {
       "environment_profile": "paired-restore-candidate",
-      "argv": ["python", "-m", "pytest", "-q", "--require-native", "tests/test_qemu_le_remap_tracking_native.py"],
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "tests/test_dosbox_pse_checkpoint_format_native.py", "tests/test_qemu_le_remap_tracking_native.py"],
       "execution": "local-authored-tracking-before-and-after-cold-restore",
-      "scope": "NASM, FreeDOS and the two native engines. Compare recurring LE instructions across guest PTE writes, CR3 reloads and LDT far calls, including a checkpoint on the alternate backing."
+      "scope": "Check CPU ZIP compatibility and reject invalid trailers on the large-page candidate. With NASM, FreeDOS and the two native engines, compare recurring LE instructions across guest PTE writes, CR3 reloads and LDT far calls, including a checkpoint on the alternate backing."
     },
     "layers-identity-legacy": {
       "environment_profile": "dosbox-layer-identity",

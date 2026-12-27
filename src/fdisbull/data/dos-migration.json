@@ -629,6 +629,7 @@
         "tests/test_dosbox_echo_wait_native.py",
         "tests/test_dosbox_direct_restore_native.py",
         "tests/test_dosbox_paged_identity_native.py",
+        "tests/test_dosbox_pse_checkpoint_format_native.py",
         "tests/test_dos_fallback_rehearsal_native.py",
         "tests/test_dos_game_fallback_native.py",
         "tests/test_dos_workload_fallback_native.py",

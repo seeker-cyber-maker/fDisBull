@@ -55,15 +55,39 @@ def test_load_refuses_foreign_state_before_contacting_an_emulator(loader, foreig
         assert db.execute("SELECT data FROM debug_artifacts").fetchone()[0] == data
 
 
-def test_checked_payload_rejects_a_replaced_header_before_restore():
+def test_unrelated_dosbox_identity_is_rejected_before_fetching_the_object(tmp_path):
+    from fdisbull.project import Project
+    from support.qemu_checkpoint_io import deny_disk
+
+    program = tmp_path / "AUTHORED.COM"
+    program.write_bytes(bytes.fromhex("b8254ccd21"))
+    with Project.create(tmp_path / "identity.fdb", program, image="com") as project:
+        version = project.version()["id"]
+        with project.transaction(True):
+            project.db.execute("INSERT INTO debug_runs VALUES (?,?,?,?,?,?)",
+                               ("run", version, "authored", None, "stopped", "{}"))
+        meta = {"format": "dosbox-x-native", "dos_process_identity": {"sha256": "0" * 64, "psp": 0x814}}
+        saved = project._debug_artifact("run", "native.sav", "state", b"another checkpoint", meta)
+        session = SimpleNamespace(project=project, version={"id": version}, _cpu_delta_history={"valid": True},
+            _cpu_delta_full_load=lambda: pytest.fail("invalidated the active history"))
+        with deny_disk(session), pytest.raises(ValueError, match="does not match native state bytes"):
+            DebugSession.load_state(session, saved["artifact"])
+        assert session._cpu_delta_history == {"valid": True}
+
+
+@pytest.mark.parametrize("replace", ["metadata", "run"])
+def test_checked_payload_rejects_a_replaced_header_before_restore(replace):
     class ChangedHeader(sqlite3.Connection):
         selected = False
 
         def execute(self, sql, parameters=()):
             if sql.lstrip().upper().startswith("SELECT"):
                 if self.selected:
-                    super().execute("UPDATE debug_artifacts SET metadata=?",
-                                    (json.dumps({"format":"fdisbull-qemu-dos-workspace-qcow2-v1"}),))
+                    if replace == "metadata":
+                        super().execute("UPDATE debug_artifacts SET metadata=?",
+                                        (json.dumps({"format":"fdisbull-qemu-dos-workspace-qcow2-v1"}),))
+                    else:
+                        super().execute("UPDATE debug_artifacts SET run=2")
                 self.selected = True
             return super().execute(sql, parameters)
 
@@ -75,6 +99,7 @@ def test_checked_payload_rejects_a_replaced_header_before_restore():
             CREATE TABLE debug_artifacts (id TEXT, run INTEGER, kind TEXT, metadata TEXT,
                                           sha256 TEXT, data BLOB);
         """)
+        db.execute("INSERT INTO debug_runs VALUES (2, 1)")
         data = b"same native payload"
         db.execute("INSERT INTO debug_artifacts VALUES (?, ?, ?, ?, ?, ?)", (
             "saved", 1, "state", json.dumps({"format":"dosbox-x-native"}),
@@ -103,6 +128,8 @@ def test_native_payload_preserves_header_and_checks_hash(tmp_path, monkeypatch, 
         record = project._debug_artifact("run", "native.sav", "state", contents, metadata)
         events = []
         session = SimpleNamespace(project=project, version={"id":version},
+                                  _cpu_delta_history={"valid": True},
+                                  _cpu_delta_full_load=lambda: pytest.fail("started CPU recovery"),
                                   _event=lambda *args: events.append(args))
         # The native hash check must still run before any RPC is attempted.
         with project.transaction(True):
@@ -111,12 +138,14 @@ def test_native_payload_preserves_header_and_checks_hash(tmp_path, monkeypatch, 
         with pytest.raises(ValueError, match="Stored state hash mismatch"):
             DebugSession.load_state(session, record["artifact"])
         assert not events
+        assert session._cpu_delta_history == {"valid": True}
+        session._cpu_delta_history = None
         with project.transaction(True):
             project.db.execute("UPDATE debug_artifacts SET data=? WHERE id=?",
                                (contents, record["artifact"]))
 
-        def restore(debug, checkpoint):
-            assert debug is session
+        def restore(debug, checkpoint, *, cpu_recovery):
+            assert debug is session and cpu_recovery is None
             assert checkpoint == dict(data=contents, metadata=metadata, sha256=record["sha256"])
             return {"loaded":True}
 

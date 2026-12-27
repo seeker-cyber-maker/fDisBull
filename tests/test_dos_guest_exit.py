@@ -111,6 +111,64 @@ def test_cold_native_checkpoint_carries_only_bridge_issued_identity():
     assert harness.loaded_params['dos_process_identity'] == harness.identity
 
 
+def test_stale_in_memory_process_identity_keeps_the_unmodified_owner():
+    harness = _NativeCheckpointHarness()
+    checkpoint = DebugSession._capture_native_checkpoint(harness)
+    checkpoint['metadata']['dos_process_identity']['sha256'] = '0' * 64
+    with pytest.raises(ValueError, match='does not match native state bytes'):
+        DebugSession._restore_native_checkpoint(harness, checkpoint)
+    assert harness.loaded_params is None and not harness.closed
+
+
+@pytest.mark.parametrize('outcome', ['staging-error', 'unconfirmed', 'restored'])
+def test_explicit_native_load_defers_recovery_until_state_is_staged(tmp_path, monkeypatch, outcome):
+    from fdisbull.debug_cpu_deltas import CpuDeltaSessionMixin
+
+    class Session(_NativeCheckpointHarness, CpuDeltaSessionMixin):
+        def call(self, method, params=None):
+            if method == 'state.load':
+                assert self._cpu_delta_load_depth == self._timeline_load_depth == 1
+                assert self._cpu_delta_history['frozen']
+            return super().call(method, params)
+
+    program = tmp_path / 'READ.COM'
+    program.write_bytes(bytes.fromhex('b82a4ccd21'))
+    with Project.create(tmp_path / 'read.fdb', program, image='com') as project:
+        debug = Session(identity_bound=outcome != 'unconfirmed')
+        debug.project = project
+        debug.version = project.version()
+        with project.transaction(True):
+            project.db.execute('INSERT INTO debug_runs VALUES (?,?,?,?,?,?)',
+                               ('run', debug.version['id'], 'authored', None, 'stopped', '{}'))
+        checkpoint = DebugSession._capture_native_checkpoint(debug)
+        saved = project._debug_artifact('run', 'native.sav', 'state', checkpoint['data'],
+                                        checkpoint['metadata'])['artifact']
+        debug._cpu_delta_history = dict(id='cpu', valid=True, cursor=0, frozen=True)
+        debug._frame_timeline = dict(id='frames', valid=True, mixed_frozen=True)
+        if outcome == 'staging-error':
+            def fail_write(path, data):
+                assert path.name == 'state.sav'
+                raise OSError('cannot stage checkpoint')
+
+            monkeypatch.setattr(Path, 'write_bytes', fail_write)
+            with pytest.raises(OSError, match='cannot stage checkpoint'):
+                DebugSession.load_state(debug, saved)
+            assert debug.loaded_params is None and not debug.closed
+        elif outcome == 'unconfirmed':
+            with pytest.raises(DebuggerError, match='did not confirm'):
+                DebugSession.load_state(debug, saved)
+            assert debug.closed
+        else:
+            assert DebugSession.load_state(debug, saved)['artifact'] == saved
+            assert not debug.closed
+        assert debug._cpu_delta_history['valid'] == (outcome == 'staging-error')
+        assert debug._frame_timeline['valid'] == (outcome == 'staging-error')
+        assert debug._cpu_delta_history['frozen'] == (outcome != 'restored')
+        assert debug._frame_timeline['mixed_frozen'] == (outcome != 'restored')
+        assert getattr(debug, '_cpu_delta_load_depth', 0) == 0
+        assert getattr(debug, '_timeline_load_depth', 0) == 0
+
+
 @pytest.mark.parametrize('bridge_reply', [False, None])
 def test_cold_native_checkpoint_forged_psp_fails_closed_when_bridge_rejects(bridge_reply):
     harness = _NativeCheckpointHarness(identity_bound=bridge_reply)

@@ -40,6 +40,37 @@ python -m pytest -q tests/test_dosbox_pse_checkpoint_format_native.py \
   tests/test_qemu_le_remap_tracking_native.py::test_dosbox_large_page_candidate_paired_unassisted
 ```
 
+## Optional build with the current layers bridge
+
+For a fresh comparison with the selected-process bridge, start from the
+same upstream commit and follow the [layers and echoed console recipe](../dosbox-console-wait/README.md#optional-echoed-input-on-the-layers-build)
+through both console changes. Apply the PSE delta last, before building.
+Keep the historical overlay and this build in separate directories.
+
+```sh
+patch_file="$root/native/dosbox-pse-checkpoint/dosbox-x-029bd65c-pse-checkpoint.patch"
+shasum -a 256 "$patch_file" src/cpu/cpu.cpp src/misc/savestates.cpp
+git apply --check "$patch_file"
+git apply "$patch_file"
+shasum -a 256 src/cpu/cpu.cpp src/misc/savestates.cpp
+```
+
+Use the [historical manifest](source-manifest.json) for the PSE patch and
+both CPU hashes. The current layers bridge changes the save component.
+Check `src/misc/savestates.cpp` against these values for this build.
+
+| Stage | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Before PSE | 33270 | `6071482ecfcc6ec37b0d3da2c98690d9f1994c55a171bd9257b56e533fd14eb7` |
+| After PSE | 33465 | `8a689874d47556052e6e4cd0f4614636d265f503c612a64a2c556339243a7962` |
+
+For this build, set `FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY=1`
+and run both tests above. The bridge ties process ownership to the entire
+state archive. The format test checks that a stale identity leaves the
+running session intact and that the original archive restores its process.
+It separately exercises raw CPU ZIP entries without asserting ownership
+for reserialized bytes. Never transplant an identity to a repacked save.
+
 ## Checkpoint format and scope
 
 The CPU component keeps its historical prefix and appends two native-endian
