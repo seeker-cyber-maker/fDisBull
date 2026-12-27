@@ -582,6 +582,10 @@ def validate_script(script, *, session=None):
                         count = params.get('count', 512)
                         if not (isinstance(count, str) and count.startswith('$')):
                             bounded(count, 'trace count', 1, 128 if view == 'layered' else 10000)
+                    if op=='macro' and (backend or actual)=='qemu-dos' and 'timeout_ms' in params:
+                        value = params['timeout_ms']
+                        if not (isinstance(value, str) and value.startswith('$')):
+                            bounded(value, 'timeout_ms', 1, 600000)
                     if op=='proof-check' and (backend or actual)=='qemu-dos':
                         from .qemu_proofs import validate_proof_parameters
                         validate_proof_parameters(**params, allow_references=True, session=session)
@@ -1092,6 +1096,12 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if step['op']=='vga-configuration':
                 from .qemu_vga_configuration import validate_vga_configuration_parameters
                 validate_vga_configuration_parameters(**params)
+            if qemu_dos and step['op'] in ('proof-check', 'macro', 'move') and 'timeout_ms' in params:
+                # Validate the resolved declaration itself. An explicit null
+                # must not become an omitted default or an oversized reference
+                # become admissible because the script has less time left.
+                limit = 60000 if step['op'] == 'proof-check' else 600000
+                bounded(params['timeout_ms'], 'timeout_ms', 1, limit)
             if step['op']=='run' and qemu_dos:
                 # A reference must be valid before the script deadline can shorten it.
                 from .qemu_dos_run import validate_run
@@ -1315,6 +1325,13 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             failure = {'index':index,'op':step['op'],'type':type(error).__name__,'message':str(error)}
             record.update(ok=False,error=failure)
             if hasattr(error,'result'):record['result']=error.result
+            if qemu_dos and step['op'] == 'move':
+                detail = getattr(error, 'movement_result', None)
+                if isinstance(detail, dict) and detail is not record.get('result'):
+                    record['movement_result'] = detail
+                cleanup = getattr(error, 'movement_cleanup_error', None)
+                if isinstance(cleanup, str):
+                    record['movement_cleanup_error'] = cleanup
             if step['op'] in VIDEO_FRAME_SCRIPT_OPERATIONS:
                 for field in ('video_frame_evidence','video_frame_advance_evidence'):
                     detail = getattr(error,field,None)

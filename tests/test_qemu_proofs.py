@@ -270,3 +270,21 @@ def test_bad_resolved_model_stops_script_suffix_without_model_or_native_effects(
     assert not result['ok'] and result['completed_steps'] == 1
     assert len(models.project.proofs()['proofs']) == 1
     assert_no_native(models)
+
+
+@pytest.mark.parametrize('budget', [60001, True, None])
+def test_script_rejects_resolved_proof_timeout_before_clamping(models, budget):
+    declaration = dict(format='fdisbull-script-1', backend='qemu-dos', steps=[
+        dict(op='proof-check', spec=spec(X, X), evidence=[dict(budget=budget)], **{'as': 'first'}),
+        dict(op='proof-check', spec='$first.spec', timeout_ms='$first.evidence.1.budget'),
+        dict(op='proof-check', spec=spec(X, X))])
+    saved = models.project.debug_save_script('proof-budget.json', declaration)
+    report = models.session.script(script_id=saved['script_id'], timeout_ms=10000)
+    assert not report['ok'] and report['completed_steps'] == 1 and report['requested_steps'] == 3
+    first, failed = report['steps']
+    assert first['ok'] and first['result']['evidence'][1]['budget'] == budget
+    assert not failed['ok'] and failed['index'] == 1 and failed['op'] == 'proof-check'
+    assert 'timeout_ms' in failed['error']['message']
+    with Project(models.project.path) as reopened:
+        assert reopened.proofs()['proofs'] == [first['result']]
+    assert_no_native(models)

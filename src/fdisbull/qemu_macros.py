@@ -158,10 +158,15 @@ def _input_preflight(session, steps):
                 timed_plan = _plan(params['text'], params.get('hold_ms', 40), params.get('gap_ms', 40))
             pending, scheduled = len(timed_plan['steps']), True
         elif op in ('run', 'wait'):
-            if op == 'wait' and timed_plan is not None:
+            if timed_plan is not None and (op == 'wait' or step.get('guest_ms') is not None):
                 from .qemu_clock import MAX_CLOCK_BUDGET_NS
-                required = sum(edge['delay-ns'] for edge in timed_plan['steps']) + step.get('slice_ms', 50) * 1_000_000
+                # Match _current_input_plan before arming any edge. A timed
+                # run has one continuous interval, with no polling tail.
+                tail_ms = step.get('slice_ms', 50) if op == 'wait' else 0
+                required = sum(edge['delay-ns'] for edge in timed_plan['steps']) + tail_ms * 1_000_000
                 if required > MAX_CLOCK_BUDGET_NS or required >= step['guest_ms'] * 1_000_000:
+                    if op == 'run':
+                        raise ValueError("Macro timed input must finish before the run's virtual budget expires")
                     raise ValueError('Macro timed input plus one wait poll exceeds the requested virtual budget')
             # This is prospective validation, not a delivery receipt. Actual
             # execution must stop if the boundary leaves unresolved input.

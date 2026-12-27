@@ -21,17 +21,28 @@ Lease arguments are supplied for the current live owner; saved defaults retain
 the existing portable macro declaration grammar.
 
 The entire macro holds the machine lock and one host deadline, intersected with
-any caller, session, VM and channel deadlines. Native operations retain their
-own guest-clock semantics. In particular, native `run` has no DOSBox `guest_ms`
-or fast-forward option. Use the existing QEMU `wait` operation for a bounded
-predicate wait in the explicit virtual clock profile.
+any caller, session, VM and channel deadlines. A plain `run` continues to a
+native stop. With the single-CPU virtual clock and timer extension, a `run`
+with `guest_ms` requests one continuous interval of 1 to 60,000 ms. An earlier
+breakpoint, hook or other native stop ends that interval. QEMU requires
+`fast_forward` to be omitted or false. Use `wait` for a bounded predicate wait.
 
 `keyboard.press` and `keyboard.type` passively arm their existing native plans.
 Include an explicit run or wait to resolve the plan. The macro does not insert
 a run, finish a cancelled suffix, retry an input edge, or resume after an
 unexpected stop. A matching wait predicate alone cannot override unresolved
-input ownership. A known timed plan followed by a wait must fit, with one poll
-tail, within that wait's declared virtual budget.
+input ownership. Before arming input, the macro checks the fixed delays in
+the expanded plan against the next timed operation. The last planned edge must
+fall strictly before a timed run's deadline. A wait also reserves one polling
+interval and that sum must fit strictly inside its budget. For example, an
+unmodified key press with a 20 ms hold has a 2 ms make delay and a 20 ms
+release delay. A 22 ms run is refused before arming. A 23 ms run passes this
+timing check. Actual callback delays or earlier stops can still interrupt it.
+
+A script checks a macro's literal timeout during admission. When the
+timeout comes from a preceding step, the resolved value must also be an
+integer from 1 to 600,000 ms. Only then can the remaining script time
+shorten the request.
 
 ## Admission and cleanup
 
@@ -56,6 +67,16 @@ the owned session. Failure after input effects uses the same terminal cleanup.
 Closing invalidates ownership without injecting a release or running through
 a breakpoint. Pre-existing leases remain the caller's responsibility when a
 successful observation-only macro leaves them unchanged.
+
+## Paired application check
+
+The `application-actions-paired` selection uses the original Five Dice COM.
+A 40 ms run must reject a press with an 80 ms hold before the first input,
+clock advance or game change. A direct hold and a saved reroll then use
+750 ms intervals. The guest must keep the held die, finish at 37 and exit
+normally. The final score key may reach the application stop before its
+release. The test checks any pending release separately and never resends
+the key. Both macro reports must be readable on reopening the project.
 
 ## Evidence and scope
 

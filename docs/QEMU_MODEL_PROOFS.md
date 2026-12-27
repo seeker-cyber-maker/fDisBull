@@ -11,6 +11,18 @@ or RAM, validate a source mapping, or establish that an authored model describes
 the running program. Caller-supplied transition provenance retains the shared
 `caller_asserted_not_independently_verified` status.
 
+## A paused guest and a separate counter model
+
+The `application-actions-paired` selection records a single manual N step
+in the original Snake MZ. The guest's tick and key counters advance from
+zero to one. A caller-authored 16-bit model separately predicts the next
+tick from zero. The public method and a saved script both check one and a
+deliberately incorrect prediction of zero. Neither call may advance time,
+change registers or submit input. Reopening the project must show the four
+model results linked to that run, source and version on each engine.
+This verifies the model API and its evidence. The solver does not inspect
+the instructions implementing the game.
+
 ## Results and persistence
 
 The shared result schema and meanings are preserved:
@@ -38,6 +50,11 @@ A request with no remaining allowance refuses before the solver. If a completed
 check returns after the host deadline, `TimeoutError.result` preserves the exact
 stored proof; no guest cleanup, replay or execution follows from the proof
 adapter. Saved scripts stop at that failure using their existing control flow.
+
+A step may take its timeout from an earlier result. The resolved timeout
+must be an integer from 1 to 60,000 ms before the remaining script budget
+can shorten it. An invalid reference stops the script at that step. Earlier
+proof records remain available. Omission uses the normal default.
 
 Script admission validates every known literal in a partially referenced model,
 including keys, expression limits, operation names/arities, widths, constants,

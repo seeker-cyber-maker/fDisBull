@@ -19,6 +19,7 @@ from test_qemu_io_deadlines import QMPWire, observation
 from test_qemu_io_public import raw_project
 from test_qemu_input_schedule import scheduled
 from test_qemu_keyboard_press import ARM, press
+from test_qemu_keyboard_type import typing
 from test_qemu_wait import OBS, UNTIL, waiting
 
 
@@ -434,6 +435,62 @@ def test_insufficient_later_wait_budget_is_rejected_before_timed_arm(macro_press
                             slice_ms=1, timeout_screenshot=None)])
     with pytest.raises(ValueError, match='virtual budget'):
         invoke(o, saved)
+    assert not o.wire.calls and not o.executions and not o.vm.closed
+
+
+@pytest.mark.parametrize(('action', 'span_ms'), [
+    # Ctrl make, key make, hold, Ctrl release. A single chord has no trailing gap.
+    pytest.param(dict(op='keyboard.press', key='a', modifiers=['ctrl'], hold_ms=20, gap_ms=80),
+                 2 + 2 + 20 + 2, id='chord'),
+    # Unshifted a, one inter-character gap, then shifted B.
+    pytest.param(dict(op='keyboard.type', text='aB', hold_ms=20, gap_ms=7),
+                 2 + 20 + 7 + 2 + 2 + 20 + 2, id='text'),
+])
+@pytest.mark.parametrize(('boundary', 'tail_ms'), [('run', 0), ('wait', 5)])
+def test_nested_macro_budget_checked_before_any_input(typing, action, span_ms, boundary, tail_ms):
+    o = _execution_peer(_bind(typing))
+    end = dict(op=boundary, guest_ms='$args.duration')
+    if boundary == 'wait':
+        end.update(observations=OBS, until=UNTIL, slice_ms=tail_ms, timeout_screenshot=None)
+    saved = define(o, [dict(op='macro', name='send'), end],
+                   parameters={'duration': dict(type='integer')}, extra={'send': dict(steps=[action])})
+    before, rows = o.session.input_state(), counts(o)
+    required = span_ms + tail_ms
+    for duration in (required - 1, required):
+        with pytest.raises(ValueError, match='virtual budget'):
+            invoke(o, saved, args={'duration': duration})
+    # Admission alone must also accept a strict fit. Dispatch and the first
+    # actual stop remain independent checks on native delivery.
+    _, plan = o.session._macro_plan(saved, 'action', {'duration': required + 1})
+    assert plan['script']['steps'][0] == action
+    assert plan['script']['steps'][1]['guest_ms'] == required + 1
+    assert o.session.input_state() == before and counts(o) == rows
+    assert not o.wire.calls and not o.executions and not o.vm.closed
+
+
+@pytest.mark.parametrize('timeout', [0, None, True, 600001])
+def test_invalid_macro_timeout_precedes_any_script_effect(macro_press, timeout):
+    o = macro_press
+    saved = define(o, [dict(op='status')])
+    script = dict(format='fdisbull-script-1', backend='qemu-dos', steps=[
+        dict(op='keyboard.key-down', key='b'),
+        dict(op='macro', macro_set=saved, name='action', timeout_ms=timeout)])
+    before, rows = o.session.input_state(), counts(o)
+    with pytest.raises(ValueError, match='timeout_ms'):
+        execute_script(o.session, script)
+    assert o.session.input_state() == before and counts(o) == rows
+    assert not o.wire.calls and not o.executions and not o.vm.closed
+
+
+def test_timed_macro_refusal_precedes_earlier_outer_script_input(macro_press):
+    o = macro_press
+    saved = define(o, [dict(op='keyboard.press', key='a', hold_ms=20), dict(op='run', guest_ms=22)])
+    script = dict(format='fdisbull-script-1', backend='qemu-dos', steps=[
+        dict(op='keyboard.key-down', key='b'), dict(op='macro', macro_set=saved, name='action')])
+    before, rows = o.session.input_state(), counts(o)
+    with pytest.raises(ValueError, match='virtual budget'):
+        execute_script(o.session, script)
+    assert o.session.input_state() == before and counts(o) == rows
     assert not o.wire.calls and not o.executions and not o.vm.closed
 
 

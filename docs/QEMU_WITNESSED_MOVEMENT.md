@@ -91,6 +91,34 @@ incomplete dispatch is retained; the adapter closes its owner without running
 cleanup through that stop or fabricating releases. Uncertain failures preserve
 their original receipt even if journal cleanup also fails.
 
+### Interrupted script evidence
+
+The script checks a resolved movement timeout before it intersects the
+request with the remaining host budget. The value must be an integer
+from 1 to 600,000 ms. An invalid value stops the route before the move.
+
+A timeout can carry two separate results. When a lower-level operation
+has its own stop report, `result` keeps that report and `movement_result`
+keeps the movement history. Otherwise `result` holds the movement itself.
+A failed cleanup can also supply `movement_cleanup_error`. Inspect these
+fields on the failed step of a saved script or the error returned by
+`debug-move`. A missing reply never authorizes another movement.
+
+## Paused application check
+
+The original Snake MZ supplies a paused-state witness and separate counters
+for steps, input events and draws. The `application-actions-paired` selection
+requests a manual N step through `debug-move`, then a second step through
+a saved script. Each move owns a physical key-down and corresponding
+key-up. The test waits another 250 guest milliseconds without input before
+checking the cells, the empty BIOS queue and the completed draw count.
+
+The result can exceed the inline JSON limit. Read the retained response by
+its artifact ID without repeating the move. The test compares the reopened
+journal with both movement artifacts and checks the public JSON address
+format against the stored script. These counters describe this application
+only. They do not certify map geometry or renderer frame boundaries.
+
 ## Evidence scope
 
 The original authored COM fixture owns IRQ1, records actual make/break bytes, and counts

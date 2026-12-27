@@ -2497,6 +2497,16 @@
       "execution": "not_run_by_this_reconciliation",
       "scope": "Actual Linux guest DOSBox-in-QEMU COM selection and restore, structural MZ, layer, mouse and lifecycle cases. Use a memory size compatible with the selected initramfs. The fork checks the inherited allocation, the edited exit operand and any confirmed process identity. A legacy unbound receiver cannot establish a restored guest exit."
     },
+    "application-actions-paired": {
+      "environment_profile": "paired-dos",
+      "argv": [
+        "python", "-m", "pytest", "-q", "--require-native", "--maxfail=1",
+        "tests/test_qemu_macro_run_paired_native.py",
+        "tests/test_qemu_model_proof_paired_native.py",
+        "tests/test_qemu_movement_game_native.py"
+      ],
+      "scope": "Run on stable and layers with Z3 installed. Compare physical Five Dice hold and reroll through timed macros, paused Snake steps and releases through movement controls, and separate host counter predictions before and after a real step. Check public operations, persisted script results and reopened evidence."
+    },
     "macro-host": {
       "environment_profile": "host",
       "argv": [
@@ -3945,6 +3955,7 @@
         "workflow-legacy",
         "clock-input-native",
         "histories-native",
+        "application-actions-paired",
         "macro-host",
         "macro-native",
         "proof-host",
@@ -3952,9 +3963,9 @@
         "movement-native"
       ],
       "remaining_work": [
-        "Review paired macro observable equivalence beyond accepted public/script ATTT moves, partial-input stop and evidence-reopen witnesses.",
-        "Review the paired obstacle and release evidence for the explicit RAM update window independently of sample counts. Completed renderer frames, scene and map progress, richer controls, physical and assisted policies and real-game outcomes remain open. Retain the host-only proof model-fidelity boundary.",
-        "Add public/script/native and paired scenarios for partial input, early stop, lost ownership and actual observed effects."
+        "The original Five Dice comparison adds a timed keyboard hold and reroll through public commands and a saved script. Reject a known impossible virtual interval before input. Review its evidence alongside partial input and the earlier ATTT moves.",
+        "Original Snake adds a physical N key through a public move and a saved script, with a pause witness, tick and draw counts, and release checks. An independent host model of the counter tests both a matching and a wrong prediction. Geometry, map progress, other controls and assisted play require separate evidence. No model fidelity is inferred.",
+        "Extend partial-input and ownership loss cases to further compound actions. Keep positive movement, blocked movement, early interruption and cleanup claims distinct."
       ],
       "minimum_acceptance": [
         "Actions use admitted native primitives once, reconcile holds, preserve original stop and evidence, and never claim an unmet postcondition.",

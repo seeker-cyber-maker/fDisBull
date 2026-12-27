@@ -562,6 +562,16 @@
         "tests/test_capabilities.py",
         "tests/test_ida_dosbox.py",
         "tests/test_input_macros.py",
+        "tests/test_qemu_macros.py",
+        "tests/test_qemu_macros_native.py",
+        "tests/test_qemu_proofs.py",
+        "tests/test_proofs.py",
+        "tests/test_qemu_movement.py",
+        "tests/test_qemu_movement_review.py",
+        "tests/test_qemu_movement_native.py",
+        "tests/test_qemu_macro_run_paired_native.py",
+        "tests/test_qemu_model_proof_paired_native.py",
+        "tests/test_qemu_movement_game_native.py",
         "tests/test_movement.py",
         "tests/test_player_live.py",
         "tests/test_progressive_scenes.py",
@@ -1349,7 +1359,7 @@
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.macro(); immutable typed expansion, literal whole-route admission, native lease ownership, one inherited deadline, first-stop/no-replay boundaries and persistent evidence. Two authored ATTT native cases pass, including public large-result retrieval and interrupted-chord cleanup; broader movement/scene qualification remains separate.",
+      "native_route": "QemuDOSProcessSession.macro(); immutable typed expansion, literal whole-route admission, native lease ownership, one inherited deadline, first-stop/no-replay boundaries and persistent evidence. Two authored ATTT native cases pass, including public large-result retrieval and interrupted-chord cleanup; broader movement/scene qualification remains separate. Each timed run must have room for its entire prospective input. Public and stored Five Dice actions compare the final guest score and input cleanup.",
       "qualification": "unqualified"
     },
     {
@@ -1403,7 +1413,7 @@
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.move() uses literal held-key macros, typed leases and witnessed RAM under one virtual clock and host deadline. Measure stalls by unchanged samples or a separate nondecreasing guest update counter. It preserves the first stop and closes on uncertain input. Renderer frames, maps and timed controls remain outside this route.",
+      "native_route": "QemuDOSProcessSession.move() uses literal held-key macros, typed leases and witnessed RAM under one virtual clock and host deadline. Measure stalls by unchanged samples or a separate nondecreasing guest update counter. It preserves the first stop and closes on uncertain input. Renderer frames, maps and timed controls remain outside this route. Original Snake compares two paused steps, release and the retained board after input-free intervals.",
       "qualification": "unqualified"
     },
     {
@@ -1412,7 +1422,7 @@
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.proof_check(): existing finite-width host model engine with exact project/source/version/run provenance, shared result schema and persistence; inherited solver/host deadline and literal script preflight. No guest observation, native control, source mapping or model-fidelity inference.",
+      "native_route": "QemuDOSProcessSession.proof_check(): existing finite-width host model engine with exact project/source/version/run provenance, shared result schema and persistence; inherited solver/host deadline and literal script preflight. No guest observation, native control, source mapping or model-fidelity inference. A separate paired test checks matching and deliberately wrong tick predictions around a real paused Snake step.",
       "qualification": "unqualified"
     },
     {

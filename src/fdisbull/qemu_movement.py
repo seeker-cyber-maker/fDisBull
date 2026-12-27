@@ -476,6 +476,9 @@ class QemuMovementMixin:
                 remaining()
                 return dict(result, artifact=artifact['artifact'])
             except BaseException as error:
+                # Publication can fail with an independent native result.
+                # Keep it intact alongside the movement and cleanup details.
+                error.movement_result = result
                 if getattr(error, 'result', None) is None: error.result = result
                 if touched: close(error)
                 raise

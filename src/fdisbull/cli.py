@@ -1923,6 +1923,11 @@ def respond(request, default_project=None, debugger=None):
                                 ('debug-save-state', 'debug-load-state', 'debug-save-anchor-stone',
                                  'debug-load-anchor-stone') and isinstance(observed, dict)
                                 and observed.get('format') == 'fdisbull-qemu-agi-checkpoint-error-1')
+        movement_result = getattr(e, "movement_result", None)
+        movement_error = (isinstance(request, dict) and request.get("method") == "debug-move"
+                          and any(isinstance(item, dict) and item.get("backend") == "qemu-dos"
+                                  and item.get("format") == "fdisbull-movement-result-1"
+                                  for item in (observed, movement_result)))
         scene_wait_result = getattr(e, "scene_wait_result", None)
         coordinate_click = getattr(e, "coordinate_click", observed)
         coordinate_click_error = (isinstance(request, dict)
@@ -1976,7 +1981,7 @@ def respond(request, default_project=None, debugger=None):
                                and isinstance(script_result, dict)
                                and script_result.get("format") == "fdisbull-script-result-1")
         if not isinstance(e, (ValueError, TypeError, KeyError, OSError, sqlite3.Error,
-                              OverflowError, AttributeError, RecursionError)) and not (step_sequence_error or scene_wait_error or scene_act_error or scene_click_error or spatial_error or checkpoint_script_error or action_script_error or video_frame_error or video_frame_state_error or native_stopped_control_error or coordinate_click_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error):
+                              OverflowError, AttributeError, RecursionError)) and not (step_sequence_error or movement_error or scene_wait_error or scene_act_error or scene_click_error or spatial_error or checkpoint_script_error or action_script_error or video_frame_error or video_frame_state_error or native_stopped_control_error or coordinate_click_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error):
             raise
         value = {
             "id": request_id,
@@ -2030,6 +2035,14 @@ def respond(request, default_project=None, debugger=None):
                 value["error"]["native_stopped_control_evidence"] = detail
             detail = getattr(e,"native_stopped_control_cleanup_error",None)
             if isinstance(detail,str):value["error"]["native_stopped_control_cleanup_error"] = detail
+        if movement_error:
+            if observed is not None:
+                value["error"]["result"] = observed
+            if isinstance(movement_result, dict) and movement_result is not observed:
+                value["error"]["movement_result"] = movement_result
+            cleanup = getattr(e, "movement_cleanup_error", None)
+            if isinstance(cleanup, str):
+                value["error"]["movement_cleanup_error"] = cleanup
         if scene_wait_error or scene_act_error or scene_click_error or spatial_error:
             # Keep a primary native stop separate from the wait's observed
             # prefix. The ordinary output policy bounds this failure envelope
