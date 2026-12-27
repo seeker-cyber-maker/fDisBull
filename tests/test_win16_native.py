@@ -116,13 +116,14 @@ def _retain_unknown_av(session,stop,output):
             'native_contexts_captured':'native_contexts' in snapshot,'errors':snapshot['errors']}
 
 
-def _continue_to_slice(session,mark,output,receipt,*,count=20,interval_ms=1500):
+def _continue_to_slice(session,mark,output,receipt,*,count=20,interval_ms=1500,startup=True):
     for _ in range(count):
         outcome=session.run(timeout_ms=interval_ms)
         if outcome['outcome']=='exception':
             stop=outcome['session']['stop_reason']
             forwarded=receipt.setdefault('forwarded_startup_int21',[])
-            expected=(_access_violation(stop) and stop.get('first_chance')==1
+            expected=(startup and _access_violation(stop) and type(stop.get('first_chance')) is int
+                      and stop['first_chance']==1
                       and receipt.get('source_sha256')==SNAKE_EXE_SHA256
                       and stop.get('project_address') in SNAKE_STARTUP_INT21
                       and stop['project_address'] not in forwarded)
@@ -131,11 +132,67 @@ def _continue_to_slice(session,mark,output,receipt,*,count=20,interval_ms=1500):
                     receipt['first_unknown_av']=_retain_unknown_av(session,stop,output)
                     mark('unknown-access-violation-retained-without-continuation',fault=receipt['first_unknown_av'])
                 raise RuntimeError('Unexpected Win16 access violation; fault context retained before continuation')
-            if expected:forwarded.append(stop['project_address'])
+            if not expected:
+                raise RuntimeError('Unexpected Win16 exception before continuation')
+            forwarded.append(stop['project_address'])
             mark('forwarding-observed-first-chance',stop=stop);continue
         if outcome['outcome'] in ('timeout','slice'):return outcome
         raise RuntimeError('Unexpected native outcome: '+str(outcome))
     raise RuntimeError('Exception forwarding budget exceeded')
+
+
+def _verified_pause(outcome, previous):
+    """Require a new native pause of the Wine carrier, including its actual stop."""
+    state = outcome['session']
+    stop, helper = state['stop_reason'], state.get('pause_helper', {})
+    sequence = helper.get('sequence')
+    if (outcome['outcome'] not in ('timeout', 'slice') or state['state'] != 'stopped'
+            or stop['kind'] != outcome['outcome'] or 'native_kind' in stop
+            or stop.get('native_budget_pause') is False
+            or helper.get('mechanism') != 'observed-target32-ntdll-export'
+            or helper.get('pending') is not False or helper.get('verified_breakpoint') is not True
+            or type(sequence) is not int or sequence < 1
+            or previous is not None and sequence != previous + 1
+            or type(helper.get('thread')) is not int or helper['thread'] < 1
+            or type(stop.get('thread')) is not int or stop['thread'] != helper['thread']
+            or not 0 < int(stop['address'], 16) == int(helper['breakpoint'], 16) < 1 << 32):
+        raise RuntimeError('Win16 interval lacks a new matching native pause')
+    return sequence
+
+
+def _idle_input(session, before=None, queued=None, *, receipt=None):
+    """The shared guest queue accounts for mouse and key edges, independently of paint."""
+    state = session.keyboard_state()
+    fields = ('revision', 'delivered_to_OS', 'clock_ms', 'scheduled_until_ms')
+    if receipt is not None:
+        receipt['last_input_observation'] = {
+            k: state.get(k) for k in (*fields, 'pending', 'idle')
+            if type(state.get(k)) in (int, bool)}
+    if (any(type(state.get(k)) is not int or state[k] < 0 for k in (*fields, 'pending'))
+            or state['idle'] is not True or state['pending'] != 0 or state['held'] != [] or state['owned_leases'] != []
+            or state['clock_ms'] < state['scheduled_until_ms']):
+        raise RuntimeError('Win16 input has not settled')
+    if before is not None:
+        if queued is None:
+            count = 0
+            revision = before['revision']
+            if state['scheduled_until_ms'] != before['scheduled_until_ms']:
+                raise RuntimeError('Win16 input schedule changed without a submission')
+        else:
+            count = {'click': 3, 'keyboard': 2}.get(queued['kind'])
+            if (count is None or queued['dispatch_outcome'] != 'queued' or queued['queued'] != count
+                    or queued['pending'] != count or queued['revision'] != before['revision'] + 1):
+                raise RuntimeError('Unexpected Win16 input acknowledgement')
+            revision = queued['revision'] + count
+        if (state['revision'] != revision or state['clock_ms'] <= before['clock_ms']
+                or state['delivered_to_OS'] != before['delivered_to_OS'] + count):
+            raise RuntimeError('Win16 input delivery differs from the queued edges')
+    return {k: state[k] for k in fields}
+
+
+def _same_client(frame, observed):
+    if any(frame[k] != observed[k] for k in ('window', 'mode_id', 'width', 'height')):
+        raise RuntimeError('Win16 client changed during input observation')
 
 
 def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probes=True,trace_farcall=True,gpr_probe=False):
@@ -152,8 +209,21 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
     def mark(stage,**details):
      receipt['checks'].append(dict(stage=stage,elapsed_s=time.monotonic()-start,**details));(OUT/'qualification.json').write_text(json.dumps(receipt,indent=2)+'\n');print(json.dumps(receipt['checks'][-1]),flush=True)
 
-    def continue_to_slice(session,count=20):
-     return _continue_to_slice(session,mark,OUT,receipt,count=count)
+    pause_sequence = None
+
+    def continue_to_slice(session, *, startup=False, interval_ms=1500, deadline=None):
+     nonlocal pause_sequence
+     if deadline is not None:
+      interval_ms=min(interval_ms,int((deadline-time.monotonic())*1000))
+      if interval_ms < 1:raise TimeoutError('Win16 presentation deadline expired before continuation')
+     result=_continue_to_slice(session,mark,OUT,receipt,interval_ms=interval_ms,startup=startup)
+     helper = result['session'].get('pause_helper', {})
+     receipt['last_pause_observation'] = {k: helper[k] for k in ('sequence', 'pending', 'verified_breakpoint')
+                                          if type(helper.get(k)) in (int, bool)}
+     pause_sequence=_verified_pause(result,pause_sequence)
+     if deadline is not None and time.monotonic()>=deadline:
+      raise TimeoutError('Win16 presentation deadline expired during continuation')
+     return pause_sequence
     try:
      with Project.create(OUT/'native.fdb',GAME/'PROGRAM.EXE',image='ne') as project:
       project.analyze(max_instructions=300)
@@ -201,11 +271,11 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
        # Avoid interrupting the loader every 1.5 s before the first client
        # paint. Spend five initial intervals together and observe the final
        # interval, keeping the 12-interval readiness budget unchanged.
-       _continue_to_slice(session,mark,OUT,receipt,interval_ms=7500)
+       continue_to_slice(session,startup=True,interval_ms=7500)
        frame=None
        for poll in range(8):
         if poll:
-         continue_to_slice(session)
+         continue_to_slice(session,startup=True)
         try:
          candidate=session.screenshot('gui-readiness-'+str(poll)+'.png',hooks=False)
          path=OUT/('readiness-'+str(poll)+'.png');project.debug_export(candidate['artifact'],path)
@@ -219,42 +289,73 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
        # The supplied window explicitly asks for a game-view focus click. This
        # black board point lies outside its blue controls and initial snake.
        assert initial.getpixel((80,190))==(0,0,0)
+       idle=_idle_input(session,receipt=receipt)
        focus=session.click(80,190,hold_ms=40,mode_id=frame['metadata']['mode_id'])
+       assert focus['kind']=='click' and focus['window']==frame['metadata']['window']
        continue_to_slice(session)
+       idle=_idle_input(session,idle,focus,receipt=receipt)
        focused=session.screenshot('gui-focused-before-n.png',hooks=False)
+       _same_client(frame['metadata'],focused['metadata'])
        project.debug_export(focused['artifact'],OUT/'initial-focused.png')
        initial=Image.open(OUT/'initial-focused.png').convert('RGB');initial.load()
        assert _snake_frame_ready(initial)
-       mark('physical-game-view-focus-click-before-keyboard-baseline',input=focus)
+       mark('physical-game-view-focus-click-before-keyboard-baseline',input=focus,
+            pause_sequence=pause_sequence,queue=idle)
+       # Spend the first of the twelve presentation intervals without a key.
+       # No guest input can be attributed to N until this board is stable.
+       key_deadline=time.monotonic()+30
+       continue_to_slice(session,deadline=key_deadline)
+       idle=_idle_input(session,idle,receipt=receipt)
+       settled=session.screenshot('gui-settled-before-n.png',hooks=False)
+       _same_client(focused['metadata'],settled['metadata'])
+       project.debug_export(settled['artifact'],OUT/'settled.png')
+       baseline=Image.open(OUT/'settled.png').convert('RGB');baseline.load()
+       assert _snake_frame_ready(baseline) and not _body_changes(initial,baseline)
+       initial=baseline
+       mark('input-free-focus-settled-before-n',pause_sequence=pause_sequence,queue=idle,
+            frame_id=settled['metadata']['frame_id'],capture_sha256=settled['metadata']['capture_sha256'])
        # Learn one physical N-step outcome, reset with the ordinary R key, then
        # independently replay that observed transition through a named scene.
+       if time.monotonic()>=key_deadline:raise TimeoutError('Focus settlement exhausted the N budget')
        queued=session.keyboard_press('n',hold_ms=40,gap_ms=40)
+       assert queued['kind']=='keyboard'
+       mark('single-n-queued-before-continuation',input_id=queued['input_id'],
+            queued=queued['queued'],pause_sequence=pause_sequence)
        # OS delivery, game commitment and completed drawing are separate. One
        # N is queued; further polls only resume execution and observe its result.
-       key_deadline=time.monotonic()+30;candidates=[]
-       for poll in range(12):
+       candidates=[]
+       for poll in range(11):
         if time.monotonic()>=key_deadline:break
-        continue_to_slice(session)
+        continue_to_slice(session,deadline=key_deadline)
+        idle=_idle_input(session,idle,queued if poll==0 else None,receipt=receipt)
         after=session.screenshot('gui-after-physical-n-'+str(poll)+'.png',hooks=False)
+        _same_client(settled['metadata'],after['metadata'])
         path=OUT/('after-n-'+str(poll)+'.png');project.debug_export(after['artifact'],path)
         changed=Image.open(path).convert('RGB');changed.load();candidates=_body_changes(initial,changed)
         if time.monotonic()>=key_deadline:candidates=[];break
         if candidates:shutil.copyfile(path,OUT/'after-n.png');break
-        mark('single-n-awaiting-game-commit-or-paint',poll=poll,input_id=queued['input_id'],keyboard=session.keyboard_state())
-       if not candidates:raise RuntimeError('One physical N produced no body transition within12 input-free polls /30 host seconds')
+        mark('single-n-awaiting-game-commit-or-paint',poll=poll,input_id=queued['input_id'],keyboard=idle)
+       if not candidates:raise RuntimeError('One physical N produced no body transition within 11 polls / 30 host seconds including focus settlement')
        x,y,before_rgb,after_rgb=candidates[len(candidates)//2]
-       mark('physical-ne-key-produced-observed-body-pixel',queued=queued,pixel=[x,y],before_rgb=before_rgb,after_rgb=after_rgb,changed_body_pixels=len(candidates))
+       mark('physical-ne-key-produced-observed-body-pixel',queued=queued,pixel=[x,y],before_rgb=before_rgb,after_rgb=after_rgb,changed_body_pixels=len(candidates),
+            pause_sequence=pause_sequence,queue=idle)
        reset=session.keyboard_press('r',hold_ms=40,gap_ms=40);reset_deadline=time.monotonic()+30;reset_observed=False
+       assert reset['kind']=='keyboard'
        for poll in range(12):
         if time.monotonic()>=reset_deadline:break
-        continue_to_slice(session)
-        pixel=session.frame_probe([[x,y]])['samples'][0]['rgb']
+        continue_to_slice(session,deadline=reset_deadline)
+        idle=_idle_input(session,idle,reset if poll==0 else None,receipt=receipt)
+        probe=session.frame_probe([[x,y]])
+        _same_client(settled['metadata'],probe)
+        pixel=probe['samples'][0]['rgb']
         if time.monotonic()>=reset_deadline:break
         if pixel==list(before_rgb):reset_observed=True;break
         mark('single-r-awaiting-reset-paint',poll=poll,input_id=reset['input_id'])
        assert reset_observed,'One physical R did not restore the observed body pixel within its bounded presentation wait'
-       mark('actual-ne-ordinary-r-reset',pixel=[x,y],restored_rgb=list(before_rgb),input_id=reset['input_id'])
+       mark('actual-ne-ordinary-r-reset',pixel=[x,y],restored_rgb=list(before_rgb),input_id=reset['input_id'],
+            pause_sequence=pause_sequence,queue=idle)
        before=session.screenshot('gui-reset-before-scene.png',hooks=False)
+       _same_client(settled['metadata'],before['metadata'])
        predicate=lambda rgb:{'pixels':{'samples':[{'x':x,'y':y,'rgb':list(rgb)}]}}
        scene=project.debug_save_scene('win16-snake-step',{'format':'fdisbull-scene-1','width':initial.width,'height':initial.height,'mode_id':before['metadata']['mode_id'],'reference':before['artifact'],'context':{'state':'native Win16 Snake paused after ordinary R reset','triggers':['normal program startup and reset key']},'match':predicate(before_rgb),'objects':[{'name':'snake.step','context':{'state':'paused board','triggers':['ordinary N key']},'area':{'rect':[x,y,x+1,y+1]},'point':[x,y],'visible':{'constant':True},'enabled':{'constant':True},'ready':predicate(before_rgb),'action':{'kind':'press','key':'n','hold_ms':40,'gap_ms':40},'outcome':predicate(after_rgb),'outcome_phase':'state','guest_ms':15000,'timeout_ms':30000}]})
        action=session.scene(scene['id']).act('snake.step',slice_ms=1000);assert action['complete'] and action['status']=='matched',action

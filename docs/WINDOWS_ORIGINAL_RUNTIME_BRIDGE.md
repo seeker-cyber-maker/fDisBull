@@ -244,12 +244,21 @@ native runs. Full-route qualification requires all the debugger probes.
 
 The generated Win16 test gives Wine 7.5 seconds before requesting its first
 timed pause. It then checks for the painted child window and can use seven
-more 1.5-second intervals. This preserves the 18 seconds of scheduled
-readiness intervals. An exception can end any interval early. Only the four
-known startup interrupt sites for this exact fixture can pass the existing
-first-chance check, once per site. An unexpected access violation still stops
-the test immediately and retains the first-fault record. Input, reset and scene
-checks keep their existing timing.
+more 1.5-second intervals. This allows 18 seconds of completed readiness
+intervals. An expected startup exception can end an interval early and
+requires a new interval, so elapsed host time can be longer. Only the four
+known startup sites for this exact fixture can pass the first-chance check,
+once per site during startup. Unexpected exceptions stop the test. An
+unexpected access violation retains the first fault before any continuation.
+
+Before the N key, the test verifies the focus click's three OS deliveries
+and observes an unchanged, painted client during one input-free interval.
+That interval and at most eleven N observations share the original 30-second
+budget. N and R are each submitted once with a 40 ms hold and 40 ms gap.
+Each requires two OS deliveries and a separate screen check. A timed pause
+must have a new, completed guest helper sequence with a matching stop.
+The last observed counts distinguish an incomplete queue from a missing
+paint. The named-scene replay remains a separate action after reset.
 
 The GUI fixture explicitly selects one virtual CPU for the Wine NE guest.
 To request the same topology, use `win16_cpus=1` in Python or JSON and

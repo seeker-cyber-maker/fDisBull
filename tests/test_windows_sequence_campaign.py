@@ -3,13 +3,98 @@ import json
 import hashlib
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from windows_sequence_campaign import WIN16_CASES, fault_family, observe, retain_campaign, run_bounded, select_corpus
-from test_win16_native import qualify_win16_snake
+from test_win16_native import (_continue_to_slice, _idle_input, _same_client, _verified_pause,
+                               qualify_win16_snake)
 
 FULL, ENTRY, BOOTSTRAP = WIN16_CASES
+
+
+def _pause(sequence):
+    return dict(outcome='timeout', session=dict(
+        state='stopped', stop_reason=dict(kind='timeout', thread=17, address='0x1010'),
+        pause_helper=dict(mechanism='observed-target32-ntdll-export', sequence=sequence,
+                          thread=17, breakpoint='0x1010', verified_breakpoint=True, pending=False)))
+
+
+def _queue(revision, delivered, clock, scheduled):
+    return SimpleNamespace(keyboard_state=lambda: dict(
+        pending=0, held=[], owned_leases=[], idle=True, revision=revision,
+        delivered_to_OS=delivered, clock_ms=clock, scheduled_until_ms=scheduled))
+
+
+def test_win16_gui_focus_and_key_use_separate_completed_pauses():
+    first = _verified_pause(_pause(5), None)
+    baseline = _idle_input(_queue(0, 0, 100, 0))
+    click = dict(kind='click', queued=3, pending=3, revision=1, dispatch_outcome='queued')
+    focused = _idle_input(_queue(4, 3, 1600, 140), baseline, click)
+    second = _verified_pause(_pause(6), first)
+    settled = _idle_input(_queue(4, 3, 3100, 140), focused)
+    third = _verified_pause(_pause(7), second)
+    key = dict(kind='keyboard', queued=2, pending=2, revision=5, dispatch_outcome='queued')
+    observed = _idle_input(_queue(7, 5, 4600, 3180), settled, key)
+    assert third == 7 and observed['delivered_to_OS'] == 5
+    assert focused['revision'] == settled['revision'] == 4
+
+
+@pytest.mark.parametrize('change', [
+    dict(pending=True), dict(verified_breakpoint=False), dict(sequence=5), dict(sequence=7),
+    dict(thread=19), dict(breakpoint='0x1011'), dict(mechanism='unverified'),
+])
+def test_win16_gui_refuses_incomplete_or_displaced_pause(change):
+    result = _pause(6)
+    result['session']['pause_helper'].update(change)
+    with pytest.raises(RuntimeError, match='matching native pause'):
+        _verified_pause(result, 5)
+
+
+def test_win16_gui_host_timeout_cannot_reuse_a_pause():
+    result = _pause(6)
+    result['session']['stop_reason'].update(native_kind='timeout', native_budget_pause=False)
+    with pytest.raises(RuntimeError, match='matching native pause'):
+        _verified_pause(result, 5)
+
+
+@pytest.mark.parametrize('kind,count', [('click', 3), ('keyboard', 2)])
+@pytest.mark.parametrize('change', [
+    dict(held=[{}]), dict(owned_leases=[{}]), dict(idle=False), dict(pending=1),
+    dict(delivered_to_OS=1), dict(delivered_to_OS=4), dict(revision=1), dict(clock_ms=101),
+])
+def test_win16_gui_requires_complete_delivery_before_next_input(kind, count, change):
+    before = _idle_input(_queue(0, 0, 100, 0))
+    queued = dict(kind=kind, queued=count, pending=count, revision=1, dispatch_outcome='queued')
+    state = _queue(count + 1, count, 1600, 180).keyboard_state()
+    state.update(change)
+    receipt = {}
+    with pytest.raises(RuntimeError, match='Win16 input'):
+        _idle_input(SimpleNamespace(keyboard_state=lambda: state), before, queued, receipt=receipt)
+    observed = receipt['last_input_observation']
+    assert observed['pending'] == state['pending'] and observed['revision'] == state['revision']
+    assert not {'held', 'owned_leases'} & observed.keys()
+
+
+def test_win16_gui_requires_an_input_free_interval_on_the_same_client():
+    focused = _idle_input(_queue(4, 3, 1600, 140))
+    for changed in (_queue(4, 3, 1600, 140), _queue(4, 4, 3100, 140), _queue(5, 3, 3100, 240)):
+        with pytest.raises(RuntimeError, match='Win16 input'):
+            _idle_input(changed, focused)
+    frame = dict(window='window', mode_id=1, width=320, height=240)
+    with pytest.raises(RuntimeError, match='client changed'):
+        _same_client(frame, dict(frame, window='other'))
+
+
+def test_win16_gui_unexpected_event_stops_before_a_second_interval(tmp_path):
+    calls = []
+    def run(**options):
+        calls.append(options)
+        return dict(outcome='exception', session=dict(stop_reason=dict(first_chance=1)))
+    with pytest.raises(RuntimeError, match='Unexpected Win16 exception'):
+        _continue_to_slice(SimpleNamespace(run=run), lambda *a, **k: None, tmp_path, {}, startup=False)
+    assert calls == [dict(timeout_ms=1500)]
 
 
 def fault(*,pc='ne:2:0xa56d',raw='0xa4a97d',access='0x0',target='0xffffffffffffffff'):
