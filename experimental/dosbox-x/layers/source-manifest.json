@@ -1,7 +1,7 @@
 {
   "feature": "Bounded automatic frame stepping and physical frame input; complete native keyboard state and frame ownership restoration",
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "cd84874e092fd5ca1e13b04cea6ee78a59569f4fad58e8227d018bd1d26ba077",
+  "patch_sha256": "acdbedca050bdc1468c0bda2860d3dbb0c54dc54ffa65d098cc1eb7b4ead2453",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -100,8 +100,8 @@
     },
     {
       "path": "src/agent/server/agent_server.cpp",
-      "sha256": "5cbea1e867018e8a3ae726b1c50adfa3e40652871957a53dee7ee0ab8a839e65",
-      "size": 222455
+      "sha256": "8c6b977da3bd41e4131a080c2eb8f19bef519474500c2080cff1c23b76ae0915",
+      "size": 230276
     },
     {
       "path": "src/agent/transport/local_transport.cpp",
@@ -175,8 +175,8 @@
     },
     {
       "path": "src/misc/savestates.cpp",
-      "sha256": "7828e82d90fe8998633d8f1f5a42846c3f606883510fcb17755d8452db082338",
-      "size": 32489
+      "sha256": "6071482ecfcc6ec37b0d3da2c98690d9f1994c55a171bd9257b56e533fd14eb7",
+      "size": 33270
     },
     {
       "path": "tests/agent_headless/MOUSEVID.asm",
@@ -259,8 +259,10 @@
     "normal_stop": "guest_exit",
     "resident_stop": "guest_tsr",
     "scope": "Selected target PSP after built-in DOS_Terminate cleanup; explicit session.stop excluded",
-    "state_identity": "Exact in-session state-save hash preserves selected PSP; unrecognized restores disable guest-exit tracking",
-    "verification": "Candidate regression and cloud receipts are separate from publication or installed-system activation"
+    "state_identity": "state.save returns the selected DOS PSP and native state SHA-256 when available. A restore without trusted identity leaves guest-exit tracking disabled.",
+    "verification": "Candidate regression and cloud receipts are separate from publication or installed-system activation",
+    "restore_validation": "Validate the exact state before and after loading. Bind only a validated current PSP or ancestor. Retire a failed native load or invalid restored identity.",
+    "cold_restore_regression": "FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY=1 with tests/test_dos_guest_exit.py"
   },
   "frame_timeline": {
     "capability": "frame_timeline",

@@ -57,6 +57,13 @@ CREATE TABLE IF NOT EXISTS debug_artifacts(
 '''
 
 
+def _check_dosbox_state_format(metadata):
+    state_format = metadata.get('format')
+    if isinstance(state_format, str) and state_format.startswith('fdisbull-qemu-'):
+        raise ValueError('QEMU native state cannot be loaded into DOSBox. '
+                         'Use the original QEMU backend or start a fresh fallback run.')
+
+
 def bounded(value, name, low, high):
     if type(value) is not int or not low <= value <= high:
         raise ValueError(f'{name} must be an integer in {low}..{high}')
@@ -1201,23 +1208,37 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
 
     @timeline_locked
     def load_state(self, artifact):
-        if getattr(self,'_cpu_delta_history',None) is None:
-            return DebugSession._load_native_state(self,artifact)
-        with self._cpu_delta_full_load():
-            result = self._load_native_state(artifact)
-            self._cpu_delta_loaded(self.metadata.get('delta_experiment'))
-        return result
-
-    def _load_native_state(self, artifact):
-        row = self.project.db.execute("""SELECT a.*,r.version FROM debug_artifacts a
-            JOIN debug_runs r ON r.id=a.run WHERE a.id=?""",(artifact,)).fetchone()
+        # A QEMU artifact can include an entire disk. Check format before the
+        # object store reads its bytes or a full load invalidates DOS history.
+        row = self.project.db.execute("""SELECT a.kind,a.metadata,a.sha256,r.version
+            FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?""",
+            (artifact,)).fetchone()
         if row is None or row['kind'] != 'state' or row['version'] != self.version['id']:
             raise ValueError('State must belong to the selected project version')
-        metadata = json.loads(row['metadata']); data = bytes(row['data'])
-        result = DebugSession._restore_native_checkpoint(self,
-            dict(data=data, sha256=row['sha256'], metadata=metadata))
-        result['artifact'] = artifact
-        self._event('load-state',result)
+        metadata = json.loads(row['metadata'])
+        _check_dosbox_state_format(metadata)
+
+        # Bind the payload read to the admitted header. The restore path also
+        # rehashes the bytes, including for in-memory timeline checkpoints.
+        payload = self.project.db.execute("""SELECT a.data FROM debug_artifacts a
+            JOIN debug_runs r ON r.id=a.run WHERE a.id=? AND a.kind='state'
+            AND r.version=? AND a.sha256=? AND a.metadata=?""",
+            (artifact, row['version'], row['sha256'], row['metadata'])).fetchone()
+        if payload is None:
+            raise ValueError('State changed before loading the native payload')
+        checkpoint = dict(data=bytes(payload['data']), sha256=row['sha256'], metadata=metadata)
+
+        def restore():
+            result = DebugSession._restore_native_checkpoint(self, checkpoint)
+            result['artifact'] = artifact
+            self._event('load-state',result)
+            return result
+
+        if getattr(self,'_cpu_delta_history',None) is None:
+            return restore()
+        with self._cpu_delta_full_load():
+            result = restore()
+            self._cpu_delta_loaded(self.metadata.get('delta_experiment'))
         return result
 
     @timeline_locked
@@ -1226,10 +1247,7 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         metadata = checkpoint['metadata']; data = checkpoint['data']
         if hashlib.sha256(data).hexdigest()!=checkpoint['sha256']:
             raise ValueError('Stored state hash mismatch')
-        state_format = metadata.get('format')
-        if isinstance(state_format, str) and state_format.startswith('fdisbull-qemu-'):
-            raise ValueError('QEMU native state cannot be loaded into DOSBox; '
-                             'select the qemu-dos backend or start a fresh fallback run')
+        _check_dosbox_state_format(metadata)
         runtime_preflight=getattr(self,'_checkpoint_runtime_preflight',None)
         if runtime_preflight is not None:runtime_preflight(metadata)
         for field in ('source_sha256','version_sha256','emulator_sha256','runtime_load_segment','runtime_profile','game_dir'):
@@ -1685,11 +1703,19 @@ class DebugWorkspace:
             db = Project(project)
             try:
                 session = db.debugger(**params)
-            except BaseException:
-                db.__exit__()
+                # A failed first observation gives the caller no run handle.
+                # The project owns the session until that observation succeeds.
+                status = session.status()
+                if session.run_id in self.sessions:
+                    raise DebuggerError('Debugger run is already registered')
+                self.sessions[session.run_id] = session
+                return status
+            except BaseException as error:
+                try:
+                    db.__exit__()
+                except BaseException as cleanup:
+                    error.add_note(f'Launch cleanup failed: {cleanup}')
                 raise
-            self.sessions[session.run_id] = session
-            return session.status()
         run = params.pop('run',None)
         session = self.sessions.get(run)
         if session is None or session.project.path != Path(project).resolve():

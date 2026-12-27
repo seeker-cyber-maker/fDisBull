@@ -39,6 +39,8 @@ def test_every_public_dos_route_is_classified_once():
     assert {row['method']: row['operation'] for row in declared} == actual
     assert len(declared) == 85
     assert actual['debug-step'] == 'step'
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    assert 'tests/test_debug_launch_cleanup.py' in plan['test_sets']['inventory-and-public-host']['argv']
     assert actual['debug-tracking'] == 'tracking_status'
     # Refusing routes are intentional compatibility behavior, not missing ports.
     for row in declared:
@@ -207,12 +209,25 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     assert plan['audit']['public_methods_absent'] == len(report['public_methods']) - len(present)
     control = next(group for group in plan['work_groups'] if group['id'] == 'core-control')
     assert {'debug-step', 'execution.step'} <= set(control['surface_ids'])
-    assert 'tests/test_dos_step.py' in plan['test_sets']['core-legacy']['argv']
+    legacy = plan['test_sets']['public-step-legacy']
+    assert legacy['environment_profile'] == 'dosbox-trace'
+    assert 'tests/test_dos_step.py' in legacy['argv']
+    paired = plan['test_sets']['public-call-paired']
+    assert {'public-step-legacy', 'public-call-paired'} <= set(control['existing_test_sets'])
+    assert {'--require-native', '--maxfail=1', 'tests/test_paired_public_call_native.py'} <= set(paired['argv'])
+    profile = plan['environment_profiles'][paired['environment_profile']]
+    assert profile['require']['FDISBULL_REQUIRE_PAIRED_PUBLIC_CALL'] == '1'
+    assert 'tests/test_paired_public_call.py' in plan['test_sets']['dos-execution-host']['argv']
     identity = plan['test_sets']['legacy-process-identity']
     assert 'legacy-process-identity' in control['existing_test_sets']
     assert 'tests/test_dos_guest_exit.py' in identity['argv']
     profile = plan['environment_profiles'][identity['environment_profile']]
     assert profile['require']['FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY'] == '1'
+    combined = plan['test_sets']['layers-identity-legacy']
+    parents = plan['environment_profiles'][combined['environment_profile']]['extends']
+    assert set(parents) == {identity['environment_profile'], legacy['environment_profile']}
+    assert '--require-native' in combined['argv']
+    assert combined['argv'][-1].startswith('tests/test_dosbox_layers_identity.py::test_native_')
     assert report['inventory_counts']['rpc_methods'] == 37
     assert report['default_switch_gate']['unqualified_surfaces'] == len(rows)
     assert plan['policy']['qualified_surfaces_added'] == 0
@@ -433,6 +448,8 @@ def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
         assert name in campaign['existing_test_sets']
         spec = plan['test_sets'][name]
         assert all((ROOT / p).is_file() for p in spec['argv'] if p.startswith('tests/'))
+    assert {'tests/test_dos_state_format_separation.py', 'tests/test_dos_fallback_selection.py'} <= set(
+        plan['test_sets']['fallback-host']['argv'])
     bridge = plan['environment_profiles']['dosbox-in-qemu']
     assert 'FDISBULL_DOS_QEMU_MEMORY_MIB' in bridge['inputs']
     assert bridge['require']['FDISBULL_REQUIRE_DOS_QEMU_MEMORY'] == '1'

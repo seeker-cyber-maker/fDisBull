@@ -1,5 +1,38 @@
 # DOSBox-X to QEMU: migration plan and handoff log
 
+## Local 0.35 integration and fallback checks (2026-12-27)
+
+Use the test sets in [the work plan](DOS_QEMU_PARITY_WORK.json). Keep the
+results for different executables and guest images separate.
+
+* `legacy-process-identity` requires a bridge that carries the selected
+  process identity through a cold restore. `public-step-legacy` requires the
+  layers build for execution bytes. The earlier layers build lacked process
+  identity. With the identity port the local arm64 layers build passed the
+  26 identity cases. `layers-identity-legacy` also restored plain and stacked
+  states into a new process with a conflicting execution layer. RAM returned
+  51, the execution view returned 42 and the selected DOS process exited 42.
+* `public-call-paired` passed ordinary and user-interrupted near CALLs through
+  Python, JSON and persisted scripts. One earlier QEMU launch refused its
+  first pending-event read. Its cause remains open. The workspace releases a
+  failed launch before returning its error. No event read is retried. This
+  single CALL comparison is separate from the [counted debugger
+  campaign](QEMU_STEP_COUNT_GATE.md), whose controller audit failed after
+  the guest cases completed.
+* `real-game-qemu-only` now compares cold FreeDOS continuations against
+  uninterrupted Five Dice and Snake. Both passed locally. Snake checks VGA
+  bytes and the rendered display before any new input. The DOSBox-X graphics
+  restore prerequisite and the earlier callback-boundary failure remain open.
+* `fallback-dosbox-qemu` initially exceeded the 240-second handshake budget.
+  A separate observation with extra time reached the handshake at 246 seconds.
+  The [DOS-only raw archive](UNIFIED_DEBUGGER.md#dosbox-inside-linuxqemu)
+  with the same eight guest resource hashes passed all ten bridge cases on
+  the combined development wheels with the original time limit. It trades
+  host archive size for less work during guest boot.
+
+These local runs do not change qualification, the installed application, the
+backend default or the decision required to retire DOSBox-X.
+
 ## Shared stopped debugger client (2026-12-11)
 
 The [shared COM client](DOS_QEMU_CONTROL_CLIENT.md) crosses register reads,

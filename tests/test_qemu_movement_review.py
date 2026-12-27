@@ -57,17 +57,35 @@ def test_epoch_change_after_first_advance_closes_without_a_release(moving):
     assert o.closed and 'changed' in result['error']
 
 
-def test_late_publication_retains_result_and_closes(moving):
+@pytest.mark.parametrize("publish_ms", [50, 150])
+def test_late_publication_retains_result_and_closes(moving, monkeypatch, publish_ms):
     o, s = moving, moving.session
     original = s._artifact
-    def late(name, *args, **kwargs):
-        result = original(name, *args, **kwargs)
+    clock = time.monotonic()
+    published = []
+
+    def publish(name, *args, **kwargs):
+        nonlocal clock
+        receipt = original(name, *args, **kwargs)
         if name == 'movement-result.json':
-            time.sleep(0.15)
-        return result
-    s._artifact = late
-    with pytest.raises(TimeoutError) as caught:
-        s.move(**dict(options(o.identifier), timeout_ms=100))
-    result = caught.value.result
+            published.append(receipt['artifact'])
+            clock += publish_ms / 1000
+        return receipt
+
+    s._artifact = publish
+    # This session simulates the guest. Advance the host clock only after
+    # persistence so a slow test machine cannot expire the move during setup.
+    with monkeypatch.context() as patch:
+        patch.setattr(time, 'monotonic', lambda: clock)
+        request = dict(options(o.identifier), timeout_ms=100)
+        if publish_ms > 100:
+            with pytest.raises(TimeoutError, match="Movement host-time budget expired") as caught:
+                s.move(**request)
+            result = caught.value.result
+            assert o.closed
+        else:
+            result = s.move(**request)
+            assert not o.closed and published == [result['artifact']]
+    assert len(published) == 1
     assert result['outcome'] == 'arrived' and result['cleanup']['settled']
-    assert o.closed and not s._input_pending()
+    assert not s._input_pending()

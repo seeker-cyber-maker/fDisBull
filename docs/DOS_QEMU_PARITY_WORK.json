@@ -107,6 +107,12 @@
       "require": {"FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY": "1"},
       "note": "Use an identified build with bridge-issued process identity. Include cold restore, nested process exit and rejected state loads."
     },
+    "dosbox-layer-identity": {
+      "extends": ["dosbox-process-identity", "dosbox-trace"],
+      "inputs": [],
+      "require": {},
+      "note": "One executable must provide guarded execute layers and bridge-issued process identity together."
+    },
     "dosbox-trace": {
       "extends": ["dosbox"],
       "inputs": [],
@@ -194,6 +200,12 @@
         "FDISBULL_REQUIRE_QEMU_CONTROL_RPC": "1",
         "FDISBULL_REQUIRE_QEMU_DOS_OS": "1"
       }
+    },
+    "paired-public-call": {
+      "extends": ["paired-dos"],
+      "inputs": ["NASM"],
+      "require": {"FDISBULL_REQUIRE_PAIRED_PUBLIC_CALL": "1", "FDISBULL_REQUIRE_QEMU_DOS_OS": "1"},
+      "note": "One authored real-mode near CALL per case, separate public controls and individual owners. Require serial execution and stop at the first failure."
     },
     "paired-dos-execution": {
       "extends": ["paired-dos"],
@@ -843,6 +855,7 @@
         "pytest",
         "-q",
         "tests/test_dos_migration.py",
+        "tests/test_debug_launch_cleanup.py",
         "tests/test_debug_semantics.py",
         "tests/test_qemu_dos.py",
         "tests/test_qemu_operation_deadlines.py",
@@ -1044,9 +1057,14 @@
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_qemu_dos_control_rpc_native.py", "tests/test_qemu_register_rpc_native.py", "tests/test_qemu_register_write_rpc_native.py", "tests/test_qemu_memory_rpc_native.py", "tests/test_qemu_memory_write_rpc_native.py", "tests/test_qemu_breakpoint_rpc_native.py"],
       "scope": "Independent DOSBox-X reference and paired register read/write, RAM read/write, breakpoint and shared-client checks. See docs/DOS_QEMU_CONTROL_CLIENT.md."
     },
+    "public-call-paired": {
+      "environment_profile": "paired-public-call",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_paired_public_call_native.py"],
+      "scope": "Compare DOSBox-X and QEMU at a direct near CALL through Python, JSON and a stored script. Check IP, stack, three counters, retained operator control, release of the return control and the exact executed prefix. Each request covers a single stop."
+    },
     "dos-execution-host": {
       "environment_profile": "host",
-      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_execution_rpc.py", "tests/test_qemu_step_rpc.py", "tests/test_qemu_dos_async_resume.py", "tests/test_qemu_step_over.py", "tests/test_dos_execute_breakpoint_boundary.py"],
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_execution_rpc.py", "tests/test_qemu_step_rpc.py", "tests/test_qemu_dos_async_resume.py", "tests/test_qemu_step_over.py", "tests/test_dos_execute_breakpoint_boundary.py", "tests/test_paired_public_call.py"],
       "scope": "Single dispatch, deadlines, event completion, owner loss, step projection, CALL stack overlap and DOS execute fetch limits."
     },
     "dos-execution-paired-native": {
@@ -1569,6 +1587,9 @@
         "-m",
         "pytest",
         "-q",
+        "tests/test_dosbox_layers_identity.py::test_host_restore_stacked_layers_after_confirming_process_and_frame_keys",
+        "tests/test_dosbox_layers_identity.py::test_host_refused_identity_prevents_layer_replay",
+        "tests/test_dosbox_layers_identity.py::test_host_layer_failure_after_confirmed_identity_retires_session",
         "tests/test_qemu_hooks.py",
         "tests/test_qemu_task_commit_hook.py",
         "tests/test_qemu_task_lifetime.py",
@@ -1626,6 +1647,11 @@
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "tests/test_qemu_le_remap_tracking_native.py"],
       "execution": "local-authored-tracking-before-and-after-cold-restore",
       "scope": "NASM, FreeDOS and the two native engines. Compare recurring LE instructions across guest PTE writes, CR3 reloads and LDT far calls, including a checkpoint on the alternate backing."
+    },
+    "layers-identity-legacy": {
+      "environment_profile": "dosbox-layer-identity",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "tests/test_dosbox_layers_identity.py::test_native_cold_restore_clears_foreign_layers_and_exits_with_saved_fetch_byte"],
+      "scope": "Cold restore with a competing execute layer, plain then stacked RAM and fetch views, confirmed selected process and guest exit through the restored fetch byte."
     },
     "layers-legacy": {
       "environment_profile": "dosbox",
@@ -2023,7 +2049,7 @@
         "tests/test_qemu_scene_script_game_native.py",
         "tests/test_qemu_scene_script_checkpoint_game_native.py"
       ],
-      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
+      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Snake compares indexed memory and rendered pixels before any post-load input. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
     },
     "real-game-paired": {
       "environment_profile": "paired-dos",
@@ -2133,6 +2159,11 @@
       "execution": "not_run_by_this_reconciliation",
       "scope": "DOSBox-X reference for parent and child exit, TSR, explicit stop, console reads, protected mode shutdown and process identity across cold loads. Compare the native QEMU entry and return observations separately."
     },
+    "public-step-legacy": {
+      "environment_profile": "dosbox-trace",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "tests/test_dos_step.py"],
+      "scope": "The complete DOSBox-X step regression inspects controls and guarded instruction-fetch layers. Select the layers backend for this file."
+    },
     "core-legacy": {
       "environment_profile": "dosbox",
       "argv": [
@@ -2141,11 +2172,10 @@
         "pytest",
         "-q",
         "--require-native",
-        "tests/test_debugger.py",
-        "tests/test_dos_step.py"
+        "tests/test_debugger.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Legacy public session, source preservation and DOSBox-X stepping on authored COM programs. Requires the native executable."
+      "scope": "Legacy public session and source preservation. Requires the native executable."
     },
     "fallback-host": {
       "environment_profile": "host",
@@ -2155,11 +2185,14 @@
         "pytest",
         "-q",
         "tests/test_dos_guest_resources.py",
+        "tests/test_dos_runtime.py",
+        "tests/test_dos_state_format_separation.py",
+        "tests/test_dos_fallback_selection.py",
         "tests/test_unified_runtime_inputs.py",
         "tests/test_retained_runtime_base.py",
         "tests/test_ci_qualification.py"
       ],
-      "scope": "Standalone offline guest import, guest resource identity and packaging checks."
+      "scope": "Isolated guest imports, resource identity, optional DOS-only archive preparation, packaging, explicit fallback selection and rejection of foreign checkpoint formats before reading the payload."
     },
     "fallback-paired": {
       "environment_profile": "paired-dos-fallback",
@@ -2908,6 +2941,8 @@
         "dos-execution-paired-native",
         "core-control-paired-native",
         "core-legacy",
+        "public-step-legacy",
+        "public-call-paired",
         "legacy-process-identity",
         "vendor-observation-host",
         "qemm-edr-native",
@@ -3374,6 +3409,7 @@
         "layers-host",
         "layers-native",
         "layers-legacy",
+        "layers-identity-legacy",
         "real-mode-code-paired",
         "protected-doom-code-paired",
         "protected-paged-le-code-paired",
@@ -3883,6 +3919,7 @@
         "core-native",
         "core-paired",
         "legacy-process-identity",
+        "public-call-paired",
         "protected-source-native",
         "qemm-edr-native",
         "qemm-game-paired",

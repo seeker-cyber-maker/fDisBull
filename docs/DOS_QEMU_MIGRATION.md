@@ -119,7 +119,15 @@ runtime and file identity checks.
 The work plan keeps three fallback checks separate. `fallback-host` imports
 the staged DOS transport in an isolated interpreter with only the files
 listed by the builder. `fallback-dosbox-qemu` boots a matching private Linux
-guest and requires `FDISBULL_DOS_QEMU_MEMORY_MIB`. `fallback-paired` compares
+guest and requires `FDISBULL_DOS_QEMU_MEMORY_MIB`. The optional
+[`--dos-only-cpio` profile](UNIFIED_DEBUGGER.md#dosbox-inside-linuxqemu)
+reduces work during Linux startup by excluding the Windows toolchain and
+replaced files and avoiding guest gzip decompression. It needs space for
+the raw archive in addition to the unpacked files. Point
+`FDISBULL_DOS_INITRAMFS` at the prepared file. This checks only the DOSBox
+bridge. Native FreeDOS, Windows and the default backend are unchanged.
+
+`fallback-paired` compares
 the native DOS engines. In the original ATTT.COM case both play the opening
 four moves and create independent checkpoints. Each must reject the other's
 state without changing registers, replacing the owner or opening another run.
@@ -131,6 +139,21 @@ For [Five Dice and Snake](../tests/test_dos_workload_fallback_native.py)
 each engine creates its own checkpoint and continues to a normal exit.
 A fresh instance of each engine then rejects the foreign checkpoint,
 reloads its own state and repeats only the remaining commands.
+
+The [independent game checks](../tests/test_qemu_independent_games_native.py)
+also run these continuations with no DOSBox-X executable selected. For each
+program, compare the uninterrupted suffix with a new QEMU process loading
+the saved state. For Snake, check indexed VGA memory and the decoded image
+before advancing the receiver or issuing any input. Record each run and
+validate the original input hashes again after shutdown. The paired checks
+still exercise explicit fallback and rejection of foreign checkpoint formats.
+
+A DOSBox-X load checks the artifact type and project version before reading
+the state payload or invalidating CPU delta history. It rejects QEMU states
+at that boundary. It then binds a compatible payload to the selected header
+and verifies the content hash. A failed first status observation during
+`debug-launch` closes the new project and its guest. The server publishes
+the run handle only after successful observation.
 
 * Five Dice saves at the game's own instruction before its next blocking
   DOS read. The first turn scores 25. Check the full text page, random
@@ -167,6 +190,22 @@ eight episodes with four immediate stopped brackets per episode on each retained
 backend, without settling or tolerance. Their exact hosts, producer identities,
 limits and preserved failed attempts are recorded there. These narrow authored
 witnesses do not qualify arbitrary programs, raster phase, or whole migration.
+
+### Compare a single near CALL across public debugger routes
+
+`public-call-paired` in the [work plan](DOS_QEMU_PARITY_WORK.json) uses a
+54-byte authored COM program. It reaches either a normal return or a user
+breakpoint between two callee updates. An independent third counter records
+whether the next instruction in the caller ran. Python, JSON and a saved
+script check the actual instruction pointer, stack depth, counters, temporary
+breakpoint removal and any retained user breakpoint. The script must stop at
+the first interrupted operation. Each command requests one step.
+
+DOSBox-X reports a completed step on a verified return. QEMU reports a native
+breakpoint and a separate `step_over_completed` flag. Check that flag before
+continuing. The test selects `SWITCHES=/F` in its private FreeDOS configuration
+to skip the optional startup-key wait. It keeps the ordinary 15-second launch
+budget. The separate counted-stop procedure still requires its own review.
 
 ### Compose native step stops
 

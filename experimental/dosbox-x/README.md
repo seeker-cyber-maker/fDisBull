@@ -43,13 +43,15 @@ kernel cleanup, with separate resident-program and debugger-shutdown outcomes.
 See [DOS termination verification](../../docs/VERIFICATION-DOS-TERMINATION.md)
 for the tested source, cloud rerun, and compatibility limits. A rebuild is required.
 
-The selected-PSP cold identity candidate is qualified only for the bounded
-authored COM route. Identity metadata is trusted only inside a compatible
-fDisBull project artifact and is not cryptographically authenticated. If a
-parent PSP is selected while a child PSP is current at cold restore, guest-exit
-tracking fails closed on the selected/current PSP mismatch; that route remains
-unsupported. The [candidate evidence](../../docs/evidence/dosbox-cold-psp-candidate-2026-11-25/README.md)
-does not establish arbitrary child-process handling or DOSBox/QEMU parity.
+Both current patches record the program segment prefix (PSP) of the selected
+DOS process and the native state hash. On restore, the bridge checks that
+the selected process is current or a validated ancestor of the running child.
+Use only metadata from a compatible fDisBull project. The hash identifies
+the state bytes and cannot authenticate metadata.
+
+The [first candidate](../../docs/evidence/dosbox-cold-psp-candidate-2026-11-25/README.md)
+supported the current PSP only. The [later parent and child checks](../../docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01/verification.json)
+cover bounded authored fixtures. Rebuild and qualify each backend separately.
 
 - `recovered-work.patch`: original unfinished archive checkpoint, preserved unchanged.
 - `headless-agent.patch`: complete current patch against the baseline, including recovered cloud changes and local fixes. Apply this patch alone to the clean baseline.

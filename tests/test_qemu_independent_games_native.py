@@ -1,11 +1,19 @@
 """Independent original-game outcomes on real QEMU without a reference runtime."""
 import hashlib
 import json
+import os
+from pathlib import Path
 
 import pytest
 
+from fdisbull.project import Project
+from support.dos_process_fixture import BASELINE_CONFIG, digest, prepare_dos_baseline
+from test_dos_fallback_rehearsal_native import _idle_keyboard, _open
+from test_dos_workload_fallback_native import _finish_game, _play_to_save, _rendered, _state
 from test_qemu_dos_game_parity_native import _fresh_complete_round, qemu_game_runtime
-from test_qemu_dos_workloads_native import _five_dice, _snake, _workload_inputs, DICE_SHA, SNAKE_SHA
+from test_qemu_dos_workloads_native import (
+    DICE, DICE_SHA, SNAKE, SNAKE_SHA, _five_dice, _launch, _snake, _tree, _workload_inputs,
+)
 
 
 def _evidence(record_property, source, states, exit_code):
@@ -43,3 +51,106 @@ def test_original_independent_game_outcomes(tmp_path, game, record_property):
     assert result['backend'] == 'qemu-dos' and result['source_sha256'] == source
     assert result['completion']['exit_code'] == 0 and result['completion']['outcome'] == 'guest_exit'
     _evidence(record_property, source, states, result['completion']['exit_code'])
+
+
+def _check_cold_binding(loaded, checkpoint, origin_run, *, snake):
+    """A cold load must adopt the saved source and only the saved guest disk."""
+    assert loaded['artifact'] == checkpoint['artifact']
+    assert loaded['sha256'] == checkpoint['sha256']
+    assert loaded['origin_run'] == checkpoint['metadata']['origin_run'] == origin_run
+    assert loaded['source_binding_restored'] is True and loaded['host_files_restored'] is False
+    if snake:
+        assert loaded['workspace_restored'] is True
+        assert loaded['workspace'] == checkpoint['metadata']['workspace']
+    else:
+        assert 'workspace_restored' not in loaded and 'workspace' not in loaded
+
+
+@pytest.mark.parametrize('game', ['five-dice', 'snake'])
+def test_original_independent_game_cold_continuation(tmp_path, game, record_property):
+    """Replay only the suffix from a new QEMU session, without preparing the receiver."""
+    runtime = _workload_inputs(paired=False)
+    assert 'dosbox' not in runtime
+    snake = game == 'snake'
+    required = ['FDISBULL_QEMU_IMG']
+    if snake:
+        required.append('FDISBULL_FREEDOS_RUNTIME')
+    missing = [key for key in required if not os.environ.get(key)]
+    if missing:
+        message = 'Cold game continuation requires ' + ', '.join(missing)
+        if os.environ.get('FDISBULL_REQUIRE_QEMU_DOS_OS') == '1':
+            pytest.fail(message)
+        pytest.skip(message)
+    runtime['qemu_img'] = Path(os.environ['FDISBULL_QEMU_IMG']).expanduser().resolve(strict=True)
+    assert runtime['qemu_img'].is_file() and os.access(runtime['qemu_img'], os.X_OK)
+
+    original, pin = (SNAKE, SNAKE_SHA) if snake else (DICE, DICE_SHA)
+    assert digest(original) == pin
+    root = tmp_path / 'play'
+    directory = root / 'GAMES' / ('SNAKE' if snake else 'DICE')
+    directory.mkdir(parents=True)
+    source = directory / original.name
+    source.write_bytes(original.read_bytes())
+    before = _tree(root)
+    database = tmp_path / 'game.fdb'
+    if not snake:
+        baseline = prepare_dos_baseline(runtime['boot_image'], tmp_path / 'boot.img', runtime['mcopy'],
+                                        config=b'SWITCHES=/F\r\n' + BASELINE_CONFIG)
+
+    def launch(project):
+        if snake:
+            return _launch(project, directory, runtime, qemu=True, workspace_root=root)
+        return _open(project, runtime, directory, baseline['image'], 'qemu-dos')
+
+    with Project.create(database, source, image='mz' if snake else 'com') as project:
+        project.analyze(max_instructions=6000)
+        with launch(project) as debug:
+            origin_run = debug.run_id
+            origin = debug.vm.process
+            saved = _play_to_save(debug, snake, qemu=True)
+            if snake:
+                display = _rendered(project, debug, tmp_path, 'queued-turn')
+            checkpoint = debug.save_state(name='game.qcow2')
+            expected = 'fdisbull-qemu-dos-workspace-qcow2-v1' if snake else 'fdisbull-qemu-dos-process-qcow2-v2'
+            assert checkpoint['metadata']['format'] == expected
+            future = _finish_game(debug, snake, qemu=True)
+    assert origin.poll() == 0
+    assert _tree(root) == before
+
+    # No elapsed-time warmup, input, or second copy of the prefix on this owner.
+    with Project(database) as project, launch(project) as debug:
+        receiver_run = debug.run_id
+        assert receiver_run != origin_run
+        receiver = debug.vm.process
+        loaded = debug.load_state(checkpoint['artifact'])
+        restored = debug.vm.process
+        assert receiver.poll() == 0 and restored is not receiver and restored.poll() is None
+        _check_cold_binding(loaded, checkpoint, origin_run, snake=snake)
+        _idle_keyboard(debug, 'qemu-dos')
+        assert _state(debug, snake, qemu=True) == saved
+        if snake:
+            assert _rendered(project, debug, tmp_path, 'restored-turn') == display
+            assert _state(debug, snake, qemu=True) == saved
+        else:
+            assert int(debug.registers()['instruction_pointer'], 16) == 0x1c2
+            assert debug.keyboard_state()['keyboard']['frame_keys'] == []
+        assert _finish_game(debug, snake, qemu=True) == future
+    assert restored.poll() == 0
+
+    with Project(database) as project:
+        runs = project.debug_runs()['runs']
+        assert len(runs) == 2 and {row['id'] for row in runs} == {origin_run, receiver_run}
+        assert all(row['ended'] and row['metadata']['source_sha256'] == pin
+                   and row['metadata']['backend'] == 'qemu-dos' for row in runs)
+        assert project.debug_state_info(checkpoint['artifact'])['sha256'] == checkpoint['sha256']
+    assert _tree(root) == before and digest(source) == digest(original) == pin
+    assert digest(runtime['boot_image']) == runtime['boot_sha256']
+    if not snake:
+        assert digest(baseline['image']) == baseline['prepared_sha256']
+    else:
+        record_property('restored_rgb_sha256', display[1])
+    record_property('qemu_state_sha256', checkpoint['sha256'])
+    record_property('checkpoint_region_sha256', saved['game_sha256'])
+    record_property('continued_region_sha256', future['game_sha256'])
+    record_property('public_runs_ended', len(runs))
+    _evidence(record_property, pin, [saved, future], 0)

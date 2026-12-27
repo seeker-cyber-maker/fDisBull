@@ -65,6 +65,20 @@ does not build DOSBox, install dependencies, or include a game. The handshake
 checks the current controller sources against the prepared runtime. Reprepare
 the runtime when those resources change.
 
+For a dedicated DOSBox-in-Linux guest on a slow emulated CPU, add
+`--dos-only-cpio` to the preparation command and choose a fresh
+`--output /private/runtime/dos-current.cpio`. Use that file as the
+`initramfs` below. This opt-in profile reads the same trusted gzip/newc
+base. It omits the Wine and compiler trees and prior copies of the selected
+controller files and executable. Raw newc avoids inflating gzip in the VM.
+Allow enough host disk and guest RAM for the uncompressed archive **and**
+the unpacked filesystem. The JSON sidecar records the hashes, excluded
+prefixes and retained payload bytes. Both output names must be unused.
+
+Keep the ordinary compressed preparation for Wine and shared runtime
+qualification. The DOS-only profile has no effect on native FreeDOS
+`qemu-dos` sessions or the guest handshake timeout.
+
 ```python
 from fdisbull.project import Project
 

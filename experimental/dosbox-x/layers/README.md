@@ -9,6 +9,25 @@ A clean replay verified all 39 resulting source files.
 Native qualification requires a fresh build; prior executable/state identities
 remain bound to their historical source and evidence.
 
+## DOS process identity across checkpoint restores
+
+On save, the bridge returns the program segment prefix (PSP) of the selected
+DOS process and the state SHA-256 when both are available. On load, it checks
+the state bytes before and after restoration and verifies that the selected
+process is current or a validated ancestor. A restore without identity leaves
+process-exit tracking disabled. A failed native load or rejected restored
+identity retires the session. Use only metadata from a compatible fDisBull
+project. The hash identifies the state bytes and cannot authenticate metadata.
+
+Loading a state still clears active code layers. The project restores its own
+layer settings separately. The timing interface is unchanged. To qualify a
+rebuilt layers executable, set `FDISBULL_DOSBOX` to its absolute path and run
+the strict identity suite from the repository root.
+
+    FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY=1 python -B -m pytest -q --require-native --maxfail=1 tests/test_dos_guest_exit.py
+
+## Earlier changes
+
 The current 0.19 development patch also includes the
 [callback-safe continuation fix](../../../docs/DOS_CONTINUE_CALLBACK_FIX.md).
 The normal emulator loop dispatches the pending BIOS callback when an agent

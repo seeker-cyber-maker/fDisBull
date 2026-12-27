@@ -94,7 +94,9 @@ def _register_word(registers, *names):
 
 def _open(project, runtime, game, disk, backend):
     if backend == "dosbox":
-        return project.debugger(str(runtime["dosbox"]), game)
+        return project.debugger(str(runtime["dosbox"]), game, backend="dosbox")
+    if backend != "qemu-dos":
+        raise ValueError("Fallback rehearsal requires an explicit dosbox or qemu-dos backend")
     return project.debugger(
         str(runtime["qemu"]), game, backend="qemu-dos",
         dos_boot_image=str(disk), dos_mcopy=str(runtime["mcopy"]),
