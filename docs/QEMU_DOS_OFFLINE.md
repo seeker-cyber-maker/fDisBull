@@ -63,7 +63,12 @@ for a fresh attempt.
 This step launches virtual machines. Use the host's normal VM supervisor.
 Use a prepared FreeDOS runtime component directory and a QEMU build supporting
 the pipe transport, native pending events, DOS process checkpoints, virtual
-clock, frame key input and precise VGA. The output directory must be new.
+clock, frame key input and precise VGA. Choose a new private exercise output
+directory outside Git. It will hold the reopened project's objects. If
+`TMPDIR` sits inside a checkout, the core and FreeDOS doctor checks create
+separate temporary object directories inside the selected doctor output.
+Both are removed after the checks, including on exceptions. The checks
+leave the caller's regular target store alone.
 The check limits executable lookup and removes inherited emulator selectors
 in its process. It does not change the shared installation or the default backend.
 

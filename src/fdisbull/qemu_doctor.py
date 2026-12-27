@@ -83,7 +83,8 @@ def doctor_qemu(*, executable, output=None, boot_timeout_ms=30000,
         from .project import Project
         from .target_storage import _disposable_store
         with (tempfile.TemporaryDirectory(prefix='fdisbull-qemu-doctor-') as temporary,
-              _disposable_store(Path(temporary) / 'private.fdb', Path(temporary).resolve() / 'objects')):
+              _disposable_store(Path(temporary) / 'private.fdb', Path(temporary).resolve() / 'objects',
+                                private_output=destination)):
             root = Path(temporary).resolve()
             binary = root / 'AUTHORED.img'
             raw, loop = _boot_fixture()
@@ -197,7 +198,7 @@ def doctor_qemu(*, executable, output=None, boot_timeout_ms=30000,
             report['guest_os_validation'] = 'failed'
             qemu_guest_doctor.exercise(report, step, spawned, guest, executable=executable,
                                        transport=qemu_transport, firmware=qemu_firmware,
-                                       timeout=boot_timeout_ms)
+                                       timeout=boot_timeout_ms, private_output=destination)
             report.update(guest_os_validation='passed', native_state_restored=True)
         report['status'] = 'passed'
     except Exception as error:

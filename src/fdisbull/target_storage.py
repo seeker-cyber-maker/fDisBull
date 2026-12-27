@@ -7,7 +7,7 @@ separation, not a sanitizer for arbitrary user-authored text or exported UIL.
 from __future__ import annotations
 
 import hashlib
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from contextvars import ContextVar
 import json
 import os
@@ -44,12 +44,17 @@ def reference(value):
         raise ValueError('invalid external object identity') from error
 
 
+def _git_marker(directory):
+    marker = directory / '.git'
+    return marker.exists() or marker.is_symlink()
+
+
 class TargetStore:
     def __init__(self, root=None):
         default = Path(os.environ.get('XDG_DATA_HOME', Path.home() / '.local/share')) / 'fdisbull/target-objects'
         self.root = Path(root or os.environ.get('FDISBULL_TARGET_STORE', default)).expanduser().absolute()
         for parent in (self.root, *self.root.parents):
-            if parent.is_symlink() or (parent / '.git').exists() or (parent / '.git').is_symlink():
+            if parent.is_symlink() or _git_marker(parent):
                 raise ValueError('target object store must be private, outside Git and without symlink ancestry')
 
     def put(self, value):
@@ -203,13 +208,19 @@ _private_project = ContextVar('fdisbull_disposable_project', default=None)
 
 
 @contextmanager
-def _disposable_store(database, directory):
-    """Keep one temporary diagnostic project's objects with that project."""
-    token = _private_project.set((Path(database).resolve(), TargetStore(directory)))
-    try:
+def _disposable_store(database, directory, *, private_output=None):
+    """Keep one temporary diagnostic project's objects isolated from other projects."""
+    with ExitStack() as cleanup:
+        # A project-local TMPDIR may be in a checkout. In that case only
+        # use an explicitly selected, freshly created diagnostic destination.
+        # Never fall back to the caller's persistent object store.
+        if private_output is not None and any(_git_marker(p) for p in Path(directory).absolute().parents):
+            from tempfile import TemporaryDirectory
+            parent = TargetStore(private_output).root
+            directory = cleanup.enter_context(TemporaryDirectory(dir=parent, prefix='.doctor-objects-'))
+        token = _private_project.set((Path(database).resolve(), TargetStore(directory)))
+        cleanup.callback(_private_project.reset, token)
         yield
-    finally:
-        _private_project.reset(token)
 
 
 def connect(path, *, external=False, store=None):

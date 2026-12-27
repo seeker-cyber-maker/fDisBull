@@ -96,6 +96,44 @@ def test_dos_guest_doctor_is_discoverable_without_launching_or_selecting_a_dosbo
     assert all(report['sources'][name]['status'] == 'read' for name in item['providers'])
 
 
+@pytest.mark.parametrize('marker', ['checkout', 'worktree', 'broken-link'])
+def test_private_doctor_output_keeps_temporary_objects_out_of_git(tmp_path, monkeypatch, marker):
+    from fdisbull.target_storage import _disposable_store, TargetStore
+
+    repo = tmp_path / 'checkout'
+    scratch = repo / 'work' / 'private'
+    scratch.mkdir(parents=True)
+    if marker == 'checkout':
+        (repo / '.git').mkdir()
+    elif marker == 'worktree':
+        (repo / '.git').write_text('gitdir: elsewhere')
+    else:
+        (repo / '.git').symlink_to(tmp_path / 'missing')
+    output = tmp_path / 'doctor'
+    output.mkdir()
+    unrelated = tmp_path / 'other-projects'
+    monkeypatch.setenv('FDISBULL_TARGET_STORE', str(unrelated))
+    database = scratch / 'private.fdb'
+    binary = scratch / 'TEST.COM'
+    binary.write_bytes(bytes.fromhex('b8254ccd21'))
+    with pytest.raises(RuntimeError, match='interrupted'):
+        with _disposable_store(database, scratch / 'objects', private_output=output):
+            with Project.create(database, binary, image='com') as project:
+                created = project.db.store.root
+                assert created.parent == output and created.stat().st_mode & 0o077 == 0
+            with Project(database) as project:
+                assert project.db.store.root == created
+                assert project.regions(1)[0].data == binary.read_bytes()
+            raise RuntimeError('interrupted')
+    assert not list(output.iterdir()) and not (scratch / 'objects').exists()
+    assert not unrelated.exists() and TargetStore().root == unrelated
+    for invalid in (None, scratch):
+        with pytest.raises(ValueError, match='outside Git'):
+            with _disposable_store(database, scratch / 'objects', private_output=invalid):
+                pytest.fail('admitted a store in Git')
+    assert not (scratch / 'objects').exists()
+
+
 def test_disposable_store_matches_only_the_selected_project_and_unwinds_on_failure(tmp_path, monkeypatch):
     from fdisbull.target_storage import _disposable_store
     source, target = tmp_path / 'ONE.COM', tmp_path / 'doctor.fdb'

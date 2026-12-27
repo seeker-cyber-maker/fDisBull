@@ -109,7 +109,7 @@ def _continuation(debug, base):
     return dict(buffer_hex=data, exit_code=37)
 
 
-def exercise(report, step, spawned, options, *, executable, transport, firmware, timeout):
+def exercise(report, step, spawned, options, *, executable, transport, firmware, timeout, private_output=None):
     from .project import Project
     from .target_storage import _disposable_store
     count = len(spawned)
@@ -141,7 +141,7 @@ def exercise(report, step, spawned, options, *, executable, transport, firmware,
             _require({'state.save', 'state.load'} <= set(debug.call('agent.capabilities')['checkpoints']['methods']),
                      'The selected QEMU lacks full DOS checkpoint support')
 
-        with _disposable_store(database, root / 'objects'):
+        with _disposable_store(database, root / 'objects', private_output=private_output):
             with Project.create(database, binary, image='com') as project:
                 with step('launch FreeDOS program', lambda: launch(project)) as debug:
                     step('verify FreeDOS tools and checkpoint support', lambda: check_runtime(debug))
