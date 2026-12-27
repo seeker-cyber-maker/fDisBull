@@ -272,6 +272,29 @@ def clock_read_profile(vectors):
             and vectors[0x68:0x6c] == _CLOCK_VECTOR)
 
 
+def _legacy_key(word):
+    if type(word) is not int or not 0 <= word <= 0xffff:
+        return None
+    scan, ascii_code = divmod(word, 256)
+    if ascii_code == 0xe0 and scan in (0x48, 0x4b, 0x50, 0x4d):
+        # Legacy services return a zero low byte for enhanced arrows.
+        # Other enhanced keys can be discarded even during the poll.
+        return scan << 8
+    if 0x20 <= ascii_code <= 0x7e and 1 <= scan <= 0x58:
+        return word
+    return None
+
+
+def _single_key(queue):
+    """Check the same one-word ring contract at admission and on the client."""
+    if type(queue) is not dict:
+        return False
+    head, tail, ax = queue.get('head'), queue.get('tail'), queue.get('legacy_ax')
+    return (type(head) is int and head in range(0x1e, 0x3e, 2) and type(tail) is int
+            and tail == (0x1e if head == 0x3c else head + 2)
+            and type(ax) is int and ax == _legacy_key(queue.get('front_word')))
+
+
 def _bios_key_queue(read):
     """Observe the conventional BIOS ring without calling the keyboard handler."""
     if read(0x480, 4) != bytes.fromhex('1e003e00'):
@@ -282,16 +305,9 @@ def _bios_key_queue(read):
         raise _AdmissionRefusal('INT 16h keyboard cursor outside the BIOS buffer')
     word = legacy_ax = None
     if head != tail:
-        ascii_code, scan = read(0x400 + head, 2)
-        word = (scan << 8) | ascii_code
-        if ascii_code == 0xe0 and scan in (0x48, 0x4b, 0x50, 0x4d):
-            # AH=01h preserves the enhanced arrow in the BIOS queue, but
-            # returns a zero low byte to the legacy caller. Other enhanced
-            # keys can be discarded by the poll and remain unsupported.
-            legacy_ax = scan << 8
-        elif 0x20 <= ascii_code <= 0x7e and 1 <= scan <= 0x58:
-            legacy_ax = word
-        else:
+        word = int.from_bytes(read(0x400 + head, 2), 'little')
+        legacy_ax = _legacy_key(word)
+        if legacy_ax is None:
             raise _AdmissionRefusal('INT 16h step-over requires an empty queue, printable key or arrow')
     return dict(head=head, tail=tail, front_word=word, legacy_ax=legacy_ax)
 
@@ -388,9 +404,7 @@ def _dos_interrupt(session, context, registers, entry, code):
     if number == 0x16 and ax >> 8 == 0:
         # A legacy read may block or discard unsupported keys. Admit only
         # one recognized word, so no unobserved suffix needs to survive.
-        queue = identity['keyboard']
-        next_head = 0x1e if queue['head'] == 0x3c else queue['head'] + 2
-        if queue['legacy_ax'] is None or queue['tail'] != next_head:
+        if not _single_key(identity['keyboard']):
             raise _AdmissionRefusal('INT 16h AH=00h requires exactly one queued printable key or arrow')
     expected = b''.join(value.to_bytes(2, 'little') for value in (ip, cpu['cs']['selector'], flags))
     entry.update(kind='interrupt', interrupt=dict(identity, ax=ax),

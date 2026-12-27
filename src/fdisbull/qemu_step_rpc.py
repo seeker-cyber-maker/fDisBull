@@ -4,7 +4,7 @@ from copy import deepcopy
 from .debug_errors import DebuggerError
 from .qemu_session_revision import session_revision
 from .qemu_register_rpc import projected_registers
-from .qemu_step_over import _native_stop, interrupt_profile
+from .qemu_step_over import KEYBOARD_READ_MODEL, _native_stop, _single_key, interrupt_profile
 
 
 def _user_breakpoint(session, native):
@@ -38,7 +38,22 @@ def stop_reason(session, native):
     return reason
 
 
-def _verified_over(result, native):
+def _verified_read(result, response):
+    """Corroborate the buffered word against the original stop, without another read."""
+    queue = result['before']['interrupt'].get('keyboard')
+    after = result.get('after')
+    if (not _single_key(queue) or type(after) is not dict
+            or response.get('register_projection') != 'real16'):
+        return False
+    observed = after.get('keyboard')
+    expected = dict(head=queue['tail'], tail=queue['tail'], front_word=None, legacy_ax=None,
+                    consumed_word=queue['front_word'], returned_ax=queue['legacy_ax'])
+    return (type(observed) is dict and observed == expected
+            and all(type(observed[k]) is type(v) for k, v in expected.items())
+            and int(response['registers']['general']['eax'], 16) & 0xffff == queue['legacy_ax'])
+
+
+def _verified_over(result, native, response):
     if result['kind'] == 'native-step':
         return _native_stop(native, 'step', [])
     control = result.get('control')
@@ -47,6 +62,8 @@ def _verified_over(result, native):
     if result['kind'] == 'interrupt':
         profile = interrupt_profile(result['before']['interrupt'])
         if profile != (result.get('model'), control.get('owner')):
+            return False
+        if profile[0] == KEYBOARD_READ_MODEL and not _verified_read(result, response):
             return False
     elif result['kind'] != 'call':
         return False
@@ -115,7 +132,7 @@ def step_rpc(session, params):
                 response['register_projection'] = 'real16'
         if mode == 'over':
             complete = result['step_over_completed']
-            if type(complete) is not bool or complete and not _verified_over(result, native):
+            if type(complete) is not bool or complete and not _verified_over(result, native, response):
                 raise DebuggerError('QEMU step-over has inconsistent completion evidence')
             response['step_over_completed'] = complete
         return response

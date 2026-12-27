@@ -137,7 +137,10 @@ def test_step_rpc_keeps_interrupted_projection_evidence_without_replay(video_int
     assert not video_int.breakpoints and video_int.remote.calls == ['c']
 
 
-@pytest.mark.parametrize('drift', [None, 'status', 'boolean', 'unknown', 'owner', 'model'])
+@pytest.mark.parametrize('drift', [
+    None, 'status', 'boolean', 'unknown', 'owner', 'model', 'missing-after', 'no-queue',
+    'word', 'head', 'tail', 'wrong-ax', 'still-queued', 'float', 'empty', 'native-ax',
+])
 def test_step_rpc_verifies_keyboard_read_service_before_projecting(keyboard_int, drift):
     m = keyboard_int
     ready_read(m)
@@ -152,6 +155,19 @@ def test_step_rpc_verifies_keyboard_read_service_before_projecting(keyboard_int,
             result['control']['owner'] = 'keyboard-step-over'
         elif drift == 'model':
             result['model'] = 'real16-dos-int16-status-v1'
+        elif drift == 'missing-after':
+            result.pop('after')
+        elif drift == 'no-queue':
+            result['after']['keyboard'] = None
+        elif drift == 'empty':
+            result['before']['interrupt']['keyboard']['head'] = 0x20
+        elif drift == 'native-ax':
+            result['native_result']['registers']['registers']['eax'] = '0x266c'
+        elif drift:
+            field, value = {'word': ('consumed_word', 0x266c), 'head': ('head', 0x1e),
+                            'tail': ('tail', 0x22), 'wrong-ax': ('returned_ax', 0x266c),
+                            'still-queued': ('front_word', 0x256b), 'float': ('head', 32.0)}[drift]
+            result['after']['keyboard'][field] = value
         return result
 
     m.step = observed
