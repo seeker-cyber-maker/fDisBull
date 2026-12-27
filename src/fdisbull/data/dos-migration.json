@@ -45,6 +45,7 @@
         "tests/test_qemu_pending_event_dos.py",
         "tests/test_qemu_pending_event_reads.py",
         "tests/test_qemu_debug_stop_ack_native.py",
+        "tests/test_qemu_dos_interrupt_native.py",
         "tests/test_qemu_doctor.py",
         "tests/test_qemu_dos.py",
         "tests/test_qemu_dos_native.py",

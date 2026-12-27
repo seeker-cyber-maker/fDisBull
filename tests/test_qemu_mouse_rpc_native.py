@@ -141,11 +141,22 @@ def test_paired_live_driver_and_guest_mouse_observations(
 def test_paired_mouse_query_step_and_pending_store(
         tmp_path, clock_runtime, clock_disk, mouse_inputs, record_property):
     """One INT 33h position query on the same COM, with no host mouse input."""
-    if not os.environ.get('FDISBULL_DOSBOX'):
+    _query_case(tmp_path, clock_runtime, clock_disk, mouse_inputs, record_property, paired=True)
+
+
+@pytest.mark.skipif(os.environ.get('FDISBULL_REQUIRE_QEMU_MOUSE') != '1',
+                    reason='Select the standalone CuteMouse comparison')
+def test_qemu_position_query_survives_replacement(
+        tmp_path, clock_runtime, clock_disk, mouse_inputs, record_property):
+    _query_case(tmp_path, clock_runtime, clock_disk, mouse_inputs, record_property, paired=False)
+
+
+def _query_case(tmp_path, clock_runtime, clock_disk, mouse_inputs, record_property, *, paired):
+    if paired and not os.environ.get('FDISBULL_DOSBOX'):
         if os.environ.get('FDISBULL_REQUIRE_QEMU_MOUSE') == '1':
             pytest.fail('Select the DOSBox-X reference for paired query stepping')
         pytest.skip('Select the paired DOSBox-X reference')
-    dosbox = Path(os.environ['FDISBULL_DOSBOX']).expanduser().resolve(strict=True)
+    dosbox = Path(os.environ['FDISBULL_DOSBOX']).expanduser().resolve(strict=True) if paired else None
     disk = prepare_mouse_disk(clock_disk['image'], tmp_path / 'ctmouse.img',
                               mouse_inputs['driver'], clock_runtime['mcopy'])
     program = assemble(tmp_path, 'query', """
@@ -191,7 +202,7 @@ def test_paired_mouse_query_step_and_pending_store(
     observations = []
     with Project.create(tmp_path / 'mouse-step.fdb', binary, image='com') as project:
         project.analyze(max_instructions=32)
-        for qemu in (False, True):
+        for qemu in ((False, True) if paired else (True,)):
             exe = clock_runtime['executable'] if qemu else dosbox
             options = launch_options(clock_runtime, disk, qemu_clock='virtual', qemu_retrace='precise',
                                      qemu_checkpoint_tool=mouse_inputs['checkpoint']) if qemu else {'backend': 'dosbox'}
@@ -244,7 +255,7 @@ def test_paired_mouse_query_step_and_pending_store(
                 stopped = debug.run(timeout_ms=5000, **({} if qemu else {'fast_forward': True}))
                 assert _exit_code(stopped, qemu=qemu) == 42
             assert owner.poll() == 0
-    assert observations[0] == observations[1]
+    assert observations == [(300, 80, 0)] * (2 if paired else 1)
     assert digest(clock_disk['image']) == clock_disk['prepared_sha256']
     assert digest(disk['image']) == disk['prepared_sha256'] and binary.read_bytes() == program
     record_property('mouse_driver_sha256', disk['driver_sha256'])

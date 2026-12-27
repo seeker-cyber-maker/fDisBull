@@ -107,6 +107,12 @@
       "require": {"FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY": "1"},
       "note": "Use an identified build with bridge-issued process identity. Include cold restore, nested process exit and rejected state loads."
     },
+    "dos-bios-interrupt": {
+      "extends": ["native-dos"],
+      "inputs": [],
+      "require": {"FDISBULL_REQUIRE_QEMU_DOS_INTERRUPTS": "1"},
+      "note": "Use the supplied FreeDOS floppy and an option-ROM video BIOS. No legacy executable is required."
+    },
     "debug-stop": {
       "extends": ["native-dos"],
       "inputs": [],
@@ -1092,6 +1098,18 @@
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_qemu_dos_control_rpc_native.py", "tests/test_qemu_register_rpc_native.py", "tests/test_qemu_register_write_rpc_native.py", "tests/test_qemu_memory_rpc_native.py", "tests/test_qemu_memory_write_rpc_native.py", "tests/test_qemu_breakpoint_rpc_native.py"],
       "scope": "Independent DOSBox-X reference and paired register read/write, RAM read/write, breakpoint and shared-client checks. See docs/DOS_QEMU_CONTROL_CLIENT.md."
     },
+    "dos-interrupt-native": {
+      "environment_profile": "dos-bios-interrupt",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_interrupt_native.py"],
+      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Preserve the first BIOS breakpoint when a saved script is interrupted."
+    },
+    "mouse-interaction-native": {
+      "environment_profile": "native-application-mouse",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1",
+        "tests/test_qemu_mouse_rpc_native.py::test_qemu_position_query_survives_replacement",
+        "tests/test_qemu_scene_popup_native.py::test_native_popup_then_target"],
+      "scope": "QEMU-only position query through an owned checkpoint and separate popup and target presses including manual recovery after a guest stop."
+    },
     "debug-stop-native": {
       "environment_profile": "debug-stop",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_debug_stop_ack_native.py"],
@@ -1105,7 +1123,7 @@
     "public-call-paired": {
       "environment_profile": "paired-public-call",
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_paired_public_call_native.py"],
-      "scope": "Compare DOSBox-X and QEMU at a direct near CALL through Python, JSON and a stored script. Check IP, stack, three counters, retained operator control, release of the return control and the exact executed prefix. Also compare mapped INT 10h mode 13h and mode query returns on COM and relocated MZ. Preserve a QEMU user stop inside the BIOS. Each request covers a single stop."
+      "scope": "Compare DOSBox-X and QEMU at a direct near CALL through Python, JSON and a stored script. Check IP, stack, three counters, retained operator control, release of the return control and the exact executed prefix. Also compare mapped INT 10h mode 13h and mode query returns on COM and relocated MZ. The separate dos-interrupt-native set checks QEMU-only stops inside the BIOS and the local client. Each request covers a single stop."
     },
     "dos-execution-host": {
       "environment_profile": "host",
@@ -3010,6 +3028,7 @@
         "core-legacy",
         "public-step-legacy",
         "public-call-paired",
+        "dos-interrupt-native",
         "legacy-process-identity",
         "vendor-observation-host",
         "qemm-edr-native",
@@ -3371,6 +3390,7 @@
         "renderer-frame-legacy",
         "mouse-client-host",
         "mouse-client-paired",
+        "mouse-interaction-native",
         "snake-mouse-native",
         "snake-mouse-paired"
       ],
@@ -3752,6 +3772,7 @@
         "runtime-scene-act-native",
         "workflow-adapters-host",
         "workflow-adapters-native",
+        "mouse-interaction-native",
         "real-game-qemu-only"
       ],
       "remaining_work": [
@@ -3991,6 +4012,7 @@
         "legacy-process-identity",
         "debug-stop-native",
         "public-call-paired",
+        "dos-interrupt-native",
         "protected-source-native",
         "qemm-edr-native",
         "qemm-game-paired",
@@ -4180,6 +4202,7 @@
         "doom-qemu-only",
         "doom-leveltime-checkpoint-native",
         "snake-mouse-native",
+        "mouse-interaction-native",
         "workspace-history-native",
         "workspace-handles-reference",
         "checkpoint-producer-native",

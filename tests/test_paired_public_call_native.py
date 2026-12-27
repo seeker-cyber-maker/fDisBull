@@ -401,11 +401,3 @@ def _video_steps(debug, qemu, route):
 def test_paired_public_video_step_over(tmp_path, parity_inputs, route):
     legacy = _video_case(tmp_path / "dosbox", parity_inputs, False, route)
     assert _video_case(tmp_path / "qemu", parity_inputs, True, route) == legacy
-
-
-def test_qemu_video_step_over_preserves_handler_stop(tmp_path, parity_inputs):
-    assert _video_case(tmp_path / "qemu", parity_inputs, True, "operator") == 37
-
-
-def test_qemu_video_step_over_via_client(tmp_path, parity_inputs):
-    assert _video_case(tmp_path / "qemu", parity_inputs, True, "client") == 0x13

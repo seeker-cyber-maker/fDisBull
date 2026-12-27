@@ -71,6 +71,15 @@ query on a fresh machine and repeats the observation through the local
 client. This check covers a stationary query. Frame-scoped input, clicks
 and other driver versions have separate requirements.
 
+## Running without DOSBox-X
+
+The [test sets](DOS_QEMU_PARITY_WORK.json) separate two independent
+checks from the paired runs. `dos-interrupt-native` checks VGA return
+and interruption on the supplied QEMU and FreeDOS images.
+`mouse-interaction-native` adds the pinned CuteMouse driver, a restored
+position query, and popup and target clicks. Neither requires a DOSBox-X
+executable. Only the paired sets compare engines.
+
 ## Local execution.step projection
 
 The two `test_paired_step_rpc` routes issue the same synchronous

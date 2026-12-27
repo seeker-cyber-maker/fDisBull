@@ -450,6 +450,32 @@ def test_dos_keyboard_rpc_profiles_have_separate_host_and_bios_evidence():
         assert profile['require'][flag] == '1'
 
 
+def test_standalone_interrupt_and_mouse_checks_do_not_require_a_legacy_executable():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    profiles = plan['environment_profiles']
+    for name, group, flag, test in (
+        ('dos-interrupt-native', 'core-control', 'FDISBULL_REQUIRE_QEMU_DOS_INTERRUPTS',
+         'tests/test_qemu_dos_interrupt_native.py'),
+        ('mouse-interaction-native', 'coordinate-mouse', 'FDISBULL_REQUIRE_QEMU_MOUSE',
+         'tests/test_qemu_mouse_rpc_native.py::test_qemu_position_query_survives_replacement'),
+    ):
+        spec = plan['test_sets'][name]
+        assert test in spec['argv'] and '--maxfail=1' in spec['argv']
+        assert '--require-native' not in spec['argv']
+        pending = [spec['environment_profile']]
+        assert profiles[pending[0]]['require'][flag] == '1'
+        seen = set()
+        while pending:
+            profile = pending.pop()
+            if profile in seen:
+                continue
+            seen.add(profile)
+            assert not any('DOSBOX' in key for key in profiles[profile].get('inputs', []))
+            pending.extend(profiles[profile].get('extends', []))
+        rows = next(g for g in plan['work_groups'] if g['id'] == group)
+        assert name in rows['existing_test_sets']
+
+
 def test_mouse_client_calls_are_scoped_to_pinned_driver_evidence():
     from fdisbull.qemu_mouse_rpc import METHODS
     for method in METHODS:
