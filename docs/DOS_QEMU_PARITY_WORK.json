@@ -1143,13 +1143,23 @@
     },
     "dos-control-host": {
       "environment_profile": "host",
-      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_control_rpc.py", "tests/test_qemu_dos_control_cpu.py", "tests/test_qemu_register_rpc.py", "tests/test_qemu_register_write_rpc.py", "tests/test_qemu_memory_rpc.py", "tests/test_qemu_memory_write_rpc.py", "tests/test_qemu_breakpoint_rpc.py", "tests/test_qemu_once_rpc.py", "tests/test_qemu_dos_breakpoints_host.py"],
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_control_rpc.py", "tests/test_qemu_dos_control_cpu.py", "tests/test_qemu_register_rpc.py", "tests/test_qemu_register_write_rpc.py", "tests/test_qemu_memory_rpc.py", "tests/test_qemu_memory_write_rpc.py", "tests/test_qemu_breakpoint_rpc.py", "tests/test_qemu_dos_project_breakpoint.py", "tests/test_qemu_once_rpc.py", "tests/test_qemu_dos_breakpoints_host.py"],
       "scope": "Single-owner reads, guarded conventional RAM writes and full general register edits, register projection, persistent aliases and one-shot removal, status and authored CPU integration."
     },
     "dos-once-native": {
       "environment_profile": "native-dos-control",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_once_rpc_native.py"],
       "scope": "Consume one execution trap on two visits. Check early and shared CALL stops, a competing watch, expiry on exit, and refusal to persist a live one-shot."
+    },
+    "dos-project-points-native": {
+      "environment_profile": "native-dos-control",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_project_breakpoint_native.py"],
+      "scope": "Static COM and MZ points from Python, JSON, scripts and asynchronous waits. Check range crossings, one-shot and 256-byte controls, restore identities and original ATTT with an interrupted key release."
+    },
+    "dos-project-points-paired": {
+      "environment_profile": "paired-dos-control",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_paired_dos_project_breakpoint_native.py"],
+      "scope": "Pair explicit project addresses on relocated MZ instructions, authored range reads and writes, and an actual change of the second square in original ATTT. Compare guest values while retaining byte and interval reporting differences."
     },
     "dos-byte-watch-native": {
       "environment_profile": "native-dos-control",
@@ -3140,6 +3150,7 @@
         "src/fdisbull/runtime_source_matching.py",
         "src/fdisbull/qemu_dos_control_rpc.py",
         "src/fdisbull/qemu_breakpoint_rpc.py",
+        "src/fdisbull/qemu_dos_project.py",
         "src/fdisbull/qemu_memory_rpc.py",
         "src/fdisbull/qemu_register_rpc.py",
         "src/fdisbull/qemu_execution_rpc.py",
@@ -3166,6 +3177,8 @@
         "dos-register-view-native",
         "dos-control-paired-native",
         "dos-byte-watch-native",
+        "dos-project-points-native",
+        "dos-project-points-paired",
         "dos-once-native",
         "dos-async-controls-native",
         "dos-execution-host",

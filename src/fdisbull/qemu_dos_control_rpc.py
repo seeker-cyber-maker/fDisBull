@@ -252,7 +252,7 @@ def _dispatch(session, method, params):
     if method == 'memory.write':
         from .qemu_memory_rpc import memory_write_rpc
         return memory_write_rpc(session, params)
-    if method in ('breakpoints.create', 'breakpoints.delete'):
+    if method in ('breakpoints.create', 'breakpoints.delete', 'debug-breakpoint'):
         from .qemu_breakpoint_rpc import breakpoint_rpc
         return breakpoint_rpc(session, method, params)
     raise ValueError('Unknown local DOS control')
@@ -310,7 +310,7 @@ def control_rpc(session, method, params, *, dos_register_view=False):
                 if method in qemu_keyboard_rpc.CHANGES or method in qemu_mouse_rpc.CHANGES:
                     from .qemu_input import _close_input_failure
                     _close_input_failure(session, error, 'Uncertain DOS input receipt', vm=vm)
-                if method in ('breakpoints.create', 'breakpoints.delete', 'memory.write', 'layers.configure',
+                if method in ('breakpoints.create', 'breakpoints.delete', 'debug-breakpoint', 'memory.write', 'layers.configure',
                               'state.set_register'):
                     vm._fdisbull_control_quarantine = (
                         'uncertain DOS layer receipt' if method == 'layers.configure'

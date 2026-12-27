@@ -16,9 +16,9 @@ context and the bytes at a single stop.
 | `state.save`, `state.load` | [Full project checkpoints](#full-project-checkpoints) for a stopped source-bound DOS process or private workspace. Both calls require the current `session_id`. |
 | `state.get_registers`, `state.set_register` | [One observed CPU](DOS_QEMU_REGISTER_RPC.md), including general registers, segment selectors, flags, widths and address context. Use [the public DOS view](DOS_QEMU_REGISTER_RPC.md#public-register-view) to request a project address. The setter edits one full general register with a native expected-value guard and readback. |
 | `memory.read`, `memory.write` | [Stopped conventional RAM](QEMU_MEMORY_RPC.md) with explicit segmented, linear or physical addressing. Writes compare a prior SHA-256 and verify the native receipt and readback. |
-| `breakpoints.create`, `breakpoints.list`, `breakpoints.delete` | [Persistent or one-shot execution breakpoints and persistent one-byte data watches](QEMU_DOS_BREAKPOINT_RPC.md) in the verified real-mode DOS image. The list preserves the native address and adds the original `rpc_address` for owned requests. |
+| `breakpoints.create`, `breakpoints.list`, `breakpoints.delete` | [Persistent or one-shot execution breakpoints and persistent one-byte data watches](QEMU_DOS_BREAKPOINT_RPC.md) in the verified real-mode DOS image. The list preserves the native address and adds the original `rpc_address` for owned requests. [Project points](QEMU_DOS_BREAKPOINT_RPC.md#use-a-project-address) can watch a data range. |
 | `execution.step` | [One into or over step](QEMU_PAIRED_DOS_STEPS.md). A verified real-mode stop supplies DOS register fields from the step's own snapshot. |
-| `execution.continue`, `execution.pause`, `execution.wait` | [One operation pair](QEMU_EXECUTION_RPC.md) with verified asynchronous return. With `breakpoints.async_persistent`, the client also accepts its own persistent real-mode execution and one-byte data controls. |
+| `execution.continue`, `execution.pause`, `execution.wait` | [One operation pair](QEMU_EXECUTION_RPC.md) with verified asynchronous return. With `breakpoints.async_persistent`, the client also accepts persistent local execution and data controls, including project ranges. |
 | `debugger.execute_command`, `debug.output.read` | Fixed stopped queries and ordered output in the current VM. See [diagnostics](#stopped-diagnostics) below. |
 | `execution.timing` | [Read the virtual clock](#stopped-guest-time) on a stopped process with the explicit virtual profile. |
 | `layers.configure` | [Select project source layers](CODE_LAYERS.md#select-a-qemu-dos-project-stack) by ordered ID, current `session_id` and `expected_generation`. |
@@ -242,5 +242,5 @@ stops. V86 permits paragraph addresses. A flat protected stop requires linear
 or physical addresses. Single-step-into retains its original register snapshot.
 The QEMM process advertises neither register and memory writes nor segmented
 source breakpoints. Remote endpoints, general paged and protected address
-translation, multi-byte and protected-mode watchpoints through the client,
+translation, multi-byte watches through `breakpoints.create`, protected-mode watchpoints,
 one-shot data requests and legacy timing remain open.

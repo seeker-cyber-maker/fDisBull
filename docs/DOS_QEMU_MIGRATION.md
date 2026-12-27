@@ -178,8 +178,8 @@ label and cursor differ between the reference and plain FreeDOS.
 
 Direct asynchronous `resume()` preserves only the launch-bound private DOS
 parent-return control. The [local execution client](QEMU_EXECUTION_RPC.md)
-also supports persistent client breakpoints and one-byte watches on a
-verified real-mode child. It collects the original GDB stop packet and
+also supports persistent client breakpoints, one-byte watches and
+[project ranges](QEMU_DOS_BREAKPOINT_RPC.md#watch-a-project-range) on a verified real-mode child. It collects the original GDB stop packet and
 checks the stopped QMP state before reading registers. The QMP-only path
 leaves the trigger unknown without a packet. Both paths check DOS memory
 and UART reports before publishing a return. Hooks, pending input and

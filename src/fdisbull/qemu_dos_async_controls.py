@@ -140,7 +140,8 @@ class _Controls:
                 address = int(value, 16)
                 access = {'watch': 'w', 'rwatch': 'r', 'awatch': 'rw'}[field]
                 ids = [key for key in self.aliases if self.records[key]['access'] == access
-                       and self.records[key]['address'] == address]
+                       and self.records[key]['address'] <= address
+                       < self.records[key]['address'] + self.records[key]['length']]
                 if len(ids) != 1:
                     raise DebuggerError('Unmatched asynchronous data stop')
                 kind = 'watchpoint'

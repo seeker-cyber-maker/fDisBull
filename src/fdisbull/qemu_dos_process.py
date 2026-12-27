@@ -201,9 +201,8 @@ def observe_devices(read, segment, offset, *, maximum=64):
 class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreenshotHookMixin, QemuSceneObservationMixin, QemuSceneInteractionMixin, QemuTextMixin, QemuMovementMixin, QemuSpatialActionsMixin, QemuSpatialPolicyMixin, QemuProofMixin, QemuRuntimeMemoryMixin, QemuMacroSessionMixin, QemuPagedLETrackingMixin, QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, QemuWorkspaceMixin, QemuExperimentMixin, QemuCpuDeltaMixin, QemuFrameKeysMixin, QemuDOSFramesMixin, QemuDOSHistoryMixin, QemuDOSSchedulerMixin, QemuDOSTaskViewMixin, QemuDOSTaskMixin, QemuDOSSourceTraceMixin, QemuDOSRunMixin, MachineDebugSession):
     """One source-bound DOS process and its still-owned machine, per cold boot.
 
-    All controls retain machine address semantics and a single breakpoint
-    registry. Process observations accompany them; a vCPU is never relabeled
-    as a DOS task. The internal return breakpoint is reserved until observed.
+    Machine addresses are the default. An explicit static breakpoint resolves
+    to the same machine registry. The internal DOS return point stays private.
     """
     backend_id = 'qemu-dos'
     observe_int33_mouse = machine_trace_operation(
@@ -235,6 +234,17 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
         if view == 'native':
             return super().registers()
         return qemu_dos_control_rpc.control_rpc(self, 'state.get_registers', None, dos_register_view=True)
+
+    def breakpoint(self, address, *, cs=None, access='x', length=1, view='native', once=False):
+        """Select machine coordinates by default or translate an original DOS image site."""
+        if type(view) is not str or view not in ('native', 'static'):
+            raise ValueError('QEMU DOS breakpoint view must be native or static')
+        if view == 'native':
+            if cs is not None or once is not False:
+                raise ValueError('cs and once require an explicit static DOS breakpoint')
+            return super().breakpoint(address, access=access, length=length)
+        params = dict(address=address, cs=cs, access=access, length=length, once=once)
+        return qemu_dos_control_rpc.control_rpc(self, 'debug-breakpoint', params)
 
     def call(self, method, params=None):
         if method in ('state.save', 'state.load'):
@@ -346,6 +356,9 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 original = rpc_address(self, identifier, record)
                 if original is not None:
                     rows[-1]['rpc_address'] = original
+                    static = owner._dos_rpc_points[identifier].get('project')
+                    if static:
+                        rows[-1].update(view='static', project_address=static['project_address'])
             from .qemu_session_revision import session_revision
             return dict(context='machine', state='stopped',
                         **session_revision(owner).snapshot(), breakpoints=rows)
@@ -702,6 +715,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                     clock_read_profile, keyboard_status_profile,
                 )
                 from .qemu_step_loop import MODEL as LOOP_MODEL
+                self.capabilities.update(breakpoint_views=['native', 'static'], static_data_limit=256)
                 self.capabilities.update(loop_step_over=LOOP_MODEL,
                     loop_step_over_scope='mapped real16 backward LOOP with a consecutive body and at most one near CALL')
                 self.capabilities.update(near_transfer_step_over=TRANSFER_MODEL,

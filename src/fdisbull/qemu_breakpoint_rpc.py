@@ -1,4 +1,4 @@
-"""Instruction and persistent single-byte data controls on a stopped DOS image."""
+"""Execution points and persistent data controls on a stopped DOS image."""
 from copy import deepcopy
 import re
 import time
@@ -94,7 +94,13 @@ class _PinnedAliases:
         self.deadline = _bound(session, self.vm)
         self.breakpoints = session.breakpoints
         self.record = self.breakpoints.get(identifier)
+        self.records = dict(self.breakpoints)
         self.before = deepcopy(self.breakpoints)
+        self.bindings = getattr(self.vm, '_dos_rpc_points', None)
+        self.original_bindings = {key: (binding, binding['record'])
+                                  for key, binding in (self.bindings or {}).items()}
+        self.bound_values = deepcopy(self.bindings)
+        self.static_proof = None
         self.image = None
         self.dispatched = False
 
@@ -108,6 +114,18 @@ class _PinnedAliases:
                 or self.breakpoints != expected or getattr(session, '_dos_async_pending', None) is not None
                 or getattr(self.vm, '_fdisbull_control_quarantine', None)):
             raise DebuggerError('DOS breakpoint owner, epoch or alias registry changed')
+        if (getattr(self.vm, '_dos_rpc_points', None) is not self.bindings
+                or self.bindings != self.bound_values
+                or any(key in expected and self.breakpoints.get(key) is not record
+                       for key, record in self.records.items())
+                or any(self.bindings.get(key) is not binding or binding.get('record') is not record
+                       for key, (binding, record) in self.original_bindings.items())):
+            raise DebuggerError('DOS breakpoint alias identity or client binding changed')
+        if self.static_proof is not None:
+            from .qemu_dos_project import original_view
+            if (session.version is not self.version or session.version.get('id') != self.version_id
+                    or not original_view(session)):
+                raise DebuggerError('Static DOS breakpoint version or view changed')
         if self.image is not None and self.image != _image(session):
             raise DebuggerError('DOS breakpoint source allocation or mapping changed')
         if self.record is not None and self.identifier in expected and (
@@ -134,6 +152,11 @@ class _PinnedAliases:
             raise DebuggerError('DOS breakpoint session changed during the final status check')
         if type(status) is not dict or status.get('running') is not False or status.get('status') == 'running':
             raise ValueError('DOS breakpoints require a verified stopped machine')
+        if self.static_proof is not None:
+            self.static_proof()
+            self.check(self.before)
+            if self.vm.session_revision.snapshot() != revision:
+                raise DebuggerError('DOS control changed during final static verification')
         self.dispatched = True
         return self.remote
 
@@ -249,8 +272,13 @@ def breakpoint_rpc(session, method, params):
     """Called only after the dispatcher admits a session lifetime and holds the VM lock."""
     if type(params) is not dict:
         raise ValueError('Breakpoint parameters must be an object')
-    creating = method == 'breakpoints.create'
-    if creating:
+    static = method == 'debug-breakpoint'
+    creating = static or method == 'breakpoints.create'
+    length = 1
+    if static:
+        identifier = 'bp-' + uuid.uuid4().hex
+        access, length, once = params['access'], params['length'], params['once']
+    elif creating:
         kind, once = params.get('kind'), params.get('once', False)
         if (set(params) - {'kind', 'address', 'once'} or type(kind) is not str
                 or kind not in ('execution', 'r', 'w', 'rw') or type(once) is not bool
@@ -269,31 +297,39 @@ def breakpoint_rpc(session, method, params):
         original = rpc_address(session, identifier, existing)
         if original is None:
             raise ValueError('Unknown RPC breakpoint ID')
-        access, once = existing['access'], existing.get('once', False)
+        access, once, length = existing['access'], existing.get('once', False), existing['length']
         linear, address = _address(original, access)
     else:
         raise ValueError('Unknown breakpoint operation')
 
     pinned = _PinnedAliases(session, identifier)
     pinned.check(pinned.before)
-    record = dict(kind=_KINDS[access], address=linear, access=access, length=1, owner='user')
+    if creating:
+        pinned.image = deepcopy(_image(session))
+        revision = pinned.vm.session_revision.snapshot()
+    if static:
+        from .qemu_dos_project import prepare_point
+        pinned.version, pinned.version_id = session.version, session.version['id']
+        linear, address, project, pinned.static_proof = prepare_point(session, params)
+        kind = 'execution' if access == 'x' else access
+        pinned.check(pinned.before)
+    record = dict(kind=_KINDS[access], address=linear, access=access, length=length, owner='user')
     if once:
         record['once'] = True
     # The remote can report only one watch class per access. Do not arm
     # overlapping data aliases. Execution controls occupy a separate class.
     aliases = [key for key, row in pinned.before.items()
                if (row['kind'] == 1) == (access == 'x')
-               and row['address'] <= linear < row['address'] + row['length']]
+               and row['address'] < linear+length and linear < row['address'] + row['length']]
     if creating:
         if identifier in pinned.before or len(pinned.before) >= 256 or aliases:
             raise ValueError('Overlapping or over-budget DOS breakpoint')
-        pinned.image = deepcopy(_image(session))
-        revision = pinned.vm.session_revision.snapshot()
-        _source(session, linear, pinned.epoch)
+        if not static:
+            _source(session, linear, pinned.epoch)
         pinned.check(pinned.before)
         if pinned.vm.session_revision.snapshot() != revision:
             raise DebuggerError('DOS control changed during breakpoint source verification')
-        _machine_operation_guard(pinned.vm, 'breakpoint', (linear,), dict(access=access, length=1))
+        _machine_operation_guard(pinned.vm, 'breakpoint', (linear,), dict(access=access, length=length))
     elif aliases != [identifier] or pinned.before.get(identifier) != record:
         raise ValueError('Breakpoint is shared, private or outside its RPC lifetime')
 
@@ -301,7 +337,7 @@ def breakpoint_rpc(session, method, params):
     try:
         if creating:
             native = MachineContext._create_machine_breakpoint(
-                pinned, linear, access=access, length=1, owner='user', identifier=identifier)
+                pinned, linear, access=access, length=length, owner='user', identifier=identifier)
             if once:
                 pinned.breakpoints[identifier]['once'] = True
             expected[identifier] = record
@@ -318,8 +354,14 @@ def breakpoint_rpc(session, method, params):
             bindings[identifier] = dict(record=pinned.breakpoints[identifier], expected=record,
                                         epoch=pinned.epoch, session=session.session_id, address=address)
         pinned.vm._dos_rpc_points = bindings
-        return dict(**pinned.vm.session_revision.snapshot(), **fields, breakpoint_id=identifier,
-                    context='machine', native_result=native, alias=dict(record, rpc_address=deepcopy(address)))
+        result = dict(**pinned.vm.session_revision.snapshot(), **fields, breakpoint_id=identifier,
+                      context='machine', native_result=native, alias=dict(record, rpc_address=deepcopy(address)))
+        if static:
+            bindings[identifier]['project'] = deepcopy(project)
+            result.update(native, **project, runtime_address=deepcopy(address))
+            if access != 'x':
+                result['breakpoints'] = [dict(native, **project)]
+        return result
     except BaseException as error:
         if pinned.dispatched:
             pinned.vm._fdisbull_control_quarantine = 'uncertain DOS breakpoint'

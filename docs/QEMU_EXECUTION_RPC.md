@@ -38,8 +38,8 @@ the local client also uses QMP and may have no GDB stop packet.
 When `agent.capabilities` reports `breakpoints.async_persistent`, a stopped
 single-CPU real-mode child can use `execution.continue` with
 [persistent local controls](QEMU_DOS_BREAKPOINT_RPC.md). All user points
-must be current execution breakpoints or one-byte data watches created
-by this client's `breakpoints.create`. Keep hooks, active layers, automatic
+must be current persistent execution or data controls created through
+`breakpoints.create` or the explicit [project view](QEMU_DOS_BREAKPOINT_RPC.md#use-a-project-address). Keep hooks, active layers, automatic
 runtime tracking, an armed save stop and queued or scheduled input out of
 this run. Use bounded `run()` for one-shot points and direct machine controls.
 
@@ -51,7 +51,8 @@ seconds after the first such observation, a subsequent poll closes the
 original owner. A received packet is checked against fresh QMP state
 before reading the CPU. The reply preserves `native_stop` separately
 from `stop_reason`. A pause at an armed address alone cannot identify
-a breakpoint. A data stop must match both the byte and access class.
+a breakpoint. A data stop must match the watched interval and access class. A range
+stop preserves the reported watch base without inferring the access width.
 
 A verified DOS helper report supplies
 `guest_exit` or `guest_tsr` with the parent's observed AH=4Dh code and

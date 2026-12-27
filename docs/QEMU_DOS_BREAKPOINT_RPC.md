@@ -25,6 +25,63 @@ within the loaded image. It does not attest instruction boundaries, reachability
 or unchanged executable bytes. Task views and physical addresses are
 outside this route.
 
+## Use a project address
+
+To set a point from the disassembly, pass `view="static"` to
+`debug.breakpoint`, `debug-breakpoint` in JSON or the saved-script
+`breakpoint` operation. QEMU still interprets an address with no view as
+a native machine address. The DOSBox-X default is the project view.
+
+```python
+site = debug.registers(view="dos")
+if site["project_address"] is not None:
+    point = debug.breakpoint(site["project_address"], view="static")
+    debug.delete_breakpoint(point["breakpoint_id"])
+```
+
+Choose an analyzed instruction. The address can be a project linear
+address or an explicit project CS:IP. QEMU verifies the selected code
+segment, original bytes including DOS relocations, live image range,
+allocation and process identity immediately before insertion. This also
+supports a verified in-place shrink. Active layers, task views, wrapped
+offsets, changed instructions and ambiguous ranges prevent insertion.
+A successful check applies at insertion. A later write can change the
+code. The QEMU point remains an address trap. An explicit `once=True`
+on this QEMU route uses the same one-shot lifetime as the execution RPC.
+
+### Watch a project range
+
+```python
+watch = debug.breakpoint(buffer_address, view="static", access="w", length=4)
+# After observing the stop, release all controls returned by the backend.
+for item in watch["breakpoints"]:
+    debug.delete_breakpoint(item["breakpoint_id"])
+```
+
+Use `r`, `w` or `rw` and a length from 1 to 256 within one current
+image range. No disassembly is required for data. DOSBox-X creates one
+point per byte and QEMU installs one interval. On QEMU, the top-level
+`breakpoint_id` also identifies that single interval. Overlapping data
+watches involving a client-owned point are refused. The
+`breakpoints.create` RPC still accepts only one data byte.
+
+QEMU reports the watch base under `watched_address`. For a single matching
+multi-byte range, inspect `watch_range.start` and `watch_range.length`
+in `session.status.last_stop` or the execution wait result. Both
+`access_address` and `access_length` are null. A word store starting just
+below the interval can trigger a stop. Inspect guest data separately.
+Checkpoint restoration returns a new machine ID. A restored watch retains
+its extent and loses its original client ID and project label.
+
+The [native tests](../tests/test_qemu_dos_project_breakpoint_native.py)
+cover a 256-byte buffer, a word crossing its selected boundary, read and
+write watches after restore, two MZ placements and a static one-shot.
+The [paired cases](../tests/test_paired_dos_project_breakpoint_native.py)
+also observe original ATTT at 0723h, then watch all nine board cells
+during W. The stop preempts QEMU's scheduled key release. The test drops
+the unsent release, releases the existing hold and checks exactly one
+turn with no pending input.
+
 ## Stop once at an instruction
 
 Set `once=True` in the execution example above. The one-shot is removed
@@ -96,8 +153,8 @@ Create returns the canonical address, requested kind, once flag and opaque
 breakpoint ID. Delete returns that ID and `deleted`. Both include cooperative
 session revision fields, the native machine result and a copy of the alias.
 Listing retains the QEMU linear address and adds `rpc_address` for these
-controls. Delete accepts only an exclusive RPC-created alias from the same
-session and DOS epoch. It refuses private, shared, stale and direct-API IDs.
+controls. Delete accepts an exclusive local RPC or static alias from the same
+session and DOS epoch. It refuses private, shared, stale and raw machine IDs.
 The native mutation is never retried. An uncertain dispatch quarantines and
 closes its original machine.
 

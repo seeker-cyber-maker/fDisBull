@@ -67,6 +67,13 @@ def stop_reason(session, native):
                 ids.append(identifier)
         reason.update(watched_address=stop['watched_address'], watch_access=stop['watch_access'],
                       breakpoint_ids=ids)
+        if len(ids) == 1:
+            alias = session.breakpoints[ids[0]]
+            if alias['length'] > 1:
+                # The system stub reports the watchpoint base (vaddr).
+                # A matching range cannot identify a byte or access width.
+                reason.update(watch_range=dict(start=hex(alias['address']), length=alias['length']),
+                              access_address=None, access_length=None)
     return reason
 
 

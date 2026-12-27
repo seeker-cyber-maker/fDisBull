@@ -68,6 +68,9 @@
         "tests/test_qemu_memory_rpc_native.py",
         "tests/test_qemu_breakpoint_rpc_native.py",
         "tests/test_qemu_dos_watch_rpc_native.py",
+        "tests/test_qemu_dos_project_breakpoint.py",
+        "tests/test_qemu_dos_project_breakpoint_native.py",
+        "tests/test_paired_dos_project_breakpoint_native.py",
         "tests/test_qemu_once_rpc.py",
         "tests/test_qemu_once_rpc_native.py",
         "tests/test_qemu_execution_rpc.py",
@@ -690,7 +693,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('breakpoints.delete') removes exclusive RPC-created aliases only in their original VM and DOS process lifetime.",
+      "native_route": "QemuDOSProcessSession.call('breakpoints.delete') removes exclusive local RPC and static aliases only in their original VM and DOS process lifetime.",
       "qualification": "unqualified"
     },
     {
@@ -698,7 +701,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('breakpoints.list') retains original segmented execution and linear byte addresses as rpc_address for current client controls. A watchpoint does not establish instruction completion.",
+      "native_route": "QemuDOSProcessSession.call('breakpoints.list') retains original segmented execution and linear data addresses as rpc_address for current client controls. Static aliases also include project_address until a restore. A watchpoint does not establish instruction completion.",
       "qualification": "unqualified"
     },
     {
@@ -760,7 +763,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('execution.continue') for a stopped active COM/MZ child. One local operation pair with private return control. A single real-mode CPU also accepts persistent local execution and one-byte data points. One-shot and direct machine controls require bounded execution.",
+      "native_route": "QemuDOSProcessSession.call('execution.continue') for a stopped active COM/MZ child. One local operation pair with private return control. A single real-mode CPU also accepts persistent local execution and data points, including static ranges. One-shot and direct machine controls require bounded execution.",
       "qualification": "unqualified"
     },
     {
@@ -1038,7 +1041,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.breakpoint",
+      "native_route": "QemuDOSProcessSession.breakpoint defaults to the native machine address. Explicit view='static' translates analyzed segment-specific execution sites or 1..256 contiguous bytes of a live initial DOS image. A watch reports the interval, without the exact access address or width.",
       "qualification": "unqualified"
     },
     {
@@ -1119,7 +1122,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.delete_breakpoint",
+      "native_route": "QemuDOSProcessSession.delete_breakpoint removes an original machine or project alias. Restored controls need their fresh machine IDs.",
       "qualification": "unqualified"
     },
     {

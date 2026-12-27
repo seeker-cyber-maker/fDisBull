@@ -1733,12 +1733,12 @@ class MachineContext(QemuInspectionMixin, QemuPhysicalInputMixin, QemuScheduledI
             raise ValueError('Invalid or duplicate private machine breakpoint identity')
         remote=self._stopped();kind={'x':1,'w':2,'r':3,'rw':4}[access]
         if access != 'x':
-            # A client-owned byte needs an unambiguous data control through
-            # deletion, even when a direct API call adds the next alias.
+            # Client-owned data intervals must stay unambiguous through
+            # deletion, including when another point starts inside one.
             for key, binding in getattr(self.vm, '_dos_rpc_points', {}).items():
                 other = self.breakpoints.get(key)
                 if (other is binding['record'] and other['access'] != 'x'
-                        and value <= other['address'] < value + length):
+                        and value < other['address'] + other['length'] and other['address'] < value + length):
                     raise ValueError('Data control overlaps a live DOS client watchpoint')
         aliases=[r for r in self.breakpoints.values() if (r['kind'],r['address'],r['length'])==(kind,value,length)]
         if len(self.breakpoints)>=256 or any(r.get('owner','user')==owner for r in aliases):
