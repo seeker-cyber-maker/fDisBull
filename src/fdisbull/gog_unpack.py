@@ -1,7 +1,7 @@
 """Safely unpack supported GOG Inno Setup payloads with fDisBull's native reader.
 
 No subprocess, Wine, or external innoextract binary is needed. Unsupported
-Inno versions and external slices fail closed instead of guessing file data.
+Inno versions and incomplete external slices fail closed instead of guessing.
 """
 
 from __future__ import annotations
@@ -122,12 +122,18 @@ def _prepare(path, include, timeout):
         "installer": str(source),
         "inputs": inputs,
         "adjacent_parts": (
-            "Matching basename-*.bin files hashed; only embedded slices supported."
+            "Matching basename-*.bin files hashed; only listed external slices are read."
         ),
         "extractor": {
             "implementation": "fdisbull-native-inno",
             "profile": native.profile,
             "requires_innoextract": False,
+        },
+        "external_slices": [item["path"].name for item in getattr(native, "slices", [])],
+        "language_variants": {
+            item["path"]: item["variant_of"]
+            for item in native.inventory
+            if "variant_of" in item and item["path"] in files
         },
         "include": include,
         "files": files,

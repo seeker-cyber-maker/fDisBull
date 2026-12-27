@@ -9,7 +9,7 @@ full native qualification remain separate gates.
 ## Supported / refused
 
 - **Supported:** Inno Setup 5.6.2 Unicode bootstrap table (`rDlPtS`, CRC32); LZMA1 metadata blocks with 4096-byte CRC-framed chunks; header file-location tables; stored and LZMA2 data chunks; Inno 5.3.9+ x86 CALL/JMP address filter; GOG Galaxy zlib-compressed part reconstruction; file-size, per-location SHA1, per-output MD5, input/manifest SHA256; directories and collision safety; new-output-only extraction.
-- **Refused:** Other Inno versions, external multipart source slices, encrypted/password-protected files, unknown compression or bytecode layouts, unsupported filename namespaces, unknown GOG Galaxy scripts, malformed headers, bad checksums and unsafe paths. No auto-upgrade from a merely listed source to proved executable game equivalence.
+- **Refused:** Other Inno versions, external slices (this historical 5.6.2 note; see [current support](GOG_UNPACKING.md)), encrypted/password-protected files, unknown compression or bytecode layouts, unsupported filename namespaces, unknown GOG Galaxy scripts, malformed headers, bad checksums and unsafe paths. No auto-upgrade from a merely listed source to proved executable game equivalence.
 - **Not yet verified:** generic Inno variants, this branch's full Linux/CI and
   distribution gates, native DOS game execution, complete runtime-equivalence
   with original installers, save/registration behavior and target-specific
