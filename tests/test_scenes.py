@@ -342,6 +342,7 @@ def test_bundled_investigation_skill_is_readable_without_project():
         "references/scenes.md",
         "references/methodology.md",
         "references/runtime-navigation.md",
+        "references/starter-harness.md",
         "references/proofs.md",
         "references/workflows.md",
         "references/analysis-approach.md",

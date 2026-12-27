@@ -17,6 +17,7 @@ AGENT_SKILL_GUIDES = {
     "SKILL.md": "Start here: investigation technique, cost/reward/confidence and evidence boundaries",
     "references/scenes.md": "Define native scene objects, masks, recognition, readiness and named actions",
     "references/methodology.md": "Plan evidence, coordinate independent questions, trace causes and screen for interpreters",
+    "references/starter-harness.md": "Start a harness for a new DOS game with ready-made launch, wait, input, save and read verbs",
     "references/runtime-navigation.md": "Choose movement, spatial policies, assistance and observation projections",
     "references/sweding.md": "Keep intent fixed while qualifying alternative implementations, timing, effects and hosting",
     "references/reconstruction.md": "First-use recovery recipe: original-to-UIL-to-target gates, discriminating probes and resumable evidence",
@@ -1599,6 +1600,16 @@ def parser():
     c.add_argument("--version-id", type=int, help="Selected project version")
     c.add_argument(
         "--spatial-mode", choices=["physical", "assisted", "story"], default="assisted"
+    )
+    c = sub.add_parser(
+        "z-starter",
+        help="Create a private workspace with the shared starter game harness",
+    )
+    c.add_argument("folder", help="New private folder, outside the game folder")
+    c.add_argument(
+        "--kind",
+        default="general",
+        help="general, text, adventure, action, rts, turn-based or management",
     )
     for name in ("output-info", "output-read", "output-select", "output-export"):
         c = sub.add_parser(name, help=METHODS[name])
@@ -3593,6 +3604,15 @@ def main(argv=None):
 
 def _dispatch(args):
     command = args.pop("command")
+    if command == "z-starter":
+        from .z_starter import create_workspace
+
+        try:
+            emit({"ok": True, "result": create_workspace(args["folder"], args["kind"])})
+            return 0
+        except (ValueError, OSError) as error:
+            emit({"ok": False, "error": str(error)})
+            return 1
     if command == "z-controller":
         from .z_controller import serve as serve_z_controller
 

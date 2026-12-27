@@ -792,6 +792,8 @@ class ZController:
                                 effects='not rolled back; inspect current state before retrying')
                 if isinstance(error, FrameExpectationError):
                     response['frame_expectation'] = error.diagnostic
+                if isinstance(getattr(error, 'next_step', None), dict):
+                    response['next'] = error.next_step
                 if self._recipe_progress:
                     response['recipe_progress'] = self._recipe_progress
                 if self._capture_progress:

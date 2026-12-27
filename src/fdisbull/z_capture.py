@@ -109,7 +109,10 @@ def recipe_handler(name, recipe):
             json.dumps(result, allow_nan=False)
             results.append(result)
         progress['active_step'] = None
-        return {'action': name, 'steps': results,
-                'expected_next_state': recipe.get('next_state', ''),
-                'transition_verified': False}
+        reply = {'action': name, 'steps': results,
+                 'expected_next_state': recipe.get('next_state', ''),
+                 'transition_verified': False}
+        # A starter verb's suggestion belongs to the whole recipe, not one step.
+        following = [step.pop('next') for step in results if isinstance(step, dict) and 'next' in step]
+        return reply | {'next': following[-1]} if following else reply
     return execute

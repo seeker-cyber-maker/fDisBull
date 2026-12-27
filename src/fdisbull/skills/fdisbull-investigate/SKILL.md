@@ -59,6 +59,8 @@ Menus, difficulty selectors, maps and globe controls are part of this interface
 from the start. Turn each learned control into a reusable named action immediately,
 and compose routes from those actions. Use the harness to discover the next step;
 do not wait until a whole route or gameplay scene is understood to build it.
+For a new DOS game, begin with `fdisbull z-starter WORKSPACE --kind KIND`. It
+provides the common verbs, and each reply names the next request to send.
 Use `fdisbull z-controller PROJECT --executable BACKEND --game-dir GAME
 --actions ACTIONS.py --root WORKSPACE` for one retained native guest and a
 reloadable trusted Python action file. `list` exposes its contracts; `ctx.state`
@@ -229,6 +231,7 @@ budget stop or unsupported operation as such, with the next useful action.
 | Need now | Reference |
 | --- | --- |
 | Choose questions, dependencies and branches | [analysis approach](references/analysis-approach.md) |
+| Start a harness for a new DOS game: launch, wait, click, save, restore, read | [starter harness](references/starter-harness.md) |
 | Capture controls, discover serializers, call original routines and advance file work | [runtime navigation](references/runtime-navigation.md) |
 | Find concrete static, native, media, scene and player commands | [workflows](references/workflows.md) |
 | Define scene recognition and named actions | [scenes](references/scenes.md) |

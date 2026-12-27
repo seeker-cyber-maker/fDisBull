@@ -33,6 +33,9 @@ collapsing a learned diagnostic shortcut into proof of ordinary play.
 
 ## Build the smallest useful Z harness
 
+For a new DOS game, the [starter harness](starter-harness.md) already supplies the
+common verbs and suggests each next request. Build by hand when it does not fit.
+
 Start with `look`/`inspect`, one observed action and a way back to the starting
 state. A resource reader can expose map bounds or object names before a guest is
 running; label it as a static view. A live harness adds current scene/state,
