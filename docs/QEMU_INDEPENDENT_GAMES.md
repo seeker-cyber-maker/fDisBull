@@ -115,7 +115,9 @@ supply the reference runtime.
   pixels, growth after four manual ticks, queued turn, reset, running clock,
   pause stability and return to text mode before exit.
 * The separate Snake keyboard case launches the same MZ from a prepared
-  floppy. It saves a delivered Up arrow at the original INT 16h status
+  floppy. It first [reads the BIOS clock](QEMU_PAIRED_DOS_STEPS.md#reading-the-bios-tick-count)
+  and checks the game's stored low tick word. It then saves a delivered
+  Up arrow at the original INT 16h status
   instruction (module offset 0365h) and reopens the project on a new
   QEMU process. There is no second Up press. The [step-over check](QEMU_PAIRED_DOS_STEPS.md#checking-for-a-key-without-reading-it)
   compares the queued BIOS word with the poll at 0367h and the ordinary

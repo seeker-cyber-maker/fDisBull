@@ -115,3 +115,84 @@ def test_keyboard_bios_stop_and_reopened_buffer(tmp_path, video_runtime, record_
     record_property("boot_sha256", video_runtime["boot_sha256"])
     record_property("emulator_sha256", digest(video_runtime["qemu"]))
     record_property("checkpoint_tool_sha256", digest(tool))
+
+
+# Seed one pending midnight in this disposable guest, read with CF set,
+# store AL, then read again. The program never alters the tick counter.
+_CLOCK = bytes.fromhex(
+    "b84000 8ec0 26c606700001 b84500 f9 cd1a a23001 b400 f9 cd1a a23101 b8254c cd21"
+).ljust(0x30, b"\x90") + b"\xff\xff"
+
+
+@pytest.mark.parametrize("operator_stop", [False, True])
+def test_clock_read_pending_midnight_and_first_stop(tmp_path, video_runtime, operator_stop, record_property):
+    game = tmp_path / "game"
+    game.mkdir()
+    source = game / "CLOCK.COM"
+    source.write_bytes(_CLOCK)
+    with Project.create(tmp_path / "clock.fdb", source, image="com") as project:
+        project.analyze(max_instructions=64)
+        options = dict(_qemu_launch_options(video_runtime), qemu_clock="virtual")
+        with project.debugger(str(video_runtime["qemu"]), game, **options) as debug:
+            assert debug.capabilities["clock_interrupt_step_over"] == "real16-dos-int1a-ticks-v1"
+            owner = debug.vm.process
+            base = int(debug.registers()["linear_pc"], 16) - 0x100
+
+            def read(addr, size):
+                return bytes.fromhex(debug.memory(addr, length=size, space="physical")["hex"])
+
+            def reach(ip):
+                point = debug.breakpoint(base + ip)["breakpoint_id"]
+                assert debug.run(timeout_ms=10000)["breakpoints"] == [point]
+                debug.delete_breakpoint(point)
+                assert _ip(debug.registers()) == ip
+
+            reach(0x10f)
+            first = read(0x46c, 5)
+            assert first[4] == 1 and read(base + 0x130, 2) == b"\xff\xff"
+            assert _word(debug.registers(), "flags", "eflags", "rflags") & 1
+            if operator_stop:
+                handler = debug.breakpoint(0xffe6e)["breakpoint_id"]
+                armed = _points(debug)
+                script = {"format": "fdisbull-script-1", "backend": "qemu-dos",
+                          "steps": [{"op": "step", "mode": "over"}, {"op": "step", "mode": "into"}]}
+                saved = project.debug_save_script("clock-stop.json", script)
+                report = debug.script(script_id=saved["script_id"], timeout_ms=10000)
+                result, suffix = _script_results(report, saved, True)
+                assert suffix is None and not result["step_over_completed"]
+                assert result["outcome"] == "breakpoint" and result["native_result"]["breakpoints"] == [handler]
+                assert result["control"]["released"] and _points(debug) == armed
+                assert (_word(debug.registers(), "cs"), _ip(debug.registers())) == (0xf000, 0xfe6e)
+                slot = result["before"]["return_slot"]
+                assert read(slot["address"], 6).hex() == slot["expected_hex"] != slot["expected_return_hex"]
+                assert read(0x46c, 5) == first
+                debug.delete_breakpoint(handler)
+                reach(0x111)
+            else:
+                result = debug.step(mode="over", timeout_ms=5000)
+                assert result["step_over_completed"] is True and result["instruction_completed"] is None
+                assert result["control"]["released"] and result["control"]["owner"] == "clock-step-over"
+                assert result["after"]["clock"]["returned_al"] == 1
+                slot = result["before"]["return_slot"]
+                assert read(slot["address"], 6).hex() == slot["expected_return_hex"] != slot["expected_hex"]
+            regs = debug.registers()
+            assert _ip(regs) == 0x111 and _word(regs, "eax", "rax") & 0xff == 1
+            assert not _word(regs, "flags", "eflags", "rflags") & 1
+            assert _word(regs, "ecx", "rcx") << 16 | _word(regs, "edx", "rdx") == int.from_bytes(first[:4], "little")
+            assert read(0x46c, 5) == first[:4] + b"\x00"
+            reach(0x117)
+            assert read(base + 0x130, 2) == b"\x01\xff"
+            second = debug.call("execution.step", {"mode": "over"})
+            assert second["step_over_completed"] is True and second["outcome"] == "breakpoint"
+            assert _ip(second["registers"]) == 0x119 and _word(second["registers"], "eax", "rax") & 0xff == 0
+            assert second["native_result"]["after"]["clock"]["returned_al"] == 0
+            reach(0x11c)
+            assert read(base + 0x130, 2) == b"\x01\x00"
+            assert _exit_code(debug.run(timeout_ms=10000), qemu=True) == 37
+        assert owner.poll() == 0
+    assert source.read_bytes() == _CLOCK
+    assert digest(video_runtime["boot_image"]) == video_runtime["boot_sha256"]
+    assert digest(video_runtime["boot"]["image"]) == video_runtime["boot"]["prepared_sha256"]
+    record_property("boot_sha256", video_runtime["boot_sha256"])
+    record_property("emulator_sha256", digest(video_runtime["qemu"]))
+    record_property("midnight_reads", "1,0")

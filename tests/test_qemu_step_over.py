@@ -303,8 +303,95 @@ def test_step_help_names_the_supported_interrupts():
     help_text = respond({"id": 1, "method": "help", "params": {"method": "debug-step"}})
     assert help_text["ok"]
     detail = help_text["result"]["methods"]["debug-step"]
-    for service in ("INT 10h", "INT 16h AH=01h", "printable front key or arrow", "INT 33h"):
+    for service in ("INT 10h", "INT 16h AH=01h", "printable front key or arrow",
+                    "INT 1Ah AH=00h", "INT 33h"):
         assert service in detail
+
+
+@pytest.fixture
+def clock_int(video_int):
+    m = video_int
+    m.ax = 0x45  # AH=00, arbitrary AL at entry
+    m.ram[CALL+1] = 0x1a
+    m.binding['project_bytes'] = m.binding['expected_bytes'] = bytes(m.ram[BASE+0x100:BASE+0x107])
+    m.ram[0x68:0x6c] = bytes.fromhex('6efe00f0')
+    m._vectors_before = bytes(m.ram[:1024])
+    m.ram[0x46c:0x471] = bytes.fromhex('f5e8080001')
+    m.observed_flags = 0x203
+    m.bank['eflags'] = hex(m.observed_flags)
+    return m
+
+
+@pytest.mark.parametrize('fault', ['write', 'rtc', 'vector', 'both', 'launch', 'midnight', 'trap'])
+def test_clock_read_refuses_unsupported_service_or_identity_before_run(clock_int, fault):
+    m = clock_int
+    if fault == 'write':
+        m.ax = 0x100
+    elif fault == 'rtc':
+        m.ax = 0x200
+    elif fault in ('vector', 'both'):
+        m.ram[0x68] ^= 1
+        if fault == 'both':
+            m._vectors_before = bytes(m.ram[:1024])
+    elif fault == 'launch':
+        m._vectors_before = None
+    elif fault == 'midnight':
+        m.ram[0x470] = 2
+    elif fault == 'trap':
+        m.observed_flags |= 0x100
+        m.bank['eflags'] = hex(m.observed_flags)
+    with pytest.raises(ValueError):
+        m.step(mode='over', timeout_ms=100)
+    assert not m.remote.calls and not m.remote.requests and not m.events
+    assert not m.breakpoints and not m.vm.closed
+
+
+@pytest.mark.parametrize('change', [
+    None, 'ordinary', 'tick', 'tick-and-dx', 'cx', 'dx', 'al', 'midnight',
+    'vector', 'ip', 'cs', 'carry', 'other-flag', 'live-carry', 'disagree',
+])
+def test_clock_read_requires_same_ticks_midnight_consumption_and_frame(clock_int, change):
+    m = clock_int
+    pending = int(change != 'ordinary')
+    m.ram[0x470] = pending
+    if not pending:
+        m.bank['eflags'] = '0x202'
+        m.observed_flags = 0x202
+
+    def observed(machine):
+        start = SLOT - 4
+        machine.ram[start:start+6] = bytes.fromhex('0401 0020 0202')
+        machine.observed_flags = 0x203 if change == 'live-carry' else 0x202
+        machine.bank.update(ecx='0x56780008', edx='0x1234e8f5', eflags=hex(machine.observed_flags))
+        machine.ram[0x470] = int(change == 'midnight')
+        if change == 'disagree':
+            machine.bank['eflags'] = '0x203'
+        if change in ('tick', 'tick-and-dx'):
+            machine.ram[0x46c] += 1
+        if change in ('dx', 'tick-and-dx'):
+            machine.bank['edx'] = '0xe8f6'
+        if change == 'cx':
+            machine.bank['ecx'] = '0x9'
+        if change in ('vector', 'ip', 'cs', 'carry', 'other-flag'):
+            addr = {'vector': 0x68, 'ip': start, 'cs': start+2, 'carry': SLOT, 'other-flag': SLOT}
+            machine.ram[addr[change]] ^= 0x40 if change == 'other-flag' else 1
+
+    reply(m, pc=CALL+2, ax=0 if change == 'al' else pending, return_slot=False, change=observed)
+    result = m.step(mode='over', timeout_ms=100)
+    assert result['model'] == 'real16-dos-int1a-ticks-v1'
+    assert result['control']['owner'] == 'clock-step-over'
+    assert result['outcome'] == result['native_result']['outcome'] == 'breakpoint'
+    assert result['step_over_completed'] is (change in (None, 'ordinary'))
+    if result['step_over_completed']:
+        assert result['before']['interrupt']['clock'] == dict(ticks=0x8e8f5, rollover=pending)
+        assert result['after']['clock'] == dict(ticks=0x8e8f5, rollover=0,
+                                                returned_ticks=0x8e8f5, returned_al=pending)
+        assert result['before']['return_slot']['expected_return_hex'] == '040100200202'
+    else:
+        assert result['reason']
+    assert result['instruction_completed'] is None
+    assert result['control']['released'] and not m.breakpoints and not m.vm.closed
+    assert m.remote.calls == ['c'] and len(m.remote.requests) == 2
 
 
 @pytest.fixture

@@ -71,6 +71,33 @@ query on a fresh machine and repeats the observation through the local
 client. This check covers a stationary query. Frame-scoped input, clicks
 and other driver versions have separate requirements.
 
+## Reading the BIOS tick count
+
+On a stopped original real-mode `CD 1A` with AH = 00h, the QEMU DOS
+debugger supports `debug.step(mode="over")` and the corresponding
+`execution.step` request. Check for `clock_interrupt_step_over` in the
+capabilities. The `real16-dos-int1a-ticks-v1` profile requires the retained
+launch vector and the live vector to match F000:FE6E. Setting the clock
+and reading the real-time clock calendar are outside this profile.
+
+A complete result requires the owned return breakpoint, original program
+and stack, the saved IP and CS, and a return FLAGS word with carry clear
+and all other bits preserved. The stopped flags must match this word.
+The BIOS tick counter at 0040:006C must be stable across the two stops
+and equal the returned CX:DX. AL must report the original midnight flag
+(zero or one), and the flag at 0040:0070 must then be zero. Inspect
+`before.interrupt.clock`, `after.clock` and `step_over_completed`.
+A competing breakpoint or changing counter leaves the observed stop
+available without a confirmed clock read. Do not repeat the call to
+recover a missed result. Reading the service can consume a pending flag.
+
+The COM check seeds a pending midnight, sets carry, reads the service
+twice and stores 1 then 0. It also exercises interruption at BIOS entry.
+The original Snake MZ calls the service at 00DCh, returns at 00DEh and
+writes DX to `last_tick` at DGROUP:04CCh. The DOSBox-X reference uses
+explicit stops around this call because its step wrapper excludes the
+service. Each result is checked against its own guest clock.
+
 ## Checking for a key without reading it
 
 At a mapped real-mode `CD 16` with AH = 01h, use `debug.step(mode="over")`.

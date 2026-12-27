@@ -713,7 +713,7 @@ _METHOD_NOTES = {
     "debug-video-frame-state-observe": "Requires video_frame_state_observe. A token also requires native_stopped_control.",
     "debug-timeline-start": "CHIP-8 deltas preserve 60 Hz samples.",
     "debug-workflow-observe": "For QEMU frame clicks, position_cursor checks the plan without moving.",
-    "debug-step": "DOSBox-X and Rust-DOS support into and a single qualified over. QEMU mode=over accepts a bounded real16 near CALL or ordinary NEXT. Mapped real-mode DOS programs also support INT 10h mode 13h or current-mode queries, INT 16h AH=01h keyboard status with an empty BIOS queue, printable front key or arrow, and a pinned CuteMouse INT 33h position query. A counted stop does not establish instruction retirement.",
+    "debug-step": "DOSBox-X and Rust-DOS support into and a single qualified over. QEMU mode=over accepts a bounded real16 near CALL or ordinary NEXT. Mapped real-mode DOS programs also support INT 10h mode 13h or current-mode queries, INT 16h AH=01h keyboard status with an empty BIOS queue, printable front key or arrow, INT 1Ah AH=00h on the original BIOS clock with stable ticks, and a pinned CuteMouse INT 33h position query. A counted stop does not establish instruction retirement.",
     "debug-delta-record": "The DOSBox boundary is next fetch. Wine reports completed instructions. QEMU DOS and CHIP-8 observe stops without proving retirement.",
     "debug-load-state": "Rust-DOS can check the expected hash and ordered layer IDs.",
     "debug-dos-source-admit": "The protected32 LE/GDT/fixup check leaves the MZ binding unchanged.",

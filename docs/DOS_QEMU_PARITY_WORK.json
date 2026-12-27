@@ -1122,7 +1122,7 @@
     "dos-interrupt-native": {
       "environment_profile": "dos-bios-interrupt",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_interrupt_native.py"],
-      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Preserve the first BIOS breakpoint when a saved script is interrupted. Reopen a checkpoint with a buffered key and verify the BIOS status and guest read without another press."
+      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Verify the clock read, carry and consumption of one pending midnight. Preserve the first BIOS breakpoint when a saved script is interrupted. Reopen a checkpoint with a buffered key and verify the BIOS status and guest read without another press."
     },
     "mouse-interaction-native": {
       "environment_profile": "native-application-mouse",
@@ -2165,7 +2165,7 @@
         "tests/test_qemu_scene_script_game_native.py",
         "tests/test_qemu_scene_script_checkpoint_game_native.py"
       ],
-      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. A separate Python producer exits before the independent JSON server restores the same read. Snake compares indexed memory and rendered pixels before any post-load input. Its separate BIOS poll check reopens a queued Up arrow before four turns and verifies the original MZ reads each key once. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
+      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. A separate Python producer exits before the independent JSON server restores the same read. Snake compares indexed memory and rendered pixels before any post-load input. Its BIOS check observes the original low tick word store, then reopens a queued Up arrow before four turns and verifies the original MZ reads each key once. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
     },
     "real-game-paired": {
       "environment_profile": "paired-dos",
@@ -2179,7 +2179,7 @@
         "tests/test_qemu_dos_workloads_native.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Compare the original game observations. The Snake BIOS status case checks all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
+      "scope": "Compare the original game observations. Check Snake's first clock store against each machine's own BIOS clock. The Snake BIOS status case checks all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
     },
     "doom-gameplay-paired": {
       "environment_profile": "private-doom-gameplay",

@@ -18,12 +18,16 @@ MODEL = 'real16-direct-near-call-v1'
 VIDEO_MODEL = 'real16-dos-video-int10-v1'
 MOUSE_MODEL = 'real16-dos-int33-position-v1'
 KEYBOARD_MODEL = 'real16-dos-int16-status-v1'
+CLOCK_MODEL = 'real16-dos-int1a-ticks-v1'
 INTERRUPT_MODELS = {
     0x10: (VIDEO_MODEL, 'video-step-over'),
     0x16: (KEYBOARD_MODEL, 'keyboard-step-over'),
+    0x1a: (CLOCK_MODEL, 'clock-step-over'),
     0x33: (MOUSE_MODEL, 'mouse-step-over'),
 }
 _KEYBOARD_VECTOR = bytes.fromhex('2ee800f0')  # F000:E82E in the observed PC BIOS.
+_CLOCK_VECTOR = bytes.fromhex('6efe00f0')  # F000:FE6E in the observed PC BIOS.
+_CF = 0x01
 _ZF = 0x40
 _OWNER = 'call-step-over'
 _RAM_START, _RAM_END = 0x500, 0xa0000
@@ -249,6 +253,11 @@ def keyboard_status_profile(vectors):
             and vectors[0x58:0x5c] == _KEYBOARD_VECTOR)
 
 
+def clock_read_profile(vectors):
+    return (type(vectors) is bytes and len(vectors) == 1024
+            and vectors[0x68:0x6c] == _CLOCK_VECTOR)
+
+
 def _bios_key_queue(read):
     """Observe the conventional BIOS ring without calling the keyboard handler."""
     if read(0x480, 4) != bytes.fromhex('1e003e00'):
@@ -287,6 +296,14 @@ def _interrupt_identity(session, context, number):
         if vector != _KEYBOARD_VECTOR or not keyboard_status_profile(getattr(session, '_vectors_before', None)):
             raise _AdmissionRefusal('INT 16h requires the original BIOS keyboard vector at F000:E82E')
         observed['keyboard'] = _bios_key_queue(read)
+    elif number == 0x1a:
+        if vector != _CLOCK_VECTOR or not clock_read_profile(getattr(session, '_vectors_before', None)):
+            raise _AdmissionRefusal('INT 1Ah requires the original BIOS clock vector at F000:FE6E')
+        # Sample the tick count and midnight flag together at the stopped CPU.
+        clock = read(0x46c, 5)
+        if clock[4] > 1:
+            raise _AdmissionRefusal('INT 1Ah clock read requires zero or one pending midnight')
+        observed['clock'] = dict(ticks=int.from_bytes(clock[:4], 'little'), rollover=clock[4])
     elif number == 0x33:
         from .qemu_int33_mouse import query_step_identity
         from .qemu_video_frame_state import VideoFrameStateRefusal
@@ -320,6 +337,8 @@ def _dos_interrupt(session, context, registers, entry, code):
         raise _AdmissionRefusal('INT 10h step-over requires mode 13h or a mode query')
     if number == 0x16 and ax >> 8 != 1:
         raise _AdmissionRefusal('INT 16h step-over requires the keyboard status query AH=01h')
+    if number == 0x1a and ax >> 8 != 0:
+        raise _AdmissionRefusal('INT 1Ah step-over requires the BIOS clock read AH=00h')
     if number == 0x33 and ax != 3:
         raise _AdmissionRefusal('INT 33h step-over requires the position and button query AX=0003h')
     ip = cpu['ip'] + 2
@@ -362,6 +381,10 @@ def _dos_interrupt(session, context, registers, entry, code):
         # that word. Predict it from the queue, independently of the CPU.
         empty = identity['keyboard']['front_word'] is None
         returned = flags | _ZF if empty else flags & ~_ZF
+    elif number == 0x1a:
+        # The observed BIOS clears CF on this successful read.
+        returned = flags & ~_CF
+    if number in (0x16, 0x1a):
         entry['return_slot']['expected_return_hex'] = (expected[:4] + returned.to_bytes(2, 'little')).hex()
     return entry
 
@@ -502,12 +525,19 @@ def _return_identity(session, context, result):
     if before['kind'] == 'interrupt':
         interrupt = before['interrupt']
         observed = _interrupt_identity(session, context, interrupt['vector'])
-        if dict(observed, ax=interrupt['ax']) != interrupt:
+        expected_identity = dict(interrupt)
+        if interrupt['vector'] == 0x1a:
+            # Across a tick change the exact sample inside the BIOS cannot
+            # be corroborated. Preserve the stop without certifying a read.
+            expected_identity['clock'] = dict(interrupt['clock'], rollover=0)
+            if observed['clock'] != expected_identity['clock']:
+                return cpu, 'INT 1Ah ticks changed or the midnight flag did not clear'
+        if dict(observed, ax=interrupt['ax']) != expected_identity:
             return cpu, 'DOS INT vector, driver, keyboard cursors or front word changed'
         frame = _read(session, context, slot['address'], 6)
         if frame.hex() != slot.get('expected_return_hex', slot['expected_hex']):
             return cpu, 'DOS INT frame differs from the expected IP, CS or FLAGS'
-        if interrupt['vector'] == 0x16:
+        if interrupt['vector'] in (0x16, 0x1a):
             from .qemu_register_rpc import projected_registers
             try:
                 bank = projected_registers(current, session=session)
@@ -515,11 +545,19 @@ def _return_identity(session, context, result):
                 return cpu, str(error)
             flags = int(bank['flags'], 16) & 0xffff
             if flags != int.from_bytes(frame[4:], 'little'):
-                return cpu, 'INT 16h returned FLAGS disagree with the BIOS frame'
-            expected_ax = observed['keyboard']['legacy_ax']
-            if expected_ax is not None and int(bank['general']['eax'], 16) & 0xffff != expected_ax:
-                return cpu, 'INT 16h returned AX differs from the legacy keyboard status'
-            cpu['keyboard'] = dict(observed['keyboard'], zero_flag=bool(flags & _ZF))
+                return cpu, f"INT {interrupt['vector']:02X}h returned FLAGS disagree with the BIOS frame"
+            general = bank['general']
+            ax = int(general['eax'], 16) & 0xffff
+            if interrupt['vector'] == 0x16:
+                expected_ax = observed['keyboard']['legacy_ax']
+                if expected_ax is not None and ax != expected_ax:
+                    return cpu, 'INT 16h returned AX differs from the legacy keyboard status'
+                cpu['keyboard'] = dict(observed['keyboard'], zero_flag=bool(flags & _ZF))
+            else:
+                ticks = ((int(general['ecx'], 16) & 0xffff) << 16) | (int(general['edx'], 16) & 0xffff)
+                if ticks != observed['clock']['ticks'] or (ax & 0xff) != interrupt['clock']['rollover']:
+                    return cpu, 'INT 1Ah returned CX:DX or AL differs from the BIOS clock'
+                cpu['clock'] = dict(observed['clock'], returned_ticks=ticks, returned_al=ax & 0xff)
     elif _read(session, context, slot['address'], 2).hex() != slot['expected_hex']:
         return cpu, 'CALL return stack slot does not retain the expected fallthrough'
     return cpu, None
@@ -571,6 +609,8 @@ def execute_step_over(session, *, timeout_ms=10000):
             instruction_completed=None,
             completion='verified BIOS keyboard poll, cursors, front word and returned flags'
                        if completed and interrupt and entry['interrupt']['vector'] == 0x16
+                       else 'verified BIOS clock read, stable ticks, midnight flag and returned flags'
+                       if completed and interrupt and entry['interrupt']['vector'] == 0x1a
                        else 'verified DOS INT fallthrough and original frame' if completed and interrupt
                        else 'verified CALL fallthrough and original stack' if completed and entry['kind']=='call'
                        else 'observed native step stop' if completed else 'interrupted or unverified')

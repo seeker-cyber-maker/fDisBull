@@ -686,7 +686,13 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 self.capabilities['dos_control_rpc'] = ['session.status', 'state.get_registers', 'memory.read']
                 self.capabilities['execution_step_rpc_modes'] = ['into']
             else:
-                from .qemu_step_over import KEYBOARD_MODEL, MOUSE_MODEL, VIDEO_MODEL, keyboard_status_profile
+                from .qemu_step_over import (
+                    CLOCK_MODEL, KEYBOARD_MODEL, MOUSE_MODEL, VIDEO_MODEL,
+                    clock_read_profile, keyboard_status_profile,
+                )
+                if clock_read_profile(self._vectors_before):
+                    self.capabilities.update(clock_interrupt_step_over=CLOCK_MODEL,
+                        clock_interrupt_step_over_scope='mapped real16 INT 1Ah AH=00h at F000:FE6E, stable ticks, zero or one pending midnight')
                 if keyboard_status_profile(self._vectors_before):
                     self.capabilities.update(keyboard_interrupt_step_over=KEYBOARD_MODEL,
                         keyboard_interrupt_step_over_scope='mapped real16 INT 16h AH=01h at F000:E82E, empty BIOS queue, printable front key or arrow')

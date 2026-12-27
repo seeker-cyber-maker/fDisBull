@@ -463,6 +463,44 @@ def _snake_poll_route(debug, *, qemu):
     return states
 
 
+def _snake_initial_clock(debug, *, qemu):
+    """Follow read_clock through refresh_clock's MOV last_tick,DX."""
+    from test_qemu_dosbox_parity_native import _ip, _word
+
+    def clock():
+        return struct.unpack('<IB', _physical(debug, 0x46c, 5, qemu=qemu))
+
+    _snake_park(debug, 0xdc, qemu=qemu)
+    entry = debug.registers()
+    assert _word(entry, 'eax', 'rax') >> 8 == 0
+    before, pending = clock()
+    assert pending in (0, 1)
+    if qemu:
+        result = debug.step(mode='over', timeout_ms=5000)
+        assert result['step_over_completed'] and result['instruction_completed'] is None
+        assert result['model'] == 'real16-dos-int1a-ticks-v1' and result['control']['released']
+        assert result['before']['interrupt']['clock'] == dict(ticks=before, rollover=pending)
+        assert result['after']['clock'] == dict(ticks=before, rollover=0,
+                                                returned_ticks=before, returned_al=pending)
+    else:
+        # The DOSBox-X step wrapper does not admit this service. Stop
+        # explicitly at the first instruction after the guest's own call.
+        _snake_park(debug, 0xde, qemu=False)
+    returned = debug.registers()
+    assert _ip(returned) == 0xde
+    for names in (('cs',), ('ss',), ('sp', 'esp', 'rsp')):
+        assert _word(returned, *names) == _word(entry, *names)
+    after, cleared = clock()
+    dx = _word(returned, 'dx', 'edx', 'rdx')
+    observed = (_word(returned, 'cx', 'ecx', 'rcx') << 16) | dx
+    assert before <= observed <= after and cleared == 0
+    assert _word(returned, 'eax', 'rax') & 0xff == pending
+    assert not _word(returned, 'flags', 'eflags', 'rflags') & 1
+    _snake_park(debug, 0xef, qemu=qemu)
+    # DGROUP paragraph 007Ah, last_tick at offset 04CCh.
+    assert _read(debug, 0xc6c, 2, qemu=qemu) == dx.to_bytes(2, 'little')
+
+
 def _snake_arrows(path, runtime, *, qemu, reopen=False):
     from test_dos_fallback_rehearsal_native import _idle_keyboard, _open
     from test_qemu_dosbox_parity_native import _owned_process
@@ -472,6 +510,8 @@ def _snake_arrows(path, runtime, *, qemu, reopen=False):
     source = directory / 'SNAKE.EXE'
     source.write_bytes(SNAKE.read_bytes())
     module = source.read_bytes()[512:]
+    assert module[0xda:0xde] == bytes.fromhex('32e4cd1a')
+    assert module[0xeb:0xef] == bytes.fromhex('8916cc04')
     assert module[0x365:0x367] == module[0x36e:0x370] == bytes.fromhex('cd16')
     before = _tree(directory)
     database = path / 'snake.fdb'
@@ -494,6 +534,7 @@ def _snake_arrows(path, runtime, *, qemu, reopen=False):
         project.analyze(max_instructions=6000)
         with launch(project) as debug:
             owner = _owned_process(debug, qemu=qemu)
+            _snake_initial_clock(debug, qemu=qemu)
             _snake_park(debug, 0x5ed, qemu=qemu)
             _snake_send(debug, 'up', qemu=qemu)
             if reopen:
