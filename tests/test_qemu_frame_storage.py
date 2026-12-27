@@ -36,6 +36,50 @@ def add(state,node_id,data,parent=None):
     return node
 
 
+@pytest.mark.parametrize('point', ['root', 'middle', 'leaf'])
+@pytest.mark.parametrize('fault', ['kind', 'metadata', 'sha256'])
+def test_renderer_checks_whole_chain_before_disk_read(state, point, fault):
+    from support.qemu_checkpoint_io import deny_disk
+
+    session, manifest = state
+    root = add(state, 'root', b'a' * 65536)
+    middle = add(state, 'middle', b'a' * 65535 + b'b', root)
+    leaf = add(state, 'leaf', b'a' * 65535 + b'c', middle)
+    target = next(n for n in manifest['nodes'] if n['id'] == point)['checkpoint']
+    assert target['storage']['kind'] == ('full' if point == 'root' else 'delta')
+    value = {'kind': 'other', 'metadata': '{}', 'sha256': '0' * 64}[fault]
+    with session.project.transaction(True):
+        session.project.db.execute(f'UPDATE debug_artifacts SET {fault}=? WHERE id=?',
+                                   (value, target['artifact']))
+    with deny_disk(session), pytest.raises(ValueError, match='Renderer checkpoint'):
+        materialize(session, manifest, leaf)
+
+
+def test_renderer_rechecks_admitted_header_when_resolving_an_external_object(state, monkeypatch):
+    from support.qemu_checkpoint_io import disk_trace
+
+    session, manifest = state
+    root = add(state, 'root', b'a' * 65536)
+    child = add(state, 'child', b'a' * 65535 + b'b', root)
+    db = session.project.db
+    original = db.execute
+    changed = []
+
+    def replace(sql, parameters=()):
+        if sql.startswith('SELECT a.data FROM debug_artifacts') and not changed:
+            with session.project.transaction(True):
+                original('UPDATE debug_artifacts SET metadata=? WHERE id=?',
+                         ('{}', child['checkpoint']['artifact']))
+            changed.append(True)
+        return original(sql, parameters)
+
+    monkeypatch.setattr(db, 'execute', replace)
+    with disk_trace(session, monkeypatch) as (reads, _):
+        with pytest.raises(ValueError, match='checkpoint changed'):
+            materialize(session, manifest, child)
+    assert changed and reads == [root['checkpoint']['sha256']]
+
+
 def test_full_delta_keyframes_branch_and_exact_materialization(state):
     session,m=state
     data=b'a'*65536

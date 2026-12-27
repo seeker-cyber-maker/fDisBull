@@ -106,6 +106,35 @@ def session(project, monkeypatch):
     return Harness(project)
 
 
+@pytest.mark.parametrize('fault', ['kind', 'version', 'digest', 'source', 'format', 'metadata'])
+def test_history_checkpoint_rejects_bad_header_before_disk_read(session, fault):
+    from support.qemu_checkpoint_io import deny_disk
+
+    cp = session.save_state('start.sav')
+    if fault == 'version':
+        session.version = dict(session.version, id=-1)
+    elif fault == 'digest':
+        cp['sha256'] = '0' * 64
+    elif fault == 'source':
+        session.metadata['source_sha256'] = '0' * 64
+    else:
+        field, value = {'kind': ('kind', 'machine-state'), 'format': ('metadata', '{}'),
+                        'metadata': ('metadata', '[]')}[fault]
+        with session.project.transaction(True):
+            session.project.db.execute(f'UPDATE debug_artifacts SET {field}=? WHERE id=?',
+                                       (value, cp['artifact']))
+    with deny_disk(session), pytest.raises(ValueError, match='History (checkpoint|node)'):
+        session._history_state_artifact(cp)
+
+
+def test_history_manifest_refuses_a_disk_artifact_before_reading_it(session):
+    from support.qemu_checkpoint_io import deny_disk
+
+    cp = session.save_state('wrong.sav')
+    with deny_disk(session), pytest.raises(ValueError, match='History manifest'):
+        session._history_row(cp['artifact'])
+
+
 def test_history_lineage_persists_and_branches_without_deleting_nodes(session):
     start = session.rewind_start(max_steps=5,max_bytes=65536)
     assert start['retained_nodes'] == 1 and start['host_files_restored'] is False

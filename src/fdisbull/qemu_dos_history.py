@@ -319,24 +319,24 @@ class QemuDOSHistoryMixin:
     def _history_row(self, artifact):
         if not isinstance(artifact, str) or not artifact:
             raise ValueError('History must identify an immutable manifest artifact')
-        row = self.project.db.execute(
-            'SELECT a.*,r.version FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?',
-            (artifact,)).fetchone()
+        from .qemu_dos_checkpoint import _state_header, _state_payload
+        row = _state_header(self, artifact)
         if row is None or row['kind'] != MANIFEST_KIND or row['version'] != self.version['id']:
             raise ValueError('History manifest must belong to this project version')
-        data = bytes(row['data'])
-        if _sha(data) != row['sha256']:
-            raise ValueError('History manifest artifact hash mismatch')
+        metadata = None
+        if row['metadata']:
+            metadata = json.loads(row['metadata'])
+            if not isinstance(metadata, dict) or metadata.get('manifest_sha256') != row['sha256']:
+                raise ValueError('History manifest metadata does not match its content')
+        data = _state_payload(self, row, 'History manifest artifact hash mismatch')
         try:
             manifest = json.loads(data)
         except (TypeError, ValueError) as error:
             raise ValueError('History manifest is invalid JSON') from error
         self._validate_manifest(manifest)
-        if row['metadata']:
-            metadata = json.loads(row['metadata'])
-            if (metadata.get('format') != manifest['format'] or metadata.get('history_id') != manifest['id']
-                    or metadata.get('manifest_sha256') != row['sha256']):
-                raise ValueError('History manifest metadata does not match its content')
+        if metadata is not None and (metadata.get('format') != manifest['format']
+                                     or metadata.get('history_id') != manifest['id']):
+            raise ValueError('History manifest metadata does not match its content')
         expected = (self._checkpoint_history_identity() if 'workspace_lineage' in manifest['identity']
                     else self._history_identity())
         if manifest['identity'] != expected:
@@ -502,19 +502,22 @@ class QemuDOSHistoryMixin:
         return out
 
     def _history_state_artifact(self, checkpoint):
-        row = self.project.db.execute('SELECT a.*,r.version FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?',
-                                      (checkpoint['artifact'],)).fetchone()
+        from .qemu_dos_checkpoint import _state_header, _state_payload, checkpoint_format
+        row = _state_header(self, checkpoint['artifact'])
+        corrupt = 'History checkpoint artifact is missing or corrupt'
         if (row is None or row['kind'] != 'state' or row['version'] != self.version['id']
-                or row['sha256'] != checkpoint['sha256'] or len(row['data']) != checkpoint['size']
-                or _sha(bytes(row['data'])) != checkpoint['sha256']):
-            raise ValueError('History checkpoint artifact is missing or corrupt')
+                or row['sha256'] != checkpoint['sha256']):
+            raise ValueError(corrupt)
         meta = json.loads(row['metadata'])
-        from .qemu_dos_checkpoint import checkpoint_format
-        if (meta.get('format') != checkpoint_format(self) or meta.get('host_files_restored') is not False
+        if (not isinstance(meta, dict) or meta.get('format') != checkpoint_format(self)
+                or meta.get('host_files_restored') is not False
                 or meta.get('source_sha256') != self.metadata['source_sha256']
                 or meta.get('version_sha256') != self.metadata['version_sha256']):
             raise ValueError('History node is not a full native DOS process checkpoint')
-        return row
+        data = _state_payload(self, row, corrupt)
+        if len(data) != checkpoint['size']:
+            raise ValueError(corrupt)
+        return dict(row, data=data)
 
     def _history_summary(self, manifest, artifact=None):
         cursor = manifest.get('cursor')

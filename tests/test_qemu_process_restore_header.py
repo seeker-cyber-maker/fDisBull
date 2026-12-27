@@ -1,15 +1,13 @@
 """Project-backed admission for DOS entry, full and reconstructed QEMU restores."""
-from contextlib import contextmanager
 import hashlib
 import json
-import sqlite3
 
 import pytest
 
 from fdisbull import frame_state_codec, qemu_dos_checkpoint as checkpoint
 from fdisbull import qemu_dos_process
 from fdisbull.qemu_image import ProducerMismatch
-from fdisbull.target_storage import reference
+from support.qemu_checkpoint_io import deny_disk as _deny_disk, disk_trace as _disk_trace
 from test_qemu_dos_checkpoint_rpc import owned, ready
 
 
@@ -71,24 +69,6 @@ def _load(s, route, item, metadata, *, data=_DATA, expected=None):
         data = metadata = None
     return checkpoint.load_process_state_data(s, data, metadata, source_id=source,
                                               expected_sha256=expected)
-
-
-@contextmanager
-def _deny_disk(s):
-    db = s.project.db
-    before = db.total_changes
-
-    def authorize(op, table, column, *unused):
-        if op == sqlite3.SQLITE_READ and table == 'debug_artifacts' and column == 'data':
-            return sqlite3.SQLITE_DENY
-        return sqlite3.SQLITE_OK
-
-    db.set_authorizer(authorize)
-    try:
-        yield
-    finally:
-        db.set_authorizer(None)
-    assert db.total_changes == before
 
 
 @pytest.mark.parametrize('route,fault', [
@@ -166,26 +146,6 @@ def test_damaged_stored_bytes_never_reach_restore(restore, route):
                              (b'changed on disk', item['artifact']))
     with pytest.raises(ValueError, match='hash mismatch'):
         _load(s, route, item, metadata)
-
-
-@contextmanager
-def _disk_trace(s, monkeypatch):
-    db = s.project.db
-    get = db.store.get
-    reads, sql = [], []
-
-    def observe(value):
-        ref = reference(value)
-        if ref and ref['encoding'] == 'bytes':
-            reads.append(ref['sha256'])
-        return get(value)
-
-    monkeypatch.setattr(db.store, 'get', observe)
-    db.set_trace_callback(sql.append)
-    try:
-        yield reads, sql
-    finally:
-        db.set_trace_callback(None)
 
 
 @pytest.mark.parametrize('route', ['entry', 'full', 'rpc', 'prepared', 'delta', 'workspace'])

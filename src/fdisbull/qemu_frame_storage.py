@@ -139,20 +139,31 @@ def validate_manifest(manifest):
     return used
 
 
-def _row(session, cp, expected_kind):
-    row = session.project.db.execute('SELECT a.*,r.version FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?',(cp['artifact'],)).fetchone()
+def _header(session, cp, expected_kind):
+    from .qemu_dos_checkpoint import _state_header
+    row = _state_header(session, cp['artifact'])
     if row is None or row['version'] != session.version['id'] or row['kind'] != expected_kind:
         raise ValueError('Renderer checkpoint artifact is missing or belongs to another version')
     storage = cp['storage']
-    data = bytes(row['data'])
-    try: metadata = json.loads(row['metadata'])
-    except (TypeError,ValueError) as error: raise ValueError('Invalid renderer checkpoint metadata') from error
-    encoded = _encoded(metadata)
-    if (row['sha256'] != storage['payload_sha256'] or len(data) != storage['payload_size']
-            or _digest(data) != storage['payload_sha256'] or len(encoded) != storage['metadata_size']
+    try:
+        metadata = json.loads(row['metadata'])
+        encoded = _encoded(metadata)
+    except (TypeError, ValueError) as error:
+        raise ValueError('Invalid renderer checkpoint metadata') from error
+    if (row['sha256'] != storage['payload_sha256'] or len(encoded) != storage['metadata_size']
             or _digest(encoded) != storage['metadata_sha256']):
         raise ValueError('Renderer checkpoint payload or metadata hash mismatch')
-    return data, metadata
+    return row, metadata
+
+
+def _payload(session, row, storage):
+    from .qemu_dos_checkpoint import _state_payload
+    _deadline(session)
+    error = 'Renderer checkpoint payload or metadata hash mismatch'
+    data = _state_payload(session, row, error)
+    if len(data) != storage['payload_size']:
+        raise ValueError(error)
+    return data
 
 
 def _full_metadata(session, metadata, identity):
@@ -176,26 +187,30 @@ def materialize(session, manifest, node):
         _deadline(session)
         cp = current['checkpoint']; storage = cp['storage']
         if storage['kind'] == 'full':
-            data, metadata = _row(session,cp,'state')
+            base, metadata = _header(session, cp, 'state')
             _full_metadata(session, metadata, manifest['identity'])
-            if len(data) != cp['size'] or _digest(data) != cp['sha256']:
-                raise ValueError('Full renderer checkpoint differs from its identity')
             break
         if len(chain) >= manifest['frame_config']['keyframe_interval']-1:
             raise ValueError('Renderer checkpoint delta chain exceeds its bound')
-        payload, wrapper = _row(session,cp,DELTA_KIND)
+        row, wrapper = _header(session, cp, DELTA_KIND)
         if (not isinstance(wrapper,dict) or set(wrapper) != {'format','history_id','node_id','full_metadata','descriptor'}
                 or wrapper['format'] != REF_FORMAT or wrapper['history_id'] != manifest['id']
                 or wrapper['node_id'] != current['id'] or wrapper['descriptor'] != storage['descriptor']):
             raise ValueError('Renderer delta artifact binding differs')
         _full_metadata(session, wrapper['full_metadata'], manifest['identity'])
-        delta = dict(wrapper['descriptor'],payload=payload)
-        codec.validate(delta,result_sha256=cp['sha256'],result_size=cp['size'],
+        chain.append((cp, row, wrapper['full_metadata']))
+        current = nodes[current['parent']]
+
+    # Check the full lineage before opening any external object. Resolve
+    # one delta at a time and bind each read to its own original header.
+    data = _payload(session, base, storage)
+    for cp, row, metadata in reversed(chain):
+        storage = cp['storage']
+        payload = _payload(session, row, storage)
+        delta = dict(storage['descriptor'], payload=payload)
+        codec.validate(delta, result_sha256=cp['sha256'], result_size=cp['size'],
                        max_bytes=manifest['frame_config']['max_state_bytes'],
                        max_depth=manifest['frame_config']['keyframe_interval']-1)
-        chain.append((current,delta,wrapper['full_metadata']))
-        current = nodes[current['parent']]
-    for item, delta, metadata in reversed(chain):
         _deadline(session)
         data = codec.decode(data,delta,max_bytes=manifest['frame_config']['max_state_bytes'],
                             max_depth=manifest['frame_config']['keyframe_interval']-1)
