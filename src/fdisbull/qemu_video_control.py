@@ -12,7 +12,7 @@ from copy import deepcopy
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_video_checkpoint import video_frame_size
 from .qemu_video_frame import _frame_valid, _integer, _remaining
 

@@ -10,7 +10,7 @@ import struct
 from .code_layers import branch_replacement, groups
 from .debug_state import byte_string
 from .dos_memory import translate_386_page
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .memory_search_runtime import _locked
 
 

@@ -20,7 +20,7 @@ import time
 import uuid
 
 from .dos_launch import guest_name
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos import QemuDOSSession
 from .qemu_dos_v86 import exec_context
 from . import qemu_execution_rpc, qemu_dos_control_rpc

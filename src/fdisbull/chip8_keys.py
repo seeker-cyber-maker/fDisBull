@@ -1,7 +1,7 @@
 """Stopped, atomic frame-owned CHIP-8 keypad edges."""
 from copy import deepcopy
 import uuid
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos_history import _history_operation
 
 KEY_SUBSET='fdisbull-chip8-frame-keys-6'

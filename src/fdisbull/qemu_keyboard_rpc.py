@@ -2,7 +2,7 @@
 from copy import deepcopy
 import re
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_input import _close_input_failure, _key
 from .qemu_keyboard_press import validate_keyboard_press_parameters
 from .qemu_keyboard_type import validate_keyboard_type_parameters

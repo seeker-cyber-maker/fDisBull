@@ -1,7 +1,7 @@
 """One synchronous DOS stepping request under the execution dispatcher's lock."""
 from copy import deepcopy
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_session_revision import session_revision
 from .qemu_register_rpc import projected_registers
 from .qemu_step_over import INTERRUPT_MODELS, _native_stop

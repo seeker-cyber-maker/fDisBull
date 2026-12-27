@@ -5,7 +5,7 @@ import re
 import time
 
 from .debugger import stamp
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_control import QMPCommandError
 
 FORMAT = 'fdisbull-qemu-agi-host-reply-1'

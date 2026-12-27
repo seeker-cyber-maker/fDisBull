@@ -3,7 +3,7 @@ from copy import deepcopy
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 _MAX_HOOKS = 64
 _REGISTERS = {**{f'v{i:x}': 0xff for i in range(16)}, 'i': 0xffff, 'sp': 16,

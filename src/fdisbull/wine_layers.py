@@ -6,7 +6,7 @@ import hashlib
 import struct
 
 from .code_layers import LayerSessionMixin, groups
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 class PELayerSessionMixin(LayerSessionMixin):

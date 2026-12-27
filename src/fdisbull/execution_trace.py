@@ -173,7 +173,7 @@ def _at_breakpoint(controls, event):
 
 
 def _trace_idle(session):
-    from .dosbox_rpc import DebuggerError
+    from .debug_errors import DebuggerError
     try:
         state = session.call('trace.read', {'cursor': None, 'limit': 1})
     except DebuggerError as error:

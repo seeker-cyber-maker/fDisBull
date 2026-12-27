@@ -370,6 +370,8 @@ def exercise(bundle, args):
             'FreeDOS continuation disagrees')
     result.update(backend='qemu-dos', inputs=report['input_sha256'], doctor=guest,
                   doctor_cleanup=report['process_cleanup'], keyboard=keys(root, options, report['input_sha256']))
+    result['dosbox_transport_loaded'] = 'fdisbull.dosbox_rpc' in sys.modules
+    require(not result['dosbox_transport_loaded'], 'The QEMU client loaded the DOSBox transport')
     (root / 'result.json').write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
     return result
 

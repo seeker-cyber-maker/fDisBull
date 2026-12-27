@@ -12,7 +12,7 @@ import time
 import uuid
 
 from .debugger import stamp
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .gdb_rpc import GDBRemote
 from .native_cpu import inspect_native_cpu
 from .qemu_control import QemuControl

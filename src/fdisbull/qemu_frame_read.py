@@ -7,7 +7,7 @@ invalidates the read. The scope never drains events or issues native requests.
 from copy import deepcopy
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 READ_OPERATIONS = frozenset({'frame_probe', 'frame_rgba', '_frame_screenshot',

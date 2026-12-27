@@ -48,7 +48,7 @@ def _delete_owned_temporary_breakpoint(session, breakpoint_id):
     Other backend/transport failures remain errors; this never retries or
     removes any observed foreign breakpoint.
     """
-    from .dosbox_rpc import DebuggerError
+    from .debug_errors import DebuggerError
     try:
         return session.call('breakpoints.delete', {'breakpoint_id': breakpoint_id})
     except DebuggerError as error:

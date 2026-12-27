@@ -9,7 +9,7 @@ from copy import deepcopy
 from pathlib import Path
 import re
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .memory_search_runtime import _locked
 from .qemu_dos_task_views import _arguments, _observe, _preflight, _row
 from .qemu_dos_tasks import require_task, task_key

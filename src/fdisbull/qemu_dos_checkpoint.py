@@ -13,7 +13,7 @@ import tempfile
 import time
 import zipfile
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_checkpoint import snapshot_job, validate_qcow_header
 from .qemu_checkpoint_controls import capture_controls, restore_controls
 from .qemu_cpu_undo_guard import full_load

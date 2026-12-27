@@ -21,6 +21,7 @@ RESOURCES = {
              'opt/fdisbull/selftest32.c': 'src/fdisbull/wine_guest/selftest32.c'},
     'dos': {'init': 'src/fdisbull/dos_guest/init.sh', 'opt/fdisbull/dos_broker.py': 'src/fdisbull/dos_guest/broker.py',
             'opt/fdisbull/remote/__init__.py': 'src/fdisbull/dos_guest/__init__.py',
+            'opt/fdisbull/remote/debug_errors.py': 'src/fdisbull/debug_errors.py',
             'opt/fdisbull/remote/dosbox_rpc.py': 'src/fdisbull/dosbox_rpc.py',
             'opt/fdisbull/remote/dos_launch_profile.py': 'src/fdisbull/dos_launch_profile.py',
             'opt/fdisbull/fdisbull_core/__init__.py': 'packages/fdisbull-core/src/fdisbull_core/__init__.py',

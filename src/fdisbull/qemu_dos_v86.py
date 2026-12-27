@@ -1,7 +1,7 @@
 """Selected QEMM and JemmEx DOS EXEC boundaries and read-only stopped observations."""
 import re
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .dos_memory import translate_386_page
 from .jemmex_runtime import PROFILE as JEMMEX
 from .qemm_runtime import PROFILE

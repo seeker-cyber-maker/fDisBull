@@ -1,5 +1,5 @@
 """Stopped mode 13h DOS client calls backed by live CuteMouse observations."""
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_input import _close_input_failure
 from .qemu_video_frame_state import _refuse
 

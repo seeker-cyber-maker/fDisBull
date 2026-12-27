@@ -6,7 +6,7 @@ import time
 
 from iced_x86 import BlockEncoder, Decoder, FlowControl
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .wine_watch import access_facts, check_fetch_watch_alias
 from .wine_arch import instruction_pointer, ip_name, validate_context
 

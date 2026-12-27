@@ -10,7 +10,7 @@ from copy import deepcopy
 import hashlib
 import io
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_session_revision import session_revision
 from .qemu_video_frame import (_failed, _probe_points_snapshot, _remaining,
                                validate_video_frame_parameters, validate_live_video_frame_probe)

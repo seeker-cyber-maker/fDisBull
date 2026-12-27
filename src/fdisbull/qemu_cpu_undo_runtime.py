@@ -8,7 +8,7 @@ from copy import deepcopy
 import hashlib
 import json
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos_checkpoint import _origin, _verify_process
 from .qemu_dos_tasks import require_task
 

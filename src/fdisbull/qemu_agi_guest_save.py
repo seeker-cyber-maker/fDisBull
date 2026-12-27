@@ -4,7 +4,7 @@ import json
 import re
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_agi_checkpoint import _identity_admit
 from .qemu_agi_reply import MAX_GUEST_SNAPSHOT_BYTES
 

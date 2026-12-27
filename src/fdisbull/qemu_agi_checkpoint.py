@@ -4,7 +4,7 @@ import json
 import re
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 FORMAT = 'fdisbull-qemu-agi-state-1'
 ERROR_FORMAT = 'fdisbull-qemu-agi-checkpoint-error-1'

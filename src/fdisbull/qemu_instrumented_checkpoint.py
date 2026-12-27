@@ -10,7 +10,7 @@ from copy import deepcopy
 import hashlib
 import json
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_retrace import (VBE101_DISPLAY_START_FIELD, VBE101_PANNING_FIELD, VBE101_TIMING_FIELD,
                            validate_retrace_snapshot)
 from .qemu_video_checkpoint import (FORMAT as VIDEO_FRAME_FORMAT, LATCH_MODEL, MODEL, MODE13_MODEL,

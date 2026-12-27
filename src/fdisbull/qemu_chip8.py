@@ -17,7 +17,7 @@ import threading
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .gdb_rpc import GDBRemote
 from .qemu_control import QemuControl
 from .qemu_diagnostics import QemuInspectionMixin

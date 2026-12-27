@@ -6,7 +6,7 @@ import time
 
 from iced_x86 import Decoder
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .wine_debugger import PEDebugSession
 from .wine_rpc import WineQemuRPC
 

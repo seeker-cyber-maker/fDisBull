@@ -3,7 +3,7 @@ from copy import deepcopy
 import re
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 MAX_STEP_COUNT = 10000

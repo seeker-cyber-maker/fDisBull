@@ -1970,9 +1970,12 @@
         "-m",
         "pytest",
         "-q",
-        "tests/test_qemu_dos_offline.py"
+        "tests/test_qemu_dos_offline.py",
+        "tests/test_qemu_transport_independence.py",
+        "tests/test_dos_guest_resources.py",
+        "tests/test_shared_dosbox_transport.py"
       ],
-      "scope": "Client archive membership, deterministic packaging, refusal cases and NASM comparison. No VM."
+      "scope": "Check that the QEMU client loads without the legacy transport. Verify the isolated DOSBox guest resources and shared exception types, client archive, refusal cases and NASM comparison. No VM."
     },
     "offline-client-native": {
       "environment_profile": "offline-client",
@@ -1983,7 +1986,7 @@
         "-q",
         "tests/test_qemu_dos_offline_native.py"
       ],
-      "scope": "Build a client, install with no index in a new private environment, check Player and Z3, then exercise FreeDOS COM recovery and MZ keyboard, raster and checkpoint replay. External tools and guest media required."
+      "scope": "Build a client, install with no index in a new private environment, check Player and Z3, then exercise FreeDOS COM recovery and MZ keyboard, raster and checkpoint replay without loading the DOSBox transport. External tools and guest media required."
     },
     "guest-doctor-host": {
       "environment_profile": "mode-assembly",
@@ -3888,6 +3891,8 @@
         "src/fdisbull/z_controller.py",
         "src/fdisbull/z_qemu.py",
         "src/fdisbull/z_qemu_mouse.py",
+        "src/fdisbull/debug_errors.py",
+        "src/fdisbull/dosbox_rpc.py",
         "src/fdisbull/z_capture.py",
         "src/fdisbull/ida_dosbox.py",
         "src/fdisbull/text_host.py",

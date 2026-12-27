@@ -10,7 +10,7 @@ from pathlib import Path
 import secrets
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .operation_budget import request_deadline
 from .progressive_scenes import ProgressiveSceneSessionMixin, RUNTIME_WORKFLOW, _encoded, _text
 from .qemu_scene_act import _action_scope, _clear_input, _same_clock

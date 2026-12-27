@@ -568,7 +568,7 @@ def clear_video_checkpoint_caches(vm):
 def restored_video_info(record, raw, *, epoch, token):
     """Verify a fresh native query without publishing any host owner or pixels."""
     # CLI discovery uses the profile names even before the transport is installed.
-    from .dosbox_rpc import DebuggerError
+    from .debug_errors import DebuggerError
 
     expected = deepcopy(record['info'])
     expected['epoch'] = epoch

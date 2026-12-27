@@ -8,7 +8,7 @@ import json
 import re
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 COMMAND = 'debugger.execute_command'

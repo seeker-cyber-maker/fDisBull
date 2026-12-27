@@ -16,7 +16,7 @@ import time
 import uuid
 
 from .debugger import DebugSession, bounded, stamp
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .external_files import _file_name
 from .ne import load_ne, parse_address
 from .windows_ui import WindowsUIMixin

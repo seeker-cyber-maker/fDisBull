@@ -91,7 +91,9 @@ def test_dos_guest_doctor_is_discoverable_without_launching_or_selecting_a_dosbo
     assert 'dos-backend' not in item['requires'] and 'qemu-system' in item['requires']
     assert item['runtime_validation'] == 'not_run' and item['implementation'] == 'partial'
     assert 'cli:doctor --backend qemu-dos' in item['interfaces']
-    assert 'qemu_guest_doctor.py' in item['providers']
+    assert 'cli:z-controller --backend qemu-dos' in item['interfaces']
+    assert {'qemu_guest_doctor.py', 'z_qemu.py'} <= set(item['providers'])
+    assert 'dosbox_rpc.py' not in item['providers']
     assert item['guest_inputs'] == ['freedos_runtime', 'dos_mcopy', 'qemu_checkpoint_tool']
     assert all(report['sources'][name]['status'] == 'read' for name in item['providers'])
 

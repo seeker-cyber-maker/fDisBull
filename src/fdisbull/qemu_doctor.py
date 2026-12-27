@@ -79,7 +79,7 @@ def doctor_qemu(*, executable, output=None, boot_timeout_ms=30000,
                 freedos_runtime, dos_mcopy, qemu_checkpoint_tool))
             report['input_sha256'].update(hashes)
             report['freedos'] = dict(version=version)
-        from .dosbox_rpc import DebuggerError
+        from .debug_errors import DebuggerError
         from .project import Project
         from .target_storage import _disposable_store
         with (tempfile.TemporaryDirectory(prefix='fdisbull-qemu-doctor-') as temporary,

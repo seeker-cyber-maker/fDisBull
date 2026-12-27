@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 def win16_cpu_count(requested=None, checkpoint=None):

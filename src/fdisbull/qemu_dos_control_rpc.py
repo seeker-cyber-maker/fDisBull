@@ -3,7 +3,7 @@ from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from . import qemu_diagnostic_rpc, qemu_dos_layer_rpc, qemu_keyboard_rpc, qemu_mouse_rpc
 from .qemu_execution_rpc import (_bound, _locked, _owner, control_lifetime,
                                  remember_stop, require_live_owner, return_reason)

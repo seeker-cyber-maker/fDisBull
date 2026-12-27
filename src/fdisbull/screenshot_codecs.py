@@ -6,7 +6,7 @@ import io
 
 from PIL import Image
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 ENCODINGS = ('png', 'png-indexed', 'rgba-zstd')

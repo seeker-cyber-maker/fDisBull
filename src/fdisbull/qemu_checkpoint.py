@@ -11,7 +11,7 @@ import struct
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_input import require_released_machine_input
 
 

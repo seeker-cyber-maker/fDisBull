@@ -4,7 +4,7 @@ import json
 import uuid
 
 from .debug_timeline import validate_edges
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos_history import _history_operation
 from .qemu_frame_key_batch import (INPUT_RECEIPT_RESERVE, VerifiedBatchRefusal,
     apply_batch, batch_capability, frame_input_operation, input_owner, plan_batch)

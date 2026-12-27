@@ -11,7 +11,7 @@ from copy import deepcopy
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_clock import VIRTUAL_CLOCK_COMMANDS
 from .qemu_input import MAX_PENDING_EDGES
 from .qemu_keyboard_press import press_receipt, validate_native_press

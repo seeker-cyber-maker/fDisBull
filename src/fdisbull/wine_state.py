@@ -11,7 +11,7 @@ import shutil
 import tempfile
 import zipfile
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .external_files import _file_name
 from .anchor_stones import AnchorStoneSessionMixin
 from .wine_arch import register_names, ip_name, flags_name

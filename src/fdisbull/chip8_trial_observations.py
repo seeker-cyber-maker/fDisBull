@@ -3,7 +3,7 @@ from copy import deepcopy
 import hashlib
 import json
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 FORMAT='fdisbull-chip8-trial-observations-1'
 SEMANTIC=('rng-model','rng-seed','rng-state','rng-draws','delay-timer','sound-timer',

@@ -5,7 +5,7 @@ import hashlib
 import re
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos_v86 import page_witness, selected_context
 from .qemu_execution_rpc import _bound
 from .qemu_execution_rpc import _owner

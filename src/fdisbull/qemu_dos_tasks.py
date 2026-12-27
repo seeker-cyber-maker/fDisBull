@@ -13,7 +13,7 @@ import json
 import re
 import struct
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .memory_search_runtime import _locked
 
 COMMAND = 'x-fdisbull-query-task-context'

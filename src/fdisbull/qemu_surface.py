@@ -7,7 +7,7 @@ import io
 from pathlib import Path
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 class QemuSurfaceMixin:

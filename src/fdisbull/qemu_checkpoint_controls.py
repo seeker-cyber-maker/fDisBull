@@ -10,7 +10,7 @@ from copy import deepcopy
 import json
 
 from .code_layers import groups
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 _FORMAT = 'fdisbull-qemu-controls-1'
 _TASK_FORMAT = 'fdisbull-qemu-controls-task-2'

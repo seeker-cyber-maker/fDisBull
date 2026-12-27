@@ -7,7 +7,7 @@ import json
 import uuid
 
 from .code_layers import groups
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_layers import _chunks
 
 FORMAT = 'fdisbull-qemu-memory-view-1'

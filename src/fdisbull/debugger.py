@@ -14,7 +14,7 @@ import uuid
 import tempfile
 import shlex
 
-from .dosbox_rpc import DOSBoxRPC, DebuggerError, DebuggerShutdownError
+from .debug_errors import DebuggerError, DebuggerShutdownError
 from .dos_launch import LaunchAlias, guest_name
 from .external_files import _file_name
 from .code_layers import LayerProjectMixin, LayerSessionMixin, LAYER_DDL
@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS debug_artifacts(
  id TEXT PRIMARY KEY, run TEXT NOT NULL REFERENCES debug_runs(id), name TEXT NOT NULL,
  kind TEXT NOT NULL, sha256 TEXT NOT NULL, data BLOB NOT NULL, metadata TEXT NOT NULL);
 '''
+
+
+def __getattr__(name):
+    """Keep the former public transport import lazy for existing clients."""
+    if name == 'DOSBoxRPC':
+        from .dosbox_rpc import DOSBoxRPC
+        return DOSBoxRPC
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _check_dosbox_state_format(metadata):
@@ -772,7 +780,10 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             if not args or args[0] is None:
                 raise
 
-    def _open_rpc(self,executable,game_dir):return DOSBoxRPC(executable,game_dir,window=self.window,on_spawn=self._spawn_callback)
+    def _open_rpc(self, executable, game_dir):
+        from .dosbox_rpc import DOSBoxRPC
+        return DOSBoxRPC(executable, game_dir, window=self.window, on_spawn=self._spawn_callback)
+
     def _transport_metadata(self):return {}
 
     def _prepare_launch_target(self, target, data):

@@ -8,7 +8,7 @@ import socket
 import threading
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_observation_authority import check_transport, transport_operation
 
 

@@ -12,7 +12,7 @@ from copy import deepcopy
 import hashlib
 import json
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_clock import VIRTUAL_CLOCK_COMMANDS
 from .qemu_display import DISPLAY_COMMANDS, _native_display
 from .qemu_retrace import (RETRACE_COMMANDS, _configuration as precise_configuration,

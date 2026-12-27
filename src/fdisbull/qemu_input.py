@@ -12,7 +12,7 @@ import json
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 FORMAT = 'fdisbull-qemu-physical-input-1'

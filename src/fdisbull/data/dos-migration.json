@@ -1859,6 +1859,7 @@
         "tests/test_qemu_text_game_native.py",
         "tests/test_qemu_game_cli_delivery.py",
         "tests/test_qemu_game_cli_native.py",
+        "tests/test_qemu_transport_independence.py",
         "tests/test_qemu_z_controller.py",
         "tests/test_qemu_z_controller_native.py",
         "tests/test_qemu_z_recipe_paired_native.py",
@@ -1874,7 +1875,7 @@
         "tests/test_qemu_text_host_cli_native.py",
         "tests/test_qemu_text_host_mz_native.py"
       ],
-      "native_route": "The QEMU DOS Z-controller supports keyboard turns, stopped frames, limited reads and private checkpoint slots. An opt-in observed INT 33h click needs a qualified driver and retained mode 13h source frame. Native calls and serializer commands remain outside its supported set. Native QEMU DOS CLI and JSON, full game checkpoint across server restart, bounded output retrieval and the opt-in IDA DOS endpoint. Wider desktop and offline delivery qualification remains open. The optional FreeDOS doctor verifies a private file handle through project reopen and restore with explicit runtime, staging and checkpoint inputs. The offline zipapp verifies a private Python install, Player and solver, FreeDOS file continuation, MZ keyboard, VGA and checkpoint replay on a matching host. Native dependencies stay external. The explicit qemu_dos text host serves one loopback Player, verifies live physical module bindings and restores a stopped process across fresh hosts. Keyboard workflows only."
+      "native_route": "The QEMU DOS Z-controller supports keyboard turns, stopped frames, limited reads and private checkpoint slots. An opt-in observed INT 33h click needs a qualified driver and retained mode 13h source frame. Native calls and serializer commands remain outside its supported set. Native QEMU DOS CLI and JSON, full game checkpoint across server restart, bounded output retrieval and the opt-in IDA DOS endpoint. Wider desktop and offline delivery qualification remains open. The optional FreeDOS doctor verifies a private file handle through project reopen and restore with explicit runtime, staging and checkpoint inputs. The offline zipapp verifies a private Python install, Player and solver, FreeDOS file continuation, MZ keyboard, VGA and checkpoint replay without loading the DOSBox transport on a matching host. Native dependencies stay external. The explicit qemu_dos text host serves one loopback Player, verifies live physical module bindings and restores a stopped process across fresh hosts. Keyboard workflows only."
     },
     {
       "id": "native-display-window",

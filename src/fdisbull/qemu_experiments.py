@@ -10,7 +10,7 @@ import hashlib
 import json
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos_history import _history_operation, _workspace_lineage
 
 FORMAT = 'fdisbull-qemu-experiment-1'

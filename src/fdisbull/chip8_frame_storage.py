@@ -171,7 +171,7 @@ def _full_metadata(session, metadata):
             or metadata.get('identity')!=session.identity or metadata.get('host_files_restored') is not False):
         raise ValueError('CHIP-8 checkpoint identity or scope differs')
     from .qemu_chip8 import _validate_environment
-    from .dosbox_rpc import DebuggerError
+    from .debug_errors import DebuggerError
     try:environment=_validate_environment(metadata.get('environment'))
     except DebuggerError as error:raise ValueError('Invalid CHIP-8 checkpoint environment') from error
     if environment['cpu-subset']!=session.identity['cpu_subset']:

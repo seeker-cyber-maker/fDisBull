@@ -14,7 +14,7 @@ from pathlib import Path
 import uuid
 import wave
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 AUDIO_COMMANDS = frozenset({

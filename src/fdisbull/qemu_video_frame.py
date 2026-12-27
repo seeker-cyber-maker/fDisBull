@@ -15,7 +15,7 @@ import sys
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_video_checkpoint import (DEFAULT_FRAME_SIZE, MODE13_MODELS, OVERLAP_MODEL,
     raster_row_slack, raster_row_timing, validate_frame_latch, validate_frame_scanout,
     validate_latch_info, validate_mode_setup, validate_reapply_info, validate_scanout_info,

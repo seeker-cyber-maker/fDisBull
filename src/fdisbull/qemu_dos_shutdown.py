@@ -3,7 +3,7 @@ from copy import deepcopy
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_checkpoint import _stopped
 from .qemu_dos_control_rpc import _status
 from .qemu_execution_rpc import _bound, _locked, _owner, control_lifetime

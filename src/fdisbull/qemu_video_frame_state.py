@@ -8,7 +8,7 @@ from copy import deepcopy
 import hashlib
 import json
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .dos_memory import machine_address_state
 from .qemu_clock import MachineClockMixin, VIRTUAL_CLOCK_COMMANDS
 from .qemu_frame_keys import validate_frame_key_state

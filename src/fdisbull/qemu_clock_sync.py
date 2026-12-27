@@ -12,7 +12,7 @@ import re
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_clock import (VIRTUAL_CLOCK_COMMANDS, clock_timer_stop_is_ordinary,
                          machine_clock_configuration)
 

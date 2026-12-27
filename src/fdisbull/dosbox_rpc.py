@@ -12,17 +12,7 @@ import weakref
 
 from fdisbull_core.pipe_rpc import PipeRPC
 
-
-class DebuggerError(ValueError):
-    """A debugger operation failed; uncertain requests are never replayed."""
-
-
-class DebuggerShutdownError(DebuggerError):
-    """Terminal ownership was released without a successful shutdown certificate."""
-    def __init__(self, receipt):
-        self.receipt = deepcopy(receipt)
-        reason = receipt.get('error') or receipt.get('reason') or 'guest stop or process cleanup incomplete'
-        super().__init__('Debugger shutdown interrupted: ' + reason)
+from .debug_errors import DebuggerError, DebuggerShutdownError
 
 
 class DOSBoxRPC(PipeRPC):

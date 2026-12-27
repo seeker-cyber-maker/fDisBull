@@ -11,7 +11,7 @@ import re
 
 from .code_layers import groups
 from .debug_state import byte_string
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .memory_search_runtime import _locked
 from .qemu_dos_tasks import FORMAT, _identifier, observe_task, require_task, require_task_lifetime, task_key
 from .qemu_layers import MAX_BYTES, _chunks

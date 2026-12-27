@@ -7,7 +7,7 @@ from pathlib import Path
 import uuid
 
 from .qemu_machine import machine_trace_operation
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos_source_admission import _parameters, _source
 from .qemu_dos_le_binding import _producer
 

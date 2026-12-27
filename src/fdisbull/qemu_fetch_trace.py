@@ -10,7 +10,7 @@ from copy import deepcopy
 import re
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_control import QMPCommandError
 from .qemu_machine import machine_trace_operation
 

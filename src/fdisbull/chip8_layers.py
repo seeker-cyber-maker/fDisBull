@@ -1,7 +1,7 @@
 """Stopped, guarded flat CHIP-8 RAM and native fetch layer stacks."""
 from .code_layers import groups
 from .debug_state import byte_string
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 LAYER_MODEL='fdisbull-chip8-native-layers-1'
 SIZE=4096

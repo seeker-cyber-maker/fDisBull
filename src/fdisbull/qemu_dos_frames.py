@@ -16,7 +16,7 @@ import uuid
 
 from .qemu_dos_history import (FORMAT, MAX_NODES, MAX_STATE, QemuDOSHistoryMixin, _history_operation,
                                _check_workspace_base, _json, _positive_int, _sha)
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_frame_step import source_frame_advance_route
 from .qemu_source_timeline import (SOURCE_RASTER, SOURCE_UNIT, require_source_checkpoint_schema,
     source_raster_record, source_timeline_capable, validate_source_raster)

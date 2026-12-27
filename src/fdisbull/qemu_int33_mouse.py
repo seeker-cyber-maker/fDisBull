@@ -5,7 +5,7 @@ from pathlib import Path
 import stat
 import struct
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemm_runtime import _FATVolume
 from .qemu_video_frame_state import VideoFrameStateRefusal, _admit, _CapturedSource, _read_state, _refuse
 

@@ -19,7 +19,7 @@ import time
 import uuid
 from functools import wraps
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_control import QemuControl
 from .qemu_diagnostics import QemuInspectionMixin
 from .qemu_transport import PipeChannel, create_fifo_pair, open_fifo_pair

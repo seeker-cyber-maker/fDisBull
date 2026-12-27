@@ -8,7 +8,7 @@ import struct
 import uuid
 
 from .debug_state import byte_string, apply_edits
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .external_files import _file_name
 
 LAYER_DDL='''

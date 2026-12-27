@@ -9,7 +9,7 @@ from functools import wraps
 import inspect
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_frame_contract import (FRAME_CLOCK, FRAME_SOURCE,
                                    frame_contract_metadata)
 from .qemu_session_revision import session_revision

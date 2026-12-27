@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 _SOURCE = Path(__file__).with_name('native_runtime') / 'qemu-spectator.m'

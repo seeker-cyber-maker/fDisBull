@@ -1,7 +1,7 @@
 """Two bounded continuations for a positioned, observed CuteMouse click."""
 from copy import deepcopy
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_clock import clock_timer_stop_is_ordinary, validate_clock_budget
 from .qemu_int33_mouse_control import _stopped_target, validate_int33_input
 from .qemu_save_stop import safe_stop_enabled

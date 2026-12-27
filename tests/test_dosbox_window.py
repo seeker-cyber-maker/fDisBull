@@ -220,7 +220,7 @@ def test_project_records_window_request_without_changing_paused_entry_contract(t
             raise AssertionError(method)
         def close(self): pass
 
-    monkeypatch.setattr('fdisbull.debugger.DOSBoxRPC', FakeRPC)
+    monkeypatch.setattr('fdisbull.dosbox_rpc.DOSBoxRPC', FakeRPC)
     with Project.create(tmp_path / 'game.fdb', binary) as project:
         with project.debugger(executable, tmp_path, window=window) as debug:
             assert debug.metadata['window_requested'] is window

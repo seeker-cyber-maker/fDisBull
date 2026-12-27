@@ -447,7 +447,7 @@ def _le_restored_clock(captured, current, restored):
     if configuration.get('clock_profile', {}).get('profile') != 'virtual':
         return None
     from types import SimpleNamespace
-    from .dosbox_rpc import DebuggerError
+    from .debug_errors import DebuggerError
     from .execution_clock import MAX_COUNTER, MAX_NS, validate_clock_admission
     from .qemu_clock import _native_clock
     from .qemu_instrumented_checkpoint import RESTORE_RECEIPT_FORMATS

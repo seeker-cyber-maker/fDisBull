@@ -2,7 +2,7 @@
 from copy import deepcopy
 import re
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_layers import LAYER_COMMANDS
 
 

@@ -11,7 +11,7 @@ from copy import deepcopy
 import json
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_clock import clock_timer_stop_is_ordinary, validate_clock_budget
 from .qemu_video_checkpoint import (VGA480_FLIP_PROFILE, VGA480_SYNC_PROFILE,
                                     VBE101_LFB_PROFILES, VBE101_PALETTE_PROFILES,

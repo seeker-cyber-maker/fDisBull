@@ -1,7 +1,7 @@
 """Opt-in screenshot-coordinate routes for the pinned QEMU DOS mouse driver."""
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .external_files import _file_name
 from .qemu_int33_click import _DEFAULT_BUDGET_NS, _advance_observed
 from .qemu_int33_mouse_control import _calibrated_counts, _stopped_target, calibrated_packet

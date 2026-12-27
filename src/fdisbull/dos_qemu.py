@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from .debugger import DebugSession, bounded
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .dos_launch import guest_name
 from .guest_assets import uploads
 from .wine_rpc import WineQemuRPC

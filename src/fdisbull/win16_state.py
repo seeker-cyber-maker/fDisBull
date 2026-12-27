@@ -10,7 +10,7 @@ import re
 import shutil
 import tempfile
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .external_files import _file_name
 from .qemu_image import compatible, verify
 from .wine_rpc import win16_cpu_count

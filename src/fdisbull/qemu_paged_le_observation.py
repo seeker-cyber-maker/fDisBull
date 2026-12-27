@@ -7,7 +7,7 @@ checks. This helper establishes neither process lifetime nor snapshot atomicity.
 from copy import deepcopy
 from hashlib import sha256
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_le_translation import translate_linear, require_executable_walks
 from .qemu_paged_le_capture import _interpret, MAX_WITNESS_BYTES, MAX_WITNESS_ROWS
 

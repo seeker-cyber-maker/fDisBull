@@ -47,6 +47,7 @@ def test_offline_client_installs_and_replays_keys_on_freedos(tmp_path, record_pr
     assert result == json.loads(returned)
     assert all(result[k] == v for k, v in installed.items())
     assert result['backend'] == 'qemu-dos'
+    assert result['dosbox_transport_loaded'] is False
     assert result['doctor']['project_reopened'] and not result['doctor']['original_directory_available']
     assert result['doctor_cleanup'] == dict(spawned=4, reaped=True, forced=False)
     keys = result['keyboard']

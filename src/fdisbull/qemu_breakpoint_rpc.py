@@ -4,7 +4,7 @@ import re
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos_trace import _ownership
 from .qemu_execution_rpc import _bound, _owner
 from .qemu_machine import MachineContext, _machine_operation_guard

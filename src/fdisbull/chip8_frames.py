@@ -10,7 +10,7 @@ from PIL import Image
 from .chip8_history import Chip8HistoryMixin, FRAME_SUBSET
 from .chip8_keys import KEY_SUBSET,KEY_ENV,validate_schedule,_edges
 from .qemu_dos_history import _history_operation, _positive_int, _sha, MAX_NODES, MAX_STATE
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 FORMAT='fdisbull-qemu-chip8-frames-v1'
 KEY_FORMAT='fdisbull-qemu-chip8-frames-v2'

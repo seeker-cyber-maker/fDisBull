@@ -14,7 +14,7 @@ from .debugger import DebugSession, bounded, stamp
 from .scenes import SceneSessionMixin
 from .windows_ui import WindowsUIMixin
 from .wine_arch import ip_name, flags_name, instruction_pointer
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .external_files import _file_name
 from .wine_rpc import WineQemuRPC
 from .wine_layers import PELayerSessionMixin

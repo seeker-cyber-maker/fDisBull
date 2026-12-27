@@ -17,7 +17,7 @@ import stat
 import sys
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 FORMAT = 'fdisbull-qemu-executed-image-1'
 MAX_BYTES = 1024 ** 3

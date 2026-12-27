@@ -1,7 +1,7 @@
 """Project a stopped DOS CPU under the control dispatcher's lock."""
 import re
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_dos_v86 import selected_context
 from .qemu_execution_rpc import _owner
 

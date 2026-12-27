@@ -6,6 +6,14 @@ programs from `fixtures/freeware-games`. No DOSBox-X installation is required
 for this selection. Ordinary product defaults, paired acceptance and the
 fallback checks are unchanged.
 
+The QEMU-only client uses shared debugger errors from
+`fdisbull.debug_errors`. The original names remain available from
+`fdisbull.dosbox_rpc`. The offline exercise checks that the native DOS
+path completes with `dosbox_transport_loaded=false`. The separate
+`dosbox-qemu` profile still runs DOSBox-X inside Linux. Prepare that
+guest from the same package as the client so its broker and shared
+error module match the recorded hashes.
+
 ## Check FreeDOS without a game
 
 Use `fdisbull capabilities` to find `debug.qemu-dos`. This is a catalog.

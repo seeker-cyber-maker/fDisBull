@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 
 _UNSET = object()

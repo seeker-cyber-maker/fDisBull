@@ -20,7 +20,7 @@ from types import SimpleNamespace
 import uuid
 import zipfile
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_cpu_undo_guard import full_load
 from .qemu_dos_checkpoint import disk_read_hint
 

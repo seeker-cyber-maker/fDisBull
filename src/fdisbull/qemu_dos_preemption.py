@@ -9,7 +9,7 @@ from __future__ import annotations
 from copy import deepcopy
 import re
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .memory_search_runtime import _locked
 
 MODEL = 'qemu-pc-pic-preemption-v1'

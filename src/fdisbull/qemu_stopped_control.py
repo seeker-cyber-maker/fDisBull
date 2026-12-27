@@ -9,7 +9,7 @@ import hashlib
 import re
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_observation_authority import _channel_live, _state
 from .qemu_video_frame import validate_video_frame_parameters
 

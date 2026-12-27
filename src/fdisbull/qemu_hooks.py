@@ -6,7 +6,7 @@ from contextlib import contextmanager
 import time
 import uuid
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .memory_search_runtime import _locked
 
 

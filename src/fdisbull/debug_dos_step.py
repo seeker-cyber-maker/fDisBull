@@ -5,7 +5,7 @@ import time
 import iced_x86 as ix
 
 from .debug_semantics import normalize_stop
-from .dosbox_rpc import DOSBoxRPC, DebuggerError
+from .debug_errors import DebuggerError
 from .execution_trace import _native_controls, _observe, _trace_idle
 from .operation_budget import RpcAdmissionTimeout, deadline_scope, request_deadline, run_cleanup_scope
 
@@ -307,7 +307,10 @@ def _over(d, before, revision, ins, points):
 
 
 def dos_step(d, count, timeout_ms, mode):
-    if (d.closed or d.metadata.get("backend", "dosbox") != "dosbox" or not isinstance(d.rpc, DOSBoxRPC)):
+    if d.closed or d.metadata.get("backend", "dosbox") != "dosbox":
+        raise ValueError("Step requires native DOSBox-X")
+    from .dosbox_rpc import DOSBoxRPC
+    if not isinstance(d.rpc, DOSBoxRPC):
         raise ValueError("Step requires native DOSBox-X")
     if (type(count) is not int or not 1 <= count <= 10000 or mode not in ("into", "over")
             or mode == "over" and count != 1):

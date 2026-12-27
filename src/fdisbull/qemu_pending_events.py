@@ -9,7 +9,7 @@ import json
 import re
 import time
 
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .qemu_frame_read import FrameReadOwner
 
 

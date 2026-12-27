@@ -8,7 +8,7 @@ from .qemu_dos_history import _history_operation
 from .chip8_cpu_undo_runtime import validate_ranges
 from .chip8_layers import _address
 from .debug_state import byte_string
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 
 FORMAT='fdisbull-chip8-experiment-1'
 COMPARISON_FORMAT='fdisbull-chip8-experiment-comparison-1'

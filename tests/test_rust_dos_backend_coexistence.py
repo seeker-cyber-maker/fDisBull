@@ -285,7 +285,7 @@ def test_uncertain_pause_settles_before_close(monkeypatch):
 
     session.call = call
     session.close = close
-    monkeypatch.setattr(debug_dos_step, 'DOSBoxRPC', FakeRPC)
+    monkeypatch.setattr('fdisbull.dosbox_rpc.DOSBoxRPC', FakeRPC)
     monkeypatch.setattr(debug_dos_step, 'request_deadline', lambda *args: 1e18)
     monkeypatch.setattr(debug_dos_step, '_trace_idle', lambda d: None)
     monkeypatch.setattr(debug_dos_step, '_prepare', prepare)

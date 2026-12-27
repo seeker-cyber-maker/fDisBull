@@ -5,7 +5,7 @@ import re
 import time
 
 from . import qemu_dos_checkpoint as checkpoint
-from .dosbox_rpc import DebuggerError
+from .debug_errors import DebuggerError
 from .external_files import _file_name
 from .operation_budget import request_deadline
 from .qemu_dos_control_rpc import _StoppedReader
