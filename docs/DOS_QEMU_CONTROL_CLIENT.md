@@ -225,6 +225,30 @@ position and button samples with the guest's own INT33 calls in both
 backends. It also tests stale raster, changed vector and unsupported mode
 refusals. Other drivers, long moves and timing require separate evidence.
 
+### Coordinate clicks and interrupted holds
+
+The paired client checks call `debug-click`, `debug-click-frame` and
+`input.mouse.click`. Pass `delivery="observed-int33"` on QEMU with the
+retained session, frame and mode. Both the press and release counters for the
+chosen button need room for another event. QEMU checks them before any motion
+or marked image capture and again on landing. A popup followed by a named
+target requires room for both clicks before the first one starts.
+
+In the mode 13h test, the guest reads pixel (160, 90) as driver coordinates
+(320, 90). It reports the button masks 1, 0, 2, 0 and one press and release
+for each button. The test also stops at a press, during a 300 ms hold and at
+a release. The two clients recover differently.
+
+* DOSBox-X queues a release in guest time. Resume the guest so that release
+  can fire. Do not queue a second release.
+* On QEMU, inspect the returned phase and ownership. If the next action is
+  `release_owned_button`, use the retained lease once, then advance and check
+  the guest. An already dispatched release must never be repeated. An early
+  hold stop leaves the requested duration unconfirmed.
+
+The client compares observed edges and positions. The engines can reach
+those observations on different clocks.
+
 ### Process control
 
 The `dos-control-host` test set checks original channel ownership, refuses

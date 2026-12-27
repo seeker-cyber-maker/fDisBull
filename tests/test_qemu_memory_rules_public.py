@@ -102,3 +102,38 @@ def test_native_script_admission_defers_context_specific_checks(raw_project, tmp
     step = dict(op='memory-rule-run', rule='rule-1', ticks=2)
     assert validate_script(_script(step), session=session) == [step]
     assert peer.calls == []
+
+
+@pytest.mark.parametrize('step,upper', [
+    (dict(op='memory-rule-run', rule='r', ticks=1), 60000),
+    (dict(op='clock-advance', delta_ns=10000), 600000),
+    (dict(op='retrace-observe'), 600000),
+    (dict(op='retrace-wait'), 600000),
+    (dict(op='input-schedule-retrace'), 600000),
+    (dict(op='clock-sync-start'), 600000),
+    (dict(op='clock-sync-observe'), 600000),
+    (dict(op='clock-sync-step'), 600000),
+    (dict(op='clock-sync-stop'), 600000),
+])
+@pytest.mark.parametrize('bad', ['oversized', 'null', 'boolean'])
+def test_resolved_observation_timeout_cannot_be_hidden_by_the_script_budget(
+        raw_project, tmp_path, step, upper, bad):
+    session, peer = _native(raw_project, tmp_path)
+    session.capabilities.update(virtual_clock_budget=True, retrace_observation=True,
+                                retrace_wait=True, retrace_input_schedule=True, host_clock_sync=True)
+    calls = []
+
+    def attempt(**params):
+        calls.append(params)
+        return dict(outcome='completed')
+
+    setattr(session, step['op'].replace('-', '_'), attempt)
+    limit = {'oversized': upper + 1, 'null': None, 'boolean': True}[bad]
+    try:
+        result = execute_script(session, _script(dict(step, timeout_ms='$options.delay')),
+                                bindings={'options': {'delay': limit}}, timeout_ms=1000)
+        assert result['completed_steps'] == 0 and not result['ok']
+        assert result['error']['type'] == 'ValueError' and str(upper) in result['error']['message']
+        assert not calls and not peer.calls
+    finally:
+        session.close()

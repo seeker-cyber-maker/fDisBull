@@ -4,7 +4,7 @@ import sys
 import types
 import pytest
 from fdisbull.qemu_cpu_deltas import QemuCpuDeltaMixin
-from test_qemu_dos_history import project, session
+from test_qemu_dos_history import STEP_CONFLICTS, add_step_conflict, project, session
 
 
 @pytest.fixture
@@ -237,3 +237,21 @@ def test_corrupt_anchor_blocks_recovery_without_dispatch(delta):
     with pytest.raises(ValueError,match='corrupt'):
         delta.cpu_delta_recover()
     assert (delta.pc,bytes(delta.selected_ram))==before and delta.cpu_delta_status()['frozen']
+
+
+@pytest.mark.parametrize('cause', STEP_CONFLICTS)
+def test_delta_ends_before_second_interval_on_conflicting_stop(delta, cause):
+    begin(delta)
+    step = delta.step
+    calls = []
+
+    def conflict(**kwargs):
+        result = step(**kwargs)
+        add_step_conflict(result, cause)
+        calls.append(result)
+        return result
+
+    delta.step = conflict
+    result = delta.cpu_delta_record(count=2)
+    assert result['outcome'] == 'interrupted' and result['recorded_count'] == 0
+    assert calls == [result['stop']] and not delta.cpu_delta_status()['valid']

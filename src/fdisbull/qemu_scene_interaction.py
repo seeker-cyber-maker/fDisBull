@@ -199,6 +199,7 @@ def _ready(observed, popup):
 def _popup_plan(bound, selected, selection):
     """Check both legs passively. Recompute target motion after dismissal."""
     from .qemu_coordinate_click import _packets, _preflight
+    from .qemu_int33_click import _require_edge_capacity
     from .qemu_int33_mouse_control import _calibrated_counts
     from .scenes import region
 
@@ -235,8 +236,12 @@ def _popup_plan(bound, selected, selection):
     if handler is None or not _ready(observed, handler):
         raise ValueError('Popup identity or initial outcome is ambiguous or unavailable')
 
+    button = handler['action'].get('button', 'left')
     cursor, landing, counts = _preflight(bound.session, *handler['point'], selection['mode_id'],
-        selection['frame_id'], selection['session_id'], bound.remaining())
+        selection['frame_id'], selection['session_id'], bound.remaining(), button=button)
+    # Both planned clicks must fit before the first one can change the scene.
+    target_button = selected['action'].get('button', 'left')
+    _require_edge_capacity(cursor, target_button, clicks=2 if target_button == button else 1)
     x, y = selected['point']
     target = [2 * x, y]
     if any(not low <= value <= high for low, value, high in
@@ -320,7 +325,8 @@ def _motion_plan(bound, selected, selection):
     """Validate the stopped origin and entire packet budget without moving."""
     from .qemu_coordinate_click import _packets, _preflight
     cursor, _, counts = _preflight(bound.session, *selected['point'], selection['mode_id'],
-                                    selection['frame_id'], selection['session_id'], bound.remaining())
+                                    selection['frame_id'], selection['session_id'], bound.remaining(),
+                                    button=selected['action'].get('button', 'left'))
     packets = len(_packets(counts))
     if (packets > _MAX_PACKETS
             or _click_reserve(selected) + packets * _DEFAULT_BUDGET_NS > selected['guest_ms'] * 1_000_000):
@@ -341,7 +347,8 @@ def _position(bound, selected, before, clock, result, advance, reserve, *, popup
     def cursor():
         _clear_input(s, owner)
         seen, target, counts = _preflight(s, x, y, frame['mode_id'], frame['frame_id'],
-                                          frame['session_id'], bound.remaining())
+                                          frame['session_id'], bound.remaining(),
+                                          button=selected['action'].get('button', 'left'))
         bound.stable()
         if (seen['raster']['stream'] != frame['frame_identity']['stream']
                 or seen['clock']['epoch'] != clock['epoch']

@@ -461,7 +461,7 @@ signatures, failure evidence, inputs and qualification limits.
 
 ## Native DOS checkpoint histories
 
-The first Histories slice is in progress. On a source-bound QEMU DOS process,
+On a source-bound QEMU DOS process,
 `rewind_start`, `rewind_record`, `rewind` and `rewind_status` provide a bounded
 persistent DAG of immutable full-process checkpoints. A recorded child after
 rewind preserves earlier branches; an explicit manifest and node can select a
@@ -471,8 +471,17 @@ admitted active hook or IRQ boundary, without claiming observation of the
 interval between nodes. Restore is governed by the native process checkpoint's
 identity, input and compatibility preflight.
 
+A saved script validates the resolved history delay before applying its
+remaining host deadline. The native recorder stops a batch at the first
+competing cause, even when the outer result says `step`. A checkpointable
+stop keeps its evidence as a `stopped` edge. A terminal exit keeps the
+receipt without adding a child. Neither permits the next script operation.
+A clock advance in a history script must also reach its timer without a
+competing stop. A standalone clock inspection still returns its stop for
+the caller to interpret.
+
 For an already stopped `debug` session with the admitted QEMU DOS checkpoint
-profile, a branch and later cross-session restore can be selected explicitly:
+profile, the caller can select a branch and later restore it in a new session.
 
 ```python
 root = debug.rewind_start()                 # captures the root checkpoint
@@ -506,8 +515,16 @@ The separate bounded selected CPU/RAM undo and renderer frame histories are
 described below, along with bounded native comparative trials. Local native witnesses cover ordinary Python/JSON/script step and rewind,
 retained IRQ branches and separate-process restore with task-private RAM/fetch
 layers and hooks. See the dated handoff and !117 for the exact validation
-receipt. The formal surface qualifications remain open and DOSBox remains
-the default.
+receipt. The migration inventory reports the current scope of each review.
+DOSBox-X remains the default.
+
+The `histories-paired` tests exercise four public workflows against identical
+inputs. TRACK checks refusal before recording, explicit rewind, and baseline
+recovery after both a successful comparison and a failed candidate.
+RESUME checks a word changing from 0x1234 to 0x1235, a selected inverse back
+to 0x1234, and the same change after full recovery. KEYS restores a held key
+and a retained image without sending a second press. These checks compare
+guest data and ownership. Each engine keeps its own frame timing.
 
 ## Selected native CPU/RAM undo
 

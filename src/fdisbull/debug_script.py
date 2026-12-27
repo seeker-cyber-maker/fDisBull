@@ -96,6 +96,54 @@ OPERATIONS = {
 }
 
 
+_CLOCK_WAITS = frozenset({
+    'clock-advance', 'retrace-observe', 'retrace-wait', 'input-schedule-retrace',
+    'clock-sync-start', 'clock-sync-observe', 'clock-sync-step', 'clock-sync-stop',
+})
+
+_HISTORY_WAITS = frozenset({
+    'rewind-start', 'rewind-record', 'rewind', 'delta-start', 'delta-record',
+    'delta-rewind', 'delta-recover', 'frame-advance', 'frame-inputs',
+    'timeline-start', 'timeline-advance', 'timeline-rewind', 'timeline-pin',
+})
+
+
+def _complete_intervals(result, expected):
+    if not isinstance(result, dict) or result.get('stop') is not None:
+        return False
+    records = result.get('records')
+    return (type(expected) is int and expected > 0 and type(result.get('requested_count')) is int
+            and type(result.get('recorded_count')) is int
+            and result['requested_count'] == result['recorded_count'] == expected
+            and isinstance(records, list) and len(records) == expected
+            and all(isinstance(record, dict) for record in records))
+
+
+def _check_history_record(params, result):
+    """A retained stop cannot authorize the following script operations."""
+    from .qemu_dos_history import ordinary_dos_history_step
+
+    if isinstance(result, dict) and isinstance(result.get('stop'), dict):
+        raise ValueError('Native rewind recording stopped at ' + str(result['stop'].get('outcome', 'unknown')))
+    advance = params.get('advance', 'step')
+    if isinstance(result, dict) and isinstance(result.get('records'), list):
+        for record in result['records']:
+            edge = record.get('edge') if isinstance(record, dict) else None
+            if not isinstance(edge, dict):
+                raise ValueError('Missing native history edge')
+            if edge.get('kind') == 'stopped':
+                raise ValueError('Native rewind recording stopped at ' + str(edge.get('outcome', 'unknown')))
+            if edge.get('kind') != advance:
+                raise ValueError('Native history edge differs from the requested advance')
+            if advance == 'step':
+                if edge.get('outcome') != 'step' or not ordinary_dos_history_step(edge.get('stop')):
+                    raise ValueError('Native history has no unambiguous step receipt')
+            elif advance != 'capture' or 'outcome' in edge or 'stop' in edge:
+                raise ValueError('Native history has a conflicting capture receipt')
+    if not _complete_intervals(result, params.get('count', 1)) or result.get('valid') is not True:
+        raise ValueError('Native rewind recording stopped before the requested boundaries')
+
+
 def _check_hook_expectation(step, params, *, allow_references=False):
     if step['op'] != 'run' or step.get('expect') != 'hook':
         return
@@ -371,16 +419,16 @@ def validate_script(script, *, session=None):
                             from .chip8_cpu_undo_runtime import validate_ranges as chip8_ranges, validate_registers
                             chip8_ranges(params['ranges'],allow_references=True)
                             validate_registers(params.get('registers'),allow_references=True)
+                    if op == 'delta-recover' and 'timeout_ms' in params:
+                        value = params['timeout_ms']
+                        if not (isinstance(value, str) and value.startswith('$')):
+                            bounded(value, 'timeout_ms', 1, 600000)
                     if op in ('delta-start','delta-record','delta-rewind','delta-recover') and (backend or actual)=='qemu-chip8':
                         if session is not None:
                             if not getattr(session,'capabilities',{}).get('selected_cpu_ram_undo'):
                                 raise ValueError('CHIP-8 selected CPU/RAM undo requires v6 and a checkpoint tool')
                             if session.project.db.in_transaction:
                                 raise ValueError('CHIP-8 selected CPU/RAM scripts require no caller transaction')
-                        if op=='delta-recover' and 'timeout_ms' in params:
-                            value=params['timeout_ms']
-                            if not (isinstance(value,str) and value.startswith('$')):
-                                bounded(value,'timeout_ms',1,600000)
                     if op=='delta-rewind' and 'policy' in params:
                         from .debug_cpu_deltas import validate_policy
                         selected_registers=None
@@ -989,6 +1037,7 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                          and any(step['op'] in CHECKPOINT_OPERATIONS for step in steps))
     qemu_dos = getattr(session,'metadata',{}).get('backend') == 'qemu-dos'
     scene_route = qemu_dos and any(step['op'] in QEMU_SCENE_ROUTES for step in steps)
+    history_route = qemu_dos and any(step['op'] in _HISTORY_WAITS for step in steps)
     action_script = scene_route or (qemu_dos and any(step['op'] in QEMU_ACTIONS for step in steps))
     action_owner = None
     route_effect_owner = None
@@ -1031,6 +1080,13 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 raise TimeoutError('Script host-time budget expired')
             params = resolve({k:v for k,v in step.items() if k not in ('op','as','expect')})
             _check_hook_expectation(step, params)
+            # A reference is a new declaration. Check the original type and
+            # range before a shorter remaining budget can conceal an error.
+            if 'timeout_ms' in params:
+                if step['op'] in _HISTORY_WAITS or step['op'] in _CLOCK_WAITS:
+                    bounded(params['timeout_ms'], 'timeout_ms', 1, 600000)
+                elif step['op'] == 'memory-rule-run' and backend in ('qemu-machine', 'qemu-dos'):
+                    bounded(params['timeout_ms'], 'timeout_ms', 1, 60000)
             if checkpoint_script and step['op'] in CHECKPOINT_OPERATIONS:
                 from .qemu_checkpoint_script import validate_parameters
                 validate_parameters(step['op'],params,session=session,references=False)
@@ -1206,13 +1262,14 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                         in ('not_requested','not_dispatched','skipped_initial_match')):
                     keyboard_touched = prior_input_touched
             record['result'] = result
-            if scene_route and step['op'] == 'clock-advance':
+            if (scene_route or history_route) and step['op'] == 'clock-advance':
                 # A fired timer can coincide with a different stop. Keep that
                 # receipt and leave the guest at the first stop for inspection.
                 from .qemu_clock import clock_timer_stop_is_ordinary
                 if (not clock_timer_stop_is_ordinary(result) or result.get('hook_hits')
                         or result.get('layer_conflict') or result.get('save_boundary_conflict')):
-                    raise ValueError('Scene route clock advance ended early or with a competing stop')
+                    route = 'Scene' if scene_route else 'History'
+                    raise ValueError(route + ' route clock advance ended early or with a competing stop')
             if scene_route and step['op'] in QEMU_SCENE_ROUTES:
                 if (step['op'] == 'scene-click' and result.get('input')
                         or step['op'] == 'spatial-action' and result.get('inputs')
@@ -1248,9 +1305,11 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 if (not isinstance(result,dict) or result.get('outcome') != 'completed'
                         or result.get('completed_frames') != params.get('frames',1)):
                     raise ValueError('Frame advancement stopped before completing the requested native frame boundaries')
+            if qemu_dos and step['op'] == 'rewind-record':
+                _check_history_record(params, result)
             if native_frames and step['op']=='delta-record':
-                if (not isinstance(result,dict) or result.get('outcome') != 'completed'
-                        or result.get('recorded_count') != params.get('count',1)):
+                if (not _complete_intervals(result, params.get('count', 1))
+                        or result.get('outcome') != 'completed'):
                     raise ValueError('Selected CPU/RAM recording stopped before the requested native intervals')
             if step['op']=='wait' and not (result.get('complete') and result.get('matched')):
                 raise ValueError('Wait did not match: '+result.get('outcome','incomplete'))
@@ -1276,6 +1335,9 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 native_machine = getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos','qemu-chip8')
                 complete = (result.get('outcome')=='step' and result.get('timed_out') is False
                             if native_machine else result.get('completed'))
+                if history_route and params.get('mode', 'into') == 'into' and params.get('count', 1) == 1:
+                    from .qemu_dos_history import ordinary_dos_history_step
+                    complete = ordinary_dos_history_step(result)
                 if (getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos')
                         and params.get('mode','into')=='over'):
                     from .qemu_step_over import FORMAT as STEP_OVER_FORMAT

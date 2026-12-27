@@ -74,7 +74,7 @@ def test_partial_resume_literal_refuses_whole_script_before_earlier_write(raw_pr
 
 
 @pytest.mark.parametrize('outcome,recorded_count',[
-    ('interrupted',1), ('context_changed',1), ('completed',2),
+    ('interrupted',1), ('context_changed',1), ('completed',2), ('completed',3),
 ])
 def test_incomplete_delta_record_stops_script_and_preserves_receipt(
         raw_project,tmp_path,outcome,recorded_count):
@@ -99,3 +99,21 @@ def test_incomplete_delta_record_stops_script_and_preserves_receipt(
     assert not report['steps'][0]['ok']
     assert len(calls) == 1 and calls[0][0] == 3 and 1 <= calls[0][1] <= 200
     assert not writes and not peer.calls
+
+
+@pytest.mark.parametrize('operation', ['delta-start', 'delta-record', 'delta-rewind', 'delta-recover'])
+@pytest.mark.parametrize('limit', [None, 600001, True])
+def test_cpu_undo_timeout_reference_does_not_admit_a_shorter_request(raw_project, tmp_path, operation, limit):
+    session, peer = routed(raw_project, tmp_path)
+    session.cpu_delta_record = lambda **kwargs: session.delta_calls.append(('record', kwargs))
+    session.cpu_delta_recover = lambda **kwargs: session.delta_calls.append(('recover', kwargs))
+    try:
+        step = dict(op=operation, timeout_ms='$test.bound')
+        if operation == 'delta-start':
+            step['ranges'] = [dict(address='0x10000', length=2)]
+        report = execute_script(session, script(step), bindings={'test': {'bound': limit}}, timeout_ms=1000)
+        assert not report['ok'] and not report['completed_steps']
+        assert report['error']['type'] == 'ValueError' and 'timeout_ms' in report['error']['message']
+        assert not session.delta_calls and not peer.calls
+    finally:
+        session.close()

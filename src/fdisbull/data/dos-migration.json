@@ -307,7 +307,12 @@
         "tests/test_qemu_paired_tone_native.py",
         "tests/test_qemu_frame_step.py",
         "tests/test_qemu_frame_contract.py",
-        "tests/test_qemu_frame_routes_native.py"
+        "tests/test_qemu_frame_routes_native.py",
+        "tests/test_paired_public_coordinate_native.py",
+        "tests/test_qemu_mouse_rpc.py",
+        "tests/test_qemu_dos_mouse_coordinate_native.py",
+        "tests/test_qemu_dos_mouse_native.py",
+        "tests/test_qemu_z_mouse_native.py"
       ],
       "scope_limits": [
         "Explicit standard and instruction profiles preserve stock QEMU behavior. The opt-in virtual profile requires the fDisBull API1 extension on QEMU10.0.13 and observes QEMU_CLOCK_VIRTUAL directly, separately from query-replay.icount and host time.",
@@ -550,7 +555,14 @@
         "tests/test_qemu_workspace_save_history_native.py",
         "tests/test_qemu_workspace_searches_native.py",
         "tests/test_qemu_workspace_freecom_native.py",
-        "tests/test_qemu_dos_workspace_preservation_native.py"
+        "tests/test_qemu_dos_workspace_preservation_native.py",
+        "tests/test_paired_history_deadline_native.py",
+        "tests/test_paired_cpu_undo_routes_native.py",
+        "tests/test_paired_timeline_routes_native.py",
+        "tests/test_paired_history_experiment_native.py",
+        "tests/test_qemu_history_script_stop_native.py",
+        "tests/test_qemu_dos_le_history.py",
+        "tests/test_qemu_dos_le_checkpoint_native.py"
       ],
       "scope_limits": [
         "Native renderer histories retain complete checkpoint/PNG DAG points with default full or opt-in lossless checkpoint delta retention, bounded parent chains, full keyframes/fallback, exact pin reconstruction, retained branches and cold restore. PNGs stay full. The unit is a synchronous renderer publication; completed_guest_frames remains false.",

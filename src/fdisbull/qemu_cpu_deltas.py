@@ -10,7 +10,7 @@ import json
 import uuid
 
 from .debug_cpu_deltas import validate_ranges, validate_policy, _fingerprint, _runs
-from .qemu_dos_history import _history_operation
+from .qemu_dos_history import _history_operation, ordinary_dos_history_step
 from .qemu_selected_state import replay
 
 FORMAT = 'fdisbull-qemu-selected-cpu-ram-1'
@@ -27,22 +27,6 @@ def _sha(value):
 def _bounded(value,name,lo,hi):
     if type(value) is not int or not lo <= value <= hi:
         raise ValueError(f'{name} must be an integer in {lo}..{hi}')
-
-
-def _ordinary(result):
-    if (not isinstance(result,dict) or result.get('outcome') != 'step'
-            or result.get('timed_out') is not False or result.get('hook_hits')
-            or result.get('layer_conflict') or result.get('native_machine_stop')):
-        return False
-    state = result.get('session')
-    stop = state.get('stop_reason') if isinstance(state,dict) else None
-    if (not isinstance(state,dict) or state.get('state') != 'stopped'
-            or not isinstance(stop,dict) or stop.get('kind') != 'step'
-            or stop.get('breakpoint_ids')):
-        return False
-    process = result.get('process')
-    return process is None or (isinstance(process,dict) and process.get('state') == 'active'
-                               and not process.get('machine_closed'))
 
 
 class QemuCpuDeltaMixin:
@@ -238,7 +222,7 @@ class QemuCpuDeltaMixin:
                 self._event('qemu-cpu-delta-intent',dict(history=h['id'],kind='step',cursor=h['cursor']))
                 try:
                     stop=self.step(timeout_ms=self._history_remaining_ms())
-                    if not _ordinary(stop):
+                    if not ordinary_dos_history_step(stop):
                         h.update(valid=False,invalid_reason='native step stopped before an ordinary interval')
                         self._event('qemu-cpu-delta-stop',dict(history=h['id'],stop=deepcopy(stop)))
                         return dict(format=FORMAT,outcome='interrupted',requested_count=count,

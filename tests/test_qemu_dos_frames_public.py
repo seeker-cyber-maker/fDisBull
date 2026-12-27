@@ -88,3 +88,17 @@ def test_saved_script_forwards_publication_period_and_remaining_budget(raw_proje
 def test_malformed_renderer_timeline_script_refuses_before_execution(step):
     with pytest.raises(ValueError):
         validate_script(script(step))
+
+
+@pytest.mark.parametrize('op', ['timeline-start', 'timeline-advance', 'timeline-rewind'])
+@pytest.mark.parametrize('limit', [600001, None, False, -1])
+def test_timeline_timeout_reference_precedes_frame_observation(raw_project, tmp_path, op, limit):
+    session, peer = routed(raw_project, tmp_path)
+    try:
+        route = script(dict(op=op, timeout_ms='$prior.limit'))
+        result = execute_script(session, route, timeout_ms=1000, bindings={'prior': {'limit': limit}})
+        assert not result['ok'] and not result['completed_steps']
+        assert result['error']['type'] == 'ValueError' and 'timeout_ms' in result['error']['message']
+        assert not session.frame_calls and not peer.calls
+    finally:
+        session.close()

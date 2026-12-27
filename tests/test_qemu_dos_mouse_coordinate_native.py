@@ -75,6 +75,10 @@ left_press_loop:
     jz left_press_loop
     mov di,left_press
     call sample
+%ifdef COORD_HOLD
+    ; Reach the user stop after the press has been observed.
+    call three_ticks
+%endif
 pressed:
     nop
 left_release_loop:
@@ -117,6 +121,11 @@ right_release_loop:
     call sample
 done:
     nop
+%ifdef COORD_HOLD
+    ; Leave the original vector and edge records intact during the
+    ; right release observation, then let the COM read the records.
+    call three_ticks
+%endif
     ; DOS installs a different IRET stub at the same segment-relative offset.
     ; The observer must compare code evidence, not just recognize the offset.
     mov ax,3533h
@@ -188,6 +197,24 @@ mode12_ready:
     int 21h
 failure:
     jmp failure
+%ifdef COORD_HOLD
+three_ticks:
+    ; Three BDA tick changes span two to three complete tick periods.
+    ; Count changes individually so midnight and low-word wrap are harmless.
+    push es
+    mov ax,40h
+    mov es,ax
+    sti
+    mov ax,[es:6ch]
+    mov cx,3
+.wait:
+    cmp ax,[es:6ch]
+    je .wait
+    mov ax,[es:6ch]
+    loop .wait
+    pop es
+    ret
+%endif
 
 sample:
     push di
@@ -259,7 +286,7 @@ def _settle_boot_events(debug):
     debug.clock_observe()
 
 
-def coordinate_fixture(tmp_path, clock_runtime, clock_disk, mouse_inputs):
+def coordinate_fixture(tmp_path, clock_runtime, clock_disk, mouse_inputs, *, hold_stop=False):
     dosbox_path = os.environ.get('FDISBULL_DOSBOX')
     if not dosbox_path:
         message = 'Native coordinate witness requires FDISBULL_DOSBOX'
@@ -270,7 +297,8 @@ def coordinate_fixture(tmp_path, clock_runtime, clock_disk, mouse_inputs):
     assert dosbox.is_file() and os.access(dosbox, os.X_OK), dosbox
     baseline = prepare_mouse_disk(clock_disk['image'], tmp_path / 'mouse-boot.img',
                                   mouse_inputs['driver'], clock_runtime['mcopy'])
-    code = assemble(tmp_path, 'coordinate-oracle', _ASSEMBLY, clock_runtime['nasm'])
+    source = ('%define COORD_HOLD 1\n' if hold_stop else '') + _ASSEMBLY
+    code = assemble(tmp_path, 'coordinate-oracle', source, clock_runtime['nasm'])
     names = ('ready', 'pressed', 'clip_ready', 'clipped', 'done', 'installed',
              'alternate_vector', 'restored_vector', 'motion_landed', 'origin', 'left_press',
              'left_release', 'clip_origin', 'right_press', 'right_release',

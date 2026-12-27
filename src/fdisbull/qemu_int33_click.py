@@ -56,6 +56,17 @@ def _accepted(execution, queued):
             and delivery.get('pending_edges') == 0)
 
 
+def _require_edge_capacity(observed, button, *, clicks=1):
+    """Both selected counters must be able to represent the planned clicks."""
+    for phase in ('press', 'release'):
+        try:
+            count = observed['button_edges'][phase][button]['count']
+        except (KeyError, TypeError):
+            raise ValueError('INT33 click requires observed driver edge counters') from None
+        if type(count) is not int or not 0 <= count <= 0xffff - clicks:
+            raise ValueError('INT33 click requires room in the driver edge counters')
+
+
 def _observed_edge(before, after, phase, button, target):
     expected = deepcopy(before['button_edges'])
     edge = expected[phase][button]
@@ -133,9 +144,7 @@ def mouse_click_int33(self, x, y, *, stream, frame_id, button='left',
     before, target = _stopped_target(self, x, y, stream, frame_id, timeout_ms)
     if before['position'] != target:
         raise ValueError('INT33 click requires an observed landing before pressing')
-    if any(before['button_edges'][phase][button]['count'] == 0xffff
-           for phase in ('press', 'release')):
-        raise ValueError('INT33 click requires room in the driver edge counters')
+    _require_edge_capacity(before, button)
     result = dict(format=_FORMAT, stage='press', complete=False, button=button,
                   source_target=[x, y], target=target, before=before,
                   press=None, hold=None, release=None, lease=None, lease_state=None, next_action=None,

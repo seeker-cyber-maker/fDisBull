@@ -325,3 +325,76 @@ def test_direct_packet_to_near_pixel_is_not_limited(mouse):
     assert not result['partial_packet']
     assert result['expected_position'] == result['target'] == [320, 89]
     assert result['guest_consumed'] is None
+
+
+def _click_sample(mouse, monkeypatch, *, at_target=False):
+    if at_target:
+        mouse.sample.update(position=[320, 90], raw_position=[320, 90])
+    edges = {phase: {button: dict(count=0, last_position=[0, 0]) for button in ('left', 'right', 'middle')}
+             for phase in ('press', 'release')}
+    mouse.sample.update(button_edges=edges, driver='fixture', driver_mickeys=[0, 0],
+                        clock=dict(epoch=1, virtual_ns=0))
+
+    def observe(**params):
+        mouse.observations.append(params)
+        return deepcopy(mouse.sample)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('Unadmitted click reached capture, motion, clock, or button dispatch')
+
+    monkeypatch.setattr(mouse.session, 'observe_int33_mouse', observe)
+    for method in ('capture_video_frame', 'mouse_move_relative', '_clock_advance_with_hooks',
+                   'mouse_button_down', 'mouse_button_up'):
+        monkeypatch.setattr(mouse.session, method, unexpected)
+    return dict(x=160, y=90, delivery='observed-int33', session_id=mouse.session.session_id,
+                mode_id=3, frame_id=17)
+
+
+@pytest.mark.parametrize('api', ['click', 'click_frame', 'input.mouse.click'])
+@pytest.mark.parametrize('button', ['left', 'right'])
+@pytest.mark.parametrize('phase', ['press', 'release'])
+def test_selected_button_needs_both_counters_before_motion_or_capture(mouse, monkeypatch, api, button, phase):
+    params = _click_sample(mouse, monkeypatch)
+    params['button'] = button
+    mouse.sample['button_edges'][phase][button]['count'] = 0xffff
+    original = mouse.session.input_state()
+    with pytest.raises(ValueError, match='driver edge counters'):
+        if api == 'input.mouse.click':
+            mouse.session.call(api, params)
+        else:
+            getattr(mouse.session, api)(**params)
+    assert len(mouse.observations) == 1 and mouse.session.input_state() == original and not mouse.closed
+
+
+@pytest.mark.parametrize('phase', ['press', 'release'])
+def test_landing_rechecks_selected_button_counters_before_press(mouse, monkeypatch, phase):
+    params = _click_sample(mouse, monkeypatch, at_target=True)
+    mouse.sample['button_edges'][phase]['right']['count'] = 0xffff
+    mouse.sample['button_edges'][phase]['left']['count'] = 0xfffe
+    observe = mouse.session.observe_int33_mouse
+
+    def changed(**kwargs):
+        snapshot = observe(**kwargs)
+        if len(mouse.observations) == 2:
+            snapshot['button_edges'][phase]['left']['count'] = 0xffff
+        return snapshot
+
+    monkeypatch.setattr(mouse.session, 'observe_int33_mouse', changed)
+    with pytest.raises(ValueError, match='driver edge counters'):
+        mouse.session.click(**params)
+    assert len(mouse.observations) == 2
+    current = mouse.session.input_state()
+    assert not current['pending_edges'] and not current['leases'] and not mouse.closed
+
+
+@pytest.mark.parametrize('count', [None, True, -1, 65536, '1', 'missing'])
+def test_unknown_or_invalid_edge_capacity_cannot_activate_mouse(mouse, monkeypatch, count):
+    params = _click_sample(mouse, monkeypatch)
+    if count == 'missing':
+        mouse.sample['button_edges'].pop('release')
+    else:
+        mouse.sample['button_edges']['release']['left']['count'] = count
+    initial = mouse.session.input_state()
+    with pytest.raises(ValueError, match='driver edge counters'):
+        mouse.session.click_frame(**params)
+    assert len(mouse.observations) == 1 and mouse.session.input_state() == initial

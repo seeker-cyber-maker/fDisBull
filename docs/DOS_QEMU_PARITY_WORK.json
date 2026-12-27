@@ -272,6 +272,14 @@
         "FDISBULL_FREEDOS_RUNTIME"
       ]
     },
+    "paired-history-clients": {
+      "extends": [
+        "paired-dos",
+        "native-layers",
+        "frame-dosbox"
+      ],
+      "scope": "Use the same QEMU binary for DOS and layers. Select a DOSBox-X layers build with saved states and register editing, and a frame build with native timelines. Run the supplied DOS programs on both engines."
+    },
     "paired-core-control": {
       "extends": ["paired-dos"],
       "require": {"FDISBULL_REQUIRE_QEMU_CORE_CONTROL": "1"}
@@ -1650,6 +1658,19 @@
       ],
       "scope": "Compare BIOS mode 13h INT33 driver state and guest data against DOSBox-X. Pinned CuteMouse, retained frames, observed physical press and release, coordinate clicks and neutral-input restores. Step over the position query and check the pending guest store before and after fresh QEMU recovery."
     },
+    "coordinate-client-paired": {
+      "environment_profile": "native-workflows",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--require-native",
+        "--maxfail=1",
+        "tests/test_paired_public_coordinate_native.py"
+      ],
+      "scope": "Run all three coordinate commands on the same mode 13h program with stable and layers DOSBox-X references, one reference per run. Compare the guest position and left and right edges. Stop on press, during a hold or on release and account for a pending scheduled release or one explicit release without replay."
+    },
     "snake-mouse-native": {
       "environment_profile": "native-application-mouse",
       "argv": [
@@ -1956,6 +1977,22 @@
       "execution": "not_run_by_this_reconciliation",
       "scope": "Run the listed existing checks; a pass covers only their asserted cases."
     },
+    "histories-paired": {
+      "environment_profile": "paired-history-clients",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--require-native",
+        "--maxfail=1",
+        "tests/test_paired_history_deadline_native.py",
+        "tests/test_paired_cpu_undo_routes_native.py",
+        "tests/test_paired_timeline_routes_native.py",
+        "tests/test_paired_history_experiment_native.py"
+      ],
+      "scope": "Exercise the public JSON and saved script paths on identical COM inputs. Check timeout refusal before movement, full restore and selected undo, held key ownership across timeline rewind and automatic recovery after a failed trial. Compare observed guest data and keep each clock in its own units."
+    },
     "histories-legacy": {
       "environment_profile": "frame-dosbox",
       "argv": [
@@ -1973,6 +2010,18 @@
       ],
       "execution": "not_run_by_this_reconciliation",
       "scope": "Run the listed existing checks; a pass covers only their asserted cases."
+    },
+    "history-script-stop-native": {
+      "environment_profile": "native-layers",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--maxfail=1",
+        "tests/test_qemu_history_script_stop_native.py"
+      ],
+      "scope": "Retain the user breakpoint in the requested final interval. Stop the saved script before its next operation, then explicitly restore the root and finish the guest."
     },
     "workspace-host": {
       "environment_profile": "host",
@@ -3707,10 +3756,11 @@
         "mouse-interaction-native",
         "z-controller-mouse",
         "snake-mouse-native",
-        "snake-mouse-paired"
+        "snake-mouse-paired",
+        "coordinate-client-paired"
       ],
       "remaining_work": [
-        "debug-click, debug-click-frame and input.mouse.click accept the explicit observed-int33 delivery profile with retained session/frame/mode guards, verified small motion packets and observed press/hold/release. Qualify equivalent workflows across additional DOS drivers and video modes.",
+        "Keep explicit observed-int33 delivery and guard the retained session, raster, mode and button counters before motion or a marked capture. Compare further DOS drivers and modes separately.",
         "The original Snake MZ cases compare long movements and actual game reactions with separate driver coordinate mappings. A redraw can require explicit release of a single outstanding lease and a new stream. Extend the observations to other drivers, video layouts and applications. Checkpoints use released input. Held-button restore remains unqualified."
       ],
       "minimum_acceptance": [
@@ -3914,7 +3964,8 @@
         "src/fdisbull/qemu_dos_le_history.py",
         "src/fdisbull/qemu_workspace.py",
         "src/fdisbull/qemu_frame_storage.py",
-        "src/fdisbull/qemu_frame_key_batch.py"
+        "src/fdisbull/qemu_frame_key_batch.py",
+        "src/fdisbull/debug_script.py"
       ],
       "depends_on": [
         "checkpoint-contract",
@@ -3927,10 +3978,12 @@
         "histories-legacy",
         "workspace-history-native",
         "workspace-handles-reference",
-        "workspace-timeline-native"
+        "workspace-timeline-native",
+        "histories-paired",
+        "history-script-stop-native"
       ],
       "remaining_work": [
-        "Run complete branches, rewind, selected undo/freeze/recovery, full/delta retention and baseline/candidate trials on matched source/control/input cases.",
+        "Compare matching full history, selective undo and recovery, retained frames and failed trial recovery through the public clients. Preserve every unexpected stop, including the last requested boundary, before deciding whether to continue.",
         "Full DOS file-aware branches now include comparative trials and renderer and source-raster timelines. Test additional application saves, controls and runtime layouts. CPU deltas and stopped LE captures retain separate identity contracts."
       ],
       "minimum_acceptance": [

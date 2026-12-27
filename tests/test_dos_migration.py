@@ -177,6 +177,40 @@ def test_restore_and_input_witnesses_keep_host_and_guest_checks_separate():
         assert profile['require'][f'FDISBULL_REQUIRE_{flag}'] == '1'
 
 
+def test_history_and_coordinate_witnesses_require_their_actual_guests():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    groups = {item['id']: item for item in plan['work_groups']}
+    profiles = plan['environment_profiles']
+    report = migration_status(details=True)
+    witnesses = {item['id']: set(item['witness_tests']) for item in report['slices']}
+    for group, family, selection, profile, filenames in (
+        ('histories-and-trials', 'histories', 'histories-paired', 'paired-history-clients',
+         ('paired_history_deadline', 'paired_cpu_undo_routes', 'paired_timeline_routes', 'paired_history_experiment')),
+        ('histories-and-trials', 'histories', 'history-script-stop-native', 'native-layers',
+         ('qemu_history_script_stop',)),
+        ('coordinate-mouse', 'clock-media-input', 'coordinate-client-paired', 'native-workflows',
+         ('paired_public_coordinate',)),
+    ):
+        assert selection in groups[group]['existing_test_sets']
+        spec = plan['test_sets'][selection]
+        assert spec['environment_profile'] == profile and '--maxfail=1' in spec['argv']
+        assert ('--require-native' in spec['argv']) == selection.endswith('-paired')
+        for filename in filenames:
+            path = f'tests/test_{filename}_native.py'
+            assert path in witnesses[family] and path in spec['argv']
+    listed = set().union(*witnesses.values())
+    for group in ('coordinate-mouse', 'histories-and-trials'):
+        for name in groups[group]['existing_test_sets']:
+            for node in plan['test_sets'][name]['argv']:
+                if node.startswith('tests/'):
+                    assert node.split('::')[0] in listed
+    assert set(profiles['paired-history-clients']['extends']) == {'paired-dos', 'native-layers', 'frame-dosbox'}
+    assert profiles['native-layers']['require']['FDISBULL_REQUIRE_QEMU_LAYERS'] == '1'
+    assert profiles['frame-dosbox']['require']['FDISBULL_REQUIRE_FRAME_NATIVE'] == '1'
+    assert profiles['native-workflows']['require']['FDISBULL_REQUIRE_QEMU_MOUSE'] == '1'
+    assert report['default_backend'] == 'dosbox' and not report['default_switch_gate']['eligible']
+
+
 def test_unqualified_slices_keep_default_and_fallback_policy_explicit():
     report = migration_status()
     assert report['native_backend'] == 'qemu-dos'

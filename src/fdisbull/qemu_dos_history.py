@@ -13,6 +13,7 @@ from functools import wraps
 import hashlib
 import inspect
 import json
+import re
 import sys
 import time
 import uuid
@@ -165,6 +166,39 @@ def _history_operation(function):
                     serial_channel.operation_deadline = saved['serial_deadline']
             vm.lock.release()
     return invoke
+
+
+def ordinary_dos_history_step(result):
+    """Only a single, unambiguous stopped step can authorize another interval."""
+    if (not isinstance(result, dict) or result.get('outcome') != 'step'
+            or result.get('timed_out') is not False or result.get('hook_hits')
+            or result.get('layer_conflict') or result.get('save_boundary_conflict')
+            or result.get('native_machine_stop') or result.get('coincident_operator_stop')
+            or result.get('breakpoints', []) != []
+            or 'guest_exit' in result or 'guest_tsr' in result):
+        return False
+    state = result.get('session')
+    reason = state.get('stop_reason') if isinstance(state, dict) else None
+    if (not isinstance(reason, dict) or state.get('state') != 'stopped'
+            or reason.get('kind') != 'step' or reason.get('breakpoint_ids') != []
+            or reason.get('classification_complete', True) is not True
+            or any(key in reason for key in ('data_access', 'watched_address', 'watch_access'))):
+        return False
+    if 'native_reply' in reason:
+        reply = reason['native_reply']
+        if not isinstance(reply, str) or not re.match(r'^(?:S05$|T05(?:;|$|thread:))', reply):
+            return False
+        fields = {field.split(':', 1)[0] for field in reply[3:].split(';') if field}
+        if fields & {'watch', 'rwatch', 'awatch', 'swbreak', 'hwbreak'}:
+            return False
+    if 'stop' in result:
+        stop = result['stop']
+        if (not isinstance(stop, dict) or stop.get('trigger') != 'step'
+                or stop.get('native_kind') != 'step' or stop.get('context') != 'machine'):
+            return False
+    process = result.get('process')
+    return process is None or (isinstance(process, dict) and process.get('state') == 'active'
+                               and process.get('termination') is None and not process.get('machine_closed'))
 
 
 class QemuDOSHistoryMixin:
@@ -690,7 +724,9 @@ class QemuDOSHistoryMixin:
                         # retained only as unresolved evidence; never replay it.
                         self.close()
                         raise ValueError('History step returned no inspectable native stop receipt')
-                    if outcome != 'step' and (outcome in ('exited', 'guest_exit', 'guest_tsr')
+                    ordinary = (ordinary_dos_history_step(step_result) if self.HISTORY_FORMAT == FORMAT
+                                else outcome == 'step')
+                    if not ordinary and (outcome in ('exited', 'guest_exit', 'guest_tsr')
                             or self.closed or self.vm is None or self.vm.process.poll() is not None
                             or getattr(self, '_process', {}).get('state') in ('exited', 'session_closed', 'observation_failed')):
                         try:
@@ -700,10 +736,10 @@ class QemuDOSHistoryMixin:
                         except BaseException:
                             self.close()
                             raise
-                    edge = dict(kind='step' if outcome == 'step' else 'stopped',
+                    edge = dict(kind='step' if ordinary else 'stopped',
                                 outcome=outcome, completed_instruction=None,
                                 stop=deepcopy(step_result))
-                    if outcome != 'step':
+                    if not ordinary:
                         try:
                             self._history_pending(manifest, parent['id'], 'stopped-checkpoint',
                                                   receipt=step_result)

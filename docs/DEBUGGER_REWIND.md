@@ -48,7 +48,23 @@ survive closing it, but do not reconnect the emulator or automatically revive
 a rewind cursor. Individual states can still be inspected or restored through
 the existing checkpoint APIs in a separately compatible session.
 
-## Bounds and failure behavior
+## Saved scripts on DOSBox-X and QEMU DOS
+
+Both engines check a referenced `timeout_ms` after resolving it and before
+reducing it to the remaining script budget. History requests accept integers
+from 1 through 600000 ms. A larger value, a Boolean or a null reference fails
+at that operation. Earlier successful steps remain visible. A missing or
+invalid interval never triggers automatic replay.
+
+On [QEMU DOS](DOS_QEMU_MIGRATION.md#native-dos-checkpoint-histories), a
+user breakpoint can stop the last requested step and still yield a full
+checkpoint. Inspect the recorded edge and the script error together. A
+`stopped` edge ends the script even if the number of saved nodes matches
+the requested count. Use a separate explicit rewind to inspect the root or
+resume from an admitted branch. A manual `advance="capture"` names one
+stopped boundary without claiming a step took place.
+
+## Bounds and failure behavior on native DOSBox-X
 
 - Native DOSBox and native save-state support are required. PE64, QEMU machine,
   DOSBox/QEMU transport and static Cortex-M analysis are outside this first scope.

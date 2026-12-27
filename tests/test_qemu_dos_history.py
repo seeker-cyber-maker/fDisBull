@@ -712,3 +712,62 @@ def test_saved_trial_uses_full_workspace_identity_but_an_old_trial_keeps_its_dis
     assert QemuExperimentMixin._qemu_experiment_identity(other, stored=legacy) != legacy
     other._dos_workspace['base_generation']['artifact'] = 'c' * 32
     assert QemuExperimentMixin._qemu_experiment_identity(other, stored=current) != current
+
+
+STEP_CONFLICTS = ('breakpoints', 'signal', 'normalized', 'watched', 'access', 'hook', 'guest-exit')
+
+
+def add_step_conflict(result, cause):
+    reason = result['session']['stop_reason']
+    if cause == 'breakpoints':
+        result['breakpoints'] = [7]
+    elif cause == 'signal':
+        reason['native_reply'] = 'S02'
+    elif cause == 'normalized':
+        result['stop'] = dict(trigger='watchpoint', native_kind='step')
+    elif cause == 'watched':
+        reason['watched_address'] = '0x100'
+    elif cause == 'access':
+        reason['watch_access'] = 'w'
+    elif cause == 'hook':
+        result['hook_hits'] = ['first']
+    elif cause == 'guest-exit':
+        result['process'] = dict(state='exited')
+    else:
+        raise AssertionError(cause)
+
+
+@pytest.mark.parametrize('cause', STEP_CONFLICTS + ('breakpoint', 'timed-out', 'classification', 'save', 'terminal'))
+def test_step_label_cannot_hide_a_competing_stop_in_a_recording_batch(session, cause):
+    session.rewind_start(max_steps=4, max_bytes=65536)
+    step = session.step
+
+    def conflicting_step(**kwargs):
+        result = step(**kwargs)
+        reason = result['session']['stop_reason']
+        if cause in STEP_CONFLICTS:
+            add_step_conflict(result, cause)
+        elif cause == 'breakpoint':
+            reason['breakpoint_ids'] = ['first']
+        elif cause == 'timed-out':
+            result['timed_out'] = True
+        elif cause == 'classification':
+            reason['classification_complete'] = False
+        elif cause == 'save':
+            result['save_boundary_conflict'] = True
+        else:
+            result['process'] = dict(state='exited', machine_closed=True)
+            session._process.update(result['process'])
+        return result
+
+    session.step = conflicting_step
+    record = session.rewind_record(count=2)
+    assert len([call for call in session.calls if call[0] == 'step']) == 1
+    if cause == 'terminal':
+        assert record['recorded_count'] == 0 and record['stop']['process']['machine_closed']
+        assert record['retained_nodes'] == 1
+    else:
+        assert record['recorded_count'] == 1 and record['retained_nodes'] == 2
+        edge = record['records'][0]['edge']
+        assert edge['kind'] == 'stopped' and edge['stop']['outcome'] == 'step'
+        assert edge['completed_instruction'] is None

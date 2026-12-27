@@ -3,7 +3,7 @@ import time
 
 from .debug_errors import DebuggerError
 from .external_files import _file_name
-from .qemu_int33_click import _DEFAULT_BUDGET_NS, _advance_observed
+from .qemu_int33_click import _DEFAULT_BUDGET_NS, _advance_observed, _require_edge_capacity
 from .qemu_int33_mouse_control import _calibrated_counts, _stopped_target, calibrated_packet
 from .qemu_save_stop import safe_stop_enabled
 from .qemu_video_frame import validate_video_frame_parameters
@@ -48,7 +48,7 @@ def validate_coordinate_click_frame(x, y, *, name='click-frame.png', grid_step=8
     validate_step(grid_step)
 
 
-def _preflight(owner, x, y, mode_id, frame_id, session_id, timeout_ms):
+def _preflight(owner, x, y, mode_id, frame_id, session_id, timeout_ms, *, button):
     if safe_stop_enabled(owner):
         raise ValueError('QEMU coordinate click requires the automatic DOS save-stop owner to be inactive')
     stopped, target = _stopped_target(owner, x, y, None, None, timeout_ms)
@@ -59,6 +59,8 @@ def _preflight(owner, x, y, mode_id, frame_id, session_id, timeout_ms):
         _refuse('stale_mode', 'STALE_MODE: Requested QEMU click mode is no longer retained')
     if frame_id is not None and frame_id != raster['frame_id']:
         _refuse('stale_frame', 'STALE_FRAME: Requested QEMU click frame is no longer retained')
+    # Refuse before publishing a marked frame or advancing even one motion packet.
+    _require_edge_capacity(stopped, button)
     return stopped, target, _calibrated_counts(stopped, target)
 
 
@@ -203,7 +205,7 @@ def click(self, x, y, *, delivery=None, button='left', hold_ms=80, mode_id=None,
           frame_id=None, session_id=None, timeout_ms=3000):
     """Reach and verify one coordinate click against an exact retained raster."""
     try:
-        selection = _preflight(self, x, y, mode_id, frame_id, session_id, timeout_ms)
+        selection = _preflight(self, x, y, mode_id, frame_id, session_id, timeout_ms, button=button)
     except DebuggerError as error:
         _before_input_error(error, 'preflight')
         raise
@@ -214,7 +216,7 @@ def click_frame(self, x, y, *, name='click-frame.png', grid_step=8, delivery=Non
                 button='left', hold_ms=80, mode_id=None, frame_id=None, session_id=None, timeout_ms=3000):
     """Capture a marked copy of the exact retained raster before observed input."""
     try:
-        selection = _preflight(self, x, y, mode_id, frame_id, session_id, timeout_ms)
+        selection = _preflight(self, x, y, mode_id, frame_id, session_id, timeout_ms, button=button)
         raster = selection[0]['raster']
         capture = self.capture_video_frame(name[:248] + '.raw.png', stream=raster['stream'],
                                           frame_id=raster['frame_id'], timeout_ms=timeout_ms)

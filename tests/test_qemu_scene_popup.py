@@ -362,3 +362,26 @@ def test_no_dialog_script_rejects_true_initial_object_outcome_before_any_effect(
     with pytest.raises(ValueError):
         o.session.script(script(canary(), dict(o.args, op='scene-click')))
     assert not o.runs and not o.writes and not o.deliveries
+
+
+@pytest.mark.parametrize('case', ['popup-right', 'target-right', 'both-left', 'both-right'])
+@pytest.mark.parametrize('phase', ['press', 'release'])
+def test_script_checks_both_planned_button_counters_before_popup(popup, case, phase):
+    o = popup
+    o.doc['handlers'][0]['action']['button'] = 'right' if case in ('popup-right', 'both-right') else 'left'
+    o.doc['objects'][0]['action']['button'] = 'right' if case in ('target-right', 'both-right') else 'left'
+    replace(o)
+    original = o.session.observe_int33_mouse
+
+    def observe(**kwargs):
+        value = original(**kwargs)
+        for counters in value['button_edges'].values():
+            counters['right'] = dict(count=0, last_position=[0, 0])
+        button = 'left' if case == 'both-left' else 'right'
+        value['button_edges'][phase][button]['count'] = 0xfffe if case.startswith('both') else 0xffff
+        return value
+
+    o.session.observe_int33_mouse = observe
+    with pytest.raises(ValueError, match='room in the driver edge counters'):
+        o.session.script(script(canary(), dict(o.args, op='scene-click')))
+    assert not o.runs and not o.writes and not o.deliveries and not o.edges
