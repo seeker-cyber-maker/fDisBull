@@ -352,6 +352,11 @@ carry over.
 
 ### Keep a live guest while adding Z actions
 
+For a new DOS game, `fdisbull z-starter /private/work/game --kind general` writes an
+`actions.py` with the common verbs: look, click, wait for a screen, save, restore
+and read numbers. Each reply suggests the next request. See the
+[starter harness guide](../src/fdisbull/skills/fdisbull-investigate/references/starter-harness.md).
+
 Use `z-controller` when an investigation needs a growing set of executable
 target actions in one retained Project/DebugSession:
 

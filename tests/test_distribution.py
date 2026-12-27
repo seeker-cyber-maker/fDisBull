@@ -73,6 +73,7 @@ REQUIRED_SOURCE_FILES = (
     "src/fdisbull/skills/fdisbull-investigate/references/scenes.md",
     "src/fdisbull/skills/fdisbull-investigate/references/methodology.md",
     "src/fdisbull/skills/fdisbull-investigate/references/runtime-navigation.md",
+    "src/fdisbull/skills/fdisbull-investigate/references/starter-harness.md",
     "src/fdisbull/skills/fdisbull-investigate/references/proofs.md",
     "src/fdisbull/skills/fdisbull-investigate/references/workflows.md",
     "src/fdisbull/skills/fdisbull-investigate/references/analysis-approach.md",
