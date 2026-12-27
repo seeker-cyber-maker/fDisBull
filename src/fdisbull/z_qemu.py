@@ -4,7 +4,7 @@
 READS = frozenset({'session.status', 'agent.capabilities', 'state.get_registers', 'execution.timing',
                    'input.keyboard.state', 'breakpoints.list', 'memory.read'})
 _LAUNCH = ('dos_boot_image', 'dos_mcopy', 'dos_startup_batch', 'dos_arguments', 'dos_directory',
-           'freedos_runtime', 'qemu_firmware', 'qemu_transport', 'qemu_clock', 'qemu_checkpoint_tool',
+           'freedos_runtime', 'qemu_firmware', 'qemu_transport', 'qemu_clock', 'qemu_retrace', 'qemu_checkpoint_tool',
            'boot_timeout_ms')
 
 
@@ -17,6 +17,8 @@ def add_options(command):
     group.add_argument('--dos-directory', help='Private DOS workspace for a directory launch')
     group.add_argument('--freedos-runtime', help='Prepared FreeDOS component for a directory launch')
     group.add_argument('--qemu-firmware', help='Firmware directory for the selected QEMU')
+    group.add_argument('--qemu-retrace', choices=['standard', 'precise'],
+                       help='Select precise retrace for opt-in observed INT 33h clicks')
     group.add_argument('--qemu-clock', choices=['virtual'], help='Use QEMU virtual time for run and input')
     group.add_argument('--qemu-transport', choices=['pipe', 'unix'], help='QEMU control transport, default pipe')
     group.add_argument('--qemu-checkpoint-tool', help='Matching qemu-img for private disk checkpoints')
@@ -38,10 +40,13 @@ def launch_options(args):
 
 def unavailable(session):
     from .qemu_dos_checkpoint_rpc import available as checkpoint_available
+    from .z_qemu_mouse import available as mouse_available
 
-    disabled = {'session-click', 'serializer-candidates', 'serializer-discovery', 'invoke-native',
+    disabled = {'serializer-candidates', 'serializer-discovery', 'invoke-native',
                 'capture-native-call', 'invoke-captured-call', 'native-capture-watch', 'sample-contexts'}
     caps = session.capabilities
+    if not mouse_available(session):
+        disabled.add('session-click')
     if not checkpoint_available(session):
         disabled.update(('session-save', 'session-restore'))
     if not caps.get('virtual_clock_budget'):
@@ -59,6 +64,12 @@ def describe(listing):
     if 'run' in builtins:
         builtins['run'] = ('Advance 1..60000 virtual milliseconds with one timer. '
                            'fast_forward is recorded only. Earlier and competing stops stay visible.')
+    if 'session-click' in builtins:
+        builtins['session-click'] = ('Pass delivery=observed-int33 to run motion, press, hold and release '
+                                     'against the retained mode 13h raster. Inspect incomplete clicks.')
+        signature = listing['builtin_parameters']['session-click']
+        signature['required'].append('delivery')
+        signature['optional']['timeout_ms'] = 3000
     if 'session-save' in builtins:
         builtins['session-save'] = 'Save the stopped process, private disk and guest controls in this project'
         builtins['session-restore'] = ('Replace the guest from a verified slot. '
@@ -176,12 +187,18 @@ def run(session, *, guest_ms, timeout_ms, fast_forward, stop_on_hook):
     return result
 
 
-def release(session, *, key, modifiers=()):
+def release(ctx, *, key=None, modifiers=(), button=None):
     """Resolve exactly the interrupted chord named by the operator, without running."""
     from .qemu_input import _key
     from .qemu_keyboard_press import validate_keyboard_press_parameters
 
+    if button is not None:
+        if key is not None or modifiers:
+            raise ValueError('Choose one interrupted keyboard chord or mouse button')
+        from .z_qemu_mouse import release_button
+        return release_button(ctx, button)
     validate_keyboard_press_parameters(key, modifiers=modifiers)
+    session = ctx.d
     vm = session.vm
     if not vm.lock.acquire(timeout=5):
         raise TimeoutError('QEMU machine is busy')
@@ -257,7 +274,7 @@ class Plan:
                 raise ValueError('QEMU run is too short to finish the scheduled key release')
             self.pending = False
             self.minimum_ns = 0
-        elif verb in ('session-press', 'session-save', 'session-restore'):
+        elif verb in ('session-press', 'session-save', 'session-restore', 'session-click'):
             if self.pending:
                 raise ValueError('A QEMU key is pending. Advance the guest before ' + verb)
             if verb == 'session-press':

@@ -348,16 +348,25 @@ class ZContext:
                 'queued_guest_ms', 'pending_input_events')
         return {k: result[k] for k in keys if k in result}
 
-    def _check_click(self, x, y, cell_grid, *, button='left', hold_ms=80, placement='center'):
+    def _check_click(self, x, y, cell_grid, *, button='left', hold_ms=80, placement='center', **options):
+        if self._session_backend() == 'qemu-dos':
+            from .z_qemu_mouse import check_click
+            check_click(x, y, cell_grid, button=button, hold_ms=hold_ms, placement=placement, **options)
+            return
+        if options:
+            raise ValueError('Unexpected session-click options')
         from .screenshot_grid import validate_frame_click
         if cell_grid is None:
             raise ValueError('session-click requires a cell_grid')
         validate_frame_click(x, y, backend=self._session_backend(), cell_grid=cell_grid,
                              button=button, hold_ms=hold_ms, placement=placement)
 
-    def session_click(self, x, y, cell_grid, *, button='left', hold_ms=80, placement='center'):
-        """Measure this guest's screen and submit one click without running it."""
-        self._check_click(x, y, cell_grid, button=button, hold_ms=hold_ms, placement=placement)
+    def session_click(self, x, y, cell_grid, *, button='left', hold_ms=80, placement='center', **options):
+        """Only the explicit observed INT 33h delivery runs QEMU during the click."""
+        if self._session_backend() == 'qemu-dos':
+            from .z_qemu_mouse import click
+            return click(self, x, y, cell_grid, button=button, hold_ms=hold_ms, placement=placement, **options)
+        self._check_click(x, y, cell_grid, button=button, hold_ms=hold_ms, placement=placement, **options)
         shot = self._capture_frame(f'click-{time.monotonic_ns()}.png', stationary=True, check_owner=True)
         if (not isinstance(shot.get('artifact'), str) or not shot['artifact']
                 or not isinstance(shot.get('sha256'), str) or not re.fullmatch(r'[0-9a-f]{64}', shot['sha256'])
@@ -1065,11 +1074,15 @@ class ZController:
         self.close()
 
     def _builtins(self):
-        if self.ctx._session_backend() == 'qemu-dos':
-            return {**BUILTINS, 'session-release': (
-                'Resolve an interrupted QEMU press by key and modifiers. Queue only owed releases. '
-                'Issue directly after checking session-keyboard, then run separately.')}
-        return BUILTINS
+        if self.ctx._session_backend() != 'qemu-dos':
+            return BUILTINS
+        from .z_qemu_mouse import available
+        result = {**BUILTINS, 'session-release': (
+            'After an interruption specify the key and modifiers or the held mouse button. '
+            'Queue only owed releases and run separately.')}
+        if available(self.ctx.d):
+            result['session-raster'] = 'Start, advance, observe or stop a VGA source stream. Advance runs the guest.'
+        return result
 
     def _unavailable_builtins(self):
         if self.ctx._session_backend() == 'qemu-dos':
@@ -1111,8 +1124,8 @@ class ZController:
 
     def _validate_session_step(self, step, *, actions=None):
         verb, params = step['verb'], step.get('params', {})
-        if self.ctx._session_backend() == 'qemu-dos' and verb == 'session-release':
-            raise ValueError('session-release requires an explicit request after inspecting a stop')
+        if self.ctx._session_backend() == 'qemu-dos' and verb in ('session-release', 'session-raster'):
+            raise ValueError(f'{verb} requires an explicit controller request')
         if self.ctx._session_backend() == 'qemu-dos' and verb == 'call':
             from .z_qemu import check_read
             check_read(**params)
@@ -1288,6 +1301,9 @@ class ZController:
         if self.ctx._session_backend() == 'qemu-dos':
             from .z_qemu import release
             handlers['session-release'] = release
+            if 'session-raster' in self._builtins():
+                from .z_qemu_mouse import raster
+                handlers['session-raster'] = raster
         result = {name: _parameter_contract(handler, skip=('ctx', 'read_bytes', 'session'))
                   for name, handler in handlers.items()}
         for verb in ('serializer-discovery', 'serializer-candidates', 'record-frontier'):
@@ -1391,7 +1407,10 @@ class ZController:
         self._require_available(verb)
         if verb == 'session-release' and self.ctx._session_backend() == 'qemu-dos':
             from .z_qemu import release
-            return release(self.ctx.d, **params)
+            return release(self.ctx, **params)
+        if verb == 'session-raster' and verb in self._builtins():
+            from .z_qemu_mouse import raster
+            return raster(self.ctx.d, **params)
         if verb in _SESSION_VERBS or verb in ('call', 'run', 'frame', 'expect-frame'):
             return getattr(self.ctx, verb.replace('-', '_'))(**params)
         if verb in ('serializer-candidates', 'record-rows'):

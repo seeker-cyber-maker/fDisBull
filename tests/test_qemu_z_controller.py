@@ -78,10 +78,59 @@ def test_controller_release_is_explicit_and_not_a_recipe_step(owner):
     ctl, session = owner
     listing = success(ctl, 'list')
     assert 'session-release' in listing['builtins']
-    assert listing['builtin_parameters']['session-release']['required'] == ['key']
+    assert set(listing['builtin_parameters']['session-release']['optional']) == {'key', 'modifiers', 'button'}
     steps = [op('session-press', key='a'), op('session-release', key='a')]
     assert not request(ctl, 'capture-action', name='drop', steps=steps, execute=True)['ok']
     assert not session.calls and not ctl.recipes_path.exists()
+
+
+@pytest.mark.parametrize('change', [
+    {'delivery': None}, {'delivery': 'queued'}, {'button': 'middle'}, {'timeout_ms': True},
+    {'hold_ms': 0}, {'x': 320}, {'cell_grid': [3, 2]}, {'placement': 'dosbox'},
+])
+def test_mouse_recipes_need_explicit_valid_delivery_before_earlier_input(owner, change):
+    ctl, session = owner
+    session.capabilities.update(scene_click=True, video_frame_control=True)
+    params = dict(x=1, y=1, cell_grid=[320, 200], delivery='observed-int33')
+    params.update(change)
+    invalid = [op('session-press', key='a'), op('run', guest_ms=400), op('session-click', **params)]
+    result = request(ctl, 'capture-action', name='invalid', steps=invalid, execute=True)
+    assert not result['ok'] and not session.calls
+    assert not ctl.recipes_path.exists()
+
+
+@pytest.mark.parametrize('fault', [None, 'target', 'session', 'frame', 'hold', 'release', 'replacement'])
+def test_controller_mouse_completion_needs_a_bound_frame_and_two_observed_edges(owner, fault):
+    ctl, session = owner
+    session.capabilities.update(scene_click=True, video_frame_control=True)
+    listing = success(ctl, 'list')
+    assert 'delivery' in listing['builtin_parameters']['session-click']['required']
+
+    def capture(x, y, **params):
+        session.calls.append((x, y, params['delivery']))
+        if fault == 'replacement':
+            session.vm = SimpleNamespace(qmp_commands=set())
+        metadata = dict(width=320, height=200, frame_id=9 if fault == 'frame' else 8,
+                        mode_id=2, session_id='older' if fault == 'session' else 'raster-owner')
+        return dict(run=session.run_id, delivery='observed-int33', complete=True, outcome='completed',
+                    next_action=None, x=x, y=y, effect='press_and_release_observed',
+                    mode_id=2, frame_id=8, frame_phase='before_observed_input',
+                    source=dict(session_id='raster-owner', frame_id=8, mode_id=2),
+                    frame=dict(artifact='picture', name=params['name'], sha256='0' * 64, metadata=metadata),
+                    target=[2 * x, y], target_landing=dict(position=[0, 0] if fault == 'target' else [2 * x, y]),
+                    click=dict(verified_hold_ns=1 if fault == 'hold' else 80_000_000, button='left',
+                               press=dict(observed_edge_at_target=True),
+                               release=dict(observed_edge_at_target=fault != 'release')))
+
+    session.click_frame = capture
+    result = request(ctl, 'session-click', x=3, y=2, cell_grid=[40, 25], delivery='observed-int33')
+    assert session.calls == [(28, 20, 'observed-int33')]
+    assert result['ok'] is (fault is None)
+    if fault:
+        assert 'unconfirmed_click' in result
+    else:
+        assert result['result']['position'] == [56, 20]
+        assert result['result']['click']['guest_consumed'] is None
 
 
 def test_controller_plan_keeps_game_and_reference_selection_separate():

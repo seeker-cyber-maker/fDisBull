@@ -195,8 +195,9 @@ restores the initial board.
   a new session ID. The project run stays the same. Host files and
   Python action state are left alone. Reacquire live observations.
 - `list` describes the supported read calls and unavailable verbs.
-  Coordinate clicks, native calls and serializer operations require
-  separate support. A local action module runs as trusted Python.
+  Coordinate clicks require the separate profile below. Native calls
+  and serializer operations remain unavailable on this backend.
+  A local action module runs as trusted Python.
 
 The `z-controller-native` selection checks a reloaded ATTT action, the
 Snake MZ in a nested directory, interruption during a queued task, and
@@ -204,6 +205,49 @@ a DOS exit. The `z-controller-paired` selection shares the same BANDS
 recipe between DOSBox-X and QEMU. Each engine produces and restores its
 own checkpoint. The test compares both saved 320×200 frames in six-bit
 RGB and checks the guest's stored character and input count.
+
+### Click a DOS source frame
+
+For a mode 13h game, supply a prepared floppy that loads the supported
+CuteMouse 2.1b4 driver and add `--qemu-retrace precise` to the QEMU
+controller command. Check `list` for the available controls. The driver,
+current clip range, and VGA configuration are checked in the live guest.
+Other controller profiles keep their existing click behavior.
+
+After the guest has reached graphics mode, request a fresh source frame.
+`start` arms observation, `advance` runs the guest, and `observe` reads
+the stopped result. Check `advance_completed` and a 320×200 frame before
+issuing the last request. The example selects Snake's single-step control.
+
+```jsonl
+{"verb":"session-raster","params":{"op":"start"}}
+{"verb":"session-raster","params":{"op":"advance"}}
+{"verb":"session-raster","params":{"op":"observe"}}
+{"verb":"session-click","params":{"cell_grid":[320,200],"x":144,"y":152,"delivery":"observed-int33","button":"left","hold_ms":120,"timeout_ms":30000}}
+```
+
+`session-click` with this explicit delivery mode runs the guest during
+motion, press, hold and release. It retains a marked copy of the exact
+pre-click frame. Use center placement and a grid that divides the source
+raster into whole cells. The selected driver reports two horizontal
+units per source pixel. Check the game's response separately.
+
+A redraw can invalidate the source frame during a successful guest
+action. In that case the controller reports `unconfirmed_click` and
+stops the recipe. Inspect its `next_action`. Only for
+`release_owned_button`, request the matching button release once.
+
+```jsonl
+{"verb":"session-release","params":{"button":"left"}}
+{"verb":"run","params":{"guest_ms":300}}
+```
+
+A release queues the button-up edge. It never sends another press.
+Read the guest state after the run and use a fresh source stream if the
+previous one was invalidated. Use
+`{"verb":"session-raster","params":{"op":"stop"}}` to stop an active
+stream. See [the redraw check](DOS_QEMU_TIMING.md#recover-after-an-application-redraw)
+for the separate driver and Snake observations.
 
 ## Restart the installed client
 
