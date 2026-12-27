@@ -1874,7 +1874,7 @@
         "tests/test_qemu_jemmex_native.py",
         "tests/test_qemu_jemmex_paired.py"
       ],
-      "native_route": "debug-dos-process / QemuDOSProcessSession.dos_process_info; verified parent return and observed retained MCB/IVT state, including fresh interpreter re-entry before the retained handler. Optional include_children reports a bounded real-mode snapshot of self-owned direct PSP links, without inferring the running child from DS. The explicit jemmex-freedos profile binds one FreeDOS and JemmEx NORAM configuration for V86 application launch, resident returns, read-only stopped inspection and owned machine recovery. No active source binding or QPI is inferred."
+      "native_route": "debug-dos-process / QemuDOSProcessSession.dos_process_info; verified parent return and observed retained MCB/IVT state, including fresh interpreter re-entry before INT 60h and inside the retained handler immediately before IRET. Optional include_children reports a bounded real-mode snapshot of self-owned direct PSP links, without inferring the running child from DS. The explicit jemmex-freedos profile binds one FreeDOS and JemmEx NORAM configuration for V86 application launch, resident returns, read-only stopped inspection and owned machine recovery. No active source binding or QPI is inferred."
     },
     {
       "id": "remote-tool-consumers",

@@ -1695,7 +1695,7 @@
     "checkpoint-tsr-paired": {
       "environment_profile": "paired-dos-checkpoint-tsr",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_paired_tsr_checkpoint_native.py"],
-      "scope": "Capture the selected parent before INT 60h following a resident child. Compare the handler, allocation, parent exit and fresh-owner cleanup for AH=31h and INT 27h."
+      "scope": "Capture the selected parent before INT 60h and inside its resident child's handler immediately before IRET. Verify the live parent stack and flags, vector, child allocation, return marker, parent exit and fresh-owner cleanup for AH=31h and INT 27h."
     },
     "checkpoint-client-paired": {
       "environment_profile": "paired-dos",
@@ -3295,7 +3295,7 @@
         "protected-mode-legacy"
       ],
       "remaining_work": [
-        "Extend paired relocation, PSP and MCB checks beyond the authored large MZ. Extend the nested EXEC and resident-child comparisons beyond the pre-handler restore cases for AH=31h and INT 27h. Complete SYS and protected-source observations and distinguish source bytes from allocation and task lifetime.",
+        "Extend paired relocation, PSP and MCB checks beyond the authored large MZ. Extend nested EXEC and resident-child comparisons beyond the two INT 60h stops before dispatch and immediately before IRET for AH=31h and INT 27h. Complete SYS and protected-source observations and distinguish source bytes from allocation and task lifetime.",
         "Extend the separate private QEMM and DESQview campaigns beyond their declared disk, program and stopped boundaries. FDBTASK1 and authored protected-mode witnesses remain separate."
       ],
       "minimum_acceptance": [
@@ -4247,7 +4247,7 @@
         "docs/DOS_QEMU_HANDOFF.md#paired-dos-lifecycle-and-fallback-rehearsal-2026-11-23"
       ],
       "missing_checks": [
-        "The paired native batch covers normal/high-load MZ relocation, PSP/MCB, nested EXEC/TSR, and an authored CONFIG.SYS character driver with real raw input. Direct JSON and saved scripts now cover a nonresident nested child, a callable AH=31h resident child and a callable INT27h child at the selected parent's return, including child status, handler result where applicable and parent exit. Vector, handler and MCB observations remain in paired direct Python because DOSBox public debug-memory is source-mapped rather than an arbitrary raw-memory read. The two resident cases also compare the retained interrupt handler after reopening a checkpoint in a fresh interpreter on each backend. Complete the broader core, source, trace and layer group obligations before campaign qualification."
+        "The paired native batch covers normal/high-load MZ relocation, PSP/MCB, nested EXEC/TSR, and an authored CONFIG.SYS character driver with real raw input. Direct JSON and saved scripts now cover a nonresident nested child, a callable AH=31h resident child and a callable INT27h child at the selected parent's return, including child status, handler result where applicable and parent exit. Vector, handler and MCB observations remain in paired direct Python because DOSBox public debug-memory is source-mapped rather than an arbitrary raw-memory read. Both forms of residency also compare the interrupt vector and handler on each backend after reopening a checkpoint in a fresh interpreter. Saving inside the handler checks its pending return frame, restored stack and flags, and the parent marker on both sides of IRET. Complete the broader core, source, trace and layer group obligations before campaign qualification."
       ],
       "accept": [
         "Original COM and MZ enter with independently verified bytes/registers, complete child/parent/TSR outcomes, source isolation and cleanup.",

@@ -1,7 +1,8 @@
 """A resident EXEC child remains callable on reopening its parent's checkpoint.
 
-Each engine owns its save format. The two continuations start immediately
-before INT 60h, once from the original stop and once in a fresh interpreter.
+Each engine owns its save format. Save just before INT 60h or inside its
+resident handler just before IRET. Resume each cut in the original guest
+and in a fresh interpreter.
 """
 import hashlib
 import json
@@ -43,16 +44,37 @@ def tsr_runtime(request):
     return runtime
 
 
-def _observe(debug, qemu, psp, symbols, resident, *, called):
+def _stop_at_iret(debug, qemu, child, resident):
+    # This address belongs to the resident child, outside PARENT.COM.
+    assert resident["handler"] == bytes.fromhex("b85b6acf")
+    ip = resident["handler_ip"] + 3
+    if qemu:
+        point = debug.breakpoint(16 * child + ip)
+    else:
+        address = dict(space="segmented", segment=f"0x{child:04X}", offset=f"0x{ip:08X}")
+        point = debug.call("breakpoints.create", dict(kind="execution", once=False, address=address))
+    result = debug.run(timeout_ms=5000, **({} if qemu else {"fast_forward": True}))
+    assert result["outcome"] == "breakpoint" and not result["timed_out"], result
+    assert result["stop"]["trigger"] == "breakpoint" and "guest_exit" not in result["stop"]
+    stop = result["session"]["stop_reason"]
+    assert "guest_exit" not in stop
+    if qemu:
+        assert result["breakpoints"] == [point["breakpoint_id"]]
+    else:
+        assert stop["breakpoint_id"] == point["breakpoint_id"]
+    removed = debug.delete_breakpoint(point["breakpoint_id"])
+    assert removed["deleted"] is True
+
+
+def _observe(debug, qemu, psp, symbols, resident, *, called, in_handler=False):
     """Independently follow the IVT to the child's PSP, MCB and handler."""
     def read(address, length):
         return _memory_bytes(debug, address, length, qemu=qemu)
 
     regs = debug.registers()
-    ip = symbols["after_child_ip" if called else "before_handler_ip"]
-    assert (_word(regs, "cs"), _word(regs, "ds"), _ip(regs)) == (psp, psp, ip)
+    assert _word(regs, "ds") == psp
     ax = _word(regs, "ax", "eax", "rax")
-    assert ax == (0x6a5b if called else 0x1234)
+    assert ax == (0x6a5b if called or in_handler else 0x1234)
     assert read(psp * 16 + symbols["before_handler_ip"], 2) == b"\xcd\x60"
     marker = read(psp * 16 + symbols["marker_ip"], 2)
     assert marker == (b"\xef\xbe" if called else bytes(2))
@@ -77,12 +99,37 @@ def _observe(debug, qemu, psp, symbols, resident, *, called):
     assert offset + len(resident["handler"]) <= 16 * paragraphs
     handler = read(16 * child + offset, len(resident["handler"]))
     assert handler == resident["handler"]
-    return dict(parent_psp=psp, child_psp=child, child_status=status.hex(), ax=ax, marker=marker.hex(),
-                vector=vector.hex(), mcb=mcb.hex(), handler_sha256=hashlib.sha256(handler).hexdigest())
+    observed = dict(parent_psp=psp, child_psp=child, child_status=status.hex(), ax=ax,
+                    marker=marker.hex(), vector=vector.hex(), mcb=mcb.hex(),
+                    handler_sha256=hashlib.sha256(handler).hexdigest())
+    if in_handler:
+        assert not called and (_word(regs, "cs"), _ip(regs)) == (child, offset + 3)
+        assert handler[3:] == b"\xcf" and _word(regs, "ss") == psp
+        sp = _word(regs, "sp", "esp", "rsp")
+        assert sp == 0x800 - 6  # The parent sets SP to 0800h before EXEC.
+        ip, cs, flags = struct.unpack("<HHH", read(psp * 16 + sp, 6))
+        assert (ip, cs) == (symbols["before_handler_ip"] + 2, psp)
+        # INT clears TF and IF. MOV AX in the handler does not change FLAGS.
+        assert _word(regs, "flags", "eflags", "rflags") == (flags & ~0x300)
+        observed["frame"] = dict(ip=ip, cs=cs, flags=flags, ss=psp, sp=sp)
+    else:
+        ip = symbols["after_child_ip" if called else "before_handler_ip"]
+        assert (_word(regs, "cs"), _ip(regs)) == (psp, ip)
+    return observed
 
 
 def _finish(debug, qemu, expected, symbols, resident):
     psp = expected["parent_psp"]
+    if "frame" in expected:
+        expected = expected.copy()
+        frame = expected.pop("frame")
+        # Stop at IRET's destination before the parent can write its marker.
+        regs = _barrier(debug, qemu, psp, frame["ip"])
+        assert (_word(regs, "ds"), _word(regs, "ss")) == (psp, frame["ss"])
+        assert _word(regs, "sp", "esp", "rsp") == frame["sp"] + 6
+        assert _word(regs, "flags", "eflags", "rflags") == frame["flags"]
+        assert _word(regs, "ax", "eax", "rax") == 0x6a5b
+        assert _memory_bytes(debug, psp * 16 + symbols["marker_ip"], 2, qemu=qemu) == bytes(2)
     _barrier(debug, qemu, psp, symbols["after_child_ip"])
     observed = _observe(debug, qemu, psp, symbols, resident, called=True)
     assert observed == dict(expected, ax=0x6a5b, marker="efbe")
@@ -102,7 +149,7 @@ def _finish(debug, qemu, expected, symbols, resident):
                 parent_exit=exit_code, parent_psp=psp)
 
 
-def _capture(database, game, runtime, disk, backend, symbols, resident):
+def _capture(database, game, runtime, disk, backend, symbols, resident, *, in_handler):
     qemu = backend == "qemu"
     with Project.create(database, game / "PARENT.COM", image="com") as project:
         project.analyze(max_instructions=128)
@@ -112,10 +159,18 @@ def _capture(database, game, runtime, disk, backend, symbols, resident):
             psp = _word(entry, "ds")
             assert _word(entry, "cs") == psp and _ip(entry) == 0x100
             original = _memory_bytes(debug, resident["interrupt"] * 4, 4, qemu=qemu)
-            _barrier(debug, qemu, psp, symbols["before_handler_ip"])
+            before = _barrier(debug, qemu, psp, symbols["before_handler_ip"])
             observed = _observe(debug, qemu, psp, symbols, resident, called=False)
             assert observed["vector"] != original.hex()
-            saved = debug.save_state("pre-handler.sav")
+            if in_handler:
+                _stop_at_iret(debug, qemu, observed["child_psp"], resident)
+                stopped = _observe(debug, qemu, psp, symbols, resident, called=False, in_handler=True)
+                frame = dict(ip=_ip(before) + 2, cs=_word(before, "cs"),
+                             flags=_word(before, "flags", "eflags", "rflags"), ss=_word(before, "ss"),
+                             sp=_word(before, "sp", "esp", "rsp") - 6)
+                assert stopped == dict(observed, ax=0x6a5b, frame=frame)
+                observed = stopped
+            saved = debug.save_state("pre-iret.sav" if in_handler else "pre-handler.sav")
             info = project.debug_state_info(saved["artifact"])
             assert info["sha256"] == saved["sha256"]
             if qemu:
@@ -125,7 +180,7 @@ def _capture(database, game, runtime, disk, backend, symbols, resident):
                 assert info["metadata"]["format"] == "dosbox-x-native"
                 assert info["metadata"]["dos_process_identity"] == dict(psp=psp, sha256=saved["sha256"])
                 epoch = None
-            assert _observe(debug, qemu, psp, symbols, resident, called=False) == observed
+            assert _observe(debug, qemu, psp, symbols, resident, called=False, in_handler=in_handler) == observed
             outcome = _finish(debug, qemu, observed, symbols, resident)
             run = debug.run_id
     assert owner.poll() == 0
@@ -158,7 +213,8 @@ def _restore(control):
             else:
                 assert owner is fresh and loaded["dos_process_identity_bound"] is True
             psp = saved["observed"]["parent_psp"]
-            observed = _observe(debug, qemu, psp, symbols, resident, called=False)
+            observed = _observe(debug, qemu, psp, symbols, resident, called=False,
+                                in_handler="frame" in saved["observed"])
             assert observed == saved["observed"]
             outcome = _finish(debug, qemu, observed, symbols, resident)
             assert outcome == saved["outcome"]
@@ -169,6 +225,15 @@ def _restore(control):
 
 @pytest.mark.parametrize("interrupt27", [False, True], ids=["ah31", "int27"])
 def test_paired_nested_tsr_cold_restore(tmp_path, tsr_runtime, interrupt27, record_property):
+    _exercise(tmp_path, tsr_runtime, interrupt27, record_property, in_handler=False)
+
+
+@pytest.mark.parametrize("interrupt27", [False, True], ids=["ah31", "int27"])
+def test_paired_nested_tsr_handler_cold_restore(tmp_path, tsr_runtime, interrupt27, record_property):
+    _exercise(tmp_path, tsr_runtime, interrupt27, record_property, in_handler=True)
+
+
+def _exercise(tmp_path, tsr_runtime, interrupt27, record_property, *, in_handler):
     runtime = tsr_runtime
     parent, symbols = nested_exec(tmp_path, runtime["nasm"], resident=True, checkpoint=True)
     child, resident = resident_com(interrupt27=interrupt27)
@@ -181,13 +246,15 @@ def test_paired_nested_tsr_cold_restore(tmp_path, tsr_runtime, interrupt27, reco
     record_property("parent_sha256", hashlib.sha256(parent).hexdigest())
     record_property("resident_sha256", hashlib.sha256(child).hexdigest())
     record_property("before_handler_ip", hex(symbols["before_handler_ip"]))
+    record_property("checkpoint_site", "resident-before-iret" if in_handler else "parent-before-int60")
     for backend in ("dosbox", "qemu"):
         game = tmp_path / backend
         game.mkdir()
         (game / "PARENT.COM").write_bytes(parent)
         (game / "RESIDENT.COM").write_bytes(child)
         database = tmp_path / (backend + ".fdb")
-        saved = _capture(database, game, runtime, disk["image"], backend, symbols, resident)
+        saved = _capture(database, game, runtime, disk["image"], backend, symbols, resident,
+                         in_handler=in_handler)
         record_property(backend + "_checkpoint_sha256", saved["sha256"])
         record_property(backend + "_original", json.dumps(dict(
             observed=saved["observed"], outcome=saved["outcome"]), sort_keys=True))

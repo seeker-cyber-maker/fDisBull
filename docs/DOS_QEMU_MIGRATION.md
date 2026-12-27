@@ -1441,11 +1441,13 @@ DOSBox-X build with saved process identity support.
   engines must restore the child, consume one key, report its return to the
   original parent and then report the parent's own exit.
 - `checkpoint-tsr-paired` runs a child through EXEC. The child stays resident
-  via AH=31h or INT 27h. The parent waits at the INT 60h instruction before
-  calling the handler. Each continuation checks the child's interrupt
-  vector, handler bytes, PSP and memory allocation. The returned AX is
-  6A5Bh, the marker becomes BEEFh and the selected parent exits 17. The
-  low byte of the INT 27h termination status is unspecified.
+  via AH=31h or INT 27h. One save stops the parent at INT 60h. A
+  separate save stops the resident child at IRET. Each continuation checks
+  the child's vector, handler bytes, PSP and memory allocation. Inside the
+  handler the parent's stack holds the pending return IP, CS and FLAGS.
+  IRET must restore the stack and flags before the parent changes its
+  marker. AX returns as 6A5Bh, the marker becomes BEEFh and the selected
+  parent exits 17. The low byte of the INT 27h status is unspecified.
 
 These observations cover the two authored programs with the tested stable
 and layers builds. They do not establish interchangeability of the saves or
