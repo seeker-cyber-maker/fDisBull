@@ -440,7 +440,17 @@ def _snake_poll_route(debug, *, qemu):
         assert _snake_queue(debug, qemu=qemu) == raw and count() == 2 * i
         park(0x36e)
         assert _snake_queue(debug, qemu=qemu) == raw
-        park(0x370)
+        if qemu:
+            reply = debug.call('execution.step', {'mode': 'over'})
+            assert reply['step_over_completed'] and reply['outcome'] == 'breakpoint'
+            assert _ip(reply['registers']) == 0x370 and _word(reply['registers'], 'eax', 'rax') == scan << 8
+            result = reply['native_result']
+            assert result['model'] == 'real16-dos-int16-read-v1' and result['control']['released']
+            assert result['before']['interrupt']['keyboard']['front_word'] == raw[2]
+            assert result['after']['keyboard'] == dict(head=raw[1], tail=raw[1], front_word=None,
+                legacy_ax=None, consumed_word=raw[2], returned_ax=scan << 8)
+        else:
+            park(0x370)
         assert _word(debug.registers(), 'eax', 'rax') == scan << 8
         assert _snake_queue(debug, qemu=qemu) == (raw[1], raw[1], None)
         park(0x41d)

@@ -687,7 +687,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 self.capabilities['execution_step_rpc_modes'] = ['into']
             else:
                 from .qemu_step_over import (
-                    CLOCK_MODEL, KEYBOARD_MODEL, MOUSE_MODEL, VIDEO_MODEL,
+                    CLOCK_MODEL, KEYBOARD_MODEL, KEYBOARD_READ_MODEL, MOUSE_MODEL, VIDEO_MODEL,
                     clock_read_profile, keyboard_status_profile,
                 )
                 if clock_read_profile(self._vectors_before):
@@ -695,7 +695,9 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                         clock_interrupt_step_over_scope='mapped real16 INT 1Ah AH=00h at F000:FE6E, stable ticks, zero or one pending midnight')
                 if keyboard_status_profile(self._vectors_before):
                     self.capabilities.update(keyboard_interrupt_step_over=KEYBOARD_MODEL,
-                        keyboard_interrupt_step_over_scope='mapped real16 INT 16h AH=01h at F000:E82E, empty BIOS queue, printable front key or arrow')
+                        keyboard_interrupt_step_over_scope='mapped real16 INT 16h AH=01h at F000:E82E, empty BIOS queue, printable front key or arrow',
+                        keyboard_read_step_over=KEYBOARD_READ_MODEL,
+                        keyboard_read_step_over_scope='mapped real16 INT 16h AH=00h at F000:E82E, exactly one queued printable key or arrow')
                 if vm.machine_configuration.get('boot_device') == 'floppy':
                     self.capabilities.update(mouse_interrupt_step_over=MOUSE_MODEL,
                         mouse_interrupt_step_over_scope='mapped real16 INT 33h AX=0003h, pinned CuteMouse in mode 13h')

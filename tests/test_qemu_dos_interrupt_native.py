@@ -103,6 +103,20 @@ def test_keyboard_bios_stop_and_reopened_buffer(tmp_path, video_runtime, record_
             assert not (_word(result["registers"], "flags", "eflags", "rflags") & 0x40)
             assert result["native_result"]["after"]["keyboard"]["front_word"] == 0x256b
             assert session.memory(base + 0x170, length=4)["hex"] == "ffffffff"
+            point = session.breakpoint(base + 0x127)["breakpoint_id"]
+            assert session.run(timeout_ms=10000)["breakpoints"] == [point]
+            session.delete_breakpoint(point)
+            assert session.memory(base + 0x170, length=4)["hex"] == "6b25ffff"
+            script = {"format": "fdisbull-script-1", "backend": "qemu-dos",
+                      "steps": [{"op": "step", "mode": "over"}]}
+            saved = project.debug_save_script("consume.json", script)
+            report = session.script(script_id=saved["script_id"], timeout_ms=10000)
+            assert report["script_sha256"] == saved["sha256"] and report["ok"]
+            assert report["completed_steps"] == 1
+            read = report["steps"][0]["result"]
+            assert read["step_over_completed"] and read["model"] == "real16-dos-int16-read-v1"
+            assert read["after"]["keyboard"]["consumed_word"] == read["after"]["keyboard"]["returned_ax"] == 0x256b
+            assert read["after"]["keyboard"]["front_word"] is None and _ip(session.registers()) == 0x129
             point = session.breakpoint(base + 0x131)["breakpoint_id"]
             assert session.run(timeout_ms=10000)["breakpoints"] == [point]
             session.delete_breakpoint(point)
@@ -115,6 +129,59 @@ def test_keyboard_bios_stop_and_reopened_buffer(tmp_path, video_runtime, record_
     record_property("boot_sha256", video_runtime["boot_sha256"])
     record_property("emulator_sha256", digest(video_runtime["qemu"]))
     record_property("checkpoint_tool_sha256", digest(tool))
+
+
+@pytest.mark.parametrize("case", ["empty", "two", "wrap", "handler-stop"])
+def test_keyboard_read_at_the_bios_ring_boundary(tmp_path, video_runtime, case):
+    # Seed the final BIOS slot and its successor in an authored COM.
+    # MOV AH and STC leave ZF clear, unlike the XOR AX in KEYS.COM.
+    tail = {"empty": 0x3c, "two": 0x20}.get(case, 0x1e)
+    setup = bytes.fromhex(
+        "b84000 8ec0 26c7061a003c00 26c7061c00" + tail.to_bytes(2, "little").hex()
+        + " 26c7063c00e048 26c7061e006b25 b85a00 08c0 f9")
+    image = setup + bytes.fromhex("cd16 b8254c cd21")
+    ip = 0x100 + len(setup)
+
+    def check(debug, entry, base, reach, qemu):
+        reach(ip)
+        initial = _points(debug)
+        def cursors():
+            return debug.memory(0x41a, space="physical", length=4)["hex"]
+        before = cursors()
+        regs = debug.registers()
+        flags = _word(regs, "flags", "eflags", "rflags")
+        assert flags & 0x41 == 1 and _word(regs, "ax", "eax", "rax") == 0x5a
+        if case in ("empty", "two"):
+            with pytest.raises(ValueError, match="exactly one queued"):
+                debug.step(mode="over", timeout_ms=5000)
+            assert _points(debug) == initial and cursors() == before and _ip(debug.registers()) == ip
+            return  # Close this guest. Never dispatch a potentially blocking read.
+
+        assert before == "3c001e00"
+        if case == "handler-stop":
+            handler = debug.breakpoint(0xfe82e)["breakpoint_id"]
+            armed = _points(debug)
+        reply = debug.call("execution.step", {"mode": "over"})
+        result = reply["native_result"]
+        assert result["model"] == "real16-dos-int16-read-v1" and result["control"]["released"]
+        assert reply["outcome"] == "breakpoint" and result["instruction_completed"] is None
+        if case == "handler-stop":
+            assert not reply["step_over_completed"] and reply["stop_reason"]["breakpoint_id"] == handler
+            assert _points(debug) == armed and cursors() == before
+            assert _word(debug.registers(), "cs") == 0xf000 and _ip(debug.registers()) == 0xe82e
+            debug.delete_breakpoint(handler)
+            reach(ip + 2)  # Explicit continuation of the original read.
+        else:
+            assert reply["step_over_completed"]
+            assert result["after"]["keyboard"] == dict(head=0x1e, tail=0x1e, front_word=None,
+                legacy_ax=None, consumed_word=0x48e0, returned_ax=0x4800)
+        assert _points(debug) == initial and cursors() == "1e001e00"
+        regs = debug.registers()
+        assert _ip(regs) == ip + 2 and _word(regs, "ax", "eax", "rax") == 0x4800
+        assert _word(regs, "flags", "eflags", "rflags") == flags
+        assert _exit_code(debug.run(timeout_ms=10000), qemu=True) == 37
+
+    _keyboard_case(tmp_path / "qemu", video_runtime, True, check, image=image)
 
 
 # Seed one pending midnight in this disposable guest, read with CF set,

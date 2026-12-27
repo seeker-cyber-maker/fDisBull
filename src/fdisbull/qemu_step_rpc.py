@@ -4,7 +4,7 @@ from copy import deepcopy
 from .debug_errors import DebuggerError
 from .qemu_session_revision import session_revision
 from .qemu_register_rpc import projected_registers
-from .qemu_step_over import INTERRUPT_MODELS, _native_stop
+from .qemu_step_over import _native_stop, interrupt_profile
 
 
 def _user_breakpoint(session, native):
@@ -45,9 +45,8 @@ def _verified_over(result, native):
     if not isinstance(control, dict):
         return False
     if result['kind'] == 'interrupt':
-        vector = result['before']['interrupt']['vector']
-        if (type(vector) is not int
-                or INTERRUPT_MODELS.get(vector) != (result.get('model'), control.get('owner'))):
+        profile = interrupt_profile(result['before']['interrupt'])
+        if profile != (result.get('model'), control.get('owner')):
             return False
     elif result['kind'] != 'call':
         return False

@@ -5,7 +5,7 @@ import pytest
 
 from fdisbull.dosbox_rpc import DebuggerError
 from fdisbull.qemu_step_rpc import step_rpc
-from test_qemu_step_over import BASE, CALL, CALLEE, RETURN, SLOT, hook, machine, reply, video_int
+from test_qemu_step_over import BASE, CALL, CALLEE, RETURN, SLOT, hook, machine, reply, video_int, keyboard_int, ready_read
 
 
 @pytest.mark.parametrize('params', [None, [], {}, {'mode': True}, {'mode': 'out'}, {'mode': 'INTO'},
@@ -135,6 +135,35 @@ def test_step_rpc_keeps_interrupted_projection_evidence_without_replay(video_int
         step_rpc(video_int, {'mode': 'over'})
     assert failure.value.result['native_result']['outcome'] == 'breakpoint'
     assert not video_int.breakpoints and video_int.remote.calls == ['c']
+
+
+@pytest.mark.parametrize('drift', [None, 'status', 'boolean', 'unknown', 'owner', 'model'])
+def test_step_rpc_verifies_keyboard_read_service_before_projecting(keyboard_int, drift):
+    m = keyboard_int
+    ready_read(m)
+    dispatch = m.step
+
+    def observed(**kwargs):
+        result = dispatch(**kwargs)
+        assert result['step_over_completed']
+        if drift in ('status', 'boolean', 'unknown'):
+            result['before']['interrupt']['ax'] = {'status': 0x100, 'boolean': False, 'unknown': 0x1000}[drift]
+        elif drift == 'owner':
+            result['control']['owner'] = 'keyboard-step-over'
+        elif drift == 'model':
+            result['model'] = 'real16-dos-int16-status-v1'
+        return result
+
+    m.step = observed
+    if drift is None:
+        result = step_rpc(m, {'mode': 'over'})
+        assert result['step_over_completed'] and result['stop_reason']['kind'] == 'breakpoint'
+        assert result['native_result']['after']['keyboard']['returned_ax'] == 0x256b
+    else:
+        with pytest.raises(DebuggerError, match='completion evidence') as failure:
+            step_rpc(m, {'mode': 'over'})
+        assert failure.value.result['native_result']['outcome'] == 'breakpoint'
+    assert not m.breakpoints and m.remote.calls == ['c']
 
 
 @pytest.mark.parametrize('stale', [False, True])

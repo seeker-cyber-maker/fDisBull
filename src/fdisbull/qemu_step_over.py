@@ -18,6 +18,7 @@ MODEL = 'real16-direct-near-call-v1'
 VIDEO_MODEL = 'real16-dos-video-int10-v1'
 MOUSE_MODEL = 'real16-dos-int33-position-v1'
 KEYBOARD_MODEL = 'real16-dos-int16-status-v1'
+KEYBOARD_READ_MODEL = 'real16-dos-int16-read-v1'
 CLOCK_MODEL = 'real16-dos-int1a-ticks-v1'
 INTERRUPT_MODELS = {
     0x10: (VIDEO_MODEL, 'video-step-over'),
@@ -248,6 +249,19 @@ def _instruction(session, context, cpu, address, ip):
     return instruction, raw[:instruction.len]
 
 
+def interrupt_profile(interrupt):
+    """Select a model and control owner using the stopped service, before AX changes."""
+    vector, ax = interrupt.get('vector'), interrupt.get('ax')
+    if type(vector) is not int or type(ax) is not int or not 0 <= ax <= 0xffff:
+        return None
+    if vector == 0x16:
+        if ax >> 8 == 0:
+            return KEYBOARD_READ_MODEL, 'keyboard-read-step-over'
+        if ax >> 8 != 1:
+            return None
+    return INTERRUPT_MODELS.get(vector)
+
+
 def keyboard_status_profile(vectors):
     return (type(vectors) is bytes and len(vectors) == 1024
             and vectors[0x58:0x5c] == _KEYBOARD_VECTOR)
@@ -335,8 +349,8 @@ def _dos_interrupt(session, context, registers, entry, code):
         raise _AdmissionRefusal('DOS INT step-over requires a clear trap flag')
     if number == 0x10 and ax != 0x13 and ax >> 8 != 0x0f:
         raise _AdmissionRefusal('INT 10h step-over requires mode 13h or a mode query')
-    if number == 0x16 and ax >> 8 != 1:
-        raise _AdmissionRefusal('INT 16h step-over requires the keyboard status query AH=01h')
+    if number == 0x16 and ax >> 8 not in (0, 1):
+        raise _AdmissionRefusal('INT 16h step-over requires status AH=01h or one queued key for AH=00h')
     if number == 0x1a and ax >> 8 != 0:
         raise _AdmissionRefusal('INT 1Ah step-over requires the BIOS clock read AH=00h')
     if number == 0x33 and ax != 3:
@@ -371,12 +385,19 @@ def _dos_interrupt(session, context, registers, entry, code):
         if not site['qualified']:
             raise _AdmissionRefusal('DOS INT needs original mapped code at both sites')
     identity = _interrupt_identity(session, context, number)
+    if number == 0x16 and ax >> 8 == 0:
+        # A legacy read may block or discard unsupported keys. Admit only
+        # one recognized word, so no unobserved suffix needs to survive.
+        queue = identity['keyboard']
+        next_head = 0x1e if queue['head'] == 0x3c else queue['head'] + 2
+        if queue['legacy_ax'] is None or queue['tail'] != next_head:
+            raise _AdmissionRefusal('INT 16h AH=00h requires exactly one queued printable key or arrow')
     expected = b''.join(value.to_bytes(2, 'little') for value in (ip, cpu['cs']['selector'], flags))
     entry.update(kind='interrupt', interrupt=dict(identity, ax=ax),
                  fallthrough=dict(address=address, ip=ip, bytes=following.hex()),
                  return_slot=dict(address=slot, before_hex=_read(session, context, slot, 6).hex(),
                                   expected_hex=expected.hex()))
-    if number == 0x16:
+    if number == 0x16 and ax >> 8 == 1:
         # The CPU pushes the original FLAGS. This service returns ZF in
         # that word. Predict it from the queue, independently of the CPU.
         empty = identity['keyboard']['front_word'] is None
@@ -384,8 +405,9 @@ def _dos_interrupt(session, context, registers, entry, code):
     elif number == 0x1a:
         # The observed BIOS clears CF on this successful read.
         returned = flags & ~_CF
-    if number in (0x16, 0x1a):
-        entry['return_slot']['expected_return_hex'] = (expected[:4] + returned.to_bytes(2, 'little')).hex()
+    else:
+        return entry  # AH=00h keyboard reads must preserve the entire original FLAGS word.
+    entry['return_slot']['expected_return_hex'] = (expected[:4] + returned.to_bytes(2, 'little')).hex()
     return entry
 
 
@@ -526,7 +548,15 @@ def _return_identity(session, context, result):
         interrupt = before['interrupt']
         observed = _interrupt_identity(session, context, interrupt['vector'])
         expected_identity = dict(interrupt)
-        if interrupt['vector'] == 0x1a:
+        key_read = interrupt['vector'] == 0x16 and interrupt['ax'] >> 8 == 0
+        if key_read:
+            # Admission proved exactly one slot. The head must now have
+            # reached the original tail, even across the end of the ring.
+            tail = interrupt['keyboard']['tail']
+            expected_identity['keyboard'] = dict(head=tail, tail=tail, front_word=None, legacy_ax=None)
+            if observed['keyboard'] != expected_identity['keyboard']:
+                return cpu, 'INT 16h did not consume exactly the queued BIOS word'
+        elif interrupt['vector'] == 0x1a:
             # Across a tick change the exact sample inside the BIOS cannot
             # be corroborated. Preserve the stop without certifying a read.
             expected_identity['clock'] = dict(interrupt['clock'], rollover=0)
@@ -549,10 +579,13 @@ def _return_identity(session, context, result):
             general = bank['general']
             ax = int(general['eax'], 16) & 0xffff
             if interrupt['vector'] == 0x16:
-                expected_ax = observed['keyboard']['legacy_ax']
-                if expected_ax is not None and ax != expected_ax:
-                    return cpu, 'INT 16h returned AX differs from the legacy keyboard status'
-                cpu['keyboard'] = dict(observed['keyboard'], zero_flag=bool(flags & _ZF))
+                queue = interrupt['keyboard']
+                if queue['legacy_ax'] is not None and ax != queue['legacy_ax']:
+                    return cpu, 'INT 16h returned AX differs from the queued legacy key'
+                if key_read:
+                    cpu['keyboard'] = dict(observed['keyboard'], consumed_word=queue['front_word'], returned_ax=ax)
+                else:
+                    cpu['keyboard'] = dict(observed['keyboard'], zero_flag=bool(flags & _ZF))
             else:
                 ticks = ((int(general['ecx'], 16) & 0xffff) << 16) | (int(general['edx'], 16) & 0xffff)
                 if ticks != observed['clock']['ticks'] or (ax & 0xff) != interrupt['clock']['rollover']:
@@ -598,7 +631,7 @@ def execute_step_over(session, *, timeout_ms=10000):
 
     def envelope(completed=False):
         interrupt = entry is not None and entry['kind'] == 'interrupt'
-        model = INTERRUPT_MODELS[entry['interrupt']['vector']][0] if interrupt else MODEL
+        model = interrupt_profile(entry['interrupt'])[0] if interrupt else MODEL
         return dict(format=FORMAT, model=model, mode='over', count=1,
             outcome=result.get('outcome') if isinstance(result, dict) else 'error',
             timed_out=result.get('timed_out') if isinstance(result, dict) else None,
@@ -607,8 +640,10 @@ def execute_step_over(session, *, timeout_ms=10000):
             before=deepcopy(entry), after=deepcopy(returned),
             control=deepcopy(released or context.get('control')), reason=reason,
             instruction_completed=None,
-            completion='verified BIOS keyboard poll, cursors, front word and returned flags'
-                       if completed and interrupt and entry['interrupt']['vector'] == 0x16
+            completion='verified BIOS keyboard read, one head advance, returned AX and original flags'
+                       if completed and model == KEYBOARD_READ_MODEL
+                       else 'verified BIOS keyboard poll, cursors, front word and returned flags'
+                       if completed and model == KEYBOARD_MODEL
                        else 'verified BIOS clock read, stable ticks, midnight flag and returned flags'
                        if completed and interrupt and entry['interrupt']['vector'] == 0x1a
                        else 'verified DOS INT fallthrough and original frame' if completed and interrupt
@@ -638,7 +673,7 @@ def execute_step_over(session, *, timeout_ms=10000):
         if needs_return:
             if entry['kind'] == 'interrupt':
                 vector = entry['interrupt']['vector']
-                label = INTERRUPT_MODELS[vector][1]
+                label = interrupt_profile(entry['interrupt'])[1]
                 prefix = f'machine-int{vector:02x}-over-'
             else:
                 label, prefix = _OWNER, 'machine-call-over-'

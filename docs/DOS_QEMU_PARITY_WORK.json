@@ -1141,7 +1141,7 @@
     "dos-interrupt-native": {
       "environment_profile": "dos-bios-interrupt",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_interrupt_native.py"],
-      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Verify the clock read, carry and consumption of one pending midnight. Preserve the first BIOS breakpoint when a saved script is interrupted. Reopen a checkpoint with a buffered key and verify the BIOS status and guest read without another press."
+      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Verify the clock read, carry and consumption of one pending midnight. Preserve the first BIOS breakpoint when a saved script is interrupted. Reopen a checkpoint with a buffered key and verify status and the saved single-key read without another press. Check wrap, unchanged flags, an interrupted read, and empty and multiple key refusals."
     },
     "mouse-interaction-native": {
       "environment_profile": "native-application-mouse",
@@ -1163,7 +1163,7 @@
     "public-call-paired": {
       "environment_profile": "paired-public-call",
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_paired_public_call_native.py"],
-      "scope": "Compare DOSBox-X and QEMU at a direct near CALL through Python, JSON and a stored script. Check IP, stack, three counters, retained operator control, release of the return control and the exact executed prefix. Also compare mapped INT 10h mode 13h and mode query returns on COM and relocated MZ, and INT 16h status before and after a COM reads one BIOS word. The separate dos-interrupt-native set checks QEMU-only stops inside the BIOS and the local client. Each request covers a single stop."
+      "scope": "Compare DOSBox-X and QEMU at a direct near CALL through Python, JSON and a stored script. Check IP, stack, three counters, retained operator control, release of the return control and the exact executed prefix. Also compare mapped INT 10h mode 13h and mode query returns on COM and relocated MZ, and INT 16h status before and after a COM reads one BIOS word. Compare QEMU step-over with explicit DOSBox-X stops around the read. The separate dos-interrupt-native set checks QEMU-only stops inside the BIOS and the local client. Each request covers a single stop."
     },
     "dos-execution-host": {
       "environment_profile": "host",
@@ -2221,7 +2221,7 @@
         "tests/test_qemu_dos_workloads_native.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Compare the original game observations. Check Snake's first clock store against each machine's own BIOS clock. The Snake BIOS status case checks all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
+      "scope": "Compare the original game observations. Check Snake's first clock store against each machine's own BIOS clock. The Snake BIOS status and read case checks all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
     },
     "doom-gameplay-paired": {
       "environment_profile": "private-doom-gameplay",

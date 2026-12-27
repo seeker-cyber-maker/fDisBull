@@ -304,7 +304,7 @@ def test_step_help_names_the_supported_interrupts():
     assert help_text["ok"]
     detail = help_text["result"]["methods"]["debug-step"]
     for service in ("INT 10h", "INT 16h AH=01h", "printable front key or arrow",
-                    "INT 1Ah AH=00h", "INT 33h"):
+                    "INT 16h AH=00h", "INT 1Ah AH=00h", "INT 33h"):
         assert service in detail
 
 
@@ -415,6 +415,7 @@ def test_keyboard_poll_admission_precedes_control_and_run(keyboard_int, fault):
     m = keyboard_int
     if fault == 'blocking':
         m.ax = 0
+        m.ram[0x41c] = 0x1e
     elif fault == 'enhanced':
         m.ax = 0x1100
     elif fault == 'prefix':
@@ -442,6 +443,80 @@ def test_keyboard_poll_admission_precedes_control_and_run(keyboard_int, fault):
         m.step(mode='over', timeout_ms=100)
     assert not m.vm.closed and not m.breakpoints and not m.events
     assert m.remote.calls == [] and m.remote.requests == []
+
+
+@pytest.mark.parametrize('fault', ['empty', 'two', 'two-wrapped', 'ascii-only', 'extended', 'unknown-ah'])
+def test_keyboard_read_refuses_without_one_supported_bios_word(keyboard_int, fault):
+    m = keyboard_int
+    m.ax = 0x1000 if fault == 'unknown-ah' else 0
+    if fault == 'empty':
+        m.ram[0x41c] = 0x1e
+    elif fault == 'two':
+        m.ram[0x41c] = 0x22
+        m.ram[0x420:0x422] = bytes.fromhex('6c26')
+    elif fault == 'two-wrapped':
+        m.ram[0x41a:0x41e] = bytes.fromhex('3c002000')
+        m.ram[0x43c:0x43e] = bytes.fromhex('6c26')
+    elif fault == 'ascii-only':
+        m.ram[0x41f] = 0
+    elif fault == 'extended':
+        m.ram[0x41e] = 0xe0
+    with pytest.raises(ValueError, match='INT 16h'):
+        m.step(mode='over', timeout_ms=100)
+    assert m.remote.calls == m.remote.requests == []
+    assert not m.vm.closed and not m.breakpoints and not m.events
+
+
+def ready_read(machine, change=None):
+    """One printable K, or a wrapped enhanced Up. AX's low byte is arbitrary at entry."""
+    machine.ax = 0x5a
+    arrow = change in ('wrap', 'raw-arrow')
+    if arrow:
+        machine.ram[0x41a:0x41e] = bytes.fromhex('3c001e00')
+        machine.ram[0x43c:0x43e] = bytes.fromhex('e048')
+    flags = 0x203 if arrow else 0x247
+    machine.observed_flags = flags
+    machine.bank['eflags'] = hex(flags)
+
+    def stopped(m):
+        m.ram[SLOT-4:SLOT+2] = bytes.fromhex('0401 0020') + flags.to_bytes(2, 'little')
+        if change != 'peek':
+            m.ram[0x41a] = m.ram[0x41c]
+        if change == 'tail':
+            m.ram[0x41a] = m.ram[0x41c] = 0x22
+        elif change == 'added':
+            m.ram[0x41c] = 0x22
+            m.ram[0x420:0x422] = bytes.fromhex('6c26')
+        elif change == 'frame':
+            m.ram[SLOT] ^= 0x40
+        elif change == 'flags':
+            m.bank['eflags'] = hex(flags ^ 1)
+            m.observed_flags = flags ^ 1
+        elif change == 'vector':
+            m.ram[0x58] ^= 1
+
+    ax = {'raw-arrow': 0x48e0, 'wrong-key': 0x266c}.get(change, 0x4800 if arrow else 0x256b)
+    reply(machine, pc=CALL+2, ax=ax, return_slot=False, change=stopped)
+
+
+@pytest.mark.parametrize('change', [None, 'wrap', 'peek', 'tail', 'added', 'wrong-key',
+                                    'raw-arrow', 'frame', 'flags', 'vector'])
+def test_keyboard_read_requires_one_advance_exact_ax_and_original_flags(keyboard_int, change):
+    m = keyboard_int
+    ready_read(m, change)
+    result = m.step(mode='over', timeout_ms=100)
+    assert result['model'] == 'real16-dos-int16-read-v1'
+    assert result['control']['owner'] == 'keyboard-read-step-over'
+    assert result['step_over_completed'] is (change in (None, 'wrap'))
+    assert result['outcome'] == 'breakpoint' and result['instruction_completed'] is None
+    if result['step_over_completed']:
+        queue = result['before']['interrupt']['keyboard']
+        assert result['after']['keyboard'] == dict(head=queue['tail'], tail=queue['tail'],
+            front_word=None, legacy_ax=None, consumed_word=queue['front_word'],
+            returned_ax=queue['legacy_ax'])
+        assert 'keyboard read' in result['completion']
+    assert result['control']['released'] and not m.breakpoints and not m.vm.closed
+    assert m.remote.calls == ['c'] and len(m.remote.requests) == 2
 
 
 @pytest.mark.parametrize('change', [

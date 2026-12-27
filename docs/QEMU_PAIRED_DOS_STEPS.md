@@ -104,8 +104,7 @@ At a mapped real-mode `CD 16` with AH = 01h, use `debug.step(mode="over")`.
 QEMU also accepts `debug.call("execution.step", {"mode": "over"})`. Inspect
 `step_over_completed` and the returned ZF before interpreting AX. For an
 empty queue ZF is set and AX is unspecified. When ZF is clear, AX contains
-the BIOS word the program can read next. Leave the blocking AH = 00h read
-to the program under ordinary execution.
+the BIOS word the program can read next.
 
 The QEMU profile `real16-dos-int16-status-v1` requires the original
 F000:E82E keyboard vector and the conventional BIOS ring from 001Eh up
@@ -119,7 +118,7 @@ and the stopped CPU to this prediction. The other flag bits must match.
 These observations cover the two boundaries. They cannot establish every
 intermediate queue change or prove that IRET executed.
 
-In a completed QEMU result, `after.keyboard.front_word` is the queued
+In a completed QEMU poll, `after.keyboard.front_word` is the queued
 BIOS word and `after.keyboard.legacy_ax` is the value the legacy service
 must return. Both are null when the queue is empty. For a printable key
 they agree. For Up, Left, Down and Right, the buffered words are 48E0h,
@@ -134,6 +133,31 @@ The COM stores the peeked word, reads the same word with AH = 00h, and
 checks that a final poll reports empty before exiting 37. The DOSBox-X
 public wrapper observes the return site and stack. The BIOS ring checks
 are specific to QEMU.
+
+## Reading exactly one buffered key
+
+At a mapped real-mode `CD 16` with AH = 00h, QEMU's
+`keyboard_read_step_over` capability advertises `real16-dos-int16-read-v1`.
+It uses the same BIOS and input guards as the status query. The queue must
+hold exactly one supported printable key or enhanced arrow. A read can
+block when empty. Multiple keys, unsupported words and unresolved input
+are also refused before the guest runs.
+
+Call `debug.step(mode="over")`, use the single-request RPC or run a saved
+step. Check `step_over_completed` first. At a verified return the BIOS head
+has moved one slot to the unchanged tail, including 003Ch to 001Eh on wrap.
+Both the saved frame and the live CPU must retain the entry FLAGS. ZF is
+not a read result. Compare `after.keyboard.consumed_word` with the original
+`before.interrupt.keyboard.front_word` and `after.keyboard.returned_ax` with
+its `legacy_ax`. The new queue is empty. If another stop wins, keep the
+reported stop and inspect it before continuing. Repeating the read could
+consume a different key or wait indefinitely.
+
+The paired COM compares the K result at 0129h. Original Snake reads all
+four arrows at 036Eh and receives their scan codes at 0370h. DOSBox-X
+uses explicit guest stops around the read. The standalone QEMU cases cover
+empty and two-key refusals, wrap with ZF clear and CF set, interruption
+at BIOS entry, and a saved read on a new owner with the original K.
 
 ## Running without DOSBox-X
 

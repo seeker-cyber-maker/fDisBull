@@ -415,11 +415,11 @@ KEYBOARD = bytes.fromhex(
 ).ljust(0x60, b"\x90") + bytes.fromhex("b8014c cd21").ljust(0x10, b"\x90") + b"\xff" * 4
 
 
-def _keyboard_case(directory, runtime, qemu, exercise, *, checkpoint_tool=None):
+def _keyboard_case(directory, runtime, qemu, exercise, *, checkpoint_tool=None, image=KEYBOARD):
     game = directory / "game"
     game.mkdir(parents=True)
     program = game / "KEYS.COM"
-    program.write_bytes(KEYBOARD)
+    program.write_bytes(image)
     database = directory / "keys.fdb"
     options = (dict(_qemu_launch_options(runtime), qemu_clock="virtual")
                if qemu else {"backend": "dosbox"})
@@ -448,13 +448,13 @@ def _keyboard_case(directory, runtime, qemu, exercise, *, checkpoint_tool=None):
     finally:
         if owner is not None:
             assert owner.poll() == 0
-        assert program.read_bytes() == KEYBOARD
+        assert program.read_bytes() == image
         assert digest(runtime["boot_image"]) == runtime["boot_sha256"]
         assert digest(runtime["boot"]["image"]) == runtime["boot"]["prepared_sha256"]
 
 
 def _keyboard_polls(debug, entry, base, reach, qemu):
-    """Stop before each conditional jump, with a normal read between polls."""
+    """Stop before each conditional jump. Compare the single intervening BIOS read."""
     initial = _points(debug)
     if qemu:
         assert debug.capabilities['keyboard_interrupt_step_over'] == 'real16-dos-int16-status-v1'
@@ -515,10 +515,28 @@ def _keyboard_polls(debug, entry, base, reach, qemu):
     assert words() == (0xffff, 0xffff)
     reach(0x127)
     assert words() == (0x256b, 0xffff)
-    # AH=00h is a blocking read, even when there happens to be a key.
-    with pytest.raises(ValueError, match="AH=01h|ordinary mapped"):
-        debug.step(mode="over", timeout_ms=5000)
-    assert _points(debug) == initial and _ip(debug.registers()) == 0x127
+    if qemu:
+        assert debug.capabilities["keyboard_read_step_over"] == "real16-dos-int16-read-v1"
+        before = _word(debug.registers(), "flags", "eflags", "rflags")
+        assert before & 0x40
+        result = debug.step(mode="over", timeout_ms=5000)
+        assert result["model"] == "real16-dos-int16-read-v1" and result["step_over_completed"]
+        assert result["outcome"] == "breakpoint" and result["control"]["released"]
+        assert result["native_result"]["breakpoints"] == [result["control"]["breakpoint_id"]]
+        queue = result["before"]["interrupt"]["keyboard"]
+        assert queue["front_word"] == 0x256b and queue["head"] != queue["tail"]
+        assert result["after"]["keyboard"] == dict(head=queue["tail"], tail=queue["tail"],
+            front_word=None, legacy_ax=None, consumed_word=0x256b, returned_ax=0x256b)
+        assert _word(debug.registers(), "flags", "eflags", "rflags") == before
+    else:
+        # The legacy wrapper refuses reads. Observe the same two sites explicitly.
+        with pytest.raises(ValueError, match="AH=01h|ordinary mapped"):
+            debug.step(mode="over", timeout_ms=5000)
+        assert _points(debug) == initial and _ip(debug.registers()) == 0x127
+        reach(0x129)
+    assert _points(debug) == initial and _position(debug.registers(), entry) == (0x129, 0)
+    assert _word(debug.registers(), "ax", "eax", "rax") == 0x256b
+    assert words() == (0x256b, 0xffff)
     poll(0x131, empty=True, route="script")
     stored = words()
     assert stored == (0x256b, 0x256b)
