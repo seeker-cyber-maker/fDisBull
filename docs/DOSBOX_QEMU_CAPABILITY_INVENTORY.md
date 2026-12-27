@@ -47,7 +47,7 @@ contract](QEMU_RUNTIME_MEMORY.md) requires explicit witnesses and a live
 owner. The decision covers ordinary physical and unpaged linear RAM.
 It grants no source, allocation, task or layer authority.
 
-The inventory binds the decision to staged build `206270d1`. Both
+The inventory binds the decision to staged build `2f23619e`. Both
 DOSBox-X references agreed with QEMU on the Five Dice and Snake
 observations and on a separate cooperative program's guarded edits.
 Direct and restored JSON sessions ran persisted scripts. An independent

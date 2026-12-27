@@ -93,7 +93,7 @@ explicitly witnessed ordinary RAM only.
 
 ## Reviewed scope on December 27, 2026
 
-An independent review of staged build `206270d1` supports the three public
+An independent review of staged build `2f23619e` supports the three public
 operations for the ordinary RAM contract above. Stable and layers DOSBox-X
 executables were distinct. The original programs produced the same eight
 scorecards and six growth and reset observations on each pair. After

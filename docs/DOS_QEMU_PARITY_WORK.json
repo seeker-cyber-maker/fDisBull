@@ -3391,7 +3391,7 @@
         "A binding names exact source or runtime range, mapping and lifetime; mutation validates the preimage and refuses foreign/retired authority before writes.",
         "Same authorized inputs have paired observable outcomes; historical bindings remain readable but cannot regain live mutation authority."
       ],
-      "review_sha256": "8f39c57859ed498f8e9b4ca7683f8a695be45012d2af96f8c4e1aa5e9c111919"
+      "review_sha256": "ad0d8a9f41b95276c279e2f438474642bfa2d8c03e8d710087adcabf1f92d7e8"
     },
     {
       "id": "trace-events",

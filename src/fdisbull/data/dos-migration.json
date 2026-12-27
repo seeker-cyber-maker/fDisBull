@@ -1056,7 +1056,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.bind_runtime_memory(): explicit masked RAM witness bound to the owned VM/process/project/version and runtime/checkpoint epochs; ordinary physical or observed unpaged linear RAM only.",
       "qualification": "qualified",
-      "review_sha256": "8f39c57859ed498f8e9b4ca7683f8a695be45012d2af96f8c4e1aa5e9c111919"
+      "review_sha256": "ad0d8a9f41b95276c279e2f438474642bfa2d8c03e8d710087adcabf1f92d7e8"
     },
     {
       "method": "debug-branch",
@@ -1498,7 +1498,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.runtime_memory(): recheck witness and owner/context under one stopped lock/deadline; stale IDs/names refuse after restore. Fresh physical witness does not revive retired source authority.",
       "qualification": "qualified",
-      "review_sha256": "8f39c57859ed498f8e9b4ca7683f8a695be45012d2af96f8c4e1aa5e9c111919"
+      "review_sha256": "ad0d8a9f41b95276c279e2f438474642bfa2d8c03e8d710087adcabf1f92d7e8"
     },
     {
       "method": "debug-save-anchor-stone",
@@ -1805,7 +1805,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.write_runtime_memory(): expected-byte guarded live write, readback/identity verification, witness consumption and uncertain-write closure; no save/load or automatic replay.",
       "qualification": "qualified",
-      "review_sha256": "8f39c57859ed498f8e9b4ca7683f8a695be45012d2af96f8c4e1aa5e9c111919"
+      "review_sha256": "ad0d8a9f41b95276c279e2f438474642bfa2d8c03e8d710087adcabf1f92d7e8"
     }
   ],
   "extra_surfaces": [
@@ -2534,7 +2534,7 @@
           "runtime"
         ]
       },
-      "modules_sha256": "27f7f0ad8d64f9da4ed055985f06fcc7fa7f41534c9b06a2a93b019c81dc0dce",
+      "modules_sha256": "7dec81e03790330c9af233ae300c84cb3f613963bb95da598eae5b4167b1f91c",
       "packages_sha256": "03f43ed736d2939bb0bee9d1c50bd746a277e51836a5d87bc5ec8be976e8fec1",
       "runs": {
         "host": {
@@ -2548,8 +2548,8 @@
             "tests/test_qemu_runtime_memory.py": 66,
             "tests/test_runtime_observations.py": 4
           },
-          "imports_sha256": "47959fbc7606613d6bf73a3ad7adef0e0a3bb35f16dae5c20b64bf7b78854250",
-          "junit_sha256": "fbe982151f7a057fdda283635990ef26d00504c36bfd9a00acbb0b7ed6c88553",
+          "imports_sha256": "d9ed14fe212c1bd8de4b0cdf51e69ca716d3715e449e658bc250ead19dcd4884",
+          "junit_sha256": "d7d0f38869297fd2bffdcf76e12c2b3f6f5674c8c300cabc7096131d5153af0c",
           "nodes_sha256": "633c1a596eea7ee16a645134a44dbe2c20afa6484f2d51c32ee3fe046dbd4263",
           "passed": 151,
           "selection": "runtime-memory-host",
@@ -2569,8 +2569,8 @@
           "files": {
             "tests/test_qemu_runtime_memory_paired_native.py": 3
           },
-          "imports_sha256": "18679289c270a1014c4f028f3a3ed12fe13cdc1c42d90b17c1c02c744cd39fef",
-          "junit_sha256": "7633e7983d4c6b6cb16d1e56ee7f8ef872cf8371e28be479171b2cf3442090c5",
+          "imports_sha256": "846176c102e0a22e192aaf058e701be9d3a070f25a37778ba44c62ce0608c24f",
+          "junit_sha256": "e5cf8fb5841d435098b5c790f032535f9120396458629d6295848b049a83fa85",
           "nodes": [
             "tests/test_qemu_runtime_memory_paired_native.py::test_paired_five_dice_physical_scorecard",
             "tests/test_qemu_runtime_memory_paired_native.py::test_paired_snake_linear_growth_and_reset",
@@ -2593,8 +2593,8 @@
             "status": "c964e58cee990a3024adb1e7932acfd153f853733804b4424645e19a894a899e"
           },
           "checkpoints": {
-            "dosbox": "49a4dceac91a3c9d78344d33d7b175a28f1fc81d849f9b498bf27d634d2c1fc8",
-            "qemu-dos": "2dcaf9505cb0a2930f50258481dd7e85c63cede824e3cc9075f2b6d13ac52da3"
+            "dosbox": "f6d73086147e699a1e19c6666cd4b74d8fd6465bdefb6ce4591e9343e55f5e5c",
+            "qemu-dos": "684aa43b4ee692a9ae121bd74501c2e5fb2fc27947380f4c433302e72e12fd98"
           },
           "direct_exit": 42,
           "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
@@ -2605,12 +2605,12 @@
             "tests/test_paired_runtime_memory_routes_native.py": 1
           },
           "imports_sha256": "b85037ab8267b0f8727d72fd0850546865a2cb9635985c7157b200dd3283b7a4",
-          "junit_sha256": "18cbc9f84d1aa2483e5cb853362417a3fa013304eae0c5b0514c9577975ef74a",
+          "junit_sha256": "5661d0554e07b7ef313e51412f3a37b39320a641f963ef62d4d42da9846f260c",
           "nodes": [
             "tests/test_paired_runtime_memory_routes_native.py::test_paired_status_json_script_and_reopened_state"
           ],
           "nodes_sha256": "114c08493a48956de330fb2a6af9af1302761b6745dfa8f04a9ccc0216369617",
-          "observations_sha256": "9011349efefaf6254c8f68ebe90c76a0be1a34dc61f12a7a35dfc034b5581802",
+          "observations_sha256": "39d6a17d1574dc471580db6297cd5cf24d933e26208dfb09adcdb0c1029c6bb1",
           "passed": 1,
           "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
           "restored_exit": 42,
@@ -2626,8 +2626,8 @@
           "files": {
             "tests/test_qemu_runtime_memory_native.py": 2
           },
-          "imports_sha256": "098225121bcf0f81130cd8da51d9b0967f7f7624e29938f8bf1327ff27d0801c",
-          "junit_sha256": "f85fe326481dea58523f90645ae591f8fe4a3acc173ca3e49c9155b43bcd7cfc",
+          "imports_sha256": "b2144de3dc915b0a7b0ecdf385fa7d38853f87dccce2cfe95b01dd51a78c2e30",
+          "junit_sha256": "73ca3f52933e1ed2498abc08fdb1897467b3d7041b68bdf4de7f3c69733efa7b",
           "nodes": [
             "tests/test_qemu_runtime_memory_native.py::test_native_flat_le_ram_write_witness_consumption_and_cold_owner_restore",
             "tests/test_qemu_runtime_memory_native.py::test_native_paged_linear_refuses_while_explicit_physical_witness_remains_available"
@@ -2648,8 +2648,8 @@
             "tests/test_qemu_memory_rule_views_native.py": 1,
             "tests/test_qemu_remapped_tasks_checkpoint_native.py": 4
           },
-          "imports_sha256": "874acf39a7335312815542a6f6f0e5f83d5f27b6968abcbf6a3d6fdfcb732661",
-          "junit_sha256": "4ceffa5335861b65b1410818cb1636fd52f1b698790cd3203bf11692077fc9a4",
+          "imports_sha256": "1d4fa95c87b5d14462a30272784575737afc34703bb0418183f7fe21f916a826",
+          "junit_sha256": "7ffad3ec6b964467f5f7c6289e43bcdf638f9e89bbf9b5862096d83334034a56",
           "nodes": [
             "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[protected-standard]",
             "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[v86-standard]",
@@ -2689,8 +2689,8 @@
             "tests/test_qemu_memory_rules.py": 29,
             "tests/test_qemu_memory_rules_public.py": 16
           },
-          "imports_sha256": "6fd5d5fc95910ef6118db9165e2eb030fcaa622b6f9747aa50c6991acaa62908",
-          "junit_sha256": "9a4712ec3a5df990d9ee9fcf93d622c6a5b54ba9deaae226ae455509a54fad11",
+          "imports_sha256": "8cf27b0f442e7b281f621b02575d92c5ee78bd6e30d97bb32613a2a42ca43064",
+          "junit_sha256": "97ba89c2ac9598545444080ef4f0cef7de1a9cf72a1afae6666615f78e266e18",
           "nodes_sha256": "4a4476f49637cee4fa4992604c225cbbb5f7c3d339b75d8e33c9061321df047a",
           "passed": 171,
           "selection": "source-host",
@@ -2710,8 +2710,8 @@
           "files": {
             "tests/test_qemu_runtime_memory_paired_native.py": 3
           },
-          "imports_sha256": "18679289c270a1014c4f028f3a3ed12fe13cdc1c42d90b17c1c02c744cd39fef",
-          "junit_sha256": "239756cfd170031aae92e5255ce5776f5271a9959af3a16de60720ad2f039a37",
+          "imports_sha256": "846176c102e0a22e192aaf058e701be9d3a070f25a37778ba44c62ce0608c24f",
+          "junit_sha256": "d13849bc534f42b2843d3a0573409122aae02e85bfcdc249dd2ce9af1be4a3e3",
           "nodes": [
             "tests/test_qemu_runtime_memory_paired_native.py::test_paired_five_dice_physical_scorecard",
             "tests/test_qemu_runtime_memory_paired_native.py::test_paired_snake_linear_growth_and_reset",
@@ -2734,8 +2734,8 @@
             "status": "c964e58cee990a3024adb1e7932acfd153f853733804b4424645e19a894a899e"
           },
           "checkpoints": {
-            "dosbox": "ddceef1da2a7f16826d60d509a7ea3300c373eed920bda38da69627b722a6c92",
-            "qemu-dos": "105899fc150b8a7c072ae29c46ffe457124798a34ec5a70dbf0925c4b036050e"
+            "dosbox": "70018d881a8b9bf18377ad01a6eeed1139a43355a5986306cde805ff1e749961",
+            "qemu-dos": "6d5696e2b1cdb6a9d5d0a1fd5508761e807c6cc5e6b30a490a438e12bb7b7a23"
           },
           "direct_exit": 42,
           "dosbox": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382",
@@ -2746,12 +2746,12 @@
             "tests/test_paired_runtime_memory_routes_native.py": 1
           },
           "imports_sha256": "b85037ab8267b0f8727d72fd0850546865a2cb9635985c7157b200dd3283b7a4",
-          "junit_sha256": "b9a523f5b8b29e97afb63127eb8402d9bb174a9cd8036ad79683d1c1204f31d5",
+          "junit_sha256": "5808d4dd1d6a05938e09ba9936b7da8014ef61af419e7ef5c28366047093034d",
           "nodes": [
             "tests/test_paired_runtime_memory_routes_native.py::test_paired_status_json_script_and_reopened_state"
           ],
           "nodes_sha256": "114c08493a48956de330fb2a6af9af1302761b6745dfa8f04a9ccc0216369617",
-          "observations_sha256": "ce9e9008ae48a6bf816389c7828bc8071383afac218a96e7fc3d6d250d804667",
+          "observations_sha256": "ef2e5f075ffc9596a6b97ba9ca6a6212d1ce104e1ef866b0359bd31fded6ff18",
           "passed": 1,
           "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
           "restored_exit": 42,
@@ -2762,8 +2762,8 @@
         }
       },
       "selection_sha256": "7b53cd2b2c18bd3480c151e7ffff27ded7d49db110475c2f351f3406a1b2e0e4",
-      "source_commit": "206270d117336b83b0c6ad3a1c99653b6ab06315",
-      "source_tree": "9a9532721792a17786a5decc05e7ba8c946c95fc",
+      "source_commit": "2f23619e002b9bbe94ee00b260f892568c3162f8",
+      "source_tree": "834ea1396f1bc81f853c502593aa1315dfdba092",
       "test_hashes": {
         "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
         "tests/support/dos_process_fixture.py": "bfe5bf83768ea24a6152a7136ac40285e68afe8a6b866d2d7550445581897f28",
@@ -2815,18 +2815,18 @@
         "tests/test_runtime_observations.py": "56b1dc8e6cda96d7c336d298784ec1547caaf8cf1222d9ecd6c0613a263f087c"
       },
       "wheels": {
-        "fdisbull": "34f0a7f6efef734c28dc9277ed77e078d3645a10e8214be9f54817b758a141df",
-        "fdisbull_core": "4c8a98b8fcf64d5052f10d3d403ba2c0eec907a6cec877a05bf8877539036a8d",
-        "fdisbull_player": "8237f3f964305b9e779897ca53fddcc1a5e895c8d631a39fc58a5f2d16c51f4d"
+        "fdisbull": "05db2e0de08bdebf8be983b6034f3433a9b9a6b4c8287dcab2560604c6d93007",
+        "fdisbull_core": "576708f8260e6aa148781260e5a6356852591815de17318d2cdbeb69658e1694",
+        "fdisbull_player": "4a271eb9ca875c4339dc68e559811c2edaf6d6ae74e8cb337f58523413a3a849"
       },
       "differences": "Compare guest-visible values and refusal behavior. Addresses, timing, state formats, identifiers and engine-specific identity fields differ. QEMU reserves UUID-shaped names and reports runtime_load as null. No allocation or source authority is inferred. Paged linear, task-private, layered, device and arbitrary program memory remain outside this review.",
       "review": {
         "decision": "qualified",
         "scope": "ordinary-witnessed-ram",
         "independent": true,
-        "note": "Independent review verified all selections, source and archive contents, call events, outcomes and receipts at 206270d1. The controller pinned the selected firmware, tools and FreeDOS files. The reviewed set includes the separate server imports and its module entry point. No engine selection or other campaign decision follows."
+        "note": "Independent review rechecked the staged 2f23619e sources, selected profiles, normalized observations and six archives after CLI, script, macro and movement changes. The source boot disk and application pins matched. The prepared boot images have separate identities. Firmware and tools are controller evidence. This decision retains the earlier scope and exclusions."
       },
-      "artifacts_sha256": "e417970a56a4cd695650df1bb2f955fa5181ae837c430ffb035658bf590841e3"
+      "artifacts_sha256": "4def026f23c14229b1b6cf2755017110f5d9b6621a679e809c62a331b550f146"
     }
   },
   "required_campaigns": [
