@@ -33,44 +33,53 @@ def _admit_runtime(session):
     if (not isinstance(state, dict) or state.get('mode') != 'checkpointed'
             or state.get('version') != session.version['id']
             or state.get('source_sha256') != session.metadata.get('source_sha256')):
-        raise ValueError('Output capture requires the current checkpointed source workspace')
+        raise ValueError('DOS file observation requires the current checkpointed source workspace')
     runtime = _runtime_component(session)
     if (runtime != state.get('runtime_descriptor')
             or _sha(_json(runtime)) != state.get('runtime_component_sha256')):
-        raise ValueError('Output capture requires the qualified minimal FreeDOS runtime')
+        raise ValueError('DOS file observation requires the qualified minimal FreeDOS runtime')
     if not qualified_runtime(runtime):
-        raise ValueError('Output capture runtime image has not been qualified')
+        raise ValueError('DOS file observation requires a qualified runtime image')
     return state
 
 
 def _read_physical(session, address, length):
     if (type(address) is not int or type(length) is not int or length <= 0
             or address < 0 or address + length > 0xa0000):
-        raise ValueError('Output file observation requires unwrapped conventional physical RAM')
+        raise ValueError('DOS file observation requires unwrapped conventional physical RAM')
     result = session.vm.debugger().memory(address, length, space='physical',
                                         timeout_ms=session._history_remaining_ms())
     if not isinstance(result, bytes) or len(result) != length:
-        raise ValueError('Output file observation returned incomplete physical RAM')
+        raise ValueError('DOS file observation returned incomplete physical RAM')
     return result
 
 
-def _context(session):
+def _context(session, *, positions_only=False):
     state = _admit_runtime(session)
     from .qemu_input import require_released_machine_input
     require_released_machine_input(session.vm)
+    frame_owner = getattr(session.vm, '_frame_key_owner', None)
     if (getattr(session.vm, '_active_clock_budget', None) is not None
-            or getattr(session.vm, '_frame_key_owner', None) is not None
+            or (frame_owner is not None and not positions_only)
             or session._input_schedule_bound()):
-        raise ValueError('Resolve scheduled input, owned frame keys and clock budgets before output capture')
+        raise ValueError('Resolve scheduled input, owned frame keys and clock budgets before observing DOS files')
     if (session.project.db.in_transaction or session.closed
             or getattr(session, '_process', {}).get('state') != 'active'):
-        raise ValueError('Output capture requires an active owned process outside a transaction')
+        raise ValueError('DOS file observation requires an active owned process outside a transaction')
     if (getattr(session, '_dos_task_binding', None) is not None
             or getattr(session, '_dos_task_views', None)
             or session.layers().get('active')
             or getattr(session.vm, '_clock_sync', None) is not None):
-        raise ValueError('Output capture requires no active layers, task views or clock sync')
+        raise ValueError('DOS file observation requires no active layers, task views or clock sync')
     session._stopped()
+    # A timeline can retain a frame key owner after a release. A passive
+    # cursor query can verify that owner without detaching or changing it.
+    keys = {}
+    if frame_owner is not None:
+        native = session._frame_keys_query()
+        if native['held'] or native['foreign-held'] or not native['active']:
+            raise ValueError('Release frame keys before observing DOS file positions')
+        keys['frame_key_state'] = deepcopy(native)
     registers = session.registers()
     address = registers.get('address_state', {})
     control = address.get('control', {})
@@ -83,19 +92,19 @@ def _context(session):
             or address.get('register_context_match') is not True
             or address.get('machine_vcpus') != 1 or address.get('code_bits') != 16
             or type(address.get('a20')) is not bool or type(cr0) is not int or cr0 & 1):
-        raise ValueError('Output capture requires a verified real-mode unpaged single CPU')
+        raise ValueError('DOS file observation requires a verified real-mode unpaged single CPU')
     ready = session._ready
     pointers = {k: ready.get(k) for k in
                 ('list_of_lists_segment', 'list_of_lists_offset', 'child_psp')}
     if any(type(v) is not int for v in pointers.values()):
-        raise ValueError('Output capture requires the owned DOS process pointers')
+        raise ValueError('DOS file observation requires the owned DOS process pointers')
     nonce = getattr(session, '_nonce', None)
     if not isinstance(nonce, bytes) or len(nonce) != 16:
-        raise ValueError('Output capture process nonce is unavailable')
+        raise ValueError('DOS file observation process nonce is unavailable')
     epoch = getattr(session, '_runtime_epoch', None)
     if not isinstance(epoch, str) or not epoch:
-        raise ValueError('Output capture runtime epoch is unavailable')
-    return dict(run=session.run_id, epoch=epoch,
+        raise ValueError('DOS file observation runtime epoch is unavailable')
+    return dict(run=session.run_id, epoch=epoch, **keys,
                 source_sha256=state['source_sha256'], version=session.version['id'],
                 version_sha256=session.metadata.get('version_sha256'),
                 runtime_component_sha256=state['runtime_component_sha256'],
@@ -105,13 +114,46 @@ def _context(session):
                                        'cpu_mode', 'address_state')})
 
 
-def _boundary(session):
-    before = _context(session)
+def _observe_files(session, **options):
+    before = _context(session, **options)
     p = before['process']
     files = observe_guest_files(lambda a, n: _read_physical(session, a, n),
                                p['list_of_lists_segment'], p['list_of_lists_offset'], p['child_psp'])
-    if before != _context(session):
-        raise ValueError('Output capture CPU/process context changed during observation')
+    if before != _context(session, **options):
+        raise ValueError('DOS file CPU/process context changed during observation')
+    return before, files
+
+
+def guest_file_positions(session):
+    """Group child file handles by their shared DOS system file table entry."""
+    if (getattr(session, '_qemu_cpu_delta_history', None) or {}).get('frozen'):
+        raise ValueError('Restore a full DOS checkpoint before observing file positions in partial CPU state')
+    context, files = _observe_files(session, positions_only=True)
+    cursors = {}
+    for handle in files['handles']:
+        if handle['kind'] != 'file':
+            continue
+        index = handle['sft_index']
+        if index not in cursors:
+            cursors[index] = dict(sft_index=index, handles=[], references=handle['references'],
+                                  access=handle['access'], drive=handle['drive'], dos_name=handle['dos_name'],
+                                  path=None, position=handle['position'], size=handle['size'])
+        row = cursors[index]
+        row['handles'].append(handle['handle'])
+        if len(row['handles']) > row['references']:
+            raise ValueError('DOS child handles exceed the observed file reference count')
+    return dict(format='fdisbull-freedos-file-positions-1', run=context['run'],
+                capture_epoch=context['epoch'], child_psp=files['child_psp'],
+                linear_pc=context['cpu']['linear_pc'], cursors=list(cursors.values()),
+                system_open_file_entries=files['ordinary_open_count'],
+                system_dirty_buffers=files['dirty_buffer_count'],
+                flush_boundary=files['flush_boundary'], sharing=files['sharing'], locks=files['locks'],
+                consistency=files['consistency'],
+                scope='Stopped child file cursors only. Paths, file contents and save provenance are unknown.')
+
+
+def _boundary(session):
+    before, files = _observe_files(session)
     if files['ordinary_open_count'] or files['dirty_buffer_count']:
         raise ValueError('Output capture requires no ordinary open files or dirty DOS buffers')
     return dict(context=before, files=files)

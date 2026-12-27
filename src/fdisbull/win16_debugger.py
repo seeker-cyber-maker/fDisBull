@@ -20,7 +20,7 @@ from .dosbox_rpc import DebuggerError
 from .external_files import _file_name
 from .ne import load_ne, parse_address
 from .windows_ui import WindowsUIMixin
-from .wine_rpc import WineQemuRPC
+from .wine_rpc import WineQemuRPC, win16_cpu_count
 
 
 def _integer(value, name='integer'):
@@ -136,7 +136,7 @@ class Win16DebugSession(WindowsUIMixin):
     context=DebugSession.context
 
     def __init__(self, project, executable, game_dir, *, kernel, initramfs,
-                 version=None, files=None, boot_timeout_ms=240000,state=None,window=False,memory_mib=None):
+                 version=None, files=None, boot_timeout_ms=240000,state=None,window=False,memory_mib=None,win16_cpus=None):
         self.project=project;self.rpc=None;self.closed=False;self.run_id=uuid.uuid4().hex
         self.bits=16
         self.version=project.version(version)
@@ -160,17 +160,20 @@ class Win16DebugSession(WindowsUIMixin):
             for name,path in zip(('qemu','kernel','initramfs'),(executable,kernel,initramfs)):
                 if file_hash(Path(path).expanduser().resolve(strict=True))!=old['runtime_inputs'][name]['sha256']:
                     raise ValueError('Win16 checkpoint backend identity mismatch: '+name)
+            from .qemu_image import require_record
+            require_record(old['runtime_inputs'])
         selected_memory = (saved['metadata'].get('memory_mib',4096) if saved else 4096) if memory_mib is None else memory_mib
         if saved and selected_memory!=saved['metadata'].get('memory_mib',4096):
             raise ValueError('Win16 checkpoint machine-memory configuration mismatch')
         memory_mib=selected_memory
+        cpus = win16_cpu_count(win16_cpus, saved['metadata'] if saved else None)
         self.source=next(base64.b64decode(item['data_base64']) for item in staged if item['path']==self.target)
         self.ne=load_ne(self.source).metadata['ne']
         self.bindings={};self.breakpoints={};self.watchpoints={};self._binding_epoch=0
         self._recording=False;self._startup_receipts=[];self._edits={};self.mode_id=0;self._frame=None
         self._segments={s['index']:s for s in self.ne['segments']}
         self.metadata={'backend':self.backend_name,'runtime_profile':'wine11-ne-selector-1',
-            'source_sha256':project.meta['source_sha256'],'version_sha256':self.version['sha256'],'memory_mib':memory_mib,
+            'source_sha256':project.meta['source_sha256'],'version_sha256':self.version['sha256'],'memory_mib':memory_mib,'win16_cpus':cpus,
             'files':[{'path':item['path'],'sha256':item['sha256']} for item in staged],
             'original_entry_verified':False,'address_mapping':'observed source segment + live LDT selector/offset; no DOS paragraph arithmetic',
             'watch_coverage':'qualified single scalar operands; unresolved selectors or widths refuse',
@@ -179,8 +182,10 @@ class Win16DebugSession(WindowsUIMixin):
             'general_register_write_limit':'six checked non-stack GPRs only when the paired native/WOW integer setter is available',
             'register_context_contract':self.register_context_contract}
         try:
+            restore_options = (dict(restore=native, expected_runtime_inputs=saved['metadata']['runtime_inputs'])
+                               if saved is not None else {})
             self.rpc=self.rpc_type(executable,kernel,initramfs,boot_timeout_ms=boot_timeout_ms,
-                                   memory_mib=memory_mib,**({'restore':native} if saved else {}))
+                                   memory_mib=memory_mib,cpus=cpus,**restore_options)
             if saved is None:
                 # Shared broker: 300s Wine setup, 90s agent response and transport.
                 launched=self.call('session.start',{'target':self.target,'profile':'ne','files':staged},timeout_ms=420000)

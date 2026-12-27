@@ -322,8 +322,15 @@ fdisbull debug analysis.fdb --executable /path/to/patched/dosbox-x --game-dir /p
   Linux/QEMU path retains DOSBox inside a guest. The experimental
   [native QEMU DOS alternative](docs/DOS_QEMU_MIGRATION.md) boots a DOS disk
   directly and launches original COM/MZ programs with observed entry, exit and
-  TSR identity. The [migration log](docs/DOS_QEMU_HANDOFF.md) tracks the remaining
+  TSR identity. On macOS, [QEMU DOS dot mode](docs/QEMU_SPECTATOR.md)
+  shows the last stopped display in a view-only window. Refresh with
+  `debug-spectator-frame`. It requires Apple command line tools and a desktop.
+  The [migration log](docs/DOS_QEMU_HANDOFF.md) tracks the remaining
   slices; DOSBox remains the default and a selectable fallback.
+  A separate [source-raster observation](docs/DOS_QEMU_SOURCE_FRAMES.md)
+  records retained pixels and selected stopped CPU/RAM under a cooperative
+  control lease. Its keyboard/scheduler scope leaves mouse neutrality and
+  atomic whole-machine or frame-state equivalence unqualified.
   [Protected-mode DOS](docs/DOS_PROTECTED_RUNTIME.md) adds checked runtime RAM
   bindings, guarded live edits and native whole-machine checkpoints, while
   retaining explicit CPU-mode and address-space limits.

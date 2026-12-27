@@ -73,6 +73,13 @@ bounded to 8,192 encoded bytes; the full log is not embedded. This private
 diagnostic can retain a fatal exception message that used to disappear during
 cleanup. It does not recreate earlier native memory or recover an absent log.
 
+The 0.35 DOSBox-X cleanup guard can contain a corrupt MCB exception and still
+exit zero. Transport cleanup scans the log in bounded chunks for that guard's
+marker before removing the log. A match sets `native_cleanup_interrupted` in
+the private diagnostics and makes the shutdown receipt interrupted even when
+the guest stop completed and the host process returned zero. The scan reports
+the observed native fault. It does not repair the guest memory chain.
+
 Project and server teardown attempt every owned session even when an earlier
 cleanup fails, then surface the first failure. Context cleanup preserves an
 existing body exception while retaining shutdown evidence. A failed native

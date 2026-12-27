@@ -1,0 +1,42 @@
+{
+  "format": "fdisbull-disposition-candidate-1",
+  "date": "2026-12-01",
+  "status": "candidate for owner review; no qualification change",
+  "source_commit": "7c9f7996",
+  "rows": [
+    {
+      "method": "debug.output.read",
+      "slice": "core",
+      "current_status": "partial",
+      "qualification": "unqualified",
+      "legacy_contract": "ordered DOSBox diagnostic records with a null/out-N cursor, positive limit, session identity/revision, next_cursor and CURSOR_EXPIRED",
+      "native_route": "debug-diagnostics pages byte ranges of the owned QEMU process log with an owner-bound cursor",
+      "observed_difference": "record ordering, retention and expiry semantics are DOSBox-stream properties; QEMU exposes process-log bytes instead"
+    },
+    {
+      "method": "debugger.execute_command",
+      "slice": "core",
+      "current_status": "partial",
+      "qualification": "unqualified",
+      "legacy_contract": "stopped-only HELP/CPU/PIC monitor command returning accepted, raw_output, parse_status and parsed_registers or unparsed_output, appended to the diagnostic stream",
+      "native_route": "runtime_source_matching uses bounded QEMU human-monitor-command info registers for its CPU/GDT consumer; public registers and machine observations cover structured control",
+      "observed_difference": "no HELP/PIC textual replies and no arbitrary monitor-command passthrough are provided or promised"
+    }
+  ],
+  "proposed_disposition": {
+    "kind": "declared semantic difference",
+    "text": "Treat both rows as backend-specific diagnostic surfaces rather than drop-in RPC replacements. Keep public structured registers/memory and the owner-bound QEMU process-log cursor as the supported diagnostics. Do not expose arbitrary human-monitor-command passthrough or promise DOSBox record-stream ordering/expiry.",
+    "consumer_rule": "Consumers that need the legacy ordered stream must continue to select DOSBox-X; migration does not silently translate these replies.",
+    "implementation_change": "none"
+  },
+  "review_actions": [
+    "Owner reviews this candidate and either accepts the semantic difference or requests implementation of the legacy stream.",
+    "If accepted, update the inventory disposition/qualification in a separate reviewed change; this record does not change any row.",
+    "Keep DOSBox-X as default and fallback for consumers that require the legacy diagnostic replies."
+  ],
+  "limits": [
+    "No behavior, code or inventory change; the two rows stay unqualified.",
+    "No DOSBox HELP/CPU/PIC capture was re-run for this candidate; the contract text is the declared inventory contract.",
+    "No vendor or campaign qualification is implied."
+  ]
+}

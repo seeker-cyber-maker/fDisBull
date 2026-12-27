@@ -55,6 +55,12 @@ trace_a1 = captured["trace_artifact"]
 `until` may be positional or a keyword. The other parameters are keyword-only:
 `regions=None`, `max_steps=1000`, `timeout_ms=10000`,
 `name='trace-until.json'`, `action=None`, and `label='trial'`.
+For DOSBox-X, a positive step budget requires a layers build with captured
+`execution_bytes` and a register reply with the unpaged real-mode
+`address_context`. CPU tracing alone may supply only a disassembly and
+register changes. The live and saved-script adapters check byte support
+before queuing input. Use `max_steps=0` for a stopped observation alone.
+The QEMU adapter has its own stopped-boundary contract.
 The `max_steps` budget is 0–9,999, allowing the initial observation plus at most
 9,999 verified later boundaries. The host deadline is 1–600,000 ms. Labels are at most 128
 characters. One aggregate trace artifact records the bounded window; the runner

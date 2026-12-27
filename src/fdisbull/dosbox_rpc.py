@@ -48,14 +48,9 @@ class DOSBoxRPC(PipeRPC):
             raise DebuggerError('Expected an executable DOSBox agent and a game directory')
         if any(c in str(executable) + str(game_dir) for c in '\r\n\0'):
             raise DebuggerError('Paths cannot contain configuration line breaks or NUL')
-        # The staged DOS guest uses only the default profile and ships no
-        # host launch helpers. Explicit requests always require validation.
-        if launch_arguments is None and cd_image is None:
-            self.launch_profile = {'format': 'fdisbull-dos-launch-profile-1', 'explicit': False,
-                                   'arguments': [], 'cd': None}
-        else:
-            from .dos_launch_profile import prepare_launch_options
-            self.launch_profile = prepare_launch_options(launch_arguments, cd_image)
+        # The staged guest and the host bind the same launch profile.
+        from .dos_launch_profile import prepare_launch_options
+        self.launch_profile = prepare_launch_options(launch_arguments, cd_image)
         self.process = None
         self.reader = self.writer = None
         self.sequence = 0
@@ -257,7 +252,22 @@ class DOSBoxRPC(PipeRPC):
                         raw = log.read(8192)
                         encoded = raw.decode('utf-8', errors='replace').encode('utf-8')
                         tail = encoded[-8192:].decode('utf-8', errors='ignore')
+                        # The native cleanup guard may contain a corrupt MCB
+                        # exception and still exit zero. Scan the full log in
+                        # bounded chunks before its temporary owner is removed.
+                        marker = b'AGENT: shell cleanup interrupted by corrupt MCB chain'
+                        interrupted = marker in raw
+                        if not interrupted:
+                            log.seek(0)
+                            overlap = b''
+                            while chunk := log.read(64 * 1024):
+                                data = overlap + chunk
+                                if marker in data:
+                                    interrupted = True
+                                    break
+                                overlap = data[-(len(marker) - 1):]
                     evidence['native_log'] = {'size': size, 'tail': tail, 'truncated': size > 8192}
+                    evidence['native_cleanup_interrupted'] = interrupted
                 except OSError as error:
                     evidence['native_log'] = {'error': str(error)}
             self.close_evidence = evidence

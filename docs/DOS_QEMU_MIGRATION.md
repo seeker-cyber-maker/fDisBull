@@ -4,6 +4,17 @@
 disk and can launch an original COM/MZ project through real DOS. `dosbox` remains the default
 for DOS programs while replacement capabilities and compatibility are being qualified.
 
+For a private installation from local wheels, follow the
+[offline QEMU DOS client](QEMU_DOS_OFFLINE.md) guide. It covers package identity,
+Player resume, a FreeDOS checkpoint and an interactive keyboard and VGA check.
+The native tools, firmware and FreeDOS component remain external.
+
+For original COM or MZ programs with an authored keyboard projection, the
+[QEMU DOS text host](TEXT_PROJECTION.md#qemu-dos-text-host-for-player)
+also supports the standalone Player over loopback. It can resume a stopped
+game on a fresh host and checks the guest clock and binding witnesses before
+accepting more input.
+
 The first slice supplies owned startup/shutdown, private disk isolation,
 capability discovery, stopped CPU/RAM inspection and edits, break/watchpoints,
 bounded execution, instruction traces and stored-display screenshots. Existing
@@ -35,11 +46,45 @@ Completed guest frames, broader sound devices and legacy timing parity remain
 open gates. See [native timing synchronization](DOS_QEMU_TIMING.md) for the
 mapping, stop policy and exact limits.
 
+The explicit [completed VGA source-raster APIs](DOS_QEMU_SOURCE_FRAMES.md)
+provide ordered probes of up to 4096 pixels, direct Python RGBA observations,
+PNG artifacts and bounded next-raster control under their own native source
+identity. Their JSON/script routes preserve that separate contract; they do
+not establish legacy frame-phase or CPU/image coherence equivalence.
+
+For [screenshot preparation](QEMU_SCREENSHOT_HOOKS.md), the default path
+keeps the guest stopped. With an observing source stream, `debug-screenshot`
+accepts `advance_source_frames=2..128` to run explicitly after layer changes
+and retain the selected completed raster. Earlier stops interrupt the request.
+
 The standard profile supports restricted raw-machine checkpoints and
-process checkpoints for original COM/MZ programs. The optional native layers
+process checkpoints for original COM/MZ programs. A
+[private child checkpoint](DEBUGGER_SCRIPTS.md#native-dos-process-forks)
+can capture guarded changes to an eligible real-mode COM/MZ process
+without editing the open parent session or its original save.
+The optional native layers
 extension supplies guarded RAM and instruction-fetch views. The default-switch
 gate still requires qualification of the outstanding surfaces and compatibility
 campaigns.
+
+An explicit [owned-machine checkpoint](DOS_OWNED_MACHINE_CHECKPOINTS.md) now
+recovers a DOS-launched machine after its original executable allocation/source
+authority changes. It uses a separate artifact kind and retires source bindings
+on restore. [Bounded original-Doom qualification](evidence/qemu-owned-machine-recovery-2026-11-14/README.md)
+includes hot recovery, a separate Python host and normal guest exit. An explicit
+`rebind_protected_source=True` load option can freshly admit an eligible stopped
+LE source view under the same lock/deadline. It issues a new handle and retains
+`source_binding_restored=False`. The separate
+[persisted LE checkpoint/history route](DOS_LE_SOURCE_CHECKPOINTS.md) now binds
+saved stopped source proofs to complete machine states and supports explicit
+capture-only history hot/cold restore. Task/allocation lifetime and the overall
+replacement gate remain open.
+
+For the current native game runs see the [original-game checks](DOS_QEMU_NATIVE_GAME_GATES.md).
+The E1M1 tests observe both a fixed virtual duration and a shared game tick.
+Keep the two results separate. The same HUD counter and later frame can
+coexist with different frames after 700 ms. The tests report these
+differences even when both controllers load the same saved machine.
 
 Restricted standard raw checkpoints can preserve an attached automatic
 DESQview observer. Save temporarily suspends only its verified lifecycle
@@ -64,7 +109,204 @@ Selecting QEMU never silently launches DOSBox. After a failed or uncertain
 operation, the caller inspects the result and explicitly starts a separate
 fallback session. A DOSBox state cannot be loaded as a QEMU checkpoint.
 
+An explicit `dosbox-qemu` launch accepts `memory_mib` in Python or `debug-launch`
+JSON and `--memory-mib` in the `debug` CLI. The default remains 4096 MiB. Select
+a smaller value only with a prepared Linux initramfs sized for that guest and
+its workload. Run metadata records the actual allocation. Forking a saved
+state reuses its recorded allocation when available and retains the normal
+runtime and file identity checks.
+
+The work plan keeps three fallback checks separate. `fallback-host` imports
+the staged DOS transport in an isolated interpreter with only the files
+listed by the builder. `fallback-dosbox-qemu` boots a matching private Linux
+guest and requires `FDISBULL_DOS_QEMU_MEMORY_MIB`. `fallback-paired` compares
+the native DOS engines. In the original ATTT.COM case both play the opening
+four moves and create independent checkpoints. Each must reject the other's
+state without changing registers, replacing the owner or opening another run.
+After QEMU closes, an explicitly selected DOSBox-X session resumes its own
+state, wins, resets and exits. This requires a compatible DOSBox-X save.
+There is no automatic action replay or checkpoint conversion.
+
+For [Five Dice and Snake](../tests/test_dos_workload_fallback_native.py)
+each engine creates its own checkpoint and continues to a normal exit.
+A fresh instance of each engine then rejects the foreign checkpoint,
+reloads its own state and repeats only the remaining commands.
+
+* Five Dice saves at the game's own instruction before its next blocking
+  DOS read. The first turn scores 25. Check the full text page, random
+  state and 37-point scorecard after the next command. A stop inside a
+  DOSBox-X firmware callback did not preserve that continuation.
+* Snake saves a queued turn after growth. Its native checkpoint includes
+  the private workspace. The DOSBox-X recipient must first enter graphics
+  mode, with no game input. Loading immediately at program entry reproduced
+  the game variables but left all 64,000 indexed VGA bytes reading FF.
+  The next input could advance the game while the image stayed behind.
+  The test uses 300 guest ms to reach the original paused start screen and
+  verifies mode 13h before loading. Check the saved VGA bytes immediately
+  and the published RGB frame after 40 additional guest ms. No new game
+  command is sent until both agree.
+
+Compare every pixel of Snake's 244 by 164 playfield, including the border,
+after parking the DOSBox-X cursor above it. Compare the entire indexed
+image and decoded display separately on each engine. The mouse-status
+label and cursor differ between the reference and plain FreeDOS.
+
+### Resume an active DOS child and observe its return
+
+Public asynchronous resume now preserves only the exact launch-bound private
+parent-return control. Pending execution stays attached to the original owner;
+actual stopped observations reconcile nonce-bound DOS memory/UART reports,
+registers and source lifetime before another continue. The native trigger remains
+unknown when QMP supplies no GDB stop packet. User controls and unsupported
+active hooks/input still refuse; uncertain dispatch does not operate on a replacement.
+
+The [native return and paired pause gates](QEMU_PAUSE_AND_RETURN_GATES.md) passed
+separately on 2026-11-20 America/New_York (2026-11-21 UTC). The return gate observed
+normal exit42 after one public resume and one status poll. The pause gate observed
+eight episodes with four immediate stopped brackets per episode on each retained
+backend, without settling or tolerance. Their exact hosts, producer identities,
+limits and preserved failed attempts are recorded there. These narrow authored
+witnesses do not qualify arbitrary programs, raster phase, or whole migration.
+
+### Compose native step stops
+
+Native machine and DOS sessions accept
+`step(count=1, timeout_ms=10000, mode='into')`.
+The default one-step path retains its existing reply. A count from 2 through
+10,000 requests a bounded sequence of native single-step stops under one
+absolute host deadline, including lock admission, source/history guards,
+execution and observations. JSON `debug-step` and saved-script `step` accept
+the same count. Queued or bound scheduled input refuses before execution.
+
+For count greater than one, the result uses
+`format="fdisbull-machine-step-sequence-1"`. `steps` retains the fully observed
+ordinary-stop prefix; `completed_count` counts those stops, and
+`attempted_count` counts calls to the selected execution adapter. Neither is an
+instruction-retirement count. `terminal_stop` preserves the original first
+non-step or last known stop. `complete` requires the requested ordinary-stop
+count. A breakpoint, watchpoint, fault, process return, tracking budget or
+uncertain observation prevents another dispatch. Exceptions keep their primary
+type/message; failures after an execution attempt attach the sequence as
+`error.result`. The JSON route and
+script result retain that available evidence.
+
+A final outer `TimeoutError` can carry a fully observed prefix if receipt or
+publication time exhausted the deadline. Those counts describe observations;
+they do not extend the deadline or authorize another step.
+
+The existing per-step events remain recorded. A script additionally persists
+its sequence result and rejects an incomplete count before later operations.
+This opt-in composition is also available on an explicit outer machine
+context; selected Windows process and CHIP-8 step implementations are unchanged.
+This counted `into` route does not establish guest-time control or legacy
+reply-schema parity. Explicit `mode='over', count=1` now supplies a separate
+[bounded real-mode CALL fallthrough contract](QEMU_CALL_STEP_OVER_GATE.md).
+Its canonical successful CALL outcome remains a native breakpoint; scripts
+use its explicit `step_over_completed` field. The five-case
+[native counted-step gate proposal](QEMU_STEP_COUNT_GATE.md)
+must be admitted and run separately; host peer tests do not qualify a native
+tuple. All migration qualifications and default policy remain unchanged.
+
+### Observe and wait on explicit runtime-memory scenes
+
+The [runtime-scene profile](QEMU_RUNTIME_SCENES.md) supplies passive scene-2
+check/assert and an executing `scene_wait` over caller-witnessed RAM predicates.
+The wait polls stopped state under one inherited deadline, advances measured
+native virtual time only after a complete mismatch, and preserves the first
+breakpoint/watchpoint/exception/hook/exit or interrupted input before another
+predicate read. Initial matches do not dispatch input. Its fixed-input-arm
+admission, immutable observation receipts and restore invalidation retain the
+existing ownership rules.
+
+Python, JSON `debug-scene-wait` and saved-script `scene-wait` share this narrow
+contract. Frame-backed scene-1, completed-frame probes, absolute clicks and
+named actions/navigation remain unsupported by it. The
+[ten-case native gate](QEMU_SCENE_WAIT_GATE.md) passed on 2026-11-20 at
+`c1e5e208b117366e8b5c7d487acfd91b2ec98760`, with eleven owned VM lifetimes,
+22 complete native logs and no skips. Its accepted scope is the exact authored
+DOS scene-2 RAM wait cases; the gate records runtime/media hashes and the five
+earlier failed attempts. The final host selection passed 85 cases at the same
+source. See the [current capability inventory](DOSBOX_QEMU_CAPABILITY_INVENTORY.md)
+for the version-specific totals. Independent qualification remains open and
+DOSBox remains the default and retained fallback.
+
+### Execute named keyboard actions over witnessed RAM
+
+The separate [scene-3 keyboard action profile](QEMU_NAMED_KEYBOARD_ACTIONS.md)
+adds `scene_act`, JSON `debug-scene-act` and saved-script `scene-act`. It checks
+fresh stopped readiness, admits one immutable finite physical press, and then
+observes the declared RAM postcondition under one original owner and deadline.
+Input acceptance, callback completion and observed effect remain separate
+facts. The first native stop wins over another effect poll; a partial press
+retains its actual hold and pending release for explicit recovery.
+
+The [two-case native gate](QEMU_SCENE_ACT_GATE.md) passed at
+`3cb9628178577689c22b8a8e12b21fd2d8dc9fa2` on 2026-11-20. It observed actual
+guest make/break bytes and a position change through a saved script, refusal
+without injection, and a first-breakpoint partial-input stop. Two VM owners
+were reaped; four complete logs and 11,284 unchanged input files/six trees were
+verified. The final affected host selection passed 1,090 cases with ten explicit
+optional native skips, including 62 focused action cases. The earlier failed
+controller attempt is retained in the gate history.
+
+Text and workflow dispatch can use an optional `workflow_slice_ms` on each
+stored scene-3 object. It controls the interval between stopped outcome checks.
+The default remains 10 guest milliseconds. See the
+[workflow guide](QEMU_WORKFLOW_GATES.md) before changing it.
+
+`scene_act` is partial: this explicit keyboard/RAM profile does not supply
+frame-backed scenes, pointer actions, typing, popup handling or navigation.
+`scene_check`/`scene_assert` may passively observe scene-3; `scene_wait` remains
+scene-2 only. Source presence and these authored passes do not establish
+contract parity. All surface obligations and seven campaigns remain open,
+with DOSBox retained as the default and fallback.
+
+## Native CPU inspection across targets
+
+`MachineContext`, `Chip8DebugSession` and `AGIQemuSession` share `QemuInspectionMixin` in
+`qemu_diagnostics.py`; `cpu_inventory()` delegates to
+`native_cpu.inspect_native_cpu` over the owned QMP client. Before standard
+queries, the helper follows `query-target.return.arch` and
+`query-cpus-fast.return.element.target` in `query-qmp-schema`. It calls the CPU
+query only when both fields reference the same enum ID containing the
+caller-declared target. Otherwise it uses one bounded `/machine/unattached`
+`qom-list`, accepting only the session's exact CPU type. Both routes expose
+observed `cpu_paths` and retain raw producer fields. Generic inventory supplies
+no register set; target capabilities remain unknown until observed.
+
+New targets reuse the QEMU owner, QMP transport, deadlines, status and mixin.
+Target code owns its CPU model, decoder, QOM state and GDB register description.
+For example, `MachineContext.registers()` reads GDB registers and compares them
+with QMP HMP `info registers`; generic inventory does not claim those values.
+
+The experimental QEMU AGI target registers `agi` in `SysEmuTarget`.
+The public [AGI debugger](QEMU_AGI.md) reads the GDB register and the current
+LOGIC position, steps the CPU, and captures actor state and scene events.
+A bound resource package also supplies the visual and priority planes.
+Set `FDISBULL_QEMU_AGI` to the target executable to run
+`tests/test_qemu_agi_inspection_native.py` and `tests/test_qemu_agi_public_native.py`.
+They exercise the shared inspection path and the public debugger with authored
+inputs. With a checkpoint-capable executable, the AGI debugger also restores
+the active LOGIC, stack, scene planes and retained journal across processes.
+Local cold-restore tests compare subsequent steps with an uninterrupted run and,
+on the extended AGI build, verify that pending host requests, faults and quit
+remain stopped across new sessions with the same journal and retirement count.
+DOS replacement qualification remains a separate gate.
+
 ## FreeDOS and directory layers
+
+For new full process histories, a fresh controller can
+[reopen a sibling generation](DOS_FILE_LAYERS.md#reopen-a-full-process-history-on-another-saved-generation)
+of the same base workspace. The receipt binds the original generation
+and runtime separately from the current contents of the private disk.
+Inspecting the history never establishes a live cursor. Restore a node
+explicitly and verify the new owner before proceeding. A [file experiment](DOS_FILE_LAYERS.md#resume-a-file-experiment)
+can also reopen on another generation from the same base. Inspect the
+saved endpoint again after both trials finish.
+To check an open file, ask for
+[stopped file positions](DOS_FILE_LAYERS.md#inspect-stopped-file-positions).
+Compare handles that share a cursor separately from equal DOS basenames.
+A dirty buffer count cannot identify a save or establish a flush.
 
 The optional checkpointed FreeDOS `C:` and private FAT workspace `D:` path,
 its runtime selector, sealed generations and staged edits are described in
@@ -128,6 +370,21 @@ scope below; enabling the new path does not retroactively give them host-file
 rollback or new directory-sharing support. The linked plan records runtime packaging,
 memory buffering/durable storage, branching and required native acceptance.
 
+## Full DOS checkpoints in saved scripts
+
+The four existing `save-state`, `load-state`, `save-anchor-stone` and
+`load-anchor-stone` operations are admitted in saved scripts for the full native
+DOS process profile. They keep the existing checkpoint formats and exact Anchor
+Stone aliases. Whole-route literal admission, strict resolved artifact checks,
+one inherited deadline, verified replacement ownership and retained failed-script
+prefixes are covered by the host gate. At `74866e9` on 20 November 2026, the
+separately admitted native gate passed both authored cases with four VM owners,
+exact CPU/RAM rewind, an ordinary post-restore instruction and cold persistence
+checks through Python and JSON. Raw/entry-only scripts and owned-machine
+or LE artifact substitution remain refused. See the
+[checkpoint script contract and gate](QEMU_CHECKPOINT_SCRIPT_GATE.md) for exact
+signatures, failure evidence, inputs and qualification limits.
+
 ## Native DOS checkpoint histories
 
 The first Histories slice is in progress. On a source-bound QEMU DOS process,
@@ -175,7 +432,7 @@ The separate bounded selected CPU/RAM undo and renderer frame histories are
 described below, along with bounded native comparative trials. Local native witnesses cover ordinary Python/JSON/script step and rewind,
 retained IRQ branches and separate-process restore with task-private RAM/fetch
 layers and hooks. See the dated handoff and !117 for the exact validation
-receipt. All 134 formal surface qualifications and seven campaigns remain open,
+receipt. The formal surface qualifications and seven campaigns remain open,
 with DOSBox retained as the default.
 
 ## Selected native CPU/RAM undo
@@ -245,6 +502,21 @@ result = debug.compare_experiment(experiment["artifact"], layers=[candidate_laye
 assert result["baseline_restored"]
 ```
 
+Check `ok` and `baseline_restored` separately. A `ScriptFailure` identifies
+the failing arm in `error.trial`. For a failed assertion, `error.step`
+contains the original zero-based index, operation, exception type and
+message. Earlier reports may have a null step. In that case inspect the
+named arm's `error` and its saved `script_report`. An
+`IncompleteObservation` lists `incomplete_reasons` when the script returned
+success but the requested observations were incomplete. Neither result
+can establish equality.
+
+If the final full restore also fails or runs out of time, the first
+error remains available and `restore_error` describes the recovery
+problem. When recovery alone fails it is the primary `error`. Check the
+owner and the saved evidence before choosing a new action. Do not repeat
+a script to recover its error message.
+
 Each arm starts by restoring the same complete checkpoint, runs the same script
 and captures validated endpoint CPU/source RAM and requested step, trace or
 image observations. `layers` is an explicit ordered replacement stack. With
@@ -290,6 +562,19 @@ compatibility claim. DOSBox-X remains default and retained until local parity
 is proved. The dated handoff and !117 record the exact local validation.
 
 ## Native renderer frame histories
+
+A checkpointed FreeDOS workspace can reopen a new frame timeline from
+another sealed generation of the same base. Use `timeline_rewind` with
+the saved timeline and point before issuing new input. Verify the
+private disk and any stopped file cursors independently of the stored
+image. Older timeline manifests keep the original disk check.
+
+The `workspace-timeline-native` case checks a Mode 13h program with a
+dirty open file in both storage modes. It compares the source raster
+and renderer publication with separate pixel expectations. DAC red 16
+maps to 65 on the source raster and 64 on the renderer. The corresponding
+values for DAC red 32 are 130 and 128. The test also verifies an independent
+file branch and a standalone pinned checkpoint.
 
 The next Histories increment adds an optional native renderer-publication
 fence. It arms the next successful synchronous QEMU renderer update, retains
@@ -349,6 +634,43 @@ branches, offline export, separate-process restore, early stops, controller
 guards and task-private IRQ/layer/hook preservation. The dated handoff and
 !117 record the exact final source and verification receipt. The formal
 migration gate remains open and DOSBox-X stays default and retained.
+
+### Source-raster timeline replay
+
+On a native `qemu-dos` session with explicit virtual-clock and precise-retrace
+profiles, first start a source stream and advance it to a retained raster.
+Use `frame_source="source-raster"` to record the stopped source raster and
+its complete native checkpoint with source-raster state. The renderer timeline remains the default.
+
+```python
+debug.video_frame_start()
+first = debug.video_frame_advance()
+if not first["advance_completed"]:
+    raise RuntimeError(first["outcome"])
+root = debug.timeline_start(frame_source="source-raster", storage_mode="delta")
+original = debug.timeline_advance(frames=1)
+restored = debug.timeline_rewind(timeline=original["timeline"], point=root["point"])
+raster = restored["restore"]["frame_readback"]
+replayed = debug.timeline_advance(frames=1)
+```
+
+Each child requires a consumed native source fence and an ordinary safe stop.
+An earlier hook, breakpoint or lifecycle stop retains its evidence without
+adding a point. Optional scheduled key edges use the existing frame-key
+owner. Rewind restores saved held keys without injecting makes. It verifies
+the stopped phase and RGB bytes through the restored owner before publishing
+the cursor. `frame_readback.historical` identifies the former stream and
+`frame_readback.live` identifies its fresh replacement. The checkpoint carries
+the in-progress raster and timer state for continuation. `timeline_image` reads
+the historical PNG with its source identity. Advancement from a restored point
+creates a new branch and takes any new input edges explicitly.
+
+The source profile supports full and delta checkpoint retention. It uses the
+native stream's sampling period, including when the root has partially sampled
+the next raster. JSON and saved scripts pass the same `frame_source` option to
+`debug-timeline-start` and `timeline-start`. A completed raster identifies a
+QEMU VGA source sample at its declared phase. Application drawing completion,
+input consumption and DOSBox-X phase equivalence remain open.
 
 ### Lossless checkpoint delta retention
 
@@ -447,10 +769,85 @@ resolution before a checkpoint. Foreign keyboard input invalidates an active
 frame owner; no automatic adoption is allowed. After owned keys are released,
 ordinary input positively detaches the empty frame owner.
 
-Typematic repeat is not modeled by this increment (`repeat_supported=false`).
-A held key proves its ownership and queued make state, not repeated characters,
-input consumption, a completed guest frame or DOSBox parity. Full checkpoints
-continue to report `host_files_restored=false`. DOSBox-X remains retained.
+### Mode 13h timing through checkpoint restore
+
+On a matching native QEMU build, launch a COM/MZ project with
+`qemu_clock="virtual"`, `qemu_retrace="precise"`, and
+`qemu_video_source_profile="dosbox-mode13"`. The corresponding CLI option
+is `--qemu-video-source-profile dosbox-mode13`. Select the regular
+`qemu_checkpoint_tool` to save and restore. The source stream requires an
+observed standard BIOS mode-13h programming sequence with 320×200 chain-4,
+400 displayed physical lines and 449 total lines.
+
+The first raster boundary after setup samples phase 0. Subsequent rasters
+sample phase 1. Stream attachment leaves the age of the observed mode alone.
+The opt-in format-5 checkpoint records the observed setup, exact sampled
+rows, intended deadline, and armed native expiry. Restore renews the source
+epoch and stream token while preserving that raster future. Default source
+producers still use their existing timing and formats 3 or 4.
+[Native profile and local receipts](../native/qemu-video-mode13-phase/README.md)
+
+### Positioned INT 33h mouse input
+
+On the pinned CuteMouse 2.1b4 real-mode floppy setup, start and capture a
+mode 13h source raster before calling `observe_int33_mouse` on a stopped
+DOS process. It reports the live guest cursor, programmed bounds and stored
+press/release counts and positions beside the retained raster. Passive reads
+leave the counts available for guest INT 33h AX=5/6 queries. The raster and
+the cursor may have different capture times.
+
+`mouse_move_int33(x, y, stream=..., frame_id=...)` requires the currently
+retained raster, a neutral input queue and an in-range pixel. Under the
+observed default ratio and sensitivity it can queue one relative packet of
+up to four counts on each axis. Run to an intentional stop and observe the
+landing. Then `mouse_button_down_int33(x, y, stream=..., frame_id=...)`
+rechecks the current raster and actual guest position before queuing the
+press. The existing `mouse_button_up` releases the returned lease. Run and
+observe the guest after each edge to confirm delivery.
+
+For longer movements opt in to `step_toward=True` on each call. See
+[stopped driver reads and movement](DOS_QEMU_TIMING.md#read-the-stopped-driver-or-queue-one-movement)
+for server and script examples, and [Snake recovery](DOS_QEMU_TIMING.md#recover-after-an-application-redraw)
+for a press consumed by the game before driver confirmation.
+
+For an already-landed cursor, the opt-in Python
+`mouse_click_int33(x, y, stream=..., frame_id=...)` performs separately
+bounded press and release continuations. It requires a neutral input queue
+and an inactive automatic DOS save-stop owner. The budgets bound guest
+observation time. To advance from press to release, the action requires an ordinary stop,
+exact queue acceptance, matching driver and raster configuration, and a new
+driver edge at the target. An intervening breakpoint or hook returns the
+original stop and the input lease or partial disposition. A cursor warp or
+a guest query that consumed the edge count can also leave a partial result.
+The public coordinate methods use the explicit delivery profile for this driver.
+[Observed coordinate clicks](DOS_QEMU_TIMING.md#observed-coordinate-clicks)
+
+### Native key repeat
+
+A producer with the typematic extension advertises `frame_key_repeat` and
+reports the programmed delay, interval, active QCode and absolute virtual
+deadline through `keyboard_state()["keyboard"]["frame_key_repeat"]` when no
+foreign key is held. The most recent eligible frame-owned make starts the delay. The guest can program
+delay and rate with PS/2 command `F3`. A native keyboard timer generates repeat
+makes through the device FIFO and IRQ path. Releasing the repeating key stops
+it, and modifiers do not themselves repeat.
+
+On a compatible native producer, a DOS COM/MZ launch with `qemu_clock="virtual"`
+can request `qemu_key_repeat_profile="dosbox-millisecond"` or
+`--qemu-key-repeat-profile dosbox-millisecond` in the CLI. This selects the
+DOSBox-X initial 500 ms delay and 33 ms cadence and its integer-millisecond
+F3 table. Launch and checkpoint restore verify the profile. The native
+producer's hardware pacing remains the QEMU default. The
+[optional native patch](../native/qemu-dosbox-typematic/README.md) records
+the supported timing and remaining scan and reset differences.
+
+Format 4 retains the programmed parameter and the exact timer deadline with
+the keyboard ownership proof and source-raster state. Restore checks the
+repeat phase before admitting the checkpoint. The rebound owner keeps the
+saved cadence and explicit-edge count. Earlier producers keep their existing
+checkpoint formats and held-key behavior. Full checkpoints continue to report
+`host_files_restored=false`. DOSBox-X remains the default pending local parity
+and remains DotBox's gameplay backend.
 
 ## Save and restore a restricted raw-machine checkpoint
 
@@ -776,10 +1173,17 @@ selected explicitly; this lane does not use KVM or a host virtualization API.
 ```sh
 fdisbull dos-migration
 fdisbull dos-migration --slice layers-hooks --details
+fdisbull dos-migration --surface debug-workspace-status --details
 fdisbull doctor --backend qemu-dos --executable /path/to/qemu-system-x86_64 \
   --qemu-firmware /path/to/qemu/share/qemu --qemu-transport pipe \
   --output /private/native-qemu-check
 ```
+
+A named surface selects its owning slice. With `--details`, the reply
+contains that slice's witness files and limits. The inventory totals and
+review gate always describe the entire migration. A different explicit
+`--slice` is an error. For large unfiltered results, follow the returned
+output reference with `output-read` to retrieve the original reply.
 
 The doctor runs disposable authored boot code and returns a receipt. Its core
 result does not qualify DOS services, drivers, a game, checkpoint restore or
@@ -787,7 +1191,18 @@ DOSBox parity. Inspect the individual checks and reported graphics capability;
 minimal QEMU builds may omit `screendump`. Source tests separately exercise an
 authored COM probe under an actual FreeDOS installation.
 
-The default control transport remains private Unix sockets. `pipe` is an
+To check a FreeDOS installation from the installed package, add
+`--freedos-runtime`, `--dos-mcopy` and `--qemu-checkpoint-tool` together.
+See [the installed FreeDOS check](QEMU_INDEPENDENT_GAMES.md#check-freedos-without-a-game)
+for its guest read, project reopen and recovery criteria.
+
+The default control transport remains private Unix sockets. When the encoded
+endpoint paths would need 104 bytes or more on POSIX, QEMU uses one private
+short directory under `/tmp` for QMP, GDB and serial sockets. The selected
+temporary volume still holds the machine logs, images and bulk data. Startup
+failure and normal close release both directories. No guest launch is retried.
+
+`pipe` is an
 explicit POSIX alternative using QMP over the owned process's standard streams
 and GDB over private FIFOs. It needs no listening TCP port. Channel errors and
 uncertain dispatched control operations close the owned machine; they are not
@@ -871,10 +1286,27 @@ fdisbull debug /private/target.fdb --backend qemu-dos \
 ```
 
 For a classic MZ EXE, import it normally and use the same debugger options.
+
+When an EXE has both a DOS bootstrap and an embedded LE image, choose the
+launch view explicitly. Use `fdisbull import TARGET.EXE target.fdb --image mz`
+or `Project.create(database, source, image="mz")` to start the DOS stub.
+An automatic LE import selects the protected image on builds that
+recognize it. That image has no standalone DOS checkpoint. Keep the
+original file intact and verify the running LE source separately after
+the guest switches modes.
+
 JSON `debug-launch` accepts `dos_boot_image`, `dos_mcopy`, `dos_startup_batch`
 and `dos_arguments`. The source filename in `game_dir` must still match the
 project's original SHA-256. Patched project versions and secondary-format
 executable stubs are refused by this initial process path.
+
+For original DOS COM/MZ targets, `Project.debugger(..., dos_arguments="...")`
+also accepts arguments with the default or explicit `dosbox` backend. That
+route passes a bounded CP437 argument vector to DOSBox-X; omission still
+passes an empty vector. The installed DOSBox-X RPC applies its own DOS-safe
+token check and rejects drive-qualified config paths, so use a relative
+filename such as `DEFAULT.CFG` from the mounted game directory. The
+boot-image and staging options above remain specific to `qemu-dos`.
 
 Staging copies the selected disk, preserves its configuration and existing
 startup bytes, adds the source and an authored loader, and appends the loader
@@ -919,11 +1351,17 @@ An invalid return report closes the machine and invalidates the binding without
 inventing a successful termination. The protocol corroborates guest state;
 it is not authentication against a guest that controls its own memory.
 
-Process entry currently requires observed real mode. QEMM, DESQview, DPMI and
-V86 process combinations need separate qualification. Existing raw-machine
-profiles and report readers remain available. A validated device-chain header
-or an authored SYS initialization marker establishes only that observation,
-not successful arbitrary driver I/O.
+Process entry accepts observed real mode and a selected QEMM V86 guest at
+verified DOS EXEC boundaries. The latter supplies initial loader evidence,
+stopped observations and parent return. It cannot retain a live source range,
+even after a TSR return. Use the owned-machine checkpoint API for this case.
+See [QEMM and DESQview guest tests](DOS_QEMU_VENDOR_GUESTS.md) for the exact
+input requirements. DESQview uses a separate raw machine and automatic task
+tracker. After putting a window aside, check the stopped task and process
+again. The same task can resume with different physical backing. Repeat
+the source and physical reads even when the virtual address is unchanged.
+A validated device-chain header or SYS initialization marker alone
+does not establish successful device I/O.
 
 Startup uses one host-time budget across staging and control setup. Execution
 timeout recovery may use the existing five-second GDB interrupt allowance;
@@ -1111,6 +1549,11 @@ coordinate. Buttons are `left`, `middle` and `right`. The authored native
 mouse witness handles IRQ12 directly; a real game still needs its own
 admitted mouse driver or hardware consumer. This does not emulate DOSBox's
 built-in INT33 driver.
+
+On an active DOS process, `debug.call('agent.capabilities')` lists the
+available local `input.keyboard.*` calls in `input.keyboard_rpc`. The
+[shared client guide](DOS_QEMU_CONTROL_CLIENT.md#keyboard-discovery-and-queued-input)
+describes the lease identifiers, timing profile and BIOS comparison.
 
 `input_state()` reports the owned queue, leases and last delivery. It does not
 read the guest's key state or mouse cursor. `input_cancel_pending()` discards
@@ -1425,7 +1868,7 @@ position and INT33 remain unknown. There is no `GuestMouse` facade or legacy
 `DebugSession` stub; `click(x, y)`, `debug-click`, `click-frame` and
 `input.mouse.click` retain their coordinate/frame contracts and native refusal.
 General timing, absolute mouse, guest-time and completed-frame flags stay false;
-all 134 promotion qualifications stay open. See the
+all promotion qualifications stay open. See the
 [click and explicit sync workflow](DOS_QEMU_TIMING.md#queue-one-timed-physical-mouse-click).
 
 ### Schedule input at a modeled retrace edge
@@ -1626,7 +2069,8 @@ Capacity is 1..1,920,000 frames and at most 8192 callback records. Overflow is
 reported with a dropped-frame count and refuses a misleading complete WAV.
 Stop the old window and explicitly start another. Stop is idempotent, retains
 the captured prefix and does not flush the mixer. New windows start empty.
-Sound Blaster, FM/OPL and other devices remain separate qualification work.
+The separate digital SB16 profile below has its own device/checkpoint scope.
+FM/OPL and other devices remain separate qualification work.
 
 Both windows bind to the owned machine and native clock epoch. Reset or
 incompatible state invalidates them; generic migration after use is blocked.
@@ -1699,7 +2143,7 @@ consumers require mode/frame/state identities, or coordinate `click`/`click-fram
 It reports no `mode_id`, `frame_id` or `state_revision`. Completed guest drawing,
 VBlank, cursor location, INT33 mapping, application readiness and input consumption
 remain unknown. `completed_guest_frame` and `guest_frame_id` remain `None`; all
-134 default-promotion qualifications remain open.
+default-promotion qualifications remain open.
 
 ### Observe current and published VGA configuration
 
@@ -1889,7 +2333,7 @@ wrong declared scale. Those controlled observations do not qualify arbitrary
 INT33 drivers or games. Legacy coordinate clicks, frame probes and scene
 consumers retain their existing requirements. Broad `timed_input`,
 `absolute_mouse`, `guest_time_control` and `completed_guest_frames` remain false;
-DOSBox remains the default and all 134 promotion qualifications remain open.
+DOSBox remains the default and all promotion qualifications remain open.
 
 ## What the first slice does and does not qualify
 
@@ -1942,11 +2386,14 @@ fresh bounded broader regression passed 1,159 tests across 72 files with no
 failures, errors or skips, including the existing 19 native scheduler and IRQ
 preservation cases. See `tests/test_qemu_memory_rules.py`,
 `tests/test_qemu_memory_rules_public.py`, `tests/test_qemu_memory_rules_native.py`
-and `tests/test_qemu_memory_rule_views_native.py`. These bounded results do not
-promote any of the 134 surfaces or seven campaigns; DOSBox remains the default.
+and `tests/test_qemu_memory_rule_views_native.py`. DOSBox remains the default. These
+results leave the surface and campaign qualifications open.
 
-Hostcalls and UDL/UIL block services remain a later slice. The earlier lab's
-custom opcodes and plugins are not enabled by this launcher, and experimental
+`debug-block-service` now supports [cooperative DOS block requests](QEMU_DOS_BLOCK_SERVICES.md)
+from COM programs that declare a request and reply area. A selected original
+action or a stored scalar UIL package can supply the score. Only the guest
+applies the result. The earlier lab's custom opcodes and plugins are not
+enabled by this launcher, and experimental
 `FDB_HOSTCALL_*`/`FDB_LAYER_*` environment selectors are removed from the child.
 The layer slice must preserve separate fetch/data views, selection precedence,
 translation invalidation and declared host-effect ownership before it can
@@ -1954,10 +2401,30 @@ replace the existing DOSBox machinery.
 
 ## Run the migration gates
 
-The source coverage gate derives the current DOSBox API from the code and
-compares it with the packaged ledger. New methods must acquire a slice and
-disposition. Test names in the ledger describe required witnesses; they are
-not automatically reported as passed.
+The source coverage gate compares the current DOSBox API with the packaged
+ledger. Each new method needs a slice and a disposition. Run
+`python -B scripts/audit_dos_qemu_coverage.py` from the checkout to check
+the inventory, work groups, test names, file references and selection filters.
+It reports the open surfaces and campaigns for this checkout, including entries
+with no explicit qualification. A direct reference records a planned check.
+Inspect actual test receipts for execution, skips and results. Files selected
+only by node name or with exclusions appear separately. In a full checkout,
+use `--require-history` to require the referenced evidence files and
+directories as well. The tool ZIP and source distribution contain the plan
+and the test sources. The report lists historical evidence absent from these
+archives under `unavailable_history`.
+
+The [counted-step controller](QEMU_STEP_COUNT_GATE.md) must own the
+`counted-step-owned` run. The selector and environment flag alone cannot
+start that gate. The helper assembly profile checks the embedded program against
+NASM output. The POSIX pipe check, the DOSBox-X absence probe and the GNU x86
+protected-mode fixture each retain their platform or tool requirements.
+
+The [December decisions](DECISION_qemu-parity-gates-2026-12-07.md) retain the
+declared matrix. Only the QEMU part of a paired Doom check counts toward
+retirement. A paired selector can still require both engines. The audit flags
+save interchange and cross-loading separately so that a single-engine run
+cannot be mistaken for a test of both ends.
 
 ```sh
 python -m pytest -q tests/test_dos_migration.py tests/test_qemu_dos.py tests/test_qemu_pipe.py
@@ -2005,7 +2472,7 @@ Use `FDISBULL_QEMU_CLOCK` for the separately prepared clock + media + input
 executable and `FDISBULL_REQUIRE_QEMU_CLOCK=1`, with the required DOS boot image,
 mcopy, firmware and NASM inputs described above. This selection never replaces
 the stock `FDISBULL_QEMU_DOS` lane. The handoff records actual results; these
-witness references do not close any of the 134 default-switch qualifications.
+witness references leave the default-switch qualifications open.
 
 Rehearse the retained path with a separate original DOS program project:
 
@@ -2032,3 +2499,39 @@ default; the formal surface qualifications and seven campaigns remain open.
 new compiled TCG CPU/machine and the debugger's x86 coupling. It is an
 architecture-generalization proposal, with no CHIP-8 QEMU target built or run.
 It does not change the DOS parity gates or the default backend.
+
+### Digital SB16 capture and scoped checkpoint restoration
+
+The additional [SB16 native extension](../native/qemu-sb16-checkpoint/README.md)
+selects `qemu_audio='sb16'` with `qemu_clock='virtual'` (raw machine arguments
+are `audio_profile` and `clock_profile`). It requires passive
+`x-fdisbull-query-sb16` API 1 admission; an older native runtime refuses this
+profile. Retain old executables for their exact-binary saved states.
+
+The fixed device is 220h/IRQ7/DMA1/HDMA5, DSP 4.5, using a `none` audiodev and
+32 kHz mono U8 capture. Host playback remains disabled. The extant guest voice
+can be U8 mono or stereo at 5–45 kHz; signed/16-bit voice capture is refused.
+The same audio observation/export methods apply. Stopped scoped checkpoints
+retain device credit, pending DMA work, auxiliary/mixer timer deadlines,
+resampling phase/buffers and mixer/backend queues. Restore recreates pointers
+without transferring DMA while stopped. Capture-only, zero-voice, inactive and
+inactive-draining graphs are represented. PC-speaker format 1 remains separate
+from the new SB16 audio-core format 2.
+
+The integer mixer resamples L/R independently then sums them for mono output,
+duplicating a mono source. Existing gain/clipping/cast behavior stays intact.
+Exact retained and future PCM identity does not establish ideal amplitude or
+DOSBox-X waveform parity. The [dated qualification](evidence/qemu-sb16-checkpoint-2026-11-16/README.md)
+separates authored signal/IRQ checks from actual Doom and broader compatibility.
+OPL/FM, MIDI, general 16-bit/HDMA/auto-init/pause behavior and paired DOSBox-X
+comparison remain open. DOSBox-X stays default and retained; no CI is used.
+
+## OPL2 music/checkpoint slice, 2026-11-16
+
+The explicit `sb16-opl` profile adds YM3812 music with a separate two-voice core3
+checkpoint contract. Original Doom hot/separate-process restore and full CPU/PCM
+futures pass locally; the prior RTC/SB16 service correction and existing profile
+identities are preserved. [Evidence](evidence/qemu-opl-checkpoint-2026-11-16/README.md)
+separates delivered music/persistence from preservation checks and still-open
+hardware/compatibility gates. No whole migration milestone or 1:1 replacement
+is declared complete. DOSBox-X stays default and retained. Still no CI.

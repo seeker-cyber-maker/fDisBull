@@ -1,0 +1,88 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-11",
+  "base_head": "3aeeba58",
+  "status": "low-memory PAE bit 5 and native video restore on one candidate",
+  "inputs_sha256": {
+    "FDISBULL_QEMU_DOS": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+    "FDISBULL_QEMU_CLOCK": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+    "FDISBULL_QEMU_IMG": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+    "FDISBULL_QEMU_DOS_BOOT_IMAGE": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "FDISBULL_DOSBOX": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e"
+  },
+  "source_sha256": {
+    "qemu_le_translation.py": "0316406e8b899e798ea7529dd9b9ba524619c66e784d2c7b3a73bdf54f8964ec",
+    "qemu_paged_le_capture.py": "fb0b0d20d91815f4c5d5862b003385f78e331eb8578161b6ee940761b44fc1be",
+    "qemu_paged_le_tracking.py": "9eb0e7c1b311f67b98e3f79b30a32c1149f570a0de405f25e769cdb04e8f05a4"
+  },
+  "before": {
+    "video_and_pae_4k": {
+      "passed": 8,
+      "failed": 1,
+      "skipped": 0,
+      "seconds": 10.45
+    },
+    "failure": "PAE 4 KiB remap refused with Unsupported PAE PDPTE reserved bits",
+    "direct_probe": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 2.694
+    },
+    "observations": {
+      "pae-4k": "0x301001->0x301021",
+      "pae-2m": "0x301001->0x301021"
+    }
+  },
+  "after": {
+    "host": {
+      "passed": 78,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 5.221
+    },
+    "combined_native": {
+      "passed": 16,
+      "failed": 0,
+      "skipped": 1,
+      "seconds": 129.788
+    },
+    "skip": "Separate DOSBox-X large-page restore candidate not selected",
+    "observations": {
+      "pae-4k": "0x301001->0x301021",
+      "pae-2m": "0x301001->0x301021"
+    },
+    "remaps": {
+      "pae-4k": {
+        "events": 39,
+        "matching_cold_suffix": 32,
+        "pdpte_raw": "2110300000000000",
+        "target_visits": [
+          "0x801400",
+          "0x810400",
+          "0x810400",
+          "0x801400",
+          "0x810400",
+          "0x810400"
+        ]
+      },
+      "pae-2m": {
+        "events": 39,
+        "matching_cold_suffix": 32,
+        "pdpte_raw": "2110300000000000",
+        "target_visits": [
+          "0x801400",
+          "0xa01400",
+          "0xa01400",
+          "0x801400",
+          "0xa01400",
+          "0xa01400"
+        ]
+      }
+    }
+  },
+  "limits": [
+    "No default, pin, PSE-36 or high-memory allowance change.",
+    "Native counts predate the optional checkpoint-tool launch cleanup in the standalone probe."
+  ]
+}

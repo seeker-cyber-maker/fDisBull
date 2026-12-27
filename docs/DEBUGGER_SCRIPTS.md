@@ -137,6 +137,52 @@ Use the returned artifact ID with `debug-load-state` to inject the derivative in
 
 RAM edits change the machine snapshot, not static project bytes or code versions. Execution breakpoint placement still checks current instruction bytes against static disassembly. An edited code instruction may therefore be refused until a suitable static representation exists; runtime traces retain the actual executed instruction. There is no inferred promotion of runtime edits into the static source.
 
+### Native DOS process forks
+
+Use `--backend qemu-dos` explicitly with a full process checkpoint. The
+Python and JSON forms accept the same launch options using underscores.
+Supply the original QEMU, game directory, DOS image, firmware, mcopy,
+checkpoint tool and clock profile. For a directory-backed save, select
+the same `--dos-directory` or `--dos-file-mode checkpointed`. A versioned
+workspace can instead take its original `--freedos-runtime` in place of
+`--dos-boot-image`. Supply the original `--qemu-disk-read-profile sync-pio`
+when the save requires synchronous IDE reads. Do not substitute a raw boot
+image for a runtime component.
+
+The following example uses an authored counter whose original static
+address is `0x10128`. An actual project's address and current value must
+come from that project.
+
+```sh
+fdisbull debug-fork-state "$PROJECT" "$PARENT" \
+  --backend qemu-dos --executable "$QEMU" --game-dir "$PROGRAMS" \
+  --dos-boot-image "$BOOT" --dos-mcopy "$MCOPY" --dos-startup-batch FDAUTO.BAT \
+  --qemu-firmware "$FIRMWARE" --qemu-checkpoint-tool "$QEMU_IMG" \
+  --qemu-transport pipe --qemu-clock virtual --name child.qcow2 \
+  --memory '[{"address":"0x10128","expected_hex":"0700","data_hex":"0800"}]'
+```
+
+The current instruction and every selected range must be inside the
+verified, fully live conventional-memory module. Each address uses the
+original project coordinates. Segment aliases count as overlapping ranges.
+The general registers `eax`, `ebx`, `ecx`, `edx`, `esi`, `edi` and `ebp`
+accept guarded 32-bit changes and preserve the upper bits of a wider
+native register. The stack pointer, instruction pointer, flags and
+segment registers are unavailable. The process must be stopped in
+unpaged 16-bit real mode. Raw machines, entry-only saves, protected
+or task contexts, active layers, breakpoints, hooks and active guest
+save tracking are excluded.
+
+The new owner boots to process entry, then restores the parent by ID and
+SHA-256. Edits run while the guest stays stopped. Before publication the
+host checks the edited bytes, register bank, unchanged program counter,
+controls and any virtual clock, closes the new owner and rechecks the
+parent. The child archive and its listing share the same `derivation`
+record. Failure leaves the original save intact. `--boot-timeout-ms`
+defaults to 240000 and bounds the native fork from launch through the
+publication checks. Offline inspection and planning precede that budget.
+Cleanup or waiting on the project database can delay an error response.
+
 ## Breakpoint access modes
 
 `access` defaults to `x`. An execution breakpoint requires an analyzed instruction and verifies its relocated bytes before placement. Data watches do not require analyzed instructions. They accept mapped module data addresses without requiring disassembly or equality with the original bytes.

@@ -1,0 +1,368 @@
+{
+  "date": "2026-12-11",
+  "platform": "macOS arm64",
+  "test": "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_complete_round_cold_restore_replay_reset_and_exit_are_paired",
+  "sample_fields": [
+    "label",
+    "BDA mode",
+    "BDA columns"
+  ],
+  "candidate_only": true,
+  "runs": [
+    {
+      "dosbox_build": "Historical layers rebuild",
+      "dosbox_sha256": "46bb18d168d276f8eae06a72fa03b2222797a70c7837479a52d6ad63d437749a",
+      "outcome": "Wrong video mode after cold win",
+      "result": {
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "dosbox_samples": [
+        [
+          "initial",
+          3,
+          80
+        ],
+        [
+          "q",
+          3,
+          80
+        ],
+        [
+          "4",
+          3,
+          80
+        ],
+        [
+          "w",
+          3,
+          80
+        ],
+        [
+          "5",
+          3,
+          80
+        ],
+        [
+          "restored",
+          3,
+          80
+        ],
+        [
+          "win",
+          0,
+          40
+        ]
+      ]
+    },
+    {
+      "dosbox_build": "Initial experimental wait on historical layers",
+      "dosbox_sha256": "0b456310676845c2a6ca6b47f976c640d0e0e4753a8039de2855625de8ad354d",
+      "outcome": "Correct mode through replay and reset. Cold exit not reported",
+      "result": {
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "dosbox_samples": [
+        [
+          "initial",
+          3,
+          80
+        ],
+        [
+          "q",
+          3,
+          80
+        ],
+        [
+          "4",
+          3,
+          80
+        ],
+        [
+          "w",
+          3,
+          80
+        ],
+        [
+          "5",
+          3,
+          80
+        ],
+        [
+          "restored",
+          3,
+          80
+        ],
+        [
+          "win",
+          3,
+          80
+        ],
+        [
+          "reloaded",
+          3,
+          80
+        ],
+        [
+          "replayed-win",
+          3,
+          80
+        ],
+        [
+          "reset",
+          3,
+          80
+        ]
+      ]
+    },
+    {
+      "dosbox_build": "Selected-process bridge rebuild without wait",
+      "dosbox_sha256": "1fd1860c16cdf2977e7d7d5ab5e3d936486d74235ce572de05642eb8725d8c42",
+      "outcome": "Wrong video mode after cold win",
+      "result": {
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "dosbox_samples": [
+        [
+          "initial",
+          3,
+          80
+        ],
+        [
+          "q",
+          3,
+          80
+        ],
+        [
+          "4",
+          3,
+          80
+        ],
+        [
+          "w",
+          3,
+          80
+        ],
+        [
+          "5",
+          3,
+          80
+        ],
+        [
+          "restored",
+          3,
+          80
+        ],
+        [
+          "win",
+          0,
+          40
+        ]
+      ]
+    },
+    {
+      "dosbox_build": "Selected-process bridge and bounded guest wait",
+      "dosbox_sha256": "8d9e4d99446b3bfdad5c204af56f2d09c3d0a04be75da4112deb13b6cf73cf0e",
+      "outcome": "Strict paired test passed",
+      "result": {
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "dosbox_samples": [
+        [
+          "initial",
+          3,
+          80
+        ],
+        [
+          "q",
+          3,
+          80
+        ],
+        [
+          "4",
+          3,
+          80
+        ],
+        [
+          "w",
+          3,
+          80
+        ],
+        [
+          "5",
+          3,
+          80
+        ],
+        [
+          "restored",
+          3,
+          80
+        ],
+        [
+          "win",
+          3,
+          80
+        ],
+        [
+          "reloaded",
+          3,
+          80
+        ],
+        [
+          "replayed-win",
+          3,
+          80
+        ],
+        [
+          "reset",
+          3,
+          80
+        ]
+      ]
+    }
+  ],
+  "paired": {
+    "tests": [
+      "tests/test_qemu_dos_game_parity_native.py",
+      "tests/test_qemu_dos_workloads_native.py",
+      "tests/test_paired_com_checkpoint_input_native.py",
+      "tests/test_qemu_core_control_paired_native.py"
+    ],
+    "result": {
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "dosbox_sha256": "8d9e4d99446b3bfdad5c204af56f2d09c3d0a04be75da4112deb13b6cf73cf0e",
+    "qemu_sha256": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+    "dosbox_samples": [
+      [
+        "initial",
+        3,
+        80
+      ],
+      [
+        "q",
+        3,
+        80
+      ],
+      [
+        "4",
+        3,
+        80
+      ],
+      [
+        "w",
+        3,
+        80
+      ],
+      [
+        "5",
+        3,
+        80
+      ],
+      [
+        "restored",
+        3,
+        80
+      ],
+      [
+        "win",
+        3,
+        80
+      ],
+      [
+        "reloaded",
+        3,
+        80
+      ],
+      [
+        "replayed-win",
+        3,
+        80
+      ],
+      [
+        "reset",
+        3,
+        80
+      ]
+    ],
+    "qemu_samples": [
+      [
+        "initial",
+        3,
+        80
+      ],
+      [
+        "q",
+        3,
+        80
+      ],
+      [
+        "4",
+        3,
+        80
+      ],
+      [
+        "w",
+        3,
+        80
+      ],
+      [
+        "5",
+        3,
+        80
+      ],
+      [
+        "restored",
+        3,
+        80
+      ],
+      [
+        "win",
+        3,
+        80
+      ],
+      [
+        "reloaded",
+        3,
+        80
+      ],
+      [
+        "replayed-win",
+        3,
+        80
+      ],
+      [
+        "reset",
+        3,
+        80
+      ]
+    ]
+  },
+  "earlier_attempt": "Ten paired cases passed before the core-control fixture refused a maxfail of five. Rerunning with its required maxfail of one passed all eleven.",
+  "limits": "Local comparison only. The standard installed executable and original checkpoints remain unchanged.",
+  "console_wait": {
+    "suite": "tests/test_dosbox_console_wait_native.py",
+    "dosbox_sha256": "8d9e4d99446b3bfdad5c204af56f2d09c3d0a04be75da4112deb13b6cf73cf0e",
+    "passed": [
+      "test_saved_idle_return_lives_on_guest_stack[7]",
+      "test_saved_idle_return_lives_on_guest_stack[8]",
+      "test_redirected_stdin_does_not_wait_for_a_keyboard",
+      "test_buffered_extended_key_does_not_idle_on_its_second_byte",
+      "test_guest_idle_vector_stays_on_original_con_path"
+    ]
+  }
+}

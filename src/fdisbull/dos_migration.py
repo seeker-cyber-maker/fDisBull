@@ -53,6 +53,10 @@ def migration_status(*, details=False, surface=None, slice=None):
         if slice is not None and identifier != slice:
             continue
         selected = [row for row in rows if row['slice'] == identifier]
+        # A named surface needs only its own slice's witnesses and scope.
+        # Keep the inventory and review counts above global.
+        if surface is not None and not any(row.get('method', row.get('id')) == surface for row in selected):
+            continue
         entry = {key: item[key] for key in ('id', 'order', 'title', 'status', 'depends_on', 'gate')}
         entry['surfaces'] = len(selected)
         entry['native_status'] = dict(Counter(row.get('current_status', row.get('status')) for row in selected))

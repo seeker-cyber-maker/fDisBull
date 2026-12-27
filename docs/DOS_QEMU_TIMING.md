@@ -1,5 +1,10 @@
 # Native QEMU timing synchronization
 
+For the pinned real DOS mouse driver, original Doom PC-speaker/input procedure
+and local LE media-recovery evidence, see
+[Doom audio and mouse qualification](DOS_DOOM_AUDIO_MOUSE.md). Device dispatch,
+guest consumption and retained mixer samples keep the distinctions below.
+
 The explicit native virtual-clock profile supports two separate controls:
 
 - **Host clock auto-sync:** maintain a persistent 1:1 mapping between QEMU
@@ -293,9 +298,9 @@ refused. After full completion, a new press can be admitted normally.
 The separate host clock controller can supply that explicitly requested bounded
 execution through `clock_sync_step()`. Its fixed mapping, drift latch and
 first-stop policy still apply; input never advances the clock or rebases the
-mapping by itself. Coordinate clicks remain unavailable, and `timed_input`,
-`guest_time_control` and `completed_guest_frames` stay false.
-See the [native press contract](../native/qemu-keyboard-press/README.md).
+mapping by itself. The general `timed_input`, `guest_time_control` and
+`completed_guest_frames` capabilities stay false.
+[Native press contract](../native/qemu-keyboard-press/README.md)
 
 ### Queue bounded US-layout text
 
@@ -453,12 +458,149 @@ Callback/sync completion does not establish packet acceptance, arbitrary guest
 consumption, INT33 behavior or an application click. Zero-delta packets require
 independent evidence from a controlled initialized fixture.
 
-There is no `GuestMouse` facade or legacy `DebugSession` stub. `click(x, y)`,
-`debug-click`, `click`/`click-frame` and `input.mouse.click` keep their
-coordinate/frame contracts and native refusal. General `timed_input`,
-`absolute_mouse`, `guest_time_control` and `completed_guest_frames` remain false;
-DOSBox stays the default and all 127 promotion qualifications remain open.
-See the [native click contract](../native/qemu-mouse-click/README.md).
+The coordinate-free button operation has a separate
+[native click contract](../native/qemu-mouse-click/README.md).
+
+### Read the stopped driver or queue one movement
+
+Select the native DOS floppy with the pinned CuteMouse 2.1b4 driver,
+`qemu_clock="virtual"`, `qemu_retrace="precise"` and a retained Mode 13h
+source raster. The launch profile enables the commands. Each stopped
+observation must still establish the active driver and its current state.
+A boot image containing the driver alone is insufficient.
+
+| Python | JSON server | Saved script |
+| --- | --- | --- |
+| `observe_int33_mouse` | `debug-mouse-observe-int33` | `mouse.observe-int33` |
+| `mouse_move_int33` | `debug-mouse-move-int33` | `mouse.move-int33` |
+
+Pass the live run to the server. An observation takes either no selector
+or an exact pair of `stream` and `frame_id`. A movement always requires
+both. Each method accepts `timeout_ms` with a default of 1000. The calls
+leave the guest stopped. The movement only queues relative counts.
+
+```python
+before = debug.observe_int33_mouse()
+frame = before["raster"]
+packet = debug.mouse_move_int33(
+    144, 152, stream=frame["stream"], frame_id=frame["frame_id"],
+    step_toward=True,
+)
+```
+
+The normal operation refuses a destination more than four counts away
+on either axis. With `step_toward=True`, the same final destination must
+lie inside the live clip rectangle. The caller permits one movement of up
+to four physical counts per axis. `counts` gives the actual request,
+`partial_packet` reports whether the displacement was limited and
+`expected_position` predicts the driver reading. The prediction accounts
+for odd horizontal raw coordinates. The driver exposes even values of CX.
+It can report the requested coordinate before the raw displacement is
+exhausted. Never automatically send a remaining count.
+
+If the result is `already_at_target`, no packet was queued. Otherwise
+execute a bounded interval, inspect the actual stop and read the driver
+again. Check both the observed coordinate and any application-level
+effect. Stop on partial delivery, stale selectors or a changed driver
+instead of blindly repeating a movement. The local `input.mouse.move`
+client also accepts `step_toward` when
+`agent.capabilities.input.mouse_step_toward` is true. Use that client's
+session, mode and frame selectors. Its prediction is under `native_result`.
+
+A script can select the current stream at execution time. The two steps
+below do not advance the guest or press a button.
+
+```json
+{
+  "format": "fdisbull-script-1",
+  "backend": "qemu-dos",
+  "steps": [
+    {"op": "mouse.observe-int33", "as": "sample"},
+    {
+      "op": "mouse.move-int33",
+      "x": 144,
+      "y": 152,
+      "step_toward": true,
+      "stream": "$sample.raster.stream",
+      "frame_id": "$sample.raster.frame_id"
+    }
+  ]
+}
+```
+
+### Recover after an application redraw
+
+In the original Snake MZ, the program clips CX to 0–319 and uses the
+logical value directly for its buttons. With the pinned CuteMouse driver,
+raster pixel (144, 152) produces (288, 152) in the guest poll. DOSBox-X
+uses (288, 152) as the request for that same poll. The pointer images
+can be in different places. The [paired test](../tests/test_qemu_snake_mouse_native.py)
+compares the coordinates the application actually read, its event count,
+cells, direction, score and selected VGA pixels. It uses a right click as
+a control, four manual steps, an upward turn, one more step and a reset.
+
+The program can redraw and invalidate the retained raster after accepting
+the press. The following procedure applies only to the measured Snake
+case. A different refusal or an uncertain input needs independent review.
+
+1. Inspect the incomplete `debug-click` result. Require
+   `outcome=observation_refused`, `next_action=release_owned_button`,
+   `click.stage=press` and an outstanding `click.lease`. For this redraw,
+   `click.observation_refusal` reports `no_completed_source_raster`,
+   `raster_state=invalidated` and `raster_reason=configuration-changed`.
+2. Check the current source and Snake's own poll result. Verify the
+   requested position, held left button and expected single change in
+   the game. Confirm that `debug-input-state` holds that lease alone
+   with no pending edges. Never replay the press.
+3. Queue `debug-mouse-button-up` with that lease. Execute a bounded interval
+   and inspect both the guest's released button and the now empty host
+   queue. Recheck that the game did not advance twice.
+4. Start a fresh source stream and advance to a completed frame. Observe
+   the driver with the new selectors. Check that the press and release
+   counters advanced once at the intended coordinate.
+
+For a process checkpoint, finish releasing input before saving. After
+restore, obtain the new run's stream and inspect game state independently.
+See the [server recovery test](../tests/test_qemu_snake_mouse_cli_native.py).
+This procedure does not preserve a held mouse across a checkpoint or
+qualify other mouse drivers.
+
+### Observed coordinate clicks
+
+QEMU-DOS accepts `delivery="observed-int33"` with `click`, SDK
+`input.mouse.click`, and the `debug-click` JSON method. Pass `session_id`,
+`mode_id` and `frame_id` from a retained QEMU source-raster capture or
+`video.screenshot` response. `click_frame` and `debug-click-frame` capture and
+mark the exact retained pre-input raster. They can also verify an expected
+session, mode and frame. The stored screenshot and grid carry the full capture
+metadata.
+
+This route executes bounded virtual-clock phases for the pinned CuteMouse
+2.1b4 Mode 13h profile. It can move to an in-range target using successive
+packets of up to four physical counts per axis, or use an already-observed
+landing. Each stopped read must confirm the incremental position and unchanged
+driver, video mode, clip bounds and buttons. The receipt records only verified
+packet progress and the latest attempted step. All packets share the request's
+`timeout_ms` host deadline. The route admits left and right
+buttons. The stopped driver reports the consumed press and release coordinates.
+`hold_ms` is the minimum guest-time interval after the verified press and
+before queuing release. Check `complete` and `outcome` in the receipt. A
+competing stop returns its original cause and any live input lease for explicit
+recovery. Stale selectors, unsupported driver state and targets outside the
+observed range are refused before input.
+
+DOSBox-X remains the default and uses its existing queued click behavior.
+The scoped QEMU readback includes the pinned driver's signed `driver_mickeys`
+accumulators without consuming them. The paired Mode 13h guest observed
+different AX=0Bh counts when QEMU moved relative to the cursor and DOSBox-X
+placed it directly. At a separate guest-owned AX=0Bh boundary, both engines
+reported zero additional mickeys for a stationary press and release over the
+same already-landed target. Software that requires zero mickeys during a
+nonstationary click still needs the DOSBox-X path.
+
+General `timed_input`, `absolute_mouse`, `guest_time_control` and
+`completed_guest_frames` remain false. Saved QEMU scripts continue to use
+their separate physical input operations.
 
 ### Clock synchronization and retrace waits
 
@@ -583,3 +725,84 @@ invented for that terminal interval.
 A matched predicate can precede the scheduled release of a held key. Inspect
 owned input and explicitly finish or recover it before checkpointing. A wait
 never silently cancels, replays or releases an interrupted input batch.
+
+When a known, wholly undelivered timed input plan is already armed, native wait
+can coalesce its nominal fixed duration plus one requested poll interval into
+the first clock slice. It records the original token, nominal duration,
+requested/effective slice and fresh dispatch receipt. The total `guest_ms`
+budget does not increase. This reduces avoidable cuts through a timed press;
+it is not a universal callback-lateness guarantee. If the first stop still
+cancels a suffix, `input_interrupted` retains the exact prefix and no second
+continue occurs. Interrupted, unknown, partial, unsupported or over-budget
+plans require explicit recovery and are never replayed or silently released.
+
+Script admission checks plans already owned at route entry as well as each
+literal's capability, parameter and transaction rules. Input newly armed by an
+earlier script step is checked again when wait executes. Static prediction of
+all cross-step resource states is not provided; failure stops the route and
+uses its existing owned-input cleanup policy.
+
+## RTC and selected SB16 continuation consistency
+
+The virtual profile explicitly selects `-rtc base=utc,clock=vm,driftfix=none`
+and retains that policy in checkpoint/history compatibility identity. UTC seeds
+the calendar at fresh launch; subsequent progress follows virtual time. A paused
+host wait cannot advance this RTC. Standard and instruction-only profiles keep
+their prior launch settings. An earlier implicit host-RTC archive is refused by
+a new VM-RTC owner before replacement; retain its original tool/runtime policy.
+
+For digital SB16, the additional
+[DMA service extension](../native/qemu-sb16-dma-service/README.md) services only
+the selected channel at the virtual audio callback or ordinary guest I/O. Host
+idle callbacks no longer choose that channel's transfer/IRQ frontier. Other
+channels keep their legacy path. The
+[dated qualification](evidence/qemu-history-cpu-timing-2026-11-16/README.md)
+now checks complete CPU/device/image/PCM/callback/time/count endpoints for both
+explicit and history-root continuations, including separate-process restore.
+This closes the observed workflow divergence; it is not general record/replay,
+a retired-instruction counter, cycle accuracy or paired DOSBox-X timing parity.
+
+## Combined OPL2/SB16 continuation, 2026-11-16
+
+The `sb16-opl` exact-binary profile retains the corrected VM-backed RTC and
+selected synchronous SB16 DMA service. Core3 additionally saves software-voice
+callback order so fresh construction cannot reorder FM synthesis versus SB16
+DMA/IRQ credit. Both independently saved device wrappers must agree on the
+shared audio deadline before rearming it; restore runs no mixer/device callback.
+
+Original Doom passes all four 600 ms hot/separate-Python futures with full CPU,
+virtual time/instruction count, OPL/SB16 query, image and PCM/chunk equality.
+[Qualification](evidence/qemu-opl-checkpoint-2026-11-16/README.md). AdLib's inherited
+next-port-access timer expiration is preserved, not evidence of hardware timer
+accuracy. General replay and full DOSBox-X timing parity remain open.
+
+## Passive mixer gain readback
+
+`debug.mixer_observe()` (JSON `debug-mixer-observe`, saved-script
+`mixer-observe`) requires the optional native `x-fdisbull-query-mixer` API 1,
+an explicit audio profile and the virtual clock. Inspect capability
+`mixer_gain_readback` first. Older native binaries retain their existing audio
+operations and report this new capability unavailable.
+
+Readback requires a stopped project outside a caller-owned transaction. One
+machine lock/deadline covers observation and persistence. The receipt brackets
+the query with unchanged virtual time/instruction count and retains the exact
+native graph: actual audiodev/card/voice identities, source and hardware PCM
+formats, active/draining flags, mute and left/right software gains. Gains are
+exact integers divided by `gain-scale=4294967296`; mute remains separate.
+An initially inactive card may have no voice. Capture descriptors appear only
+when a tap exists. Missing identities are not replaced with invented controls.
+
+`software-volume-applied` distinguishes a scalar applied by mixeng from a
+backend volume callback. There is no synthetic master control or inference
+that guest SB mixer registers affect these scalars. Readback neither writes
+volume, activates a voice, flushes samples nor runs the guest. It is read-only
+for ordinary/protected DOS histories and selected CPU/RAM undo guards.
+
+The receipt describes the existing integer conversion: mono input duplicates
+into left/right accumulators, mono output sums then clips, stereo output clips
+each channel. Observation changes none of those laws, rates or sample formats.
+Software gain is not calibrated physical output or perceived loudness. Reject
+malformed, ambiguous, oversized or changing native evidence instead of treating
+it as a successful observation. Exact native binary compatibility still fences
+checkpoint loading; earlier accepted binaries and their states remain retained.

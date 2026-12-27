@@ -141,8 +141,12 @@ def test_native_click_trials_keep_shared_handler_register_value(tmp_path):
                 options = {} if x is None else {'action': {'op': 'click', 'x': x, 'y': 40}}
                 result = debug.trace_until({'kind': 'pc-range', 'space': 'project',
                     'start': 0x10000 + labels['handler'] + 3, 'end': 0x10000 + labels['handler'] + 4},
-                    max_steps=500, timeout_ms=10000, label=label, **options)
+                    # Each interval uses two native fetch observations plus
+                    # a stopped CPU snapshot. Keep the full 500-step control.
+                    max_steps=500, timeout_ms=30000, label=label, **options)
                 assert result['outcome'] == ('step_budget' if x is None else 'predicate'), result
+                if x is None:
+                    assert result['steps'] == 500 and not result['matched']
                 if x is not None:
                     expected = 1 if label.startswith('A') else 2
                     assert debug.memory(f"1000:{labels['sentinel']:04x}", length=2)['hex'] == f'{expected:02x}00'

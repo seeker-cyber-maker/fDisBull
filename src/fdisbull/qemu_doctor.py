@@ -27,8 +27,9 @@ def _boot_fixture():
 
 
 def doctor_qemu(*, executable, output=None, boot_timeout_ms=30000,
-                qemu_transport='unix', qemu_firmware=None):
-    """Qualify the native core on an authored boot sector, never DOS itself.
+                qemu_transport='unix', qemu_firmware=None, freedos_runtime=None,
+                dos_mcopy=None, qemu_checkpoint_tool=None):
+    """Test the native core and optionally a separate FreeDOS guest restore.
 
     All images, RAM and the private project are temporary. An explicit new
     output directory retains only a receipt, the authored trace and an optional
@@ -69,10 +70,21 @@ def doctor_qemu(*, executable, output=None, boot_timeout_ms=30000,
             with Path(executable).expanduser().open('rb') as stream:
                 return hashlib.file_digest(stream, 'sha256').hexdigest()
         report['input_sha256'] = {'executable': step('backend input admission', inputs)}
+        guest = None
+        if any(v is not None for v in (freedos_runtime, dos_mcopy, qemu_checkpoint_tool)):
+            from . import qemu_guest_doctor
+            report['scope'] = ('Authored PC core and FreeDOS workspace continuation. '
+                               'No driver, game, Windows or timing-parity qualification.')
+            guest, hashes, version = step('FreeDOS input admission', lambda: qemu_guest_doctor.select(
+                freedos_runtime, dos_mcopy, qemu_checkpoint_tool))
+            report['input_sha256'].update(hashes)
+            report['freedos'] = dict(version=version)
         from .dosbox_rpc import DebuggerError
         from .project import Project
-        with tempfile.TemporaryDirectory(prefix='fdisbull-qemu-doctor-', dir='/tmp') as temporary:
-            root = Path(temporary)
+        from .target_storage import _disposable_store
+        with (tempfile.TemporaryDirectory(prefix='fdisbull-qemu-doctor-') as temporary,
+              _disposable_store(Path(temporary) / 'private.fdb', Path(temporary).resolve() / 'objects')):
+            root = Path(temporary).resolve()
             binary = root / 'AUTHORED.img'
             raw, loop = _boot_fixture()
             binary.write_bytes(raw)
@@ -181,6 +193,12 @@ def doctor_qemu(*, executable, output=None, boot_timeout_ms=30000,
             step('source-image isolation', lambda: _require(
                 hashlib.sha256(binary.read_bytes()).hexdigest() == report['authored_target_sha256'],
                 'Authored source image changed'))
+        if guest is not None:
+            report['guest_os_validation'] = 'failed'
+            qemu_guest_doctor.exercise(report, step, spawned, guest, executable=executable,
+                                       transport=qemu_transport, firmware=qemu_firmware,
+                                       timeout=boot_timeout_ms)
+            report.update(guest_os_validation='passed', native_state_restored=True)
         report['status'] = 'passed'
     except Exception as error:
         report['status'] = 'failed'

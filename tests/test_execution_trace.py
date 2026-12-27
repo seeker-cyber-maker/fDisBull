@@ -26,7 +26,8 @@ class Session(ExecutionTraceSessionMixin):
         self.delta = 0x10000
         self.runtime_load = 0x2000
         self.dos = {"load_segment": 0x1000}
-        self.rpc = SimpleNamespace(capabilities={"trace": {"cpu": True}, "input": {"absolute_mouse": True, "keyboard": "ibm_pc_controller_us_ascii_v1"}})
+        self.rpc = SimpleNamespace(capabilities={"trace": {"cpu": True, "execution_bytes": True},
+            "input": {"absolute_mouse": True, "keyboard": "ibm_pc_controller_us_ascii_v1"}})
         self.pc = 0x100
         self.eax = 0
         self.revision = 1
@@ -155,6 +156,26 @@ class Session(ExecutionTraceSessionMixin):
 
 def steps(session):
     return [params for method, params in session.calls if method == "execution.continue"]
+
+
+def test_cpu_only_trace_refuses_before_input_and_keeps_zero_step_inspection():
+    from fdisbull.debug_script import execute_script
+    session = Session()
+    session.rpc.capabilities['trace'] = {'cpu': True}
+    with pytest.raises(ValueError, match='execution_bytes'):
+        session.trace_until({'kind': 'register', 'register': 'eax', 'equals': 7},
+                            action={'op': 'click', 'x': 1, 'y': 2})
+    assert not session.inputs and not session.calls and not session.artifacts
+    script = {'format': 'fdisbull-script-1', 'steps': [
+        {'op': 'click', 'x': 1, 'y': 2},
+        {'op': 'trace-until', 'until': {'kind': 'register', 'register': 'eax', 'equals': 7}},
+    ]}
+    with pytest.raises(ValueError, match='execution_bytes'):
+        execute_script(session, script)
+    assert not session.inputs and not session.calls and not session.artifacts
+    assert session.trace_until({'kind': 'register', 'register': 'eax', 'equals': 0},
+                               max_steps=0)['exact_stop']
+    assert not steps(session)
 
 
 def test_initial_match_does_not_step_or_queue_action():

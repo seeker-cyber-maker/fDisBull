@@ -116,9 +116,9 @@ def _retain_unknown_av(session,stop,output):
             'native_contexts_captured':'native_contexts' in snapshot,'errors':snapshot['errors']}
 
 
-def _continue_to_slice(session,mark,output,receipt,*,count=20):
+def _continue_to_slice(session,mark,output,receipt,*,count=20,interval_ms=1500):
     for _ in range(count):
-        outcome=session.run(timeout_ms=1500)
+        outcome=session.run(timeout_ms=interval_ms)
         if outcome['outcome']=='exception':
             stop=outcome['session']['stop_reason']
             forwarded=receipt.setdefault('forwarded_startup_int21',[])
@@ -158,7 +158,10 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
      with Project.create(OUT/'native.fdb',GAME/'PROGRAM.EXE',image='ne') as project:
       project.analyze(max_instructions=300)
       mark('retained-source-static-ne-entry',entry=project.meta['entry'])
-      with project.debugger(qemu,GAME,backend='wine-qemu',kernel=kernel,initramfs=runtime,files=['PROGRAM.EXE','INITIAL.BIN'],window=True,boot_timeout_ms=600000,memory_mib=8192) as session:
+      with project.debugger(qemu,GAME,backend='wine-qemu',kernel=kernel,initramfs=runtime,files=['PROGRAM.EXE','INITIAL.BIN'],window=True,boot_timeout_ms=600000,memory_mib=8192,win16_cpus=1) as session:
+       assert session.metadata['win16_cpus'] == 1
+       assert session.rpc.command[session.rpc.command.index('-smp')+1] == '1'
+       receipt['win16_cpus'] = 1
        receipt['adapter_sha256']=hashlib.sha256(Path(adapter_source_file).read_bytes()).hexdigest();receipt['runtime_inputs']=session.metadata['runtime_inputs'];receipt['guest_runtime']=session.metadata['guest_runtime'];receipt['qemu_command']=session.rpc.command
        entry=session.registers();assert entry['project_address']=='ne:2:0xa568' and entry['cpu_mode']=='protected16';assert session.rpc.capabilities['save_states'] is True
        assert session.rpc.capabilities['register_edit'] is True and session.metadata['general_register_writes'] is True
@@ -195,9 +198,14 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
          mark('actual-ne-memory-execution-breakpoint-step-trace',memory=memory,breakpoint=bp,step=stepped,trace=trace)
         else:mark('controlled-entry-jmp-step-and-breakpoint-without-far-call-trace',memory=memory,breakpoint=bp,step=stepped)
        else:mark('controlled-gui-arm-without-optional-entry-step-or-far-call-trace',memory=memory)
-       continue_to_slice(session)
+       # Avoid interrupting the loader every 1.5 s before the first client
+       # paint. Spend five initial intervals together and observe the final
+       # interval, keeping the 12-interval readiness budget unchanged.
+       _continue_to_slice(session,mark,OUT,receipt,interval_ms=7500)
        frame=None
-       for poll in range(12):
+       for poll in range(8):
+        if poll:
+         continue_to_slice(session)
         try:
          candidate=session.screenshot('gui-readiness-'+str(poll)+'.png',hooks=False)
          path=OUT/('readiness-'+str(poll)+'.png');project.debug_export(candidate['artifact'],path)
@@ -205,7 +213,6 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
          if _snake_frame_ready(painted):frame=candidate;break
          mark('visible-window-child-view-not-yet-painted',frame=candidate)
         except WindowsCaptureUnavailable as error:mark('window-not-yet-available',error=str(error))
-        continue_to_slice(session)
        if frame is None:raise RuntimeError('No painted Snake child view within bounded progression')
        project.debug_export(frame['artifact'],OUT/'initial.png');initial=Image.open(OUT/'initial.png').convert('RGB');initial.load()
        mark('actual-ne-client-frame',frame=frame,dimensions=initial.size)
@@ -362,7 +369,8 @@ def test_fault_stack_never_labels_bytes_with_a_changed_descriptor(tmp_path):
     assert 'changed during' in snapshot['errors'][0]['error']
 
 
-def test_unknown_zero_av_is_retained_then_fails_before_another_run(tmp_path):
+@pytest.mark.parametrize('interval_ms', [1500, 7500])
+def test_unknown_zero_av_is_retained_then_fails_before_another_run(tmp_path,interval_ms):
     session,calls=fault_session();marks=[];receipt={}
     stop={'address':'0x0','raw_address':'0x0','exception_code':0xc0000005,'thread':424,'project_address':None}
     def run(**kwargs):calls.append(('run',kwargs));return {'outcome':'exception','session':{'stop_reason':stop}}
@@ -371,8 +379,8 @@ def test_unknown_zero_av_is_retained_then_fails_before_another_run(tmp_path):
         assert (tmp_path/'first-unknown-av.json').exists()
         marks.append(stage)
     with pytest.raises(RuntimeError,match='retained before continuation'):
-        _continue_to_slice(session,mark,tmp_path,receipt)
-    assert [method for method,_ in calls].count('run')==1
+        _continue_to_slice(session,mark,tmp_path,receipt,interval_ms=interval_ms)
+    assert [options for method,options in calls if method=='run']==[{'timeout_ms':interval_ms}]
     assert marks==['unknown-access-violation-retained-without-continuation']
     assert receipt['first_unknown_av']['stack_qualified'] is True
 

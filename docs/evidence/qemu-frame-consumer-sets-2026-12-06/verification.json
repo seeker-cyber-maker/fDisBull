@@ -1,0 +1,32 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass",
+  "scope": "Re-qualify five declared frame-consumer and paired-control sets at fcdc75b7 with the candidate runtime as clock/layers/paired owner",
+  "base_head": "fcdc75b7",
+  "inputs": {
+    "candidate": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate", "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c", "roles": ["FDISBULL_QEMU_LAYERS", "FDISBULL_QEMU_CLOCK", "FDISBULL_QEMU_DOS"]},
+    "firmware": "/opt/homebrew/Cellar/qemu/11.1.4/share/qemu",
+    "boot_image": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img"},
+    "mcopy": "/opt/homebrew/bin/mcopy",
+    "nasm": "/opt/homebrew/bin/nasm",
+    "qemu_img": "/opt/homebrew/bin/qemu-img",
+    "dosbox": "/Users/Shared/fDisBull/releases/0.33.0-bdd096f/backend/native-macos-arm64/dosbox-layers",
+    "machine_qemu": "/opt/homebrew/bin/qemu-system-x86_64"
+  },
+  "runs": [
+    {"set": "screenshot-hooks-native + raster-proof-native", "profile": "native-clock (FDISBULL_REQUIRE_QEMU_LAYERS=1, FDISBULL_REQUIRE_QEMU_CLOCK=1)", "argv": "python -m pytest -q -rs tests/test_qemu_screenshot_hooks_native.py tests/test_qemu_raster_proof_native.py", "result": "5 passed in 10.59 s"},
+    {"set": "core-control-paired-native", "profile": "paired-dos (FDISBULL_REQUIRE_QEMU_CORE_CONTROL=1, FDISBULL_REQUIRE_QEMU_DOS_OS=1)", "argv": "python -m pytest -q --require-native --maxfail=1 tests/test_qemu_core_control_paired_native.py", "result": "1 passed in 7.05 s"},
+    {"set": "screenshot-hooks-host + raster-proof-host", "profile": "host", "argv": "python -m pytest -q -rs tests/test_qemu_screenshot_hooks.py tests/test_qemu_screenshot_hooks_review.py tests/test_qemu_raster_proof_source.py", "result": "47 passed in 2.57 s"}
+  ],
+  "notes": [
+    "The paired gate passed with the DOSBox-X layers binary retained in the 0.33.0 release and the candidate as the QEMU owner; both owners exited cleanly.",
+    "No skips were reported in any of the three invocations.",
+    "This is a re-qualification at the current head, not new product behavior; it supports the candidate runtime as the clock/layers/paired owner for the pin decision."
+  ],
+  "limits": [
+    "declared sets only; a pass covers only their asserted cases",
+    "the native-clock sets cover authored deterministic captures, not guest-video cadence",
+    "no campaign, surface or DOSBox-X default change"
+  ]
+}

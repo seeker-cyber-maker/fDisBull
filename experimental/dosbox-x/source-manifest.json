@@ -1,6 +1,6 @@
 {
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "b5f72115d8310e636b2ef6e963dfa09c5126940a2f7635a3ef3efed4925a5f9e",
+  "patch_sha256": "dd2ad558e72ee2c8468c3f62f6cd9621197ea1e8cf6e4e6a8fb200e4dd85b504",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -94,8 +94,8 @@
     },
     {
       "path": "src/agent/server/agent_server.cpp",
-      "sha256": "70cd74a6c75b2efcffdb2589576807dc02c85cc37ec1cf34129bd62c6ac76e01",
-      "size": 216172
+      "sha256": "450793ca0ce6391a2c81b1e0c90a8c95921907c2667a855b4487153597f171d1",
+      "size": 225005
     },
     {
       "path": "src/agent/transport/local_transport.cpp",
@@ -129,8 +129,8 @@
     },
     {
       "path": "src/dosbox.cpp",
-      "sha256": "c69141980af6f0fa62739da49d9a7007f1ed9561bfe72e22b00e7ab04f2e0814",
-      "size": 346262
+      "sha256": "895621ccc8510de681818858b1ab06672b932328ebbff321c056e03e9a329e48",
+      "size": 346764
     },
     {
       "path": "src/gui/render.cpp",
@@ -169,8 +169,8 @@
     },
     {
       "path": "src/misc/savestates.cpp",
-      "sha256": "7828e82d90fe8998633d8f1f5a42846c3f606883510fcb17755d8452db082338",
-      "size": 32489
+      "sha256": "6071482ecfcc6ec37b0d3da2c98690d9f1994c55a171bd9257b56e533fd14eb7",
+      "size": 33270
     },
     {
       "path": "tests/agent_headless/MOUSEVID.asm",
@@ -247,5 +247,28 @@
     "completion": "Validate the selected DOS process against its shell parent with guest paging disabled. Restore a 16-bit shell context before DOS cleanup.",
     "guest_exit": false,
     "regression": "tests/test_dos_guest_exit.py"
+  },
+  "ordinary_pause_quiescence": {
+    "source_paths": [
+      "src/dosbox.cpp"
+    ],
+    "boundary": "After agent bridge pump, before PIC_RunQueue and TIMER_AddTick",
+    "guard": "Agent session with debugger active and runwatch inactive; consume pending exit and return",
+    "preserved": "Continue, step-over and runwatch execute; both frame-step boundaries remain unchanged",
+    "source_regression": "tests/test_dosbox_pause_source.py",
+    "native_regression": "tests/test_dosbox_pause_native.py",
+    "native_verification": "Pending a rebuilt exact producer; previous stock stopped-clock failures remain preserved",
+    "verification_document": "docs/DOS_PAUSE_QUIESCENCE_FIX.md"
+  },
+  "timing_cycle_readback": {
+    "method": "execution.timing",
+    "fields": [
+      "cpu_cycle_max",
+      "cpu_cycle_auto_adjust",
+      "cpu_cycle_auto_detect",
+      "cpu_cycle_auto_adjust_skipped"
+    ],
+    "boundary": "emulation-thread snapshot when queried",
+    "scope": "Read-only effective CPU cycle state; stopped-boundary samples do not prove mode throughout an uninterrupted interval."
   }
 }

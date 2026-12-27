@@ -1,0 +1,42 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "source_commit": "fc2012f4",
+  "kind": "verification of incoming DS1 checkpoint work merged onto the QEMU branch; no code change by this entry",
+  "merged_commits": [
+    "7015fd19 Repair DOS debugger events, isolate clock endpoints, and correct native evidence",
+    "a4ae3cf1 Merge branch 'codex/ds1-reviewed-checkpoints-20261201'",
+    "fc2012f4 Reconcile the verified checkpoint merge with the remaining DS1 review"
+  ],
+  "environment": {
+    "python": "3.13.13",
+    "qemu_runtime_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "dosbox_layers_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "dos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "mcopy_sha256": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+    "qemu_firmware_manifest_sha256": "e4de00a7e22c9865f5b4e1b8665ee2e5c2b1d777904b063201389b78fbacd5f9"
+  },
+  "runs": [
+    {
+      "command": "pytest tests/test_dos_state_format_separation.py tests/test_ida_qemu_dos_endpoint.py tests/test_doom_endpoint_clock_host.py -q",
+      "passed": 51, "failed": 0, "duration_seconds": 1.20
+    },
+    {
+      "command": "pytest tests/test_ida_qemu_dos_native.py tests/test_doom_endpoint_aligned_clock_native.py tests/test_doom_leveltime_paired_native.py tests/test_doom_timing_bda_paired_native.py tests/test_paired_com_checkpoint_input_native.py -q -rs",
+      "passed": 4, "skipped": 2, "failed": 0, "duration_seconds": 256.40,
+      "skip_reasons": [
+        "test_doom_leveltime_paired_native: Set FDISBULL_REQUIRE_DOOM_LEVELTIME_PAIRED=1 with pinned native runtimes",
+        "test_paired_com_checkpoint_input_native: Set FDISBULL_REQUIRE_PAIRED_COM_CHECKPOINT_INPUT=1 for the paired native checkpoint gate"
+      ]
+    },
+    {
+      "command": "pytest tests/test_doom_leveltime_paired_native.py tests/test_paired_com_checkpoint_input_native.py -q -rs (both gate flags set)",
+      "passed": 2, "failed": 0, "duration_seconds": 109.11
+    }
+  ],
+  "limits": [
+    "Verifies the incoming DS1 code and its affected test sets on the pinned runtimes; not campaign qualification.",
+    "The release cut remains the blocker for the fallback rehearsal.",
+    "No code change by this entry."
+  ]
+}

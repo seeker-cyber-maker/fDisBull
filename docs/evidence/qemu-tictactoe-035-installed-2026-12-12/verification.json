@@ -1,0 +1,136 @@
+{
+  "artifacts": {
+    "core_wheel_sha256": "76960c789dd134781aba4f96809f9202d4eecb0d622789a0fb7c8ffd17d6014e",
+    "game_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+    "harness_sha256": "7ccd7da8c94c6977a0d16b2dcc891a9bbbc92f0818974f9a2d6383860ba9efd5"
+  },
+  "comparisons": {
+    "fresh": {
+      "dosbox-fresh": {
+        "cold_run_count": null,
+        "frames": 4,
+        "observations": 7,
+        "report_sha256": "9bbba0c8512d47e31a65065b496ed79c31d686ee543631c7fc2523b60c56e8ad",
+        "source_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+        "terminal": {
+          "code": 0,
+          "outcome": "guest_exit"
+        }
+      },
+      "qemu-fresh": {
+        "cold_run_count": null,
+        "frames": 4,
+        "observations": 7,
+        "report_sha256": "649ca0216a812c9b96aad658285cb5ed3c2b3dc3752d8599db375343872a6262",
+        "source_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+        "terminal": {
+          "code": 0,
+          "outcome": "guest_exit"
+        }
+      }
+    },
+    "paired_cold": {
+      "dosbox-round": {
+        "cold_run_count": 2,
+        "frames": 5,
+        "observations": 10,
+        "report_sha256": "0736bb43bc2c8629f3929538662e7b28d52ecb35f1e235230ae2f73ee039352f",
+        "source_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+        "terminal": {
+          "code": 0,
+          "outcome": "guest_exit"
+        }
+      },
+      "qemu-round": {
+        "cold_run_count": 2,
+        "frames": 5,
+        "observations": 10,
+        "report_sha256": "bbc660429f3bf573502664595a30509454ec0d5c4f34b9795f7356302d902c0c",
+        "source_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+        "terminal": {
+          "code": 0,
+          "outcome": "guest_exit"
+        }
+      }
+    }
+  },
+  "date": "2026-12-12",
+  "format": "fdisbull-qemu-tictactoe-installed-035-evidence-1",
+  "limits": [
+    "One original freeware COM under the declared physical keyboard route.",
+    "Backend-specific guest clock advances, screenshot pixels and audio timing were not compared.",
+    "A separate historical DOSBox-X callback-stop restore failure and the corrupt MCB shutdown case remain separate.",
+    "No private commercial game media, published release kit, Windows qualification, default change, CI or remote integration."
+  ],
+  "native_inputs": {
+    "dosbox_x_sha256": "19e9912a2cda311cab903556d7304ae1297bec81604fde68e64afa5bf59791e6",
+    "freedos_boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "qemu_sha256": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df"
+  },
+  "runs": {
+    "qa": {
+      "counts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 2
+      },
+      "junit_sha256": "351d2f61687cb25e259a049d7e33ff039c10729bac0e208b0f49684ea03faf25",
+      "log_sha256": "6e9d2ac69f14bfc2c9b00ba8609493cba67870f7173df29807d73eb5e09f033a",
+      "module_count": 196,
+      "origins_sha256": "76261a38a3909cfc00d000d5899c600e780b123e5ba381066cd9896284dfb29d",
+      "test_names": [
+        "test_original_tic_tac_toe_one_physical_move_has_paired_com_state",
+        "test_original_tic_tac_toe_fresh_complete_round_reset_and_guest_exit_are_paired"
+      ]
+    },
+    "qa-guest-cold": {
+      "counts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 2
+      },
+      "junit_sha256": "6f01a9a48ec6dc1e052a7860c31cfa9c887b79e15a709ae260620b97eb4c3889",
+      "log_sha256": "a3520573deebcd7887243370c1e9b990e3ba55ba9e512c9f2f418e6b0d299867",
+      "module_count": 198,
+      "origins_sha256": "d1bd41e88dcbea236fbc9d380085a5c592e15624088a5e8bc8ef309222c11d0a",
+      "test_names": [
+        "test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text[dosbox]",
+        "test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text[qemu-dos]"
+      ]
+    },
+    "qa-paired-cold": {
+      "counts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 1
+      },
+      "junit_sha256": "d132edd484de92d47de0f6491254672e2dd09d0c76395462208faf1af3c3cd7f",
+      "log_sha256": "375105b13ed613f64b72725912574ebbad429d7ef75bdccad395a96c5a96dd1a",
+      "module_count": 196,
+      "origins_sha256": "98d8afc6ae2e9176b51d577da11a3aedebc9274d201ac8e5008db5e63b67438d",
+      "test_names": [
+        "test_original_tic_tac_toe_complete_round_cold_restore_replay_reset_and_exit_are_paired"
+      ]
+    },
+    "qa-qemu-cold": {
+      "counts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 1
+      },
+      "junit_sha256": "af3c44e9bf2f5f46ce09bbe4a7f166a9ebac63b81f5ff01f4b81c4dfb6dc3c32",
+      "log_sha256": "55c1c7f57e634a2b3613f65f80bdfa4b31f2b56968feee4e2cfd3dc45d5af019",
+      "module_count": 192,
+      "origins_sha256": "b434608bce69db8a7a8f3462338d75a3755a99a471865b6f9dc198d5453386c7",
+      "test_names": [
+        "test_original_tic_tac_toe_qemu_cold_text_replay_reset_exit"
+      ]
+    }
+  },
+  "scope": "Local macOS arm64 development 0.35 installed wheel, hash-pinned freeware Tic-Tac-Toe only.",
+  "source_commit": "689b29f000eb572a11cca62a1aab21e841569270"
+}

@@ -1,0 +1,109 @@
+{
+  "artifacts": {
+    "core_wheel_sha256": "76960c789dd134781aba4f96809f9202d4eecb0d622789a0fb7c8ffd17d6014e",
+    "tool_zip_sha256": "6492eb918b434ca6fbc84d5040869cd69b2dda814838ad9cf8e70c5fb7b63b85"
+  },
+  "date": "2026-12-12",
+  "format": "fdisbull-qemu-fallback-035-package-evidence-1",
+  "harness": {
+    "package_test_matches_commit": true,
+    "test": "tests/test_dos_fallback_rehearsal_native.py",
+    "test_sha256": "23709e06554c8f38099e677471e75e713d21d8bd07d81fe4eb76a2d6b04ffe9d"
+  },
+  "limits": [
+    "One authored COM and local macOS arm64 environment.",
+    "The boot image and native binaries remain private. Their hashes identify inputs and do not publish bytes.",
+    "No published 0.35 kit, real-game fallback campaign, Windows replay, default-backend change, CI, merge or release qualification."
+  ],
+  "runs": {
+    "extracted_tool_zip": {
+      "counts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 1
+      },
+      "junit_sha256": "7450bf4290704f4a41fcf30898ea8420a17c520537e46271d4853a589239092c",
+      "log_sha256": "2800f9fcede29441192b5292d20f759a4c9a34c5bfb74f44febcc73ab1413f74",
+      "module_count": 198,
+      "observed": {
+        "cancelled_before_dispatch": {
+          "dispatch_ns": null,
+          "requires_resolution": true,
+          "resolved_edges": 1,
+          "state": "cancelled"
+        },
+        "dosbox_fallback": {
+          "exit_code": 37
+        },
+        "dosbox_state": {
+          "format": "dosbox-x-native",
+          "sha256": "0f08113795fb0a6b502e5e87fd9d9a4971c1b2885ea2f86b216f2250aa7b5455"
+        },
+        "lost_acknowledgement": {
+          "delivery": "delivery_unknown",
+          "owner_returncode": 0,
+          "sends": 1
+        },
+        "qemu_refusal": {
+          "owner_stayed": true
+        },
+        "qemu_state": {
+          "format": "fdisbull-qemu-dos-process-qcow2-v2",
+          "sha256": "8495219fb929005834c4efc8644b328ce1dbb4a76a26707b3767f7f0e590d29a"
+        },
+        "source_sha256": "c804e4c42917a142c116ac7ec0d0ca2447a9a286e28e3d7bb0dbba1223332be4"
+      },
+      "origins_sha256": "82187746a28d79f7f02ca67c7b02c51df3820eead245e10dfc26b99068ba5b00",
+      "result": "1 passed"
+    },
+    "installed_wheel": {
+      "counts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 1
+      },
+      "junit_sha256": "58d8ce1dd8cfdf93d208c47e06eb01c1fcf3d61e301f6f28784657272fdca58e",
+      "log_sha256": "520543b1698e3a91e370536820812c01743fb712311c550dee0a5b4f3f0d80e1",
+      "module_count": 198,
+      "observed": {
+        "cancelled_before_dispatch": {
+          "dispatch_ns": null,
+          "requires_resolution": true,
+          "resolved_edges": 1,
+          "state": "cancelled"
+        },
+        "dosbox_fallback": {
+          "exit_code": 37
+        },
+        "dosbox_state": {
+          "format": "dosbox-x-native",
+          "sha256": "c9ebad4a0fa54c6dad1575e0a344d2b211d5d8e36a6302a96465c399e1f74a0c"
+        },
+        "lost_acknowledgement": {
+          "delivery": "delivery_unknown",
+          "owner_returncode": 0,
+          "sends": 1
+        },
+        "qemu_refusal": {
+          "owner_stayed": true
+        },
+        "qemu_state": {
+          "format": "fdisbull-qemu-dos-process-qcow2-v2",
+          "sha256": "dd7b54afdd80ca0ba10a29c237dae365dc3f4903345dcc46b4e67bb3636fdeb0"
+        },
+        "source_sha256": "c804e4c42917a142c116ac7ec0d0ca2447a9a286e28e3d7bb0dbba1223332be4"
+      },
+      "origins_sha256": "714dd0ca41aed730f23859710053e9bfb56f79b1b1a2fe399caa690d307ec07a",
+      "result": "1 passed"
+    }
+  },
+  "runtime_inputs": {
+    "dosbox_x_sha256": "19e9912a2cda311cab903556d7304ae1297bec81604fde68e64afa5bf59791e6",
+    "freedos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "qemu_sha256": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df"
+  },
+  "scope": "Local development 0.35 candidate on macOS arm64, one authored COM. Not a published release or full campaign qualification.",
+  "source_commit": "689b29f000eb572a11cca62a1aab21e841569270"
+}

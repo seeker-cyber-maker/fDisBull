@@ -73,6 +73,20 @@ def start(frames):
     return frames.timeline_start(max_frames=5,max_bytes=65536,max_state_bytes=8192,max_image_bytes=1024)
 
 
+def test_timeline_stop_changes_session_revision_but_status_is_passive(frames):
+    from fdisbull.qemu_session_revision import session_revision
+    start(frames)
+    authority = session_revision(frames.vm)
+    before = authority.snapshot()
+    frames.timeline_status()
+    assert authority.snapshot() == before
+    calls = list(frames.vm.qmp.calls)
+    result = frames.timeline_stop()
+    assert result['stopped'] and not result['target_executed']
+    assert authority.snapshot()['state_revision'] > before['state_revision']
+    assert frames.vm.qmp.calls == calls
+
+
 def test_completed_publications_make_persistent_points_and_stored_image(frames):
     root = start(frames)
     assert root['unit'] == 'completed synchronous renderer update' and root['completed_guest_frame'] is None
@@ -235,3 +249,54 @@ def test_unrecorded_frame_receipt_is_durable_or_session_closes(frames):
     with pytest.raises(OSError,match='journal failure') as caught:
         frames.advance_frames()
     assert frames.closed and caught.value.result['fence']['state'] == 'completed'
+
+
+def test_renderer_timeline_attaches_to_different_generation_of_same_base(frames, monkeypatch):
+    from test_qemu_dos_history import _workspace_peers
+    _workspace_peers(frames.project, frames, monkeypatch)
+    root = start(frames)
+    frames.timeline_stop()
+    frames.guest_profile['profile_sha256'] = '2' * 64
+    calls = list(frames.calls)
+    attached = frames.timeline_start(timeline=root['timeline'])
+    assert attached['point'] is None and not attached['valid']
+    assert frames.calls == calls
+    frames._dos_workspace['base_generation']['artifact'] = '3' * 32
+    with pytest.raises(ValueError, match='identity'):
+        frames.timeline_rewind(timeline=root['timeline'], point=root['point'])
+    assert frames.calls == calls and not frames.closed
+
+
+def test_earlier_renderer_timeline_still_requires_the_original_launch_image(frames, monkeypatch):
+    from test_qemu_dos_history import _workspace_peers
+    _workspace_peers(frames.project, frames, monkeypatch)
+    with monkeypatch.context() as old:
+        old.setattr(frames, '_checkpoint_history_identity', frames._history_identity)
+        root = start(frames)
+    frames.timeline_stop()
+    frames.guest_profile['profile_sha256'] = '2' * 64
+    with pytest.raises(ValueError, match='identity'):
+        frames.timeline_start(timeline=root['timeline'])
+
+
+@pytest.mark.parametrize('action', ['pin', 'rewind'])
+def test_renderer_checkpoint_requires_the_workspace_recorded_in_the_manifest(frames, monkeypatch, action):
+    import json
+    from test_qemu_dos_history import _workspace_peers
+    _workspace_peers(frames.project, frames, monkeypatch)
+    root = start(frames)
+    checkpoint = root['nodes'][0]['checkpoint']
+    db = frames.project.db
+    row = db.execute('SELECT metadata FROM debug_artifacts WHERE id=?', (checkpoint['artifact'],)).fetchone()
+    meta = json.loads(row['metadata'])
+    meta['workspace']['base_generation']['sha256'] = '8' * 64
+    with frames.project.transaction(True):
+        db.execute('UPDATE debug_artifacts SET metadata=? WHERE id=?', (json.dumps(meta), checkpoint['artifact']))
+    before = list(frames.calls)
+    with pytest.raises(ValueError, match='workspace base'):
+        if action == 'pin':
+            frames.timeline_pin()
+        else:
+            frames.timeline_rewind(point=root['point'])
+    assert frames.calls == before and not frames.closed
+    assert frames.timeline_status()['point'] == root['point']

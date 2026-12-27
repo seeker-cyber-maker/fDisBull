@@ -89,6 +89,10 @@ def test_native_failed_baseline_skips_candidate_and_restores_controls(tmp_path):
             result=debug.compare_experiment(saved['artifact'],layers=[],timeout_ms=60000)
             assert not result['ok'] and result['baseline_restored'] and result['layer'] is None,result
             assert result['error']['type']=='ScriptFailure'
+            assert result['error']['trial']=='baseline'
+            assert result['error']['step']==result['baseline']['error']
+            assert result['error']['step']['index']==1 and result['error']['step']['op']=='assert'
+            assert 'restore_error' not in result
             controls=debug.controls()
             assert controls['breakpoints'] and any(h['hook']==hook and h['hits']==1 for h in controls['hooks'])
     assert source.read_bytes()==data and digest(boot)==original

@@ -1,0 +1,24 @@
+{
+  "format": "fdisbull-qemu-video-invalidate-delta-1",
+  "patch": "qemu-video-invalidate.patch",
+  "patch_bytes": 1961,
+  "patch_sha256": "bd8d0dfee6e300e87c57fa57d34a7e8b67108e799edc5e107696ebf6790a3274",
+  "files": [
+    {
+      "path": "system/fdisbull-video-frame.c",
+      "original_patch_sha256": "6aabd4f8620fec8ccbbd23739768ba4a558447fd801c926ceec4abebbcc93163",
+      "base_bytes": 85075,
+      "base_sha256": "f3d8826b31b8ed69edd576848745a8bfc43b8600cab621aae4bcfd8883de6e6b",
+      "patched_bytes": 85771,
+      "patched_sha256": "1eaa1768c444767ca63c875bb9c8cf311178f590684bbdc82b91e63de3619ade"
+    },
+    {
+      "path": "qapi/fdisbull-video-frame.json",
+      "original_patch_sha256": "6a1c84ae1dc92a85f7b9e7e8535d4711d0136f0055baf1385d96b7ceed303a32",
+      "base_bytes": 20342,
+      "base_sha256": "1eeed7233a3ce2d25a52c106dd31a257b77ab814f5a88a053180dea848a89a98",
+      "patched_bytes": 20909,
+      "patched_sha256": "93e32c17653a5e5319f0811fe8c9f762f6d4ccb34f57fc9f8b3ceea8424039f7"
+    }
+  ]
+}

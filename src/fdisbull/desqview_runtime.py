@@ -16,7 +16,8 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def prepare_profile(boot_image, *, program=r'\DV\DV.EXE', modules=None, qemm=False, startup=None):
+def prepare_profile(boot_image, *, program=r'\DV\DV.EXE', modules=None, qemm=False, startup=None,
+                    qemm_config_name=None):
     """Pin declared program/module members without modifying or booting a disk.
 
     Installed files and AUTOEXEC selection are caller choices. Finding a DV.EXE
@@ -24,6 +25,8 @@ def prepare_profile(boot_image, *, program=r'\DV\DV.EXE', modules=None, qemm=Fal
     """
     if type(qemm) is not bool:
         raise ValueError('qemm must be boolean')
+    if qemm_config_name is not None and not qemm:
+        raise ValueError('Selecting a QEMM configuration requires qemm=True')
     if modules is None:
         modules = []
     if not isinstance(modules, list) or len(modules) > 64 or not all(isinstance(path,str) for path in modules):
@@ -43,7 +46,8 @@ def prepare_profile(boot_image, *, program=r'\DV\DV.EXE', modules=None, qemm=Fal
             raise ValueError('The selected DESQview program must be its MZ executable, not a COM launcher or package')
         members.append(dict(guest_path=name, size=len(contents), sha256=_sha(contents),
                             role='program' if index == 0 else 'startup' if startup is not None and index == len(selected)-1 else 'module'))
-    manager = prepare_qemm_profile(path) if qemm else None
+    config = 'CONFIG.SYS' if qemm_config_name is None else qemm_config_name
+    manager = prepare_qemm_profile(path, config_name=config) if qemm else None
     result = dict(schema=1, profile=PROFILE, backend='qemu-machine',
                   boot_image=dict(path=str(path), size=len(data), sha256=_sha(data)),
                   volume=dict(format='FAT' + str(volume.bits), offset=volume.offset, partition=volume.partition, drive=volume.boot_drive),
@@ -61,6 +65,8 @@ def prepare_profile(boot_image, *, program=r'\DV\DV.EXE', modules=None, qemm=Fal
                                'DVR bytes are pinned dependencies; this profile does not reconstruct their module ABI.',
                                'The helper observes its own current task. Other tasks need their own qualified identity.',
                                'Guest profile admission never edits the caller disk or installs a memory manager.'])
+    if config != 'CONFIG.SYS':
+        result['selection']['qemm_config_name'] = config
     identity = {key:result[key] for key in ('schema','profile','machine','selection','members')}
     identity['image_sha256'] = result['boot_image']['sha256']
     identity['qemm_profile_sha256'] = manager['profile_sha256'] if manager else None
@@ -76,7 +82,7 @@ def admit_profile(profile, boot_image):
     if not isinstance(profile,dict) or profile.get('profile') != PROFILE or type(profile.get('schema')) is not int or profile['schema'] != 1:
         raise ValueError('Expected desqview-386-v1 profile')
     selection = profile.get('selection')
-    if not isinstance(selection,dict) or set(selection) != {'program','modules','startup','qemm'}:
+    if not isinstance(selection,dict) or set(selection) - {'qemm_config_name'} != {'program','modules','startup','qemm'}:
         raise ValueError('Malformed DESQview profile selection')
     current = prepare_profile(boot_image, **selection)
     for key in ('profile_sha256','machine','members','selection'):

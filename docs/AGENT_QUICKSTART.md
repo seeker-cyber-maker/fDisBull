@@ -118,6 +118,29 @@ observed PSP, source map and exit/TSR lifecycle. Read the maintained
 `dosbox-qemu` still runs DOSBox inside Linux/QEMU. DOSBox remains the default
 and a retained fallback. `doctor --backend qemu-dos` exercises an authored boot
 fixture; actual DOS, driver and game qualification are separate gates.
+For the explicit native `qemu-agi` raw LOGIC and resource-package pilot, see
+[QEMU AGI](QEMU_AGI.md) for import, JSON observation and its evidence limits.
+It is separate from `scummvm-agi`.
+For an owned QEMU machine or CHIP-8 session, `debug-diagnostics` reads a bounded
+range of the private native diagnostic log. Start with `run` and optionally
+`limit` (1..16384 bytes); continue with the returned `next_cursor` as `cursor`
+and the returned `identity`. The response contains exact bytes in `hex`, the
+observed file `size`, and the native exit code when available. The identity is
+required for a nonzero cursor and changes when the owner is replaced. This is
+native process output, not a guest execution trace; depending on the transport
+it may also include QEMU stdout. Treat its contents as private. A closed owner
+may have already removed its temporary log. The optional `timeout_ms` bounds
+owner-lock admission and the read; the default is 10000 ms.
+
+`debug-cpu-inventory` inspects QMP's target, CPU inventory and machine status
+for the same backends, with an optional `timeout_ms`. It gates target-enum
+queries against the producer schema and can use an exact-type QOM CPU child
+fallback. It returns observed CPU paths and producer fields without inferring
+registers or architecture-specific address semantics. Its queries are
+sequential, not an atomic snapshot of a running machine. The
+`native_cpu_inventory` capability starts as null, records the result of an
+inspection and returns to null when the owner is replaced.
+
 The [timing guide](DOS_QEMU_TIMING.md) covers explicit host clock auto-sync,
 modeled retrace waits, generation-checked input at the next retrace edge,
 native single-chord `keyboard.press` under `virtual_keyboard_press`,
@@ -133,7 +156,7 @@ synchronized release `hold_ms` after the actual down callback. Use JSON
 `clock_sync_step()` can supply one bounded execution attempt. No movement is
 requested, but prior mouse accumulators and external button state can affect
 packets. Coordinate `click(x, y)` and `click-frame` remain unsupported on native
-QEMU; all 127 default-promotion qualifications stay open.
+QEMU; all 143 default-promotion qualifications stay open.
 
 For sparse image observations, inspect `renderer_probe` and use
 `display_probe(points, *, window=None, update_id=None, timeout_ms=1000)`, JSON
@@ -146,6 +169,10 @@ by legacy `frame_probe`, coordinate clicks or scene readiness. See the
 
 For a DOS program that enters protected/v86 mode, read
 [protected-mode input, explicit RAM and native checkpoints](DOS_PROTECTED_RUNTIME.md).
+For explicit full-machine recovery after source ownership changes, use the
+separate [owned-machine checkpoint contract](DOS_OWNED_MACHINE_CHECKPOINTS.md).
+For a qualified stopped embedded LE view, use the distinct
+[source checkpoint and capture-only history APIs](DOS_LE_SOURCE_CHECKPOINTS.md).
 Keep guarded live RAM edits separate from edited-checkpoint interventions;
 queue acceptance alone does not prove game input consumption.
 
@@ -171,9 +198,13 @@ fdisbull agent-skill --skill write-gamefaqs-guide --reference SKILL.md
 UIL support, provider hashes and dependency detection without launching tools
 or targets. It is unreleased in this source. Read [capabilities](CAPABILITIES.md)
 before treating dependency presence as working support. `doctor` is a separate
-explicit runtime acceptance test. `methods` prints the JSON method names and
-their parameter summaries; some language operations are CLI-only and appear
-in the capability report with `cli:` interface names.
+explicit runtime acceptance test. `methods` lists the JSON methods and keeps
+long signatures concise so discovery fits the default output budget. Use
+`fdisbull methods --method debug-step` or send
+`{"method":"help","params":{"method":"debug-step"}}` for a full description.
+`fdisbull methods --details` (JSON `help` with `{"details":true}`) returns every
+description and may use a private output artifact. Some language operations
+appear only as `cli:` interfaces in the capability report.
 
 On macOS 14+, `macos-snapshot` observes running-app, accessibility and display
 state without input or permission prompts. `macos-session` records a private

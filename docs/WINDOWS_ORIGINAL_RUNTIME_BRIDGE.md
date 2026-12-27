@@ -39,8 +39,10 @@ public edit path. The generated Snake Win16 trial changed and restored EAX,
 observed both context views, then continued through physical input, ordinary
 reset, named scene and spectator checks. This supports that tested Wine 11
 path, not arbitrary NE programs or every register value. PE32/PE64 retain
-their own edit paths. Win16 native checkpoints, layers and deltas remain
-unavailable.
+their own edit paths. A native Win16 checkpoint needs an already
+qualified stopped task, pending-event diagnostics and a complete control
+inventory. Save and load recheck the program and machine identities.
+Win16 layers and deltas remain unavailable.
 
 For PE64's existing advanced operations, see [Wine debugging](WINE_DEBUGGER.md).
 The [read-only preflight](../scripts/windows_runtime_preflight.py) is still a
@@ -216,7 +218,16 @@ states stay outside Git and packages. Only authored source/tests and sanitized
 handoff reports are published. Consult the MR's exact-head receipts for actual
 passes, interrupted attempts and claim boundaries.
 
-The reusable PE32 native test is `tests/test_windows_native.py`; set
+The fresh PE32 click replay checks two separate observations. At the original
+checkpoint it requires one click and a counter change from 7 to 8, and records
+the exact stopped desktop color and digest. Wine can still show the orange
+pre-click frame there. The test then runs one input-free 250 ms host slice
+ending at the verified PE32 pause helper. It requires the same client window,
+the same counters and a green pixel at (40, 56). A green frame after the slice
+establishes presentation at that observation only. The receipt records whether
+green was already visible at the application checkpoint.
+
+To run `tests/test_windows_native.py`, set
 `FDISBULL_PE_QEMU`, `FDISBULL_PE_KERNEL`, `FDISBULL_PE_INITRAMFS`,
 `FDISBULL_PE32_FIXTURE` and `FDISBULL_REQUIRE_WINDOWS=1`. The opt-in original NE
 entry test in `tests/test_win16_debugger.py` uses `FDISBULL_NE_QEMU`,
@@ -229,8 +240,35 @@ kernel and initramfs variables plus `FDISBULL_NE_SNAKE_EXE`,
 and a stale expected value, and requires later gameplay to continue. The `FDISBULL_NE_GUI_NO_PROBES=1`
 and `FDISBULL_NE_GUI_NO_FARCALL_TRACE=1` switches isolate narrower execution
 sequences. Missing explicit inputs skip ordinary unit runs and fail required
-native runs. An entry-only pass or a GUI run without optional debugger probes
-does not qualify the full Win16 debugger route.
+native runs. Full-route qualification requires all the debugger probes.
+
+The generated Win16 test gives Wine 7.5 seconds before requesting its first
+timed pause. It then checks for the painted child window and can use seven
+more 1.5-second intervals. This preserves the 18 seconds of scheduled
+readiness intervals. An exception can end any interval early. Only the four
+known startup interrupt sites for this exact fixture can pass the existing
+first-chance check, once per site. An unexpected access violation still stops
+the test immediately and retains the first-fault record. Input, reset and scene
+checks keep their existing timing.
+
+The GUI fixture explicitly selects one virtual CPU for the Wine NE guest.
+To request the same topology, use `win16_cpus=1` in Python or JSON and
+`--win16-cpus 1` for `debug`. A fresh launch without this option still
+uses two CPUs. Only one and two are accepted, and only for Win16. A
+checkpoint records the selected count. Opening it without a selection
+reuses that count. Earlier checkpoints imply two CPUs. An incompatible
+selection refuses before a replacement machine starts. This choice leaves
+the PE and DOS launch profiles unchanged.
+
+For the independent Win16 state check, select the same generated Snake
+fixture and set `FDISBULL_REQUIRE_NE_STATE=1` for
+`tests/test_win16_state_native.py`. The test saves at the NE entry, checks
+one jump, reloads in that session and then opens the project again. Each
+restored owner must reproduce the saved task, registers, segment contents
+and the next jump. A different CPU count is refused. The active machine
+stays available if the replacement fails the QEMU producer check. A failure
+after the handoff requires a fresh launch. Older states missing the executed
+QEMU image identity cannot be admitted by this check.
 
 `tests/test_windows_sequence_campaign.py` can run at most three fresh Win16
 operation cases when the same native inputs and a fresh external
@@ -248,9 +286,10 @@ campaign, not a coverage-guided whole-program fuzzer.
 PE32 advanced layers, CPU/RAM deltas and whole-VM state code use the actual
 32-bit context; each positive native feature still needs its own qualification.
 Snapshots refuse queued or held input, and a restore invalidates host key
-leases. Win16 whole-VM checkpoints, execution layers and CPU/RAM deltas are
-explicitly unavailable pending selector recovery qualification. Ambiguous
-scalar watches and changed selectors refuse; an unsafe guard classification
+leases. Win16 whole-VM restore requalifies the stored task, selector
+bindings, segment digests, control inventory and registers before allowing
+continuation. Keep the private machine sidecar with the project. Ambiguous
+scalar watches and changed selectors refuse. An unsafe guard classification
 closes the owned session before any continuation.
 
 Multiple-window selection, child-process following, arbitrary DLL/JIT code,

@@ -11,7 +11,7 @@ import json
 import time
 
 from .dosbox_rpc import DebuggerError
-from .qemu_dos_history import _history_operation
+from .qemu_dos_history import _history_operation, _workspace_lineage
 
 FORMAT = 'fdisbull-qemu-experiment-1'
 KIND = 'experiment'
@@ -109,6 +109,8 @@ def _validate_script(session, script):
                 raise ValueError('Native experiment trace counts must be positive literal integers')
             trace_events += count
         elif op in ('screenshot', 'capture-surface'):
+            if item.get('advance_source_frames') is not None:
+                raise ValueError('Native experiment screenshots cannot advance a source stream')
             screenshots += 1
             if item.get('grid', False) is not False:
                 raise ValueError('Native experiment screenshots must be ungridded')
@@ -237,7 +239,12 @@ def project_document(project, artifact, version=None):
         from .qemu_workspace import validate_workspace
         if state_metadata.get('workspace') != bundle.get('workspace'):
             raise ValueError('Native experiment workspace metadata differs')
-        validate_workspace(project, bundle.get('workspace'), row['version'])
+        workspace = validate_workspace(project, bundle.get('workspace'), row['version'])
+        if ('workspace_lineage' in document['identity']
+                and document['identity']['workspace_lineage'] != _workspace_lineage(workspace)):
+            raise ValueError('Native experiment workspace base differs from its checkpoint')
+    elif 'workspace_lineage' in document['identity']:
+        raise ValueError('Native experiment workspace requires a file-aware checkpoint')
     origin_run = document.get('origin_run')
     capture_epoch = document.get('capture_epoch')
     if (not isinstance(origin_run, str) or not origin_run
@@ -420,8 +427,11 @@ class QemuExperimentMixin:
         result['layer_ids'] = ids
         return result
 
-    def _qemu_experiment_identity(self):
-        return deepcopy(self._history_identity())
+    def _qemu_experiment_identity(self, *, stored=None):
+        if stored is not None and 'workspace_lineage' not in stored:
+            # Earlier experiments require the exact launch disk.
+            return deepcopy(self._history_identity())
+        return deepcopy(self._checkpoint_history_identity())
 
     @_history_operation
     def save_experiment(self, name, *, script=None, script_id=None, observations=None, timeout_ms=60000):
@@ -490,7 +500,7 @@ class QemuExperimentMixin:
 
     def _qemu_experiment_document(self, experiment):
         document = project_document(self.project, experiment, self.version['id'])
-        if document['identity'] != self._qemu_experiment_identity():
+        if document['identity'] != self._qemu_experiment_identity(stored=document['identity']):
             raise ValueError('Native experiment source/runtime identity differs from this process')
         _validate_script(self, document['script'])
         _validate_control_references(document['script']['steps'], document['control_ids'])
@@ -603,11 +613,9 @@ class QemuExperimentMixin:
         try:
             for arm, requested_stack in (('baseline', None), ('layer', candidate)):
                 restored = self.restore_experiment(experiment, timeout_ms=self._remaining_deadline_ms(deadline))
-                active = document['layer_stacks']['global_layers'] if requested_stack is None else requested_stack['layer_ids']
                 if requested_stack is not None:
                     rebound = self._qemu_experiment_rebind_candidate(requested_stack)
                     self._qemu_experiment_activate(rebound)
-                    active = rebound['layer_ids']
                 remaining = self._remaining_deadline_ms(deadline)
                 bindings = {'controls': restored['controls']}
                 dispatch_started = True
@@ -615,9 +623,15 @@ class QemuExperimentMixin:
                 trial = self._qemu_experiment_trial(document, report, restored['controls'])
                 dispatch_started = False
                 result[arm] = trial
-                if not trial.get('ok') or not trial.get('complete'):
+                if not trial['ok']:
+                    # capture_trial retains the verified script report's error,
+                    # including the zero-based step index and operation.
                     result['error'] = {'type': 'ScriptFailure', 'trial': arm,
-                                       'step': trial.get('script_error')}
+                                       'step': deepcopy(trial['error'])}
+                    break
+                if not trial['complete']:
+                    result['error'] = {'type': 'IncompleteObservation', 'trial': arm,
+                                       'incomplete_reasons': list(trial['incomplete_reasons'])}
                     break
             if result['baseline'] is not None and result['layer'] is not None:
                 result['comparison'] = compare_trials(result['baseline'], result['layer'])
@@ -629,15 +643,20 @@ class QemuExperimentMixin:
             if self.closed:
                 result['baseline_restored'] = False
         finally:
+            restore_error = None
             if not self.closed and time.monotonic() < deadline:
                 try:
                     self.restore_experiment(experiment, timeout_ms=self._remaining_deadline_ms(deadline))
                     result['baseline_restored'] = True
                 except BaseException as error:
-                    result['error'] = {'type': type(error).__name__, 'message': 'Final full restore: ' + str(error)}
+                    restore_error = {'type': type(error).__name__, 'message': 'Final full restore: ' + str(error)}
                     self.close()
             elif not self.closed:
+                restore_error = {'type': 'TimeoutError', 'message': 'Deadline expired before final full restore'}
                 self.close()
+            if restore_error is not None:
+                # Do not lose the original failing step when recovery also fails.
+                result['error' if result['error'] is None else 'restore_error'] = restore_error
             if not result['baseline_restored']:
                 result['ok'] = False
         for arm in ('baseline', 'layer'):

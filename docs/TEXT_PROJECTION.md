@@ -69,6 +69,8 @@ blocks projection handles on that session until a successful restore. It never s
 game after a failed restore. Public replies do not include private paths,
 runtime addresses, native states, or debugger errors.
 
+### DOSBox-X restore behavior
+
 Checkpoint records, native experiment artifacts, binding recipes and private
 diagnostics stay in the project database. Capture requires a paused, qualified
 projection, verified runtime binding witnesses, and the native experiment
@@ -149,3 +151,137 @@ that continues issuing requests can keep the connection open. It is not an
 automation or a persistent service. Loopback restricts remote network access,
 but other local processes may connect and delay admission. Protect the password
 file and the endpoint callback output; TCP traffic is not encrypted.
+
+## QEMU DOS process
+
+Use `session.text_observe(projection, resource_root=root)` and
+`session.text_act(projection, request, resource_root=root)` or their
+`debug-text-observe` and `debug-text-act` JSON equivalents.
+
+A version 1 projection needs a retained source frame. A verb can invoke a
+single physical click if it has a resolved `scene` binding to a ready
+pixel-backed scene-1 object and the observed CuteMouse cursor is already
+on its point. The text view withholds unsupported verbs. To allow calibrated
+motion, pass `position_cursor=True` to **both** text calls. In JSON place
+`position_cursor` alongside `resource_root`, outside the player request.
+Only execution can move the pointer. Tokens and target IDs from a view
+with a different positioning choice are invalid. Use a fresh observation
+after any separate pointer motion. The token includes the retained raster
+identity, stopped clock and control revision.
+Input dispatch consumes that generation even when a competing stop
+interrupts the click.
+
+For keyboard actions, use the example shape above with
+`"format":"fdisbull-text-projection-2"`, an exact
+[version 2 workflow](PROGRESSIVE_SCENES.md#native-qemu-dos-process),
+scene-3 contexts and only `{"kind":"scene"}` dispatches. Each request uses
+the same stopped virtual-clock machine. A context must match uniquely across
+the declared RAM checks at the same capture epoch and clock position. No
+screenshot or frame identity is inferred. Verbs with unresolved dependencies
+are withheld. The opaque token binds the session, resource directory, policy,
+projection and live observation. Submit the displayed object's opaque ID as
+`target` with `verb`, `item` (null for no item) and `context_token`.
+
+The workflow bounds and first-stop rules apply. Both routes use physical
+input even under an assisted session policy. An incomplete reply can follow
+partial delivery. Check the private workflow receipts before any further
+input. For a separate Player with save and restore, use the keyboard host below.
+
+
+## QEMU DOS text host for Player
+
+A pinned keyboard projection for an original COM or MZ program can run
+through `fdisbull text-host` and the standalone `fdisbull-player --live`.
+The optional `qemu_dos` object selects this route. The `backend` field still
+names the actual executable. Existing host configurations keep their
+DOSBox-X behavior.
+
+Start with an existing project and an exact projection revision. The
+projection must use `fdisbull-text-projection-2`, a version 2 workflow and
+version 3 runtime scenes with physical keyboard actions. The following
+template shows a private configuration for a program whose authored scene
+uses a binding named `prompt`. Replace the example paths, revision, offsets
+and witness bytes with those for your own program.
+
+```json
+{
+  "format": "fdisbull-text-host-1",
+  "project": "/private/prompt.fdb",
+  "game_dir": "/private/original",
+  "backend": "/tools/qemu-system-x86_64",
+  "qemu_dos": {
+    "dos_boot_image": "/private/boot.img",
+    "dos_mcopy": "/tools/mcopy",
+    "dos_startup_batch": "FDAUTO.BAT",
+    "qemu_firmware": "/tools/pc-bios",
+    "qemu_checkpoint_tool": "/tools/qemu-img"
+  },
+  "projection": "REPLACE_WITH_REVISION_ID",
+  "spatial_mode": "physical",
+  "fair_play": true,
+  "prepare_guest_ms": 500,
+  "bindings": [
+    {
+      "name": "prompt",
+      "space": "physical",
+      "source_offset": 307,
+      "length": 6,
+      "expected_hex": "4f4b",
+      "provenance": "Authored MZ prompt report"
+    }
+  ]
+}
+```
+
+The host resolves each offset from the start of the loaded program module.
+For an MZ file, exclude the header. A COM module starts at the first
+program byte after the PSP. Every range must fit the verified live module.
+The host checks the witness bytes after initial preparation and again
+after every restore. Keep the host configuration, project and external
+object store outside the game directory. Reopen with the same project and
+object store. The game's resource inventory must still match.
+
+1. Start `fdisbull text-host /private/host.json`. The host uses pipe
+   transport, a virtual clock, a private DOS disk and physical fair play.
+   An optional initial guest interval must finish at an ordinary timer stop.
+   The first scene must be recognizable before the host opens its socket.
+2. Use the returned port and password file to start the Player with
+   `fdisbull-player --connect 127.0.0.1:PORT --connect-password-file PASSWORD_FILE --live`.
+   Send one JSON object per line. For a projection offering a `press` verb
+   on an object labeled `A`, a turn can be `{"commands":["press A"]}`.
+3. End the Player input stream to disconnect. Start a new host using the
+   same configuration and connect with the new endpoint. Player loads
+   its `live` slot before the first turn. The prior host's object IDs and
+   tokens expire. Observe again to get fresh actions.
+
+To stage a game directory on the private IDE disk, add
+`"dos_file_mode": "checkpointed"` inside `qemu_dos` and use a DOS boot
+template compatible with hard disk startup. A batch file that switches to
+drive A can prevent startup. The optional
+`"qemu_disk_read_profile": "sync-pio"` requires the matching IDE-capable
+producer. Restore checks the original runtime and disk mode. Files stay
+inside the saved guest workspace. Live host directory refresh is unsupported.
+
+### Save and recovery
+
+The two backends have independent slot names. A native checkpoint refers
+to a verified process or workspace archive and pins the source, workflow,
+launch profile and binding recipes. Reopening replaces the machine owner,
+resolves the physical bindings afresh and verifies the same visible content,
+witness bytes and virtual clock. Restore spends no additional guest time.
+Omit `state` and `checkpoint_prepare_guest_ms` on the QEMU route.
+
+An interrupted action can already have delivered input. The channel blocks
+further actions and automatic saves until a successful restore. A failed
+restore also leaves the channel unavailable. Inspect the private project
+receipts before recovering. Reconnect to the previous known-good slot or
+load an explicit checkpoint ID. If no save exists, close the host and
+restart from the original program.
+
+Changed turns store full machine states. Each state is limited to 128 MiB
+and all runtime artifacts in one project share a 256 MiB limit. When a
+turn saves immediately after a matching restore with no guest action or
+state change, it can reuse the verified archive under a new checkpoint ID.
+Older saves remain available. A failed save leaves the previous slot intact.
+The standalone host currently excludes frame clicks, movement, assisted
+travel, arbitrary debugger controls and direct addresses.

@@ -22,6 +22,7 @@ from PIL import Image
 import pytest
 
 from fdisbull.dosbox_rpc import DOSBoxRPC, DebuggerError
+from support.dos_binutils import x86_binutils
 
 
 FIXTURE_SOURCE = Path(__file__).with_name('fixtures') / 'frame_capture.S'
@@ -44,9 +45,7 @@ POINTS = [[x, y] for y in (0, 100, 199) for x in range(8)] + [
 
 
 def _assemble_fixture(directory):
-    assembler, linker = shutil.which('as'), shutil.which('ld')
-    if not assembler or not linker:
-        pytest.fail('Native frame regression requires GNU as and ld (binutils)')
+    assembler, linker = x86_binutils()
     obj, binary = directory / 'frame_capture.o', directory / 'FRAMEVID.COM'
     subprocess.run([assembler, '--32', '-o', str(obj), str(FIXTURE_SOURCE)],
                    check=True, capture_output=True, text=True)

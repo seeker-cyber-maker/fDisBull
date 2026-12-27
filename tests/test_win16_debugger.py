@@ -367,3 +367,63 @@ def test_real_original_ne_entry_registers_memory_and_completed_instructions(tmp_
             assert spectator['view_only'] and not spectator['host_input_capture']
         assert session.rpc.process.poll() is not None
     assert hashlib.sha256(source.read_bytes()).hexdigest()==digest
+
+
+@pytest.mark.parametrize('requested,expected', [(None, 2), (1, 1), (2, 2)])
+def test_win16_cpu_count_reaches_wine_and_preserves_default(tmp_path, monkeypatch, requested, expected):
+    class Started(Exception):
+        pass
+    seen = []
+    class RPC:
+        def __init__(self, *args, **kwargs):
+            seen.append(kwargs.get('cpus', 2))
+            raise Started
+    monkeypatch.setattr(Win16DebugSession, 'rpc_type', RPC)
+    source = tmp_path / 'fixture.exe'
+    source.write_bytes(ne_file())
+    with Project.create(tmp_path / 'local.fdb', source, image='ne') as project:
+        with pytest.raises(Started):
+            project.debugger('emulator', tmp_path, kernel='kernel', initramfs='runtime', win16_cpus=requested)
+    assert seen == [expected]
+
+
+@pytest.mark.parametrize('bad', [0, 3, True, 1.0, '1'])
+def test_win16_invalid_cpu_count_refused_before_start(tmp_path, monkeypatch, bad):
+    monkeypatch.setattr(Win16DebugSession, 'rpc_type', lambda *a, **k: pytest.fail('unexpected launch'))
+    source = tmp_path / 'fixture.exe'
+    source.write_bytes(ne_file())
+    with Project.create(tmp_path / 'local.fdb', source, image='ne') as project:
+        with pytest.raises(ValueError, match='win16_cpus'):
+            project.debugger('emulator', tmp_path, kernel='kernel', initramfs='runtime', win16_cpus=bad)
+
+
+def test_win16_cpu_selection_cli_and_json_are_ne_only(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from fdisbull import cli, win16_debugger
+    from fdisbull.debugger import DebugWorkspace
+
+    source = tmp_path / 'fixture.exe'
+    source.write_bytes(ne_file())
+    seen, launches = [], []
+    def started(project, *a, **options):
+        seen.append(options.get('win16_cpus'))
+        return SimpleNamespace(project=project, run_id='test', status=lambda: {'run': 'test'})
+    monkeypatch.setattr(win16_debugger, 'Win16DebugSession', started)
+    monkeypatch.setattr(cli, 'serve', lambda path, opts: launches.append(dict(project=path, **opts)) or 0)
+    with Project.create(tmp_path / 'local.fdb', source, image='ne') as project:
+        args = ['debug', str(project.path), '--executable', 'qemu', '--game-dir', str(tmp_path),
+                '--kernel', 'kernel', '--initramfs', 'runtime']
+        assert cli.main(args) == 0 and 'win16_cpus' not in launches.pop()
+        assert cli.main(args+['--win16-cpus', '1']) == 0
+        workspace = DebugWorkspace()
+        try:
+            reply = cli.respond(dict(id=1, method='debug-launch', params=launches.pop()), debugger=workspace)
+            assert reply['ok'], reply
+            assert seen == [1]
+        finally:
+            workspace.sessions.clear()
+    com = tmp_path / 'fixture.com'
+    com.write_bytes(bytes.fromhex('b8004ccd21'))
+    with Project.create(tmp_path / 'dos.fdb', com, image='com') as project:
+        with pytest.raises(ValueError, match='win16_cpus'):
+            project.debugger('qemu', tmp_path, backend='qemu-dos', win16_cpus=1)

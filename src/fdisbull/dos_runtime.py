@@ -14,6 +14,7 @@ def resources():
     return {'init':root/'dos_guest/init.sh','opt/fdisbull/dos_broker.py':root/'dos_guest/broker.py',
             'opt/fdisbull/remote/__init__.py':root/'dos_guest/__init__.py',
             'opt/fdisbull/remote/dosbox_rpc.py':root/'dosbox_rpc.py',
+            'opt/fdisbull/remote/dos_launch_profile.py':root/'dos_launch_profile.py',
             'opt/fdisbull/fdisbull_core/__init__.py':shared/'__init__.py',
             'opt/fdisbull/fdisbull_core/pipe_rpc.py':shared/'pipe_rpc.py'}
 

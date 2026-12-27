@@ -18,6 +18,7 @@ import pytest
 
 from fdisbull.project import Project
 from support.dos_process_fixture import BASELINE_CONFIG, digest, prepare_dos_baseline
+from support.qemu_child_python import child_pythonpath, package_files
 from support.qemu_audio_fixture import speaker_tone
 from test_qemu_clock_budget_native import budget_receipt, park
 from test_qemu_dos_checkpoint_sessions_native import _fixture, _inputs, _number, _word
@@ -64,6 +65,7 @@ def _pixels(project, receipt):
 def _child_restore(control_path):
     """Independently reopen and continue one instrumented checkpoint."""
     control = json.loads(Path(control_path).read_text())
+    assert package_files() == control['python_packages']
     runtime = _inputs()
     disk = {'image': Path(control['disk']), 'prepared_sha256': control['disk_sha256']}
     with Project(control['db']) as project:
@@ -175,6 +177,7 @@ def test_native_cross_session_virtual_clock_audio_display_retrace_and_controls(t
     # A separate Python host, not merely another session object, must be able
     # to rebind the retained native observer contents and resume the guest.
     child_control = dict(db=str(db), directory=str(tmp_path), disk=str(disk['image']),
+                         python_packages=package_files(),
         disk_sha256=disk['prepared_sha256'], artifact=saved['artifact'], origin_run=old_run,
         origin_epoch=old_epoch, virtual_ns=clock['virtual_ns'],
         native_epoch=clock['virtual_clock']['native']['epoch'], audio_window=audio['window'],
@@ -185,8 +188,7 @@ def test_native_cross_session_virtual_clock_audio_display_retrace_and_controls(t
     control_path = tmp_path / 'instrumented-child-control.json'
     control_path.write_text(json.dumps(child_control))
     environment = os.environ.copy()
-    source_dir = str(Path(__file__).resolve().parents[1] / 'src')
-    environment['PYTHONPATH'] = source_dir + os.pathsep + environment.get('PYTHONPATH', '')
+    environment['PYTHONPATH'] = child_pythonpath(inherit=True)
     child = subprocess.run([sys.executable, str(Path(__file__).resolve()), str(control_path)],
                            cwd=str(Path(__file__).resolve().parents[1]), env=environment,
                            capture_output=True, text=True, timeout=240)

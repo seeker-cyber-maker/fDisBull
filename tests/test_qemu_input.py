@@ -258,6 +258,35 @@ def test_expired_dispatch_deadline_does_not_query_resume_or_send_input():
     assert session.vm.qmp.calls == calls and not session.vm.closed
 
 
+@pytest.mark.parametrize('after_status', [False, True])
+def test_submillisecond_allowance_keeps_undispatched_edges_owned(monkeypatch, after_status):
+    session = Session()
+    qmp = session.vm.qmp
+    lease = session.keyboard_key_down('a')['lease']
+    session.keyboard_key_up(lease)
+    qmp.calls.clear()
+    qmp.running = True
+    original = qmp.call
+    now = [0.0 if after_status else .9996]
+    monkeypatch.setattr('fdisbull.qemu_input.time', SimpleNamespace(monotonic=lambda: now[0]))
+    def spend_budget(method, arguments=None, **options):
+        result = original(method, arguments, **options)
+        if method == 'query-status':
+            now[0] = .9996
+        return result
+    qmp.call = spend_budget
+    receipt = session._input_after_continue(1.)
+    assert receipt['delivery'] == 'not_dispatched'
+    assert receipt['pending_edges'] == 2 and receipt['edge_count'] == 2
+    assert session.input_state()['valid'] and not session.vm.closed
+    assert [method for method, _ in qmp.calls] == (['query-status'] if after_status else [])
+    # Only an explicit subsequent execution sends the same two queued edges.
+    qmp.call = original
+    assert session._input_after_continue(2.)['delivery'] == 'qmp_accepted'
+    assert sum(method == 'input-send-event' for method, _ in qmp.calls) == 1
+    assert not session._input_pending()
+
+
 def test_timed_input_explicitly_refused_without_mutation():
     session = Session()
     for operation in (lambda: session.keyboard.press('a'), lambda: session.keyboard.type('hello')):

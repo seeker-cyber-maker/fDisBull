@@ -98,6 +98,18 @@ def test_guest_profile_public_launch_is_machine_only(monkeypatch, tmp_path):
     assert args.guest_profile == 'qemm'
 
 
+def test_selected_edr_configuration_cli_and_json_agree(tmp_path, capsys):
+    from test_qemm_runtime import fat_image
+    image = tmp_path / 'edr.img'
+    image.write_bytes(fat_image().replace(b'CONFIG  SYS', b'DCONFIG SYS'))
+    assert main(['qemm-profile', str(image), '--config-name', 'DCONFIG.SYS']) == 0
+    selected = json.loads(capsys.readouterr().out)['result']
+    reply = respond({'method': 'qemm-profile', 'params':
+                     {'boot_image': str(image), 'config_name': 'DCONFIG.SYS'}})
+    assert reply['ok'] and reply['result'] == selected
+    assert selected['config_sys']['guest_path'] == r'A:\DCONFIG.SYS'
+
+
 def test_live_methods_route_to_selected_machine_and_refuse_other_contexts(tmp_path):
     workspace = DebugWorkspace()
     project = SimpleNamespace(path=tmp_path.resolve())

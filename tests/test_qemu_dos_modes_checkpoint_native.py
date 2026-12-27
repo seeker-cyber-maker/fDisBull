@@ -152,7 +152,7 @@ fetch_site:
     mov cx,2
 hook_site:
     nop
-    inc word [cs:scratch]
+    inc word [scratch]
     loop hook_site
 %if MODE_V86
     mov eax,cr0               ; VM86 #GP enters authored monitor below
@@ -242,17 +242,30 @@ page_buffers: times 12288 db 0
 '''
 
 
-def _fixture(directory, nasm, mode):
+def _fixture(directory, nasm, mode, *, direct_v86_return=False):
+    # The IRQ, cascade and scheduler builders each replace the complete
+    # pm_ready prologue in _SOURCE. Customize only this diagnostic copy.
+    assembly = _SOURCE
+    if direct_v86_return:
+        entry = 'pm_ready:\n'
+        if assembly.count(entry) != 1:
+            raise RuntimeError('The direct V86 diagnostic requires one protected-mode entry')
+        # DOSBox-X can enter with NT set. This fixture has no previous
+        # task to return to and builds its own IRETD frame for V86.
+        assembly = assembly.replace(entry, entry + '''    pushfd
+    and dword [esp], ~(1 << 14)
+    popfd
+''', 1)
     source = assemble(directory, 'mode-' + mode,
                       '%define MODE_V86 ' + ('1\n' if mode in ('v86', 'paged') else '0\n')
-                      + '%define MODE_PAGING ' + ('1\n' if mode == 'paged' else '0\n') + _SOURCE, nasm)
+                      + '%define MODE_PAGING ' + ('1\n' if mode == 'paged' else '0\n') + assembly, nasm)
     marker = source.index(b'FMOD')
     ready, hook, fetch, scratch, gp, ret, pm, pt = struct.unpack_from('<8H', source, marker+4)
     return source, dict(ready=ready, hook=hook, fetch=fetch, scratch=scratch, gp=gp, ret=ret, pm=pm, pt=pt)
 
 
-def _launch(project, runtime, directory, disk, *, clock_profile=None, retrace=None):
-    options = {}
+def _launch(project, runtime, directory, disk, *, clock_profile=None, retrace=None,
+            **options):
     if clock_profile is not None:
         options['qemu_clock'] = clock_profile
     if retrace is not None:

@@ -1,4 +1,5 @@
 """The ordinary DOS project API through Linux/QEMU, including native state IO."""
+import hashlib
 import json
 import os
 from collections import Counter
@@ -37,6 +38,73 @@ def test_dos_qemu_alias_upload_budget_is_checked_before_spawn(tmp_path):
         with pytest.raises(ValueError,match='including executable alias exceeds'):
             project.debugger('/does/not/exist',tmp_path,backend='dosbox-qemu',kernel='missing',initramfs='missing')
         assert project.debug_runs()['runs']==[]
+
+
+@pytest.mark.parametrize(('requested', 'configured'), [(None, 4096), (1536, 1536)])
+def test_dos_qemu_memory_selection_reaches_the_vm_launcher(tmp_path, monkeypatch, requested, configured):
+    from fdisbull.wine_rpc import WineQemuRPC
+
+    def capture(_rpc, _executable, _kernel, _initramfs, *, memory_mib=4096, **_options):
+        selected.append(memory_mib)
+        raise RuntimeError('authored stop before VM launch')
+
+    selected = []
+    monkeypatch.setattr(WineQemuRPC, '__init__', capture)
+    binary = tmp_path / 'TEST.COM'
+    binary.write_bytes(bytes.fromhex('90b82a4ccd21'))
+    launcher = tmp_path / 'authored-qemu'
+    launcher.write_text('fixture')
+    with Project.create(tmp_path / 'project.fdb', binary, image='com') as project:
+        with pytest.raises(RuntimeError, match='authored stop before VM launch'):
+            project.debugger(launcher, tmp_path, backend='dosbox-qemu', kernel='k',
+                             initramfs='i', memory_mib=requested)
+        with pytest.raises(ValueError, match='requires a Windows guest or explicit dosbox-qemu'):
+            project.debugger(launcher, tmp_path, backend='dosbox', memory_mib=1536)
+        with pytest.raises(ValueError, match='memory_mib'):
+            project.debugger(launcher, tmp_path, backend='dosbox-qemu', kernel='k',
+                             initramfs='i', memory_mib=True)
+        assert selected == [configured] and project.debug_runs()['runs'] == []
+
+
+def test_real_dos_qemu_selected_memory_preserves_com_save_restore_and_exit(tmp_path, record_property):
+    qemu, kernel, runtime = inputs()
+    selected = os.environ.get('FDISBULL_DOS_QEMU_MEMORY_MIB')
+    if not selected:
+        if os.environ.get('FDISBULL_REQUIRE_DOS_QEMU_MEMORY') == '1':
+            pytest.fail('Fallback campaign requires FDISBULL_DOS_QEMU_MEMORY_MIB')
+        pytest.skip('Select the DOS bridge memory cap with FDISBULL_DOS_QEMU_MEMORY_MIB')
+    memory_mib = int(selected)
+    game = tmp_path / 'game'
+    game.mkdir()
+    binary = game / 'PARITY.COM'
+    code = bytes.fromhex('90b82a4ccd21')
+    binary.write_bytes(code)
+    with Project.create(tmp_path / 'com.fdb', binary, image='com') as project:
+        with project.debugger(qemu, game, backend='dosbox-qemu', kernel=kernel,
+                              initramfs=runtime, memory_mib=memory_mib) as debug:
+            vm = debug.rpc.vm
+            assert debug.metadata['guest_memory_mib'] == vm.machine_configuration['memory_mib'] == memory_mib
+            assert vm.command[vm.command.index('-m') + 1] == f'{memory_mib}M'
+            assert vm.machine_configuration['network'] == 'none'
+            record_property('bridge_memory_mib', memory_mib)
+            for key in ('qemu', 'kernel', 'initramfs'):
+                record_property('bridge_' + key + '_sha256', vm.inputs[key]['sha256'])
+            record_property('bridge_dosbox_sha256', debug.metadata['emulator_sha256'])
+            members = json.dumps(debug.rpc.hello['resources'], sort_keys=True, separators=(',', ':'))
+            record_property('bridge_resources_sha256', hashlib.sha256(members.encode()).hexdigest())
+            before = debug.registers()
+            saved = debug.save_state()
+            assert debug.load_state(saved['artifact'])['sha256'] == saved['sha256']
+            after = debug.registers()
+            for key in ('general', 'segments', 'instruction_pointer', 'flags', 'cpu_mode'):
+                assert after[key] == before[key]
+            run = debug.run(timeout_ms=10000, guest_ms=1000, fast_forward=True)
+            assert run['outcome'] == 'guest_exit' and not run['timed_out']
+            guest_exit = run['session']['stop_reason']['guest_exit']
+            assert guest_exit['requested_exit_code'] == 42 and not guest_exit['resident']
+            record_property('bridge_exit_code', guest_exit['requested_exit_code'])
+        assert vm.process.poll() == 0
+    assert binary.read_bytes() == code
 
 
 @pytest.mark.parametrize('filename',['AGI','A long executable.SAV'])

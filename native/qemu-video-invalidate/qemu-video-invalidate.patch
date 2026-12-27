@@ -1,0 +1,59 @@
+diff --git a/system/fdisbull-video-frame.c b/system/fdisbull-video-frame.c
+--- a/system/fdisbull-video-frame.c
++++ b/system/fdisbull-video-frame.c
+@@ -1153,6 +1153,28 @@
+     return video_info(clock);
+ }
+ 
++FdisbullVideoFrameInfo *qmp_x_fdisbull_invalidate_video_frame(
++    const char *reason, Error **errp)
++{
++    g_autoptr(FdisbullClockInfo) clock = NULL;
++    size_t length;
++
++    length = strlen(reason);
++    if (!length || length > 1024) {
++        error_setg(errp, "Video frame invalidation requires a 1..1024 byte reason");
++        return NULL;
++    }
++    if (!video_query_guard(&clock, errp)) {
++        return NULL;
++    }
++    if (video.token) {
++        /* Drops the retained frame and marks the stream invalidated; the
++         * native clock epoch and stream generation are deliberately kept. */
++        fdisbull_video_frame_invalidate(video.console, reason);
++    }
++    return video_info(clock);
++}
++
+ static bool video_frame_id(const char *token, uint64_t frame_id, Error **errp)
+ {
+     if (!video_token(token, errp)) {
+diff --git a/qapi/fdisbull-video-frame.json b/qapi/fdisbull-video-frame.json
+--- a/qapi/fdisbull-video-frame.json
++++ b/qapi/fdisbull-video-frame.json
+@@ -336,6 +336,23 @@
+   'returns': 'FdisbullVideoFrameInfo' }
+ 
+ ##
++# @x-fdisbull-invalidate-video-frame:
++#
++# Retire the current stopped or observing source-video owner and drop its
++# retained frame while stopped. The native clock epoch and stream generation
++# are unchanged; an inactive stream is a no-op and repeated invalidation keeps
++# the first reason.
++#
++# @reason: Caller-supplied bounded reason, 1 through 1024 bytes.
++#
++# Returns: The invalidated stream receipt with no retained frame.
++#
++# Since: 10.0
++##
++{ 'command': 'x-fdisbull-invalidate-video-frame', 'data': { 'reason': 'str' },
++  'returns': 'FdisbullVideoFrameInfo' }
++
++##
+ # @x-fdisbull-export-video-frame:
+ #
+ # Export one exact retained source raster while stopped. Does not render,

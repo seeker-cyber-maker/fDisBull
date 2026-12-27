@@ -1,0 +1,107 @@
+{
+  "artifacts": {
+    "core_wheel_sha256": "0f8b796d82599da579c29f16fb6ad1b1de3ca262c60c347928c730d898d400aa",
+    "player_wheel_sha256": "37fe200bf23ec8d41d80c4b6364c95a19b09552f8e496653439447ad93310e88",
+    "sdist_sha256": "eb219f70271b8afd41656b1c7c60ee04adc207606d8844f139a9c27fbf792faf",
+    "tool_zip_sha256": "ef36d75c2a52fa4dde3ddebb5de100e4b144df2e4b94b71e6c9ec6707e971b84"
+  },
+  "change": {
+    "commit": "2fa57196817876e753e6547084b1c73757353692",
+    "detail": "Three Project.create calls now request image=mz for the DOS MZ carrier; default source import selects the embedded LE image.",
+    "kind": "native test harness selection"
+  },
+  "date": "2026-12-12",
+  "diagnostics": [
+    "Initial package-source invocation was rejected by import-origin verification because the repository source tree preceded the installed wheel.",
+    "Initial LE harness lacked two helper test modules; after copying exact source modules, the default LE selection exposed the stale MZ assumption.",
+    "The console DOSBox-X build lacks guarded instruction-fetch layers; the paired set passed with the hash-pinned layers build and separate large-page candidate."
+  ],
+  "format": "fdisbull-qemu-protected-035-installed-evidence-1",
+  "harness": {
+    "selected_files": [
+      "tests/test_qemu_dos_modes_checkpoint_native.py",
+      "tests/test_qemu_remapped_tasks_checkpoint_native.py",
+      "tests/test_qemu_dos_le_trace_native.py",
+      "tests/test_qemu_dos_le_checkpoint_native.py",
+      "tests/test_qemu_memory_rule_views_native.py",
+      "tests/test_qemu_dos_code_views_native.py",
+      "tests/test_qemu_dos_code_relocation_native.py",
+      "tests/test_qemu_le_translation_paired_native.py",
+      "tests/test_qemu_le_remap_tracking_native.py"
+    ],
+    "source_test_and_support_files": 87
+  },
+  "limits": [
+    "Authored fixtures do not load a QEMM or EMM386 vendor driver and do not qualify that campaign.",
+    "QEMU image admission for the selected low-memory PAE path does not establish general high-RAM or PSE-36 qualification.",
+    "No published release, private vendor image, Windows GUI, real-game media, default-backend switch, CI or remote integration."
+  ],
+  "native_inputs": {
+    "dosbox_large_page_sha256": "ac27edcf960767550058e8cb0862b20d619d0c9ef72956be2e99d83bfdcdf439",
+    "dosbox_layers_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "freedos_boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "qemu_sha256": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df"
+  },
+  "runs": {
+    "authored_modes_tasks_le": {
+      "counts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 18
+      },
+      "junit_sha256": "17ca2f453c469d34dafef1da6a5207181a692d486a0a8c37db5ccab15fe6ee9d",
+      "log_sha256": "ce31547beafb08dcdd02dcd7606f75794bac54a2bb7d0e406a402116fcff424f",
+      "module_count": 207,
+      "origins_sha256": "f8d931734daccddb6370bf961d742f4efbea01a7fa10e9f993fb2f48de64cc67",
+      "tests": [
+        "test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[protected-standard]",
+        "test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[v86-standard]",
+        "test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[paged-standard]",
+        "test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[paged-virtual-precise]",
+        "test_native_protected_loaded_descriptors_checkpoint_and_return[v86]",
+        "test_native_protected_loaded_descriptors_checkpoint_and_return[paged]",
+        "test_remapped_task_checkpoint_rebinds_only_original_context[standard]",
+        "test_remapped_task_checkpoint_rebinds_only_original_context[virtual-precise]",
+        "test_remapped_protected_checkpoint_preserves_descriptors_and_future_task_hook[com]",
+        "test_remapped_protected_checkpoint_preserves_descriptors_and_future_task_hook[mz]",
+        "test_authored_carrier_structure_assembles_without_native_execution",
+        "test_native_loader_le_binding_traces_and_cold_readback[standard]",
+        "test_native_loader_le_binding_traces_and_cold_readback[virtual]",
+        "test_native_owned_restore_fresh_le_rebind_and_cold_traces[standard]",
+        "test_native_owned_restore_fresh_le_rebind_and_cold_traces[virtual]",
+        "test_native_le_checkpoint_capture_history_branch_and_cold_restore[standard]",
+        "test_native_le_checkpoint_capture_history_branch_and_cold_restore[virtual]",
+        "test_private_rule_irq_hooks_and_cold_restore"
+      ]
+    },
+    "paired_code_and_pae": {
+      "counts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 12
+      },
+      "junit_sha256": "e2bde5ef2d7ca9d015b9fbcbd1dc349278ec923369357e4970a777096347f1ea",
+      "log_sha256": "0dd66035d4cbf64334a9c36f92d6871deacdbe71d7637d5f74a9b4375b0d2c35",
+      "module_count": 199,
+      "origins_sha256": "db7652ceaa3457790151dc849b0ac6dbc47a53587af511bccaa5e2198123f22a",
+      "tests": [
+        "test_paired_native_runtime_code_views_capture_and_promotion",
+        "test_qemu_mz_capture_promotes_complete_relocation_after_reopen",
+        "test_paired_le_translation_after_cold_restore[paged-gdt]",
+        "test_paired_le_translation_after_cold_restore[unpaged-ldt]",
+        "test_paired_le_translation_after_cold_restore[paged-ldt]",
+        "test_tracking_observes_guest_remaps_selectors_and_cold_restore",
+        "test_native_large_and_pae_remap_cold_restore[legacy-4m]",
+        "test_native_large_and_pae_remap_cold_restore[pae-4k]",
+        "test_native_large_and_pae_remap_cold_restore[pae-2m]",
+        "test_dosbox_large_page_cold_restore_observations",
+        "test_pae_semantics_against_restored_legacy_reference",
+        "test_dosbox_large_page_candidate_paired_unassisted"
+      ]
+    }
+  },
+  "scope": "Local 0.35 development wheel on macOS arm64, authored DOS protected/V86/task/LE fixtures and selected DOSBox-X paired code paths.",
+  "source_commit": "2fa57196817876e753e6547084b1c73757353692"
+}

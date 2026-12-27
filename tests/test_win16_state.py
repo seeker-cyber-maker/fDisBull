@@ -81,14 +81,20 @@ def test_active_controls_require_exact_guest_inventory_and_survive_requalificati
     with pytest.raises(DebuggerError,match='differ'):requalify(replacement,saved)
 
 
-def test_same_session_restore_requalifies_before_committing_metadata(tmp_path, monkeypatch):
+@pytest.mark.parametrize('cpu_count', [None, 1, 2])
+def test_same_session_restore_requalifies_before_committing_metadata(tmp_path, monkeypatch, cpu_count):
     s=session(); saved=checkpoint_observation(s); calls=[]
     class RPC:
-        def __init__(self, *paths, restore=None, memory_mib=4096):
+        def __init__(self, *paths, restore=None, memory_mib=4096, cpus=2,
+                     expected_runtime_inputs=None, _on_restore_admitted=None):
             self.lock=threading.RLock();self.inputs={n:{'path':str(tmp_path/n),'sha256':'x'} for n in ('qemu','kernel','initramfs')}
+            self.inputs['qemu_image'] = {'sha256': 'a' * 64, 'version': 'fixture'}
+            if restore is not None:
+                assert not original.closed and expected_runtime_inputs == self.inputs
+                _on_restore_admitted()
             self.capabilities={'context_diagnostics':True,'control_inventory':True}
             self.process=SimpleNamespace(pid=500);self.closed=False
-            calls.append(('created',restore,memory_mib))
+            calls.append(('created',restore,memory_mib,cpus))
         def close(self):self.closed=True;calls.append(('closed',))
     original=RPC();calls.clear();s.rpc=original;s.rpc_type=RPC
     s.project=SimpleNamespace(transaction=lambda _:nullcontext(),db=SimpleNamespace(execute=lambda *a:calls.append(('update',))))
@@ -97,13 +103,15 @@ def test_same_session_restore_requalifies_before_committing_metadata(tmp_path, m
     s._windows_invalidate_input_leases=lambda:calls.append(('invalidated',))
     s._event=lambda *a:calls.append(('event',))
     metadata={'memory_mib':8192,'runtime_inputs':deepcopy(original.inputs)}
+    if cpu_count is not None:
+        metadata['win16_cpus'] = s.metadata['win16_cpus'] = cpu_count
     doc={'metadata':metadata,'host':{'win16_context':saved},'machine_size':123}
     monkeypatch.setattr(win16_state,'get_state',lambda *args:({'sha256':'a'*64},doc,tmp_path/'state'))
     monkeypatch.setattr(win16_state,'_verify_inputs',lambda *args:None)
     result=win16_state.load_state(s,'artifact')
     assert original.closed and result['source_selector_requalified'] is True
     assert result['target_execution_during_requalification'] is False
-    assert calls[0]==('closed',) and calls[1][0]=='created' and calls[1][2]==8192
+    assert calls[0]==('closed',) and calls[1][0]=='created' and calls[1][2:]==(8192,cpu_count or 2)
     assert s.mode_id==4 and ('update',) in calls
 
 
@@ -113,6 +121,10 @@ def test_failed_requalification_closes_replacement_without_commit(tmp_path, monk
         def __init__(self,*args,**kwargs):
             self.lock=threading.RLock();self.inputs={n:{'path':str(tmp_path/n),'sha256':'x'} for n in ('qemu','kernel','initramfs')}
             self.capabilities={'context_diagnostics':True,'control_inventory':True}
+            self.inputs['qemu_image'] = {'sha256': 'a' * 64, 'version': 'fixture'}
+            if kwargs.get('restore') is not None:
+                assert kwargs['expected_runtime_inputs'] == self.inputs
+                kwargs['_on_restore_admitted']()
         def close(self):calls.append('rpc-close')
     s.rpc=RPC();s.rpc_type=RPC;s.version={'id':7};s.project=SimpleNamespace();s.close=lambda:calls.append('session-close')
     doc={'metadata':{'runtime_inputs':deepcopy(s.rpc.inputs)},'host':{'win16_context':saved}}
@@ -126,12 +138,13 @@ def test_checkpoint_captures_current_bytes_and_hash_bound_sidecar(tmp_path, monk
     s=session(); captured=[]
     class RPC:
         capabilities={'context_diagnostics':True,'control_inventory':True}
+        inputs={'qemu_image': {'sha256':'a'*64, 'version':'fixture'}}
         lock=threading.RLock()
         def capture(self,path):
             with gzip.open(path,'wb') as stream:stream.write(b'owned machine data')
             return {'qmp_status':'completed'}
     s.rpc=RPC();s.project=SimpleNamespace(path=tmp_path/'project.fdb');s.close=lambda:captured.append('closed')
-    s.metadata.update(version_sha256='b'*64)
+    s.metadata.update(version_sha256='b'*64, runtime_inputs=deepcopy(s.rpc.inputs))
     def artifact(name,kind,data,metadata):
         captured.append((name,kind,json.loads(data)));return {'artifact':'saved'}
     s._artifact=artifact
@@ -144,7 +157,8 @@ def test_checkpoint_captures_current_bytes_and_hash_bound_sidecar(tmp_path, monk
     assert document['host']['win16_context']['segments']['1']['sha256']==hashlib.sha256(s.live[0x10000]).hexdigest()
 
 
-def test_constructor_restore_never_bootstraps_or_starts_target(tmp_path, monkeypatch):
+@pytest.mark.parametrize('cpu_count', [None, 1, 2])
+def test_constructor_restore_never_bootstraps_or_starts_target(tmp_path, monkeypatch, cpu_count):
     from fdisbull.project import Project
     from fdisbull.win16_debugger import Win16DebugSession
     from fdisbull import wine_state
@@ -154,10 +168,12 @@ def test_constructor_restore_never_bootstraps_or_starts_target(tmp_path, monkeyp
     for name in ('qemu','kernel','initramfs'):
         path=tmp_path/name;path.write_bytes(name.encode());paths.append(path)
         inputs[name]={'path':str(path),'sha256':hashlib.sha256(name.encode()).hexdigest()}
+    inputs['qemu_image'] = {'sha256': 'b' * 64, 'version': 'fixture'}
     calls=[]
     class RPC:
         def __init__(self,*args,**kwargs):
-            calls.append(('restore',kwargs.get('restore')));self.inputs=inputs;self.hello={};self.process=SimpleNamespace(pid=1)
+            assert kwargs.get('expected_runtime_inputs') == inputs
+            calls.append(('restore',kwargs.get('restore'),kwargs.get('cpus',2)));self.inputs=inputs;self.hello={};self.process=SimpleNamespace(pid=1)
             self.capabilities={'context_diagnostics':True,'control_inventory':True};self.lock=threading.RLock()
         def call(self,*args,**kwargs):raise AssertionError('constructor must not execute target or bootstrap')
         def close(self):pass
@@ -166,6 +182,8 @@ def test_constructor_restore_never_bootstraps_or_starts_target(tmp_path, monkeyp
                   'target_pid':2,'carrier_image_base':'0x1000','memory_mib':8192,
                   'files':[{'path':'fixture.exe','sha256':project.meta['source_sha256']}],
                   'runtime_inputs':inputs}
+        if cpu_count is not None:
+            metadata['win16_cpus'] = cpu_count
         saved={'metadata':metadata,'host':{'win16_context':{'task':{}}}}
         monkeypatch.setattr(wine_state,'get_state',lambda *a:({},saved,tmp_path/'state.mig.gz'))
         monkeypatch.setattr(Win16DebugSession,'rpc_type',RPC)
@@ -174,7 +192,13 @@ def test_constructor_restore_never_bootstraps_or_starts_target(tmp_path, monkeyp
         monkeypatch.setattr(Win16DebugSession,'_bootstrap_ne',lambda *a:pytest.fail('startup binding was invoked'))
         with project.debugger(paths[0],game,kernel=paths[1],initramfs=paths[2],state='saved') as restored:
             assert restored.metadata['restored_from']=='saved' and restored.metadata['memory_mib']==8192
-        assert calls==[('restore',tmp_path/'state.mig.gz'),('requalified',)]
+            assert restored.metadata['win16_cpus'] == (cpu_count or 2)
+        assert calls==[('restore',tmp_path/'state.mig.gz',cpu_count or 2),('requalified',)]
+        calls.clear()
+        with pytest.raises(ValueError, match='CPU'):
+            project.debugger(paths[0], game, kernel=paths[1], initramfs=paths[2], state='saved',
+                             win16_cpus=2 if cpu_count == 1 else 1)
+        assert not calls
 
 
 def test_constructor_rejects_changed_runtime_before_vm_creation(tmp_path, monkeypatch):
@@ -195,3 +219,77 @@ def test_constructor_rejects_changed_runtime_before_vm_creation(tmp_path, monkey
         monkeypatch.setattr(Win16DebugSession,'rpc_type',lambda *a,**k:pytest.fail('VM creation on identity mismatch'))
         with pytest.raises(ValueError,match='backend identity mismatch'):
             project.debugger(paths[0],game,kernel=paths[1],initramfs=paths[2],state='saved')
+
+
+@pytest.mark.parametrize('count', [None, True, '1', 0, 3, 1.0, 2])
+def test_different_or_invalid_cpu_count_refuses_before_replacement(monkeypatch, count):
+    s = session()
+    s.metadata['win16_cpus'] = 1
+    s.project = SimpleNamespace()
+    s.version = {'id': 7}
+    original = s.rpc
+    original.lock = threading.RLock()
+    original.close = lambda: pytest.fail('original VM was closed')
+    s.rpc_type = lambda *a, **k: pytest.fail('replacement attempted')
+    document = {'metadata': {'win16_cpus': count}}
+    monkeypatch.setattr(win16_state, 'get_state', lambda *a: ({}, document, None))
+    with pytest.raises(ValueError, match='CPU'):
+        win16_state.load_state(s, 'other')
+    assert s.rpc is original
+
+
+def test_win16_legacy_dual_cpu_save_cannot_replace_single_cpu_owner(monkeypatch):
+    s = session()
+    s.metadata['win16_cpus'] = 1
+    s.project = SimpleNamespace()
+    s.version = {'id': 7}
+    s.rpc.lock = threading.RLock()
+    s.rpc.close = lambda: pytest.fail('original VM was closed')
+    monkeypatch.setattr(win16_state, 'get_state', lambda *a: ({}, {'metadata': {}}, None))
+    with pytest.raises(ValueError, match='CPU'):
+        win16_state.load_state(s, 'legacy')
+
+
+@pytest.mark.parametrize('problem', ['old-producer', 'missing-image', 'different-replacement',
+                                     'not-admitted', 'admitted-restore-failed'])
+def test_win16_replacement_only_retires_live_owner_after_producer_admission(tmp_path, monkeypatch, problem):
+    from fdisbull.qemu_image import ProducerMismatch
+
+    actions = []
+    s = session()
+    s.project = SimpleNamespace()
+    s.version = {'id': 7}
+    inputs = {k: {'path': str(tmp_path / k), 'sha256': 'a'*64} for k in ('qemu', 'kernel', 'initramfs')}
+    inputs['qemu_image'] = {'sha256': 'b'*64, 'version': 'machine'}
+    live = s.rpc = SimpleNamespace(lock=threading.RLock(), inputs=inputs,
+                                  close=lambda: actions.append('retired'))
+    s.close = lambda: actions.append('closed')
+    expected = deepcopy(inputs)
+    if problem == 'missing-image':
+        del expected['qemu_image']
+    if problem == 'old-producer':
+        expected['qemu_image']['sha256'] = 'f'*64
+    doc = {'metadata': {'runtime_inputs': expected}, 'host': {'win16_context': {}}}
+    monkeypatch.setattr(win16_state, 'get_state', lambda *a: ({}, doc, tmp_path / 'saved'))
+    monkeypatch.setattr(win16_state, '_verify_inputs', lambda *a: None)
+
+    def replacement(*paths, **options):
+        actions.append('create')
+        assert options['expected_runtime_inputs'] == expected and live is s.rpc
+        if problem == 'not-admitted':
+            return SimpleNamespace(close=lambda: actions.append('rejected'))
+        if problem == 'admitted-restore-failed':
+            options['_on_restore_admitted']()
+            raise DebuggerError('state restore failed')
+        raise ProducerMismatch('different producer')
+
+    s.rpc_type = replacement
+    with pytest.raises(DebuggerError):
+        win16_state.load_state(s, 'artifact')
+    if problem in ('old-producer', 'missing-image'):
+        assert not actions
+    elif problem == 'admitted-restore-failed':
+        assert actions == ['create', 'retired', 'closed']
+    else:
+        assert s.rpc is live
+        assert actions == (['create', 'rejected'] if problem == 'not-admitted' else ['create'])

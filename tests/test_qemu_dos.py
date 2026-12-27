@@ -160,3 +160,45 @@ def test_script_admission_uses_native_machine_contract():
             validate_script(dict(script, steps=[step]), session=session)
     with pytest.raises(ValueError, match='differs'):
         validate_script(dict(script, backend='qemu-machine'), session=session)
+
+
+@pytest.mark.parametrize('outcome', ['guest_exit', 'guest_tsr'])
+def test_dos_script_completion_preserves_backend_grammar(outcome):
+    from fdisbull.debugger import DebugSession
+    from fdisbull.debug_script import validate_script
+    from fdisbull.dos_qemu import DOSQemuSession
+
+    steps = [{'op': 'run', 'expect': outcome, 'timeout_ms': 1000}]
+    legacy = {'format': 'fdisbull-script-1', 'steps': steps}
+    assert validate_script(legacy) == steps
+    for session_type, metadata in ((DebugSession, {}), (DOSQemuSession, {'backend': 'dosbox-qemu'})):
+        session = session_type.__new__(session_type)
+        session.metadata = metadata
+        assert validate_script(legacy, session=session) == steps
+    assert validate_script(dict(legacy, backend='qemu-dos')) == steps
+    for backend in ('dosbox', 'dosbox-qemu'):
+        with pytest.raises(ValueError, match='omit it for the legacy DOS grammar'):
+            validate_script(dict(legacy, backend=backend))
+    for backend in ('qemu-machine', 'qemu-chip8', 'wine-qemu'):
+        with pytest.raises(ValueError, match='supported run outcome'):
+            validate_script(dict(legacy, backend=backend))
+
+
+def test_split_high_ram_profile_is_opt_in_and_identity_bound(tmp_path):
+    from fdisbull.qemu_dos import prepare_dos_profile, admit_dos_profile
+    path = image(tmp_path, 512)
+    ordinary = prepare_dos_profile(path, cpu='max', memory_mib=64)
+    split = prepare_dos_profile(path, cpu='max', memory_mib=64, max_ram_below_4g_mib=32)
+    assert 'max_ram_below_4g_mib' not in ordinary['machine']
+    assert split['machine']['max_ram_below_4g_mib'] == 32
+    assert split['profile_sha256'] != ordinary['profile_sha256']
+    assert admit_dos_profile(split, path) == split
+    tampered = deepcopy(split)
+    tampered['machine'].pop('max_ram_below_4g_mib')
+    with pytest.raises(ValueError, match='identity'):
+        admit_dos_profile(tampered, path)
+    for options in ({'cpu': '486', 'memory_mib': 64, 'max_ram_below_4g_mib': 32},
+                    {'cpu': 'max', 'memory_mib': 32, 'max_ram_below_4g_mib': 32},
+                    {'cpu': 'max', 'memory_mib': 64, 'max_ram_below_4g_mib': True}):
+        with pytest.raises(ValueError, match='Split high RAM'):
+            prepare_dos_profile(path, **options)

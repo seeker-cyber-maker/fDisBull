@@ -11,6 +11,7 @@ import struct
 import time
 import uuid
 import tempfile
+import shlex
 
 from .dosbox_rpc import DOSBoxRPC, DebuggerError, DebuggerShutdownError
 from .dos_launch import LaunchAlias, guest_name
@@ -60,6 +61,46 @@ def bounded(value, name, low, high):
     if type(value) is not int or not low <= value <= high:
         raise ValueError(f'{name} must be an integer in {low}..{high}')
     return value
+
+
+def _native_dos_process_identity(value, data):
+    """Validate a bridge-issued selected-PSP identity against exact state bytes."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {'sha256', 'psp'}:
+        raise ValueError('Invalid saved DOS process identity')
+    digest = value['sha256']
+    psp = value['psp']
+    if (not isinstance(digest, str) or len(digest) != 64 or
+            any(c not in '0123456789abcdef' for c in digest) or
+            digest != hashlib.sha256(data).hexdigest()):
+        raise ValueError('Saved DOS process identity does not match native state bytes')
+    if type(psp) is not int or not 1 <= psp <= 0xffff:
+        raise ValueError('Invalid saved DOS process PSP')
+    return {'sha256': digest, 'psp': psp}
+
+
+def _parse_dosbox_arguments(value):
+    """Parse target argv without passing text through a shell."""
+    if value is None:
+        return []
+    if not isinstance(value, str) or any(c in value for c in '\0\r\n'):
+        raise ValueError('dos_arguments must be a single-line string without NUL')
+    try:
+        lexer = shlex.shlex(value, posix=True)
+        lexer.whitespace_split = True
+        lexer.commenters = ''
+        lexer.escape = ''
+        arguments = list(lexer)
+    except ValueError as error:
+        raise ValueError('dos_arguments has invalid quoting') from error
+    try:
+        tail = ' '.join(arguments).encode('cp437')
+    except UnicodeEncodeError as error:
+        raise ValueError('dos_arguments must use CP437 characters') from error
+    if len(tail) > 126:
+        raise ValueError('dos_arguments exceeds the 126-byte DOS command tail')
+    return arguments
 
 
 def stamp():
@@ -132,11 +173,11 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
 
     def debugger(self, executable, game_dir=None, *, version=None, backend=None, kernel=None,
                  initramfs=None, files=None, boot_timeout_ms=240000, state=None, remote_server=None, window=False,_on_spawn=None,
-                 spatial_mode=None, fair_play=False, memory_mib=None, dot_mode=None, game_id=None, language=None, platform=None,
+                 spatial_mode=None, fair_play=False, memory_mib=None, win16_cpus=None, dot_mode=None, game_id=None, language=None, platform=None,
                  guest_profile=None, qemu_transport=None, qemu_firmware=None, qemu_clock=None, qemu_audio=None, qemu_retrace=None,
-                 qemu_checkpoint_tool=None,
+                 qemu_checkpoint_tool=None, qemu_disk_read_profile=None, qemu_key_repeat_profile=None, qemu_video_source_profile=None,
                  dos_boot_image=None, dos_mcopy=None, dos_startup_batch=None, dos_arguments=None,
-                 dos_directory=None, dos_file_mode=None, freedos_runtime=None, dos_generation=None, loader_mode='entry',
+                 dos_directory=None, dos_file_mode=None, freedos_runtime=None, dos_generation=None, agi_runtime_package=None, loader_mode='entry',
                  deterministic=False, real_mode=False, native_extensions=False, arguments=None, guest_dir=None):
         if type(native_extensions) is not bool or (native_extensions and backend != 'rust-dos'):
             raise ValueError('native_extensions requires a Boolean and the Rust-DOS backend')
@@ -151,13 +192,50 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if loader_mode!='entry' and (self.meta['format']!='PE' or self.bits!=64 or backend not in (None,'wine-qemu')):
             raise ValueError('process-create loader mode requires the native PE64 Wine backend')
         if game_dir is None:
-            if backend != 'qemu-dos':
+            if backend not in ('qemu-dos', 'qemu-agi'):
                 raise ValueError('This backend requires an explicit game_dir')
             game_dir = str(Path.cwd().resolve())
-        dos_process_options = (dos_boot_image, dos_mcopy, dos_startup_batch, dos_arguments,
+        if win16_cpus is not None:
+            if self.meta['format'] != 'NE' or backend not in (None, 'wine-qemu', 'wine-ne'):
+                raise ValueError('win16_cpus requires the Win16 Wine backend')
+            from .wine_rpc import win16_cpu_count
+            win16_cpu_count(win16_cpus)
+        if qemu_disk_read_profile is not None:
+            if backend != 'qemu-dos' or self.meta['format'] not in ('COM', 'MZ'):
+                raise ValueError('qemu_disk_read_profile requires a native DOS COM/MZ process')
+            from .qemu_machine import validate_disk_read_profile
+            validate_disk_read_profile(qemu_disk_read_profile, qemu_clock, qemu_checkpoint_tool, qemu_firmware)
+        if qemu_key_repeat_profile is not None and (
+                backend != 'qemu-dos' or self.meta['format'] not in ('COM', 'MZ')):
+            raise ValueError('qemu_key_repeat_profile requires a native DOS COM/MZ process')
+        if qemu_video_source_profile is not None:
+            if backend != 'qemu-dos' or self.meta['format'] not in ('COM', 'MZ'):
+                raise ValueError('qemu_video_source_profile requires a native DOS COM/MZ process')
+            from .qemu_video_checkpoint import validate_video_source_profile
+            validate_video_source_profile(qemu_video_source_profile, qemu_clock, qemu_retrace)
+        dos_process_options = (dos_boot_image, dos_mcopy, dos_startup_batch,
                                dos_directory, dos_file_mode, freedos_runtime, dos_generation)
         if any(value is not None for value in dos_process_options) and backend != 'qemu-dos':
             raise ValueError('DOS process boot/staging options require backend=qemu-dos')
+        if dos_arguments is not None and backend not in (None, 'dosbox', 'qemu-dos'):
+            raise ValueError('dos_arguments requires the DOSBox-X or native QEMU DOS backend')
+        if dos_arguments is not None and backend in (None, 'dosbox') and self.meta['format'] not in ('COM', 'MZ'):
+            raise ValueError('dos_arguments requires an original DOS COM/MZ target')
+        if dos_arguments is not None and backend == 'qemu-dos' and self.meta['format'] not in ('COM', 'MZ'):
+            raise ValueError('dos_arguments requires a native DOS COM/MZ target')
+        dosbox_arguments = _parse_dosbox_arguments(dos_arguments) if backend in (None, 'dosbox') else None
+        if agi_runtime_package is not None and backend != 'qemu-agi':
+            raise ValueError('agi_runtime_package requires backend=qemu-agi')
+        if backend == 'qemu-agi':
+            if (any(value is not None for value in
+                    (kernel, initramfs, files, state, remote_server, spatial_mode,
+                     memory_mib, dot_mode, game_id, language, platform, guest_profile,
+                     qemu_transport, qemu_firmware, qemu_clock, qemu_audio, qemu_retrace,
+                     qemu_checkpoint_tool, qemu_key_repeat_profile, qemu_video_source_profile))
+                    or window or fair_play):
+                raise ValueError('qemu-agi uses its explicit headless raw LOGIC profile without DOS/PC or device options')
+            from .qemu_agi import AGIQemuSession
+            return AGIQemuSession(self, executable=executable, version=version, timeout_ms=boot_timeout_ms, runtime_package=agi_runtime_package, _on_spawn=_on_spawn)
         if backend == 'qemu-chip8':
             if (any(value is not None for value in
                     (kernel, initramfs, files, state, remote_server, spatial_mode,
@@ -169,6 +247,8 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             return Chip8DebugSession(self, executable, rom=Path(game_dir) / self.meta['filename'],
                 version=version, timeout_ms=boot_timeout_ms,
                 checkpoint_tool=qemu_checkpoint_tool, _on_spawn=_on_spawn)
+        if self.meta.get('arch') == 'agi':
+            raise ValueError('AGI execution requires explicit backend=qemu-agi')
         if self.meta.get('arch') == 'chip8':
             raise ValueError('CHIP-8 execution requires explicit backend=qemu-chip8')
         if guest_profile is not None and backend not in ('qemu-machine','qemu-dos'):
@@ -196,9 +276,9 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             window=dot_mode
         if type(window) is not bool:raise ValueError('window must be boolean')
         if memory_mib is not None:bounded(memory_mib,'memory_mib',16,8192)
-        if memory_mib is not None and (self.meta['format'] not in ('PE','NE')
+        if memory_mib is not None and backend != 'dosbox-qemu' and (self.meta['format'] not in ('PE','NE')
                 or backend not in (None,'wine-qemu','wine-ne','ida-wine-qemu')):
-            raise ValueError('memory_mib is a Windows guest option')
+            raise ValueError('memory_mib requires a Windows guest or explicit dosbox-qemu backend')
         if backend == 'scummvm-kyra':
             if (any(x is not None for x in (kernel, initramfs, files, state, remote_server,
                                            spatial_mode, language, platform)) or window or fair_play):
@@ -238,8 +318,11 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             )
         if spatial_mode is None: spatial_mode = 'physical' if fair_play else 'assisted'
         validate_mode(spatial_mode, fair_play)
-        if (spatial_mode != 'assisted' or fair_play) and (backend not in (None, 'dosbox') or self.meta['format'] in ('PE','NE')):
-            raise ValueError('Spatial game policy currently requires native DOSBox')
+        native_dos_policy = backend == 'qemu-dos' and self.meta['format'] in ('COM', 'MZ')
+        if ((spatial_mode != 'assisted' or fair_play)
+                and not native_dos_policy
+                and (backend not in (None, 'dosbox') or self.meta['format'] in ('PE','NE'))):
+            raise ValueError('Spatial game policy requires DOSBox or a native QEMU DOS process')
         if self.meta['format']=='NE':
             if backend not in (None,'wine-qemu','wine-ne'):
                 raise ValueError('NE original programs require the Win16 Wine backend')
@@ -248,11 +331,12 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             if remote_server is not None:raise ValueError('Win16 does not use an IDA remote server')
             from .win16_debugger import Win16DebugSession
             return Win16DebugSession(self,executable,game_dir,kernel=kernel,initramfs=initramfs,
-                version=version,files=files,boot_timeout_ms=boot_timeout_ms,state=state,window=window,memory_mib=memory_mib)
+                version=version,files=files,boot_timeout_ms=boot_timeout_ms,state=state,window=window,
+                memory_mib=memory_mib,win16_cpus=win16_cpus)
         if type(window) is not bool:
             raise ValueError('window must be boolean')
-        if window and backend not in (None,'dosbox','wine-qemu'):
-            raise ValueError('Spectator window requires native DOSBox or a Windows spectator backend')
+        if window and not native_dos_policy and backend not in (None,'dosbox','wine-qemu'):
+            raise ValueError('dot-mode requires native DOSBox, a QEMU DOS COM/MZ process or a Windows spectator backend')
         if backend in ('qemu-machine','qemu-dos'):
             if any(x is not None for x in (kernel,initramfs,files,state,remote_server)):
                 raise ValueError('Raw boot launch uses its project image without guest-controller options')
@@ -268,11 +352,19 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                 if self.meta['format'] in ('COM', 'MZ'):
                     from .qemu_dos_process import QemuDOSProcessSession
                     options['boot_image'] = dos_boot_image
+                    if window:
+                        options['window'] = True
+                    if qemu_disk_read_profile is not None:
+                        options['disk_read_profile'] = qemu_disk_read_profile
+                    if qemu_key_repeat_profile is not None:
+                        options['frame_key_repeat_profile'] = qemu_key_repeat_profile
+                    if qemu_video_source_profile is not None:
+                        options['video_source_profile'] = qemu_video_source_profile
                     return QemuDOSProcessSession(self, executable, game_dir,
                         mcopy=dos_mcopy, startup_batch='FDAUTO.BAT' if dos_startup_batch is None else dos_startup_batch,
                         arguments='' if dos_arguments is None else dos_arguments,
                         directory=dos_directory, file_mode=dos_file_mode, freedos_runtime=freedos_runtime,
-                        generation=dos_generation, **options)
+                        generation=dos_generation, spatial_mode=spatial_mode, fair_play=fair_play, **options)
                 if any(value is not None for value in dos_process_options):
                     raise ValueError('DOS process options require a COM/MZ project; raw boot uses its own source disk')
                 from .qemu_dos import QemuDOSSession
@@ -282,8 +374,9 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             if kernel is None or initramfs is None or state is not None or remote_server is not None:
                 raise ValueError('DOSBox/QEMU launch requires kernel and prepared initramfs; load native states after launch')
             from .dos_qemu import DOSQemuSession
+            memory_options = {} if memory_mib is None else {'memory_mib': memory_mib}
             return DOSQemuSession(self,executable,game_dir,kernel=kernel,initramfs=initramfs,version=version,
-                                  files=files,boot_timeout_ms=boot_timeout_ms,_on_spawn=_on_spawn)
+                                  files=files,boot_timeout_ms=boot_timeout_ms,_on_spawn=_on_spawn,**memory_options)
         if backend == 'ida-wine-qemu':
             if kernel is None or initramfs is None or remote_server is None:
                 raise ValueError('IDA launch requires kernel, prepared IDA initramfs and remote_server')
@@ -302,7 +395,8 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if backend not in (None,'dosbox') or kernel is not None or initramfs is not None or files is not None or state is not None:
             raise ValueError('Unexpected DOS backend or Wine-only launch options')
         return DebugSession(self, executable, game_dir, version=version,window=window,_on_spawn=_on_spawn,
-                            spatial_mode=spatial_mode, fair_play=fair_play)
+                            spatial_mode=spatial_mode, fair_play=fair_play,
+                            dos_arguments=dosbox_arguments)
 
     def debug_runs(self, version=None):
         v = self.version(version)['id']
@@ -340,14 +434,23 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
 
     def debug_state_info(self, artifact):
         import zipfile
-        row = self.db.execute('SELECT a.*,r.version FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?',
+        row = self.db.execute('SELECT a.id,a.kind,a.metadata,a.sha256,r.version FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?',
                               (artifact,)).fetchone()
+        if row is not None and row['kind']=='machine-state':
+            from .qemu_owned_checkpoint import inspect_owned_machine_state
+            return inspect_owned_machine_state(self, artifact)
+        if row is not None and row['kind']=='le-source-state':
+            from .qemu_dos_le_checkpoint import inspect_le_source_state
+            return inspect_le_source_state(self, artifact)
         if row is None or row['kind']!='state':
             raise ValueError('Unknown native state artifact')
-        data = bytes(row['data'])
+        metadata=json.loads(row['metadata'])
+        if metadata.get('format') == 'fdisbull-qemu-agi-state-1':
+            from .qemu_agi_checkpoint import inspect_agi_state
+            return inspect_agi_state(self, artifact)
+        data = bytes(self.db.execute('SELECT data FROM debug_artifacts WHERE id=?', (artifact,)).fetchone()[0])
         if hashlib.sha256(data).hexdigest()!=row['sha256']:
             raise ValueError('Stored state hash mismatch')
-        metadata=json.loads(row['metadata'])
         if metadata.get('format')=='rust-dos-native':
             from .rust_dos_checkpoints import state_info
             return state_info(row, data, metadata)
@@ -358,10 +461,16 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             from .wine_state import state_info
             return state_info(self,artifact)
         if metadata.get('format') in ('fdisbull-qemu-dos-process-qcow2-v2', 'fdisbull-qemu-dos-workspace-qcow2-v1'):
-            from .qemu_dos_checkpoint import _json, _sha, _unarchive
+            from .qemu_dos_checkpoint import _json, _sha, _unarchive, disk_read_hint, check_derivation
             machine, bundle = _unarchive(data)
-            if metadata.get('sidecar_sha256') != _sha(_json(bundle)):
+            # Early process listings can be inspected without a machine
+            # description. Do not infer a disk setting or admit a restore.
+            runtime = bundle.get('runtime', {})
+            if (metadata.get('sidecar_sha256') != _sha(_json(bundle))
+                    or bundle.get('format') != metadata['format']
+                    or type(runtime) is not dict):
                 raise ValueError('Process checkpoint sidecar identity differs')
+            check_derivation(bundle, metadata)
             if metadata['format'] == 'fdisbull-qemu-dos-workspace-qcow2-v1':
                 from .qemu_workspace import validate_workspace
                 if (bundle.get('format') != metadata['format']
@@ -370,7 +479,7 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                     raise ValueError('File-aware checkpoint metadata differs')
                 validate_workspace(self, bundle.get('workspace'), row['version'])
             return dict(artifact=artifact, version=row['version'], sha256=row['sha256'], size=len(data),
-                        metadata=metadata,
+                        metadata=metadata, **disk_read_hint(runtime.get('machine', {}), metadata),
                         components=[dict(name='machine.qcow2', size=len(machine)),
                                     dict(name='process.json', size=len(_json(bundle)))],
                         scope='stopped DOS process, private disk, layers and debugger controls')
@@ -389,14 +498,34 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                 'metadata':json.loads(row['metadata']),'components':components}
 
     def debug_fork_state(self, artifact, executable, game_dir, *, name='derived.sav', memory=None, registers=None,
-                         backend=None,kernel=None,initramfs=None,boot_timeout_ms=240000,window=False):
+                         backend=None,kernel=None,initramfs=None,boot_timeout_ms=240000,window=False,
+                         dos_boot_image=None, dos_mcopy=None, dos_startup_batch=None, dos_arguments=None,
+                         dos_directory=None, dos_file_mode=None, freedos_runtime=None, qemu_transport=None, qemu_firmware=None,
+                         qemu_clock=None, qemu_checkpoint_tool=None, qemu_disk_read_profile=None):
         info = self.debug_state_info(artifact)
-        if info['metadata'].get('format')=='scummvm-agi-native-slot-v1':
-            raise ValueError('ScummVM native save slots do not support DOS memory/register forks')
-        if info['metadata'].get('format') in ('fdisbull-qemu-raw-qcow2-v1', 'fdisbull-qemu-dos-entry-qcow2-v1', 'fdisbull-qemu-dos-process-qcow2-v2', 'fdisbull-qemu-dos-workspace-qcow2-v1'):
-            raise ValueError('Native QEMU checkpoints do not yet support state forks')
+        options = dict(dos_boot_image=dos_boot_image, dos_mcopy=dos_mcopy, dos_startup_batch=dos_startup_batch,
+                       dos_arguments=dos_arguments, dos_directory=dos_directory, dos_file_mode=dos_file_mode,
+                       freedos_runtime=freedos_runtime,
+                       qemu_transport=qemu_transport, qemu_firmware=qemu_firmware, qemu_clock=qemu_clock,
+                       qemu_checkpoint_tool=qemu_checkpoint_tool, qemu_disk_read_profile=qemu_disk_read_profile)
+        options = {key: value for key, value in options.items() if value is not None}
         memory = [] if memory is None else memory
         registers = {} if registers is None else registers
+        if backend == 'qemu-dos':
+            if kernel is not None or initramfs is not None or window is not False:
+                raise ValueError('QEMU DOS state forks use the original DOS disk and no viewer')
+            from .qemu_dos_fork import fork
+            return fork(self, info, executable, game_dir, name=name, memory=memory, registers=registers,
+                        boot_timeout_ms=boot_timeout_ms, options=options)
+        if options:
+            raise ValueError('Native DOS fork options require backend=qemu-dos')
+        fmt = info.get('metadata', info).get('format')
+        if fmt == 'scummvm-agi-native-slot-v1':
+            raise ValueError('ScummVM native save slots do not support DOS memory/register forks')
+        if fmt == 'fdisbull-qemu-agi-state-1':
+            raise ValueError('Native AGI checkpoints support direct restore only')
+        if fmt in ('fdisbull-qemu-raw-qcow2-v1', 'fdisbull-qemu-dos-entry-qcow2-v1', 'fdisbull-qemu-dos-process-qcow2-v2', 'fdisbull-qemu-dos-workspace-qcow2-v1', 'fdisbull-qemu-owned-machine-qcow2-v1', 'fdisbull-qemu-dos-le-checkpoint-1'):
+            raise ValueError('Native QEMU state forks require backend=qemu-dos and a full COM/MZ process checkpoint')
         if not isinstance(memory,list) or len(memory)>64 or not isinstance(registers,dict):
             raise ValueError('State edits require at most 64 memory edits and a register mapping')
         _file_name(name)
@@ -427,6 +556,8 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             options['files']=[item['path'] for item in info['metadata']['files']]
         elif backend=='dosbox-qemu':
             options['files']=[item['path'] for item in info['metadata'].get('source_files',info['metadata']['files'])]
+            if 'guest_memory_mib' in info['metadata']:
+                options['memory_mib'] = info['metadata']['guest_memory_mib']
         with self.debugger(executable,game_dir,version=info['version'],**options) as debug:
             if rust:
                 debug.load_state(artifact, expected_sha256=info['sha256'])
@@ -460,7 +591,7 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
 
     def _debug_artifact(self, run, name, kind, data, metadata):
         name = _file_name(name)
-        if len(data) > (128 if kind=='state' else 16)*1024*1024:
+        if len(data) > (128 if kind in ('state','machine-state') else 16)*1024*1024:
             raise ValueError('Runtime artifact exceeds per-kind size budget')
         row=self.db.execute('SELECT version FROM debug_runs WHERE id=?',(run,)).fetchone()
         if row is None:
@@ -518,7 +649,7 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
 
     """One explicitly owned emulator; closing the project also closes sessions."""
     def __init__(self, project, executable, game_dir, *, version=None,window=False,_on_spawn=None,
-                 spatial_mode=None, fair_play=False):
+                 spatial_mode=None, fair_play=False, dos_arguments=None):
         if spatial_mode is None: spatial_mode = 'physical' if fair_play else 'assisted'
         validate_mode(spatial_mode, fair_play)
         self._spatial_mode, self._fair_play = spatial_mode, fair_play
@@ -557,7 +688,7 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             self._prepare_launch_target(target, source_data)
             self.rpc = self._open_rpc(executable,self.game_dir)
             self.metadata.update(self._transport_metadata())
-            result = self.rpc.call('session.start',{'target':{'command':target,'arguments':[]},
+            result = self.rpc.call('session.start',{'target':{'command':target,'arguments':dos_arguments or []},
                 'mounts':[{'drive':'C','host_path':str(self.game_dir)}],'break_at':'entry'})
             self.session_id = result['session_id']
             regs = self.call('state.get_registers')
@@ -892,7 +1023,8 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         return result
 
     def breakpoint(self, address, *, cs=None, access='x', length=1, view='static'):
-        if self.call('state.get_registers').get('cpu_mode')!='real':
+        registers = self.call('state.get_registers')
+        if registers.get('cpu_mode')!='real':
             raise ValueError('DOS source breakpoints require real mode; protected/v86 selectors need explicit runtime qualification')
         if view not in ('static','execute'):
             raise ValueError('Breakpoint view must be static or execute')
@@ -905,7 +1037,25 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         if length != 1:
             raise ValueError('Execution breakpoints use one instruction address')
         if view == 'execute':
-            observed = self.code(address,cs=cs,length=15)
+            # Real mode can retain a big CS. The execute decoder uses 16-bit
+            # defaults, so every width supplied by the bridge must agree.
+            for context in (registers, registers.get('address_context', {})):
+                if not isinstance(context, dict) or ('code_bits' in context and
+                        (type(context['code_bits']) is not int or context['code_bits'] != 16)):
+                    raise ValueError('DOS execute breakpoints require a 16-bit code segment')
+            # The x86 maximum is lookahead, not a required mapped extent.
+            # Keep code()'s CS selection and reject an incomplete first decode.
+            linear, runtime, selector = self._layer_address(address, cs)
+            available = max(r.start + len(r.data) - linear for r in self.project.regions(self.version['id'])
+                            if r.start <= linear < r.start + len(r.data))
+            if selector is None:
+                ip = runtime - int(registers['segments']['cs'], 16) * 16
+                if not 0 <= ip < 0x10000:
+                    ip = runtime & 15
+            else:
+                ip = linear - selector * 16
+            extent = min(15, available, 0xa0000 - runtime, 0x10000 - ip)
+            observed = self.code(address, cs=cs, length=extent)
             if not observed.get('overlay_valid',True) or not observed['instructions']:
                 raise ValueError('Execution view is stale or has no valid instruction')
             instruction = observed['instructions'][0]
@@ -1007,6 +1157,8 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             bounded(max_bytes,'max_bytes',1,256*1024*1024)
         if getattr(self, '_spatial_guard_active', False) or getattr(self, '_spatial_guard_failed', False):
             raise ValueError('Cannot checkpoint a temporary or unrestored spatial guard')
+        runtime_preflight=getattr(self,'_checkpoint_runtime_preflight',None)
+        if runtime_preflight is not None:runtime_preflight()
         if not self.rpc.capabilities.get('save_states'):
             raise DebuggerError('DOSBox build lacks native state operations')
         _require_released_mouse(self.call('input.mouse.state').get('mouse', {}))
@@ -1029,6 +1181,8 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             if path.stat().st_size > (max_bytes or 256*1024*1024):
                 raise ValueError('Native state exceeds remaining rewind byte budget')
             data = path.read_bytes()
+        process_identity = _native_dos_process_identity(
+            saved.get('dos_process_identity'), data)
         if max_bytes is not None and len(data)>max_bytes:
             raise ValueError('Native state exceeds remaining rewind byte budget')
         if before != self._disk_manifest():
@@ -1037,6 +1191,8 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
                     'format':'dosbox-x-native','disk_restore':False,'code_layers':layer_state,
                     'checkpoint_scope':'full native machine; CPU mode/descriptor state belongs to the serializer',
                     'register_verification':'exposed registers, CPU mode and observed address context'}
+        if process_identity is not None:
+            metadata['dos_process_identity'] = process_identity
         if self.rpc.capabilities.get('frame_timeline'):
             metadata['frame_keys'] = saved.get('frame_keys', [])
         if hasattr(self,'_state_provenance'):
@@ -1070,6 +1226,12 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         metadata = checkpoint['metadata']; data = checkpoint['data']
         if hashlib.sha256(data).hexdigest()!=checkpoint['sha256']:
             raise ValueError('Stored state hash mismatch')
+        state_format = metadata.get('format')
+        if isinstance(state_format, str) and state_format.startswith('fdisbull-qemu-'):
+            raise ValueError('QEMU native state cannot be loaded into DOSBox; '
+                             'select the qemu-dos backend or start a fresh fallback run')
+        runtime_preflight=getattr(self,'_checkpoint_runtime_preflight',None)
+        if runtime_preflight is not None:runtime_preflight(metadata)
         for field in ('source_sha256','version_sha256','emulator_sha256','runtime_load_segment','runtime_profile','game_dir'):
             if metadata.get(field) != self.metadata.get(field):
                 raise ValueError('State compatibility mismatch: '+field)
@@ -1090,9 +1252,19 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             path = Path(directory)/'state.sav'; path.write_bytes(data)
             try:
                 params = {'path':str(path)}
+                # This is trusted only as provenance carried by a compatible
+                # fDisBull artifact; the bridge must confirm it against the
+                # restored guest before process-exit tracking is enabled.
+                process_identity = _native_dos_process_identity(
+                    metadata.get('dos_process_identity'), data)
+                if process_identity is not None:
+                    params['dos_process_identity'] = process_identity
                 if self.rpc.capabilities.get('frame_timeline'):
                     params['frame_keys'] = frame_keys
                 result = self.call('state.load',params)
+                if (process_identity is not None and
+                        result.get('dos_process_identity_bound') is not True):
+                    raise DebuggerError('Native state did not confirm the saved DOS process identity')
                 if self.rpc.capabilities.get('frame_timeline') and result.get('frame_keys') != frame_keys:
                     raise DebuggerError('Restored frame input ownership differs from saved state')
                 _require_released_mouse(self.call('input.mouse.state').get('mouse', {}))
@@ -1406,8 +1578,13 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
                 code = result['process_returncode']
                 result['termination_signal'] = -code if type(code) is int and code < 0 else None
                 result['session_terminal'] = True
+                native_fault = bool(getattr(self.rpc, 'close_evidence', None) and
+                                    self.rpc.close_evidence.get('native_cleanup_interrupted'))
+                if native_fault:
+                    result['reason'] = 'DOSBox-X reported corrupt MCB cleanup'
                 result['closed'] = (result['guest_stop_complete'] and result['process_reaped'] is True
-                                    and type(code) is int and code == 0 and not result.get('cleanup_errors'))
+                                    and type(code) is int and code == 0 and not native_fault
+                                    and not result.get('cleanup_errors'))
                 result['status'] = 'closed' if result['closed'] else 'interrupted'
                 result['state'] = 'exited' if result['closed'] else 'interrupted'
                 if not result['closed'] and getattr(self.rpc, 'close_evidence', None) is not None:
@@ -1524,7 +1701,7 @@ class DebugWorkspace:
             raise ValueError('Pause or collect the outstanding asynchronous run before another operation')
         if method=='debug-run-async':
             return self._start_async(session,params)
-        methods = {'debug-spectator':'dot_mode','debug-spectator-frame':'spectator_frame',
+        methods = {'debug-agi-scene-observe':'scene_observe', 'debug-agi-reply':'reply_host', 'debug-agi-capture-guest-save':'capture_guest_save', 'debug-diagnostics':'diagnostics','debug-cpu-inventory':'cpu_inventory','debug-spectator':'dot_mode','debug-spectator-frame':'spectator_frame',
                    'debug-memory-snapshot':'memory_snapshot','debug-memory-apply':'memory_apply',
                    'debug-memory-rule-tick':'memory_rule_tick','debug-memory-rule-run':'memory_rule_run',
                    'debug-desqview-observe':'desqview_observe',
@@ -1557,7 +1734,14 @@ class DebugWorkspace:
                    'debug-memory':'memory','debug-stack-memory':'stack_memory','debug-import-call':'import_call','debug-capture-module-entry':'capture_module_entry','debug-write-memory':'write_memory','debug-write-registers':'write_registers','debug-save-state':'save_state','debug-load-state':'load_state','debug-script':'script',
                    'debug-contexts':'contexts','debug-pause':'pause','debug-resume':'resume'}
         methods.update({'debug-le-entry':'le_entry','debug-le-map':'le_map'})
+        methods.update({'debug-block-service': 'block_service'})
         methods.update({'debug-save-anchor-stone':'save_anchor_stone','debug-load-anchor-stone':'load_anchor_stone'})
+        methods.update({'debug-save-machine-state':'save_machine_state',
+                        'debug-load-machine-state':'load_machine_state'})
+        methods.update({'debug-save-le-source-state':'save_le_source_state',
+                        'debug-load-le-source-state':'load_le_source_state',
+                        'debug-le-rewind-start':'le_rewind_start','debug-le-rewind-status':'le_rewind_status',
+                        'debug-le-rewind-record':'le_rewind_record','debug-le-rewind':'le_rewind'})
         methods.update({'debug-layer-stack':'layers','debug-layer-enable':'layer_enable','debug-layer-patch':'layer_patch',
                         'debug-code':'code','debug-capture-code':'capture_code','debug-branch':'branch',
                         'debug-cave':'cave','debug-hook':'hook','debug-hooks':'hooks','debug-delete-hook':'delete_hook'})
@@ -1592,10 +1776,19 @@ class DebugWorkspace:
         methods.update({'debug-clock-observe':'clock_observe','debug-clock-advance':'clock_advance',
                         'debug-capture-surface':'capture_surface',
                         'debug-audio-start':'audio_start','debug-audio-observe':'audio_observe',
+                        'debug-mixer-observe':'mixer_observe',
                         'debug-audio-stop':'audio_stop','debug-capture-audio':'capture_audio',
                         'debug-display-start':'display_start','debug-display-observe':'display_observe',
                         'debug-display-stop':'display_stop','debug-capture-display':'capture_display',
                         'debug-display-probe':'display_probe',
+                        'debug-video-frame-start':'video_frame_start',
+                        'debug-video-frame-observe':'video_frame_observe',
+                        'debug-video-frame-state-observe':'video_frame_state_observe',
+                        'debug-stopped-control-arm':'stopped_control_arm',
+                        'debug-video-frame-stop':'video_frame_stop',
+                        'debug-video-frame-probe':'video_frame_probe',
+                        'debug-capture-video-frame':'capture_video_frame',
+                        'debug-video-frame-advance':'video_frame_advance',
                         'debug-vga-configuration':'vga_configuration_observe',
                         'debug-retrace-observe':'retrace_observe',
                         'debug-retrace-wait':'retrace_wait',
@@ -1603,6 +1796,8 @@ class DebugWorkspace:
                         'debug-clock-sync-step':'clock_sync_step','debug-clock-sync-stop':'clock_sync_stop',
                         'debug-mouse-move-relative':'mouse_move_relative','debug-mouse-button-down':'mouse_button_down',
                         'debug-mouse-move-mapped':'mouse_move_mapped',
+                        'debug-mouse-observe-int33':'observe_int33_mouse',
+                        'debug-mouse-move-int33':'mouse_move_int33',
                         'debug-mouse-button-up':'mouse_button_up','debug-mouse-button-click':'mouse_button_click',
                         'debug-input-state':'input_state',
                         'debug-input-cancel-pending':'input_cancel_pending',
@@ -1653,6 +1848,53 @@ class DebugWorkspace:
                         'process_reaped': receipt['process_reaped'], 'receipt': receipt}
             return {'run':run,'closed':True,'process_reaped':session.rpc.process.poll() is not None}
         selected=session.context(context) if context is not None else session
+        if method == 'debug-frame-probe':
+            backend = getattr(session,'backend_name',None) or getattr(session,'metadata',{}).get('backend')
+            if backend in ('qemu-machine','qemu-dos') and not getattr(selected,'capabilities',{}).get('frame_contract'):
+                raise ValueError('Frame probe requires the owned QEMU source-raster contract')
+        if method == 'debug-frame-advance':
+            backend = getattr(session,'backend_name',None) or getattr(session,'metadata',{}).get('backend')
+            if backend in ('qemu-machine','qemu-dos'):
+                capabilities = getattr(selected,'capabilities',{})
+                if capabilities.get('frame_step'):
+                    from .qemu_frame_step import validate_source_frame_advance
+                    validate_source_frame_advance(**params)
+                elif backend != 'qemu-dos' or not capabilities.get('frame_timeline'):
+                    raise ValueError('Frame advancement requires an owned source step or renderer timeline capability')
+        if method in ('debug-video-frame-start','debug-video-frame-observe','debug-video-frame-stop',
+                      'debug-video-frame-probe','debug-capture-video-frame','debug-video-frame-advance'):
+            capability = 'video_frame_control' if method == 'debug-video-frame-advance' else 'video_frame_capture'
+            backend = getattr(session,'backend_name',None) or getattr(session,'metadata',{}).get('backend')
+            if backend not in ('qemu-machine','qemu-dos') or not getattr(selected,'capabilities',{}).get(capability):
+                raise ValueError('Source video frames require their native extension and explicit virtual/precise profiles')
+        if method in ('debug-mouse-observe-int33', 'debug-mouse-move-int33'):
+            from .qemu_mouse_rpc import require_int33
+            require_int33(selected, motion=method == 'debug-mouse-move-int33')
+        if method == 'debug-video-frame-state-observe':
+            backend = getattr(session,'backend_name',None) or getattr(session,'metadata',{}).get('backend')
+            if backend not in ('qemu-machine','qemu-dos') or not getattr(selected,'capabilities',{}).get('video_frame_state_observe'):
+                raise ValueError('Source raster state observation requires its native input queries and owned control authority')
+            from .qemu_stopped_control import validate_native_control_token
+            validate_native_control_token(params.get('native_control_token'))
+            if (params.get('native_control_token') is not None
+                    and not getattr(selected,'capabilities',{}).get('native_stopped_control')):
+                raise ValueError('Native stopped-control observation requires the native_stopped_control capability')
+        if method == 'debug-stopped-control-arm':
+            backend = getattr(session,'backend_name',None) or getattr(session,'metadata',{}).get('backend')
+            if backend not in ('qemu-machine','qemu-dos') or not getattr(selected,'capabilities',{}).get('native_stopped_control'):
+                raise ValueError('Native stopped-control requires a native QEMU backend and the native_stopped_control capability')
+            from .qemu_stopped_control import validate_stopped_control_parameters
+            validate_stopped_control_parameters(**params)
+        if method in ('debug-save-machine-state','debug-load-machine-state'):
+            if (getattr(selected,'metadata',{}).get('backend') != 'qemu-dos'
+                    or not getattr(selected,'capabilities',{}).get('owned_machine_checkpoints')):
+                raise ValueError('Owned-machine checkpoints require an enabled native QEMU DOS session')
+        if method in ('debug-save-le-source-state','debug-load-le-source-state',
+                      'debug-le-rewind-start','debug-le-rewind-status','debug-le-rewind-record','debug-le-rewind'):
+            capability = 'le_source_histories' if method.startswith('debug-le-rewind') else 'le_source_checkpoints'
+            if (getattr(selected,'metadata',{}).get('backend') != 'qemu-dos'
+                    or not getattr(selected,'capabilities',{}).get(capability)):
+                raise ValueError('LE source checkpoints/history require an enabled native QEMU DOS session')
         operation=getattr(selected,methods[method],None)
         if operation is None:
             if getattr(session,'metadata',{}).get('backend')=='qemu-dos':

@@ -65,10 +65,12 @@ def native_case(tmp_path, monkeypatch):
             return 0 if self.reaped else None
 
     class Session:
-        script_operations = {'keyboard.press'}
+        script_operations = {'keyboard.press', 'scene-act'}
 
         def __init__(self, owner):
             self.owner = owner
+            self.project = owner
+            self.version = {'id': 1}
             self.backend_name = ('wine-ne-qemu' if config['backend'] == 'wine-ne'
                                  else 'wine-qemu')
             self.run_id = f'{len(owner.sessions):032x}'
@@ -125,6 +127,7 @@ def native_case(tmp_path, monkeypatch):
         launch_options = []
         script_timeouts = []
         script_scenes = []
+        validated_scenes = []
         scene_names = {'poster': 'a'*32, 'bilge': 'b'*32}
         scene_revisions = {'a'*32: '1'*64, 'b'*32: '2'*64}
         rotate_scenes = False
@@ -156,7 +159,9 @@ def native_case(tmp_path, monkeypatch):
             digest = self.scene_revisions.get(ident)
             if digest is None:
                 raise ValueError('Unknown fake scene')
-            return {'id': ident, 'sha256': digest}
+            if version is not None:
+                self.validated_scenes.append((scene, version))
+            return {'id': ident, 'sha256': digest, 'definition': {'format': 'fdisbull-scene-1'}}
 
         def debugger(self, executable, game_directory, **options):
             assert Path(executable) == runtime['emulator']
@@ -247,6 +252,7 @@ def test_scene_names_and_mutation_choices_pin_old_revisions_across_cases(native_
     report = native.run_native_fuzz(write_config(), project_factory=Project)['report']
     assert report['stop_reason'] == 'completed'
     assert Project.script_scenes == ['a'*32, 'b'*32]
+    assert Project.validated_scenes == [('a'*32, 1), ('b'*32, 1)]
     assert Project.scene_names == {'poster': 'c'*32, 'bilge': 'd'*32}
     assert 'poster' not in json.dumps(report) and 'bilge' not in json.dumps(report)
 

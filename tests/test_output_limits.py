@@ -109,3 +109,74 @@ def test_oversized_request_identity_is_rejected_before_mutation(tmp_path):
 @pytest.mark.parametrize('value',[True,4095,1048577,'65536'])
 def test_invalid_policy_limits_are_refused(value):
     with pytest.raises(ValueError):OutputPolicy(value)
+
+def test_complete_method_discovery_fits_default_budget_with_largest_request_id(tmp_path):
+    from fdisbull.cli import METHODS, respond
+    from fdisbull.output_limits import DEFAULT_INLINE_BYTES, validate_request_id
+
+    # Include the two JSON quotes in the 256-byte request ID limit.
+    identifier = 'x' * 254
+    assert validate_request_id(identifier) == identifier
+    with pytest.raises(ValueError):
+        validate_request_id(identifier + 'x')
+    policy = OutputPolicy(DEFAULT_INLINE_BYTES, artifact_dir=tmp_path / 'unused')
+    with output_policy_context(policy):
+        reply = respond({'id': identifier, 'method': 'help'})
+        assert reply['ok'] and reply['id'] == identifier
+        assert reply['result'].get('methods') == METHODS
+        encoded = policy.render(reply)
+    assert len(encoded.encode('ascii')) + 1 <= DEFAULT_INLINE_BYTES
+    assert json.loads(encoded)['result']['methods'] == METHODS
+    assert not (tmp_path / 'unused').exists()
+
+
+def test_smaller_help_budget_keeps_every_method_in_one_retained_reply(tmp_path):
+    from fdisbull.cli import METHODS, respond
+
+    store = OutputArtifactStore(tmp_path / 'replies')
+    policy = OutputPolicy(4096, store=store)
+    with output_policy_context(policy):
+        reply = respond({'id': 7, 'method': 'help'})
+    assert reply['ok'] and reply['result']['format'] == 'fdisbull-output-ref-1'
+    marker = reply['result']
+    assert marker['status'] == 'artifact_required' and marker['retry_safe'] is False
+    original = json.loads(store._read_verified(marker['artifact']['id']))
+    assert original['id'] == 7 and original['ok']
+    assert original['result']['methods'] == METHODS
+
+
+def test_exact_surface_and_slice_discovery_fit_the_default_wire_budget(tmp_path):
+    from fdisbull.cli import respond
+    from fdisbull.dos_migration import migration_status
+    from fdisbull.output_limits import DEFAULT_INLINE_BYTES
+
+    all_rows = migration_status(details=True)
+    sections = ('rpc_methods', 'public_methods', 'extra_surfaces')
+    policy = OutputPolicy(DEFAULT_INLINE_BYTES, artifact_dir=tmp_path / 'unused')
+
+    def lookup(**filters):
+        frame = dict(id='m' * 254, method='dos-migration', params=dict(details=True, **filters))
+        encoded = policy.render(respond(frame))
+        assert len(encoded.encode('ascii')) + 1 <= DEFAULT_INLINE_BYTES
+        response = json.loads(encoded)
+        assert response['ok'] and response['id'] == frame['id']
+        result = response['result']
+        assert result.get('format') == all_rows['format'], filters
+        assert result['inventory_counts'] == all_rows['inventory_counts']
+        assert result['default_switch_gate'] == all_rows['default_switch_gate']
+        return result
+
+    with output_policy_context(policy):
+        slices = {item['id']: item for item in all_rows['slices']}
+        for key, expected in slices.items():
+            result = lookup(slice=key)
+            assert result['slices'] == [expected]
+            for group in sections:
+                assert result[group] == [entry for entry in all_rows[group] if entry['slice'] == key]
+        for group in sections:
+            for row in all_rows[group]:
+                key = row.get('method', row.get('id'))
+                result = lookup(surface=key)
+                assert result['slices'] == [slices[row['slice']]], key
+                assert result[group] == [row] and not any(result[g] for g in sections if g != group)
+    assert not (tmp_path / 'unused').exists()

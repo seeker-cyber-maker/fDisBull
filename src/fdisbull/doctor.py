@@ -421,7 +421,7 @@ def _pe_test(project,debug,exports,step):
 
 
 def doctor(*,backend,executable,kernel=None,initramfs=None,output=None,boot_timeout_ms=240000,native_extensions=False,
-           qemu_transport=None,qemu_firmware=None):
+           qemu_transport=None,qemu_firmware=None,freedos_runtime=None,dos_mcopy=None,qemu_checkpoint_tool=None):
     """No user target is accepted. Output contains JSON/PNG only; private DB/state are temporary."""
     if type(native_extensions) is not bool or (native_extensions and backend != 'rust-dos'):
         raise ValueError('native_extensions requires a Boolean and the Rust-DOS backend')
@@ -431,7 +431,10 @@ def doctor(*,backend,executable,kernel=None,initramfs=None,output=None,boot_time
         from .qemu_doctor import doctor_qemu
         return doctor_qemu(executable=executable,output=output,boot_timeout_ms=boot_timeout_ms,
                            qemu_transport='unix' if qemu_transport is None else qemu_transport,
-                           qemu_firmware=qemu_firmware)
+                           qemu_firmware=qemu_firmware,freedos_runtime=freedos_runtime,
+                           dos_mcopy=dos_mcopy,qemu_checkpoint_tool=qemu_checkpoint_tool)
+    if any(v is not None for v in (freedos_runtime, dos_mcopy, qemu_checkpoint_tool)):
+        raise ValueError('FreeDOS doctor inputs require backend=qemu-dos')
     if qemu_transport is not None or qemu_firmware is not None:
         raise ValueError('Doctor qemu_transport and qemu_firmware require backend=qemu-dos')
     if backend not in ('dosbox','dosbox-qemu','wine-qemu','rust-dos'):

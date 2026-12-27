@@ -1,0 +1,148 @@
+--- a/hw/ide/core.c
++++ b/hw/ide/core.c
+@@ -24,14 +24,20 @@
+  */
+
+ #include "qemu/osdep.h"
++#include "block/aio-wait.h"
++#include "hw/boards.h"
++#include "hw/ide/piix.h"
+ #include "hw/irq.h"
+ #include "hw/isa/isa.h"
+ #include "migration/vmstate.h"
++#include "qemu/coroutine.h"
+ #include "qemu/error-report.h"
+ #include "qemu/main-loop.h"
+ #include "qemu/timer.h"
+ #include "qemu/hw-version.h"
+ #include "qemu/memalign.h"
++#include "system/cpu-timers.h"
++#include "system/fdisbull-clock.h"
+ #include "system/system.h"
+ #include "system/blockdev.h"
+ #include "system/dma.h"
+@@ -811,6 +817,17 @@
+
+     trace_ide_sector_read(sector_num, n);
+
++    /* Never poll an unrelated IOThread or enter a nested coroutine wait. */
++    if (s->fdisbull_sync_pio_read &&
++        (!bql_locked() || qemu_in_coroutine() ||
++         qemu_get_current_aio_context() != qemu_get_aio_context() ||
++         blk_get_aio_context(s->blk) != qemu_get_aio_context())) {
++        error_report("x-fdisbull-sync-pio-read: invalid IDE read context");
++        ide_rw_error(s);
++        block_acct_invalid(blk_get_stats(s->blk), BLOCK_ACCT_READ);
++        return;
++    }
++
+     if (!ide_sect_range_ok(s, sector_num, n)) {
+         ide_rw_error(s);
+         block_acct_invalid(blk_get_stats(s->blk), BLOCK_ACCT_READ);
+@@ -823,6 +840,15 @@
+                      n * BDRV_SECTOR_SIZE, BLOCK_ACCT_READ);
+     s->pio_aiocb = ide_buffered_readv(s, sector_num, &s->qiov, n,
+                                       ide_sector_read_cb, s);
++    if (s->fdisbull_sync_pio_read) {
++        /*
++         * Keep the buffered request and its ordinary completion/cancel path.
++         * The one vCPU cannot poll guest status during this host wait.
++         * Other main-context AIO work may run.  The callback clears
++         * pio_aiocb and blk_dec_in_flight() kicks AIO waiters.
++         */
++        AIO_WAIT_WHILE(qemu_get_aio_context(), s->pio_aiocb != NULL);
++    }
+ }
+
+ void dma_buf_commit(IDEState *s, uint32_t tx_bytes)
+@@ -2606,9 +2632,37 @@
+ int ide_init_drive(IDEState *s, IDEDevice *dev, IDEDriveKind kind, Error **errp)
+ {
+     uint64_t nb_sectors;
++
++    if (dev->fdisbull_sync_pio_read) {
++        Object *controller = OBJECT(s->bus->qbus.parent);
++
++        if (kind != IDE_HD ||
++            (!object_dynamic_cast(controller, TYPE_PIIX3_IDE) &&
++             !object_dynamic_cast(controller, TYPE_PIIX4_IDE)) ||
++            s->bus->dma->ops->pio_transfer) {
++            error_setg(errp, "x-fdisbull-sync-pio-read requires a legacy "
++                       "PIIX3 or PIIX4 IDE hard disk");
++            return -1;
++        }
++        if (current_machine->smp.cpus != 1 ||
++            current_machine->smp.max_cpus != 1 ||
++            icount_enabled() != ICOUNT_PRECISE ||
++            !fdisbull_clock_has_icount_profile() ||
++            replay_mode != REPLAY_MODE_NONE) {
++            error_setg(errp, "x-fdisbull-sync-pio-read requires one vCPU "
++                       "(maxcpus=1), shift=7,align=off,sleep=off and no replay");
++            return -1;
++        }
++        if (blk_get_aio_context(dev->conf.blk) != qemu_get_aio_context()) {
++            error_setg(errp, "x-fdisbull-sync-pio-read requires a disk in "
++                       "the main AIO context");
++            return -1;
++        }
++    }
+
+     s->blk = dev->conf.blk;
+     s->drive_kind = kind;
++    s->fdisbull_sync_pio_read = dev->fdisbull_sync_pio_read;
+
+     blk_get_geometry(s->blk, &nb_sectors);
+     s->win2k_install_hack = dev->win2k_install_hack;
+--- a/hw/ide/ide-dev.c
++++ b/hw/ide/ide-dev.c
+@@ -196,6 +196,8 @@
+     DEFINE_PROP_BIOS_CHS_TRANS("bios-chs-trans",
+                 IDEDrive, dev.chs_trans, BIOS_ATA_TRANSLATION_AUTO),
+     DEFINE_PROP_UINT16("rotation_rate", IDEDrive, dev.rotation_rate, 0),
++    DEFINE_PROP_BOOL("x-fdisbull-sync-pio-read", IDEDrive,
++                     dev.fdisbull_sync_pio_read, false),
+ };
+
+ static void ide_hd_class_init(ObjectClass *klass, void *data)
+--- a/include/hw/ide/ide-dev.h
++++ b/include/hw/ide/ide-dev.h
+@@ -66,6 +66,7 @@
+     char drive_serial_str[21];
+     char drive_model_str[41];
+     bool win2k_install_hack;
++    bool fdisbull_sync_pio_read;
+     uint64_t wwn;
+     /* ide regs */
+     uint8_t feature;
+@@ -165,6 +166,7 @@
+      */
+     uint16_t rotation_rate;
+     bool win2k_install_hack;
++    bool fdisbull_sync_pio_read;
+ };
+
+ typedef struct IDEDrive {
+--- a/include/system/fdisbull-clock.h
++++ b/include/system/fdisbull-clock.h
+@@ -6,6 +6,7 @@
+ #include "qapi/qapi-types-run-state.h"
+
+ void fdisbull_clock_set_icount_profile(bool supported);
++bool fdisbull_clock_has_icount_profile(void);
+ bool fdisbull_clock_stop_pending(void);
+ bool fdisbull_clock_budget_active(void);
+ void fdisbull_clock_handle_stop_request(void);
+--- a/system/fdisbull-clock.c
++++ b/system/fdisbull-clock.c
+@@ -88,6 +88,11 @@
+     clock_state.icount_profile = supported;
+ }
+
++bool fdisbull_clock_has_icount_profile(void)
++{
++    return clock_state.icount_profile;
++}
++
+ bool fdisbull_clock_stop_pending(void)
+ {
+     CPUState *cpu;

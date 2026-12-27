@@ -1,0 +1,34 @@
+{
+  "format": "fdisbull-qemu-quarantine-allowlist-test-evidence-1",
+  "date": "2026-12-02",
+  "status": "host test pins the quarantine allowlist: input_state readable, every execution and mutation operation refused",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "head_at_run": "f8ddbf7f",
+    "test": "tests/test_qemu_quarantine_allowlist.py",
+    "test_sha256_prefix": "16df3ea2",
+    "guard_sha256_prefix": "4f594b04"
+  },
+  "runs": [
+    {
+      "test": "tests/test_qemu_quarantine_allowlist.py",
+      "result": "15 passed in 0.38 s",
+      "cases": "input_state allowed once; run, step, resume, pause, trace, execute_step_over, input_schedule, input_cancel_pending, keyboard_key_down, mouse_button_down, breakpoint, save_state, load_state, status refused"
+    },
+    {
+      "test": "tests/test_late_tracking_stop.py (adjacent quarantine suite)",
+      "result": "41 passed in 0.33 s"
+    }
+  ],
+  "rationale": "The native rehearsal proves the receipt is readable through the real closed-owner path, but the host guard's allowlist boundary (read receipt vs execution/mutation) had no direct test. This test asserts the public guard directly: input_state is admitted after quarantine; the named control operations still raise the quarantine error.",
+  "decision": "The read-only diagnostic exception is pinned independently of the native rehearsal; a future widening of the allowlist beyond input_state fails this test.",
+  "limits": [
+    "The test calls the private guard with a minimal namespace and does not exercise a live QMP connection; the native rehearsal covers the real path.",
+    "No product behavior, pin or default changed; this adds one host test file.",
+    "No DOS/game/campaign qualification."
+  ],
+  "publication": {
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "note": "Committed as its own slice; hub and GitLab fast-forward only."
+  }
+}

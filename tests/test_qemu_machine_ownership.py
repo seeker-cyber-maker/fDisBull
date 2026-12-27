@@ -58,6 +58,8 @@ def test_identity_probe_and_control_startup_share_one_machine_budget(
     monkeypatch.setattr(qemu_machine.subprocess, 'check_output', identity)
     monkeypatch.setattr(qemu_machine.subprocess, 'Popen', Process)
     monkeypatch.setattr(qemu_machine, 'QemuControl', Control)
+    from support.qemu_image_fixture import AuthoredImageProof
+    monkeypatch.setattr('fdisbull.qemu_image.admit',lambda vm,deadline:AuthoredImageProof(vm))
     machine = qemu_machine.QemuMachine.__new__(qemu_machine.QemuMachine)
     if identity_elapsed > .5:
         with pytest.raises(DebuggerError, match='startup deadline'):
@@ -102,3 +104,77 @@ def test_closing_machine_closes_its_unix_serial_client_descriptor(tmp_path, monk
     finally:
         stream.close()
         peer.close()
+
+
+@pytest.mark.skipif(qemu_machine.os.name != 'posix', reason='Unix socket path limit')
+def test_machine_socket_paths_use_the_encoded_length_and_one_cleanup_owner(monkeypatch):
+    from pathlib import Path
+    import os
+    import stat
+    import tempfile
+
+    with tempfile.TemporaryDirectory(dir='/tmp', prefix='fdb-test-') as tmp:
+        local = Path(tmp)
+        for suffix, separate in (('short', False), ('é' * 32, True)):
+            bulk = local / suffix
+            bulk.mkdir()
+            monkeypatch.setattr(tempfile, 'tempdir', str(bulk))
+            owner = qemu_machine._MachineFiles()
+            try:
+                root = Path(owner.name)
+                assert root.parent == bulk
+                rpc, qmp, gdb = owner.unix_endpoints()
+                assert rpc.parent == qmp.parent == gdb.parent
+                assert (qmp.parent != root) is separate
+                assert len(str(root / 'qmp.sock')) < 104
+                assert (len(os.fsencode(root / 'qmp.sock')) >= 104) is separate
+                assert all(len(os.fsencode(p)) < 104 for p in (rpc, qmp, gdb))
+                assert stat.S_IMODE(qmp.parent.stat().st_mode) & 0o077 == 0
+                (root / 'boot.log').write_bytes(b'test')
+                assert not separate or not (qmp.parent / 'boot.log').exists()
+            finally:
+                owner.cleanup()
+                owner.cleanup()
+            assert not root.exists() and not qmp.parent.exists() and bulk.is_dir()
+
+
+@pytest.mark.skipif(qemu_machine.os.name != 'posix', reason='Unix and FIFO paths')
+@pytest.mark.parametrize('transport', ['unix', 'pipe'])
+def test_failed_start_releases_just_the_owned_directories(tmp_path, monkeypatch, transport):
+    from pathlib import Path
+    import tempfile
+
+    executable = tmp_path / 'qemu'
+    executable.write_bytes(b'authored identity fixture')
+    executable.chmod(0o700)
+    image = tmp_path / 'boot.img'
+    image.write_bytes(bytes(510) + b'\x55\xaa')
+    bulk = tmp_path / ('nested-' * 20)
+    bulk.mkdir()
+    sentinel = bulk / 'unrelated'
+    sentinel.write_text('keep')
+    monkeypatch.setattr(tempfile, 'tempdir', str(bulk))
+    monkeypatch.setattr(qemu_machine.subprocess, 'check_output',
+                        lambda *a, **kw: 'QEMU emulator version 9.2.4\n')
+    machine = qemu_machine.QemuMachine.__new__(qemu_machine.QemuMachine)
+    observed = []
+
+    def refuse(command, **options):
+        root = Path(options['cwd'])
+        endpoints = machine.rpc_path.parent
+        assert machine.gdb_path.parent == endpoints and root.parent == bulk
+        if transport == 'unix':
+            assert endpoints != root
+            assert command[command.index('-qmp') + 1] == f'unix:{endpoints / "qmp.sock"},server=on,wait=off'
+        else:
+            assert command[command.index('-qmp') + 1] == 'stdio' and endpoints == root
+        observed.append((root, endpoints))
+        raise OSError('authored start refusal')
+
+    monkeypatch.setattr(qemu_machine.subprocess, 'Popen', refuse)
+    with pytest.raises(DebuggerError, match='authored start refusal'):
+        machine.__init__(executable, boot_image=image, transport=transport)
+    root, endpoints = observed[0]
+    assert len(observed) == 1 and not root.exists() and not endpoints.exists()
+    assert machine.temporary is None and sentinel.read_text() == 'keep'
+    machine.close()

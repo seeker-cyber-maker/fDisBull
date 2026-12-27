@@ -10,6 +10,17 @@ from .dosbox_rpc import DebuggerError
 from .memory_search_runtime import _locked
 
 
+def _close_hook_owner(session):
+    # A composed operation captured its VM before native observation. An
+    # uncertain callback must not close a replacement owner while unwinding.
+    frame = (getattr(session, '_step_over_context', None)
+             or getattr(session, '_video_frame_fence_context', None))
+    if isinstance(frame, dict) and frame.get('vm') is not None:
+        frame['vm'].close()
+    else:
+        session.close()
+
+
 class QemuHookSessionMixin:
     """Bounded host actions; this is not an in-core TCG callback."""
 
@@ -158,8 +169,12 @@ class QemuHookSessionMixin:
         self._hook_reindex([*self._qemu_hooks.values(), control])
         try:
             self._event('hook-create', deepcopy(control))
-        except BaseException:
-            self.close()
+        except BaseException as error:
+            self.vm._fdisbull_control_quarantine = 'uncertain hook creation publication'
+            try:
+                self.close()
+            except BaseException as cleanup_error:
+                error.machine_cleanup_error = type(cleanup_error).__name__
             raise
         return deepcopy(control)
 
@@ -199,29 +214,41 @@ class QemuHookSessionMixin:
         expected = 'breakpoint' if control.get('access', 'x') == 'x' else 'watchpoint'
         if result.get('outcome') != expected:
             return None
-        task_binding = control.get('task_identity')
         observed = None
-        if task_binding is not None:
+        if control.get('task_identity') is not None:
             from .qemu_dos_tasks import observe_task, task_key
             try:
                 if (getattr(self,'_dos_scheduler',None) or {}).get('enabled'):
                     from .qemu_dos_scheduler import _status
                     _status(self,adopt=True)
+                # Match the session binding after scheduler adoption and
+                # before installing a temporary per-action hook binding.
+                # A shared breakpoint's first candidate is arbitrary.
+                task_binding = getattr(self, '_dos_task_binding', None)
+                if task_binding is None:
+                    raise ValueError('Task hook lacks a live DOS task binding')
                 observed = observe_task(self, binding=task_binding)
+                if getattr(self, '_dos_task_monitor', None):
+                    from .qemu_dos_task_views import attribute_task
+                    observed = attribute_task(self, observed, task_binding)
+                    if not observed['selection_committed']:
+                        return dict(task_switch=True, hook=control['hook'], task=observed)
                 selected = [item for item in candidates if item.get('task_identity') is not None
                             and task_key(item['task_identity']) == task_key(observed['task_identity'])]
                 if len(selected) > 1:
                     raise ValueError('Ambiguous task hook breakpoint')
             except BaseException as error:
-                self.close()
+                _close_hook_owner(self)
                 if getattr(error, 'result', None) is None:
                     error.result = result
                 raise
             if not selected:
                 return dict(task_switch=True, hook=control['hook'], task=observed)
             control = selected[0]
-        evidence = dict(hook=control['hook'], hit=control['hits'] + 1,
+        evidence = dict(hook=control['hook'], hit=control['hits'] + 1, breakpoint_id=ids[0],
                         stop=deepcopy(result), actions=[], dispatch='paused_rpc', extra_guest_bytes=0)
+        if observed is not None:
+            evidence['task'] = observed
         try:
           with self._hook_binding(control.get('task_identity')):
             linear, _, _, _ = self._layer_spans(control['address'], control.get('length', 1), control['space'], control['cs'])
@@ -252,13 +279,12 @@ class QemuHookSessionMixin:
                         raise DebuggerError('Hook redirect readback mismatch')
                 evidence['actions'].append({'op': action['op'], 'result': change})
             self._event('hook-hit', evidence)
-            evidence['breakpoint_id'] = ids[0]
-            if observed is not None:
-                evidence['task'] = observed
+            from .qemu_step_over import guard_step_over_owner
+            guard_step_over_owner(self)
         except BaseException as error:
             try: self._event('hook-failed', evidence | {'error': str(error)})
             except BaseException: pass
-            try: self.close()
+            try: _close_hook_owner(self)
             except BaseException: pass
             if getattr(error, 'result', None) is None:
                 error.result = result
@@ -275,6 +301,7 @@ class QemuHookSessionMixin:
         others = [item for item in self._qemu_hooks.values() if item['breakpoint_id'] != old]
         self._delete_hook_breakpoint(old)
         self._hook_reindex(others)
+        stepped = None
         try:
             remaining = int((deadline - time.monotonic()) * 1000)
             if remaining < 1: raise TimeoutError('Hook deadline expired before step-over')
@@ -292,11 +319,18 @@ class QemuHookSessionMixin:
             frame_stop = getattr(self, '_frame_stop_after_step', None)
             if frame_stop is not None and frame_stop():
                 return stepped
+            source_stop = getattr(self, '_video_frame_control_terminal', None)
+            if source_stop is not None and source_stop():
+                return stepped
             if stepped.get('save_boundary_conflict'):
                 return stepped
             return stepped if stepped['outcome'] != 'step' else None
-        except BaseException:
-            self.close()
+        except BaseException as error:
+            if stepped is not None and getattr(error, 'result', None) is None:
+                error.result = stepped
+            try: _close_hook_owner(self)
+            except BaseException as cleanup:
+                error.hook_cleanup_error = type(cleanup).__name__
             raise
 
     def _run_with_hooks(self, *, timeout_ms, stop_on_hook):
@@ -316,7 +350,7 @@ class QemuHookSessionMixin:
                         current = observe_task(self, binding=control['task_identity'])
                         same_site = int(self.registers()['linear_pc'], 16) == control['runtime_address']
                     except BaseException:
-                        self.close()
+                        _close_hook_owner(self)
                         raise
                     if current.get('task_id') != previous_task and same_site:
                         pending_stop = dict(outcome='breakpoint' if control['access'] == 'x' else 'watchpoint',
@@ -337,7 +371,7 @@ class QemuHookSessionMixin:
         while True:
             remaining = int((deadline - time.monotonic()) * 1000)
             if remaining < 1:
-                if hits: self.close()
+                if hits: _close_hook_owner(self)
                 error = TimeoutError('Hook run deadline expired before native continuation')
                 if hits: error.result = hits[-1]['stop']
                 raise error
@@ -347,7 +381,7 @@ class QemuHookSessionMixin:
                 try:
                     result = self._execute('c', remaining)
                 except BaseException:
-                    if hits: self.close()
+                    if hits: _close_hook_owner(self)
                     raise
             evidence = self._dispatch_qemu_hook(result)
             if evidence is None:
@@ -355,7 +389,9 @@ class QemuHookSessionMixin:
                 return result
             if evidence.get('task_switch') is True:
                 self._qemu_hook_pending = evidence['hook']
-                self._qemu_hook_pending_task = evidence['task'].get('task_id')
+                # Use the announcement only to guard a displaced instruction
+                # against a different lifetime on resume, never to run actions.
+                self._qemu_hook_pending_task = evidence['task'].get('announced_task_id', evidence['task'].get('task_id'))
                 result['outcome'] = 'task-switch'
                 result['task'] = evidence['task']
                 result['hook_hits'] = hits
@@ -365,7 +401,12 @@ class QemuHookSessionMixin:
             if control is None:
                 control = next((x for x in self._qemu_hooks.values()
                                 if x['breakpoint_id'] == evidence['breakpoint_id']), None)
-            if stop_on_hook or result.get('save_boundary_conflict'):
+            # A source raster can complete, or its stream can abort, at the
+            # same actual hook stop. Inspect it before another displaced step,
+            # including when the caller deliberately continues earlier hooks.
+            source_stop = getattr(self, '_video_frame_control_terminal', None)
+            source_terminal = source_stop is not None and source_stop()
+            if stop_on_hook or result.get('save_boundary_conflict') or source_terminal:
                 if control is not None:
                     self._qemu_hook_pending = control['hook']
                     self._qemu_hook_pending_task = evidence.get('task', {}).get('task_id')

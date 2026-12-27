@@ -22,6 +22,8 @@ class StoppedPeer:
         self.cpu, self.table, self.memory_regions = deepcopy(cpu), table, list(memory)
         self.socket = object()
         self.operation_deadline = None
+        self.memory_budget_ms = 10000
+        self.memory_deadlines = []
         self.reads, self.qmp_calls = [], []
         self.register_reads = self.monitor_reads = 0
         self.on_memory = self.on_registers = self.on_monitor = None
@@ -54,7 +56,10 @@ class StoppedPeer:
         return self.monitor()
 
     def memory(self, address, length, *, space, timeout_ms):
-        assert space in ('physical', 'virtual') and 0 < timeout_ms <= 10000
+        assert space in ('physical', 'virtual')
+        assert type(timeout_ms) is int and 0 < timeout_ms <= self.memory_budget_ms
+        assert timeout_ms <= 10000 or self.operation_deadline is not None
+        self.memory_deadlines.append((timeout_ms, self.operation_deadline))
         self.reads.append((address, length, space))
         regions = [(0x800, self.table), *self.memory_regions]
         data = bytes(length)
@@ -135,7 +140,7 @@ def test_public_admission_pins_complete_source_and_keeps_initial_mz_mapping(owne
     public['identity_evidence']['excluded_loader_fixup_count'] = len(public['identity_evidence'].pop('excluded_loader_fixups'))
     public['full_observation_in_artifact'] = True
     assert public == reply['observation'] and not doc['initial_mz_mapping_changed']
-    assert set(doc['producer']) == {'le.py', 'qemu_dos_le_match.py', 'qemu_dos_source_admission.py'}
+    assert set(doc['producer']) == {'le.py', 'qemu_dos_le_match.py', 'qemu_dos_source_admission.py', 'qemu_ram.py'}
     assert all(any(a == address and n == length and space == kind for a, n, space in owned.peer.reads)
                for address, length in [(r['address'], r['length']) for r in doc['readback']]
                for kind in ('physical', 'virtual'))

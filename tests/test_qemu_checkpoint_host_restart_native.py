@@ -11,11 +11,13 @@ import sys
 
 from fdisbull.project import Project
 from support.dos_process_fixture import digest, prepare_dos_baseline
+from support.qemu_child_python import child_pythonpath, package_files
 from test_qemu_dos_checkpoint_sessions_native import _fixture, _inputs, _number, _open_debug, _word
 
 
 def _child(control_path):
     control = json.loads(Path(control_path).read_text())
+    assert package_files() == control['python_packages']
     runtime = _inputs()
     disk = {'image': Path(control['disk']), 'prepared_sha256': control['disk_sha256']}
     witness = control['witness']
@@ -93,6 +95,7 @@ def test_native_checkpoint_restores_after_python_host_restart(tmp_path):
             saved_pc = debug.registers()['linear_pc']
             saved = debug.save_state()
             control = dict(database=str(db), directory=str(tmp_path), disk=str(disk['image']),
+                           python_packages=package_files(),
                            disk_sha256=disk['prepared_sha256'], artifact=saved['artifact'],
                            artifact_sha256=saved['sha256'], witness=witness, static=static,
                            fetch=fetch, ram=ram, hook=hook['hook'], origin_run=debug.run_id,
@@ -102,8 +105,7 @@ def test_native_checkpoint_restores_after_python_host_restart(tmp_path):
     control_path = tmp_path / 'child-control.json'
     control_path.write_text(json.dumps(control))
     environment = os.environ.copy()
-    src = str(Path(__file__).resolve().parents[1] / 'src')
-    environment['PYTHONPATH'] = src + os.pathsep + environment.get('PYTHONPATH', '')
+    environment['PYTHONPATH'] = child_pythonpath(inherit=True)
     completed = subprocess.run([sys.executable, str(Path(__file__).resolve()), str(control_path)],
                                cwd=str(Path(__file__).resolve().parents[1]), env=environment,
                                capture_output=True, text=True, timeout=180)

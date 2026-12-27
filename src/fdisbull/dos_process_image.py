@@ -144,7 +144,7 @@ def prepare_process_disk(boot_image, source_path, source_sha256, helper_bytes,
 
     ``startup_batch`` must already exist on the selected FAT12/16 boot volume.
     It is preserved byte-for-byte and followed by CRLF, the absolute loader
-    invocation, and CRLF. Existing CONFIG.SYS/FDCONFIG.SYS members are verified
+    invocation, and CRLF. Existing CONFIG.SYS, DCONFIG.SYS and FDCONFIG.SYS are verified
     unchanged. No CONFIG file, shell selection or earlier startup command is
     replaced. An EXIT/GOTO, prompt or failure in that original startup can still
     prevent the helper from running; the later native handshake must prove it.
@@ -225,7 +225,7 @@ def prepare_process_disk(boot_image, source_path, source_sha256, helper_bytes,
         raise ValueError('Appended DOS startup exceeds 64 KiB')
 
     configurations = {}
-    for name in ('CONFIG.SYS', 'FDCONFIG.SYS'):
+    for name in ('CONFIG.SYS', 'FDCONFIG.SYS', 'DCONFIG.SYS'):
         _remaining(deadline)
         if _root_present(volume, name):
             configurations[name] = volume.read('\\' + name, maximum=MAX_STARTUP)
@@ -276,8 +276,12 @@ def prepare_process_disk(boot_image, source_path, source_sha256, helper_bytes,
                 except subprocess.TimeoutExpired as error:
                     raise TimeoutError('mcopy deadline expired while staging ' + guest_path) from error
                 except (OSError, subprocess.SubprocessError) as error:
+                    detail=getattr(error,'stderr',None)
+                    detail=(detail.decode('utf-8','replace').strip()
+                            if isinstance(detail,bytes) else str(detail or '')).strip()
                     raise ValueError('mcopy failed while staging ' + guest_path
-                                     + '; the private disk may be full or unwritable') from error
+                                     + '; the private disk may be full or unwritable'
+                                     + ('; ' + detail[:400] if detail else '')) from error
                 _remaining(deadline)
 
         _unchanged(disk, 'DOS boot image', deadline=deadline)

@@ -511,8 +511,15 @@ class QemuDOSWorkspaceMixin:
         return generation
 
     @_history_operation
-    def workspace_status(self, *, timeout_ms=60000):
-        return _status(getattr(self, '_dos_workspace', None), active=not self.closed)
+    def workspace_status(self, *, include_guest_files=False, timeout_ms=60000):
+        """Describe the sealed generation and optionally observe stopped DOS cursors."""
+        if type(include_guest_files) is not bool:
+            raise ValueError('include_guest_files must be boolean')
+        status = _status(getattr(self, '_dos_workspace', None), active=not self.closed)
+        if include_guest_files:
+            from .qemu_workspace_output import guest_file_positions
+            status['guest_files'] = guest_file_positions(self)
+        return status
 
     @_history_operation
     def workspace_files(self, generation=None, *, view='effective', timeout_ms=60000):

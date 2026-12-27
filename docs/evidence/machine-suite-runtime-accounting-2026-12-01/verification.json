@@ -1,0 +1,43 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "source_commit": "e2ac8da9",
+  "environment": {
+    "python": "3.13.13",
+    "dos_suites_runtime": "pinned native executable SHA-256 d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c"
+  },
+  "runs": [
+    {
+      "command": "python3 -m pytest tests/test_debugger.py -q",
+      "passed": 22, "failed": 0, "duration_seconds": 16.57,
+      "note": "real DOSBox checks included (FDISBULL_DOSBOX=0.33.0-bdd096f dosbox-layers)"
+    },
+    {
+      "command": "python3 -m pytest tests/test_qemu_dos_native.py -q",
+      "passed": 10, "failed": 0, "duration_seconds": 15.44,
+      "note": "include the real FreeDOS boot/DOS-services case"
+    },
+    {
+      "command": "python3 -m pytest tests/test_qemu_machine.py -q",
+      "passed": 10, "skipped": 5, "failed": 0, "duration_seconds": 6.78,
+      "skip_reason": "Supply FDISBULL_MACHINE_QEMU for a real QEMU boot/session check"
+    },
+    {
+      "command": "FDISBULL_MACHINE_QEMU=/opt/homebrew/bin/qemu-system-x86_64 pytest tests/test_qemu_machine.py -q -k real_",
+      "passed": 5, "failed": 0, "duration_seconds": 2.69,
+      "runtime_sha256": "a462b64050825e6adfc88ea14b3896205056b2f0b0090938b536ce69381739ab",
+      "note": "Homebrew QEMU 11.1.3; supplies share/qemu firmware"
+    }
+  ],
+  "pinned_build_limitation": {
+    "command": "FDISBULL_MACHINE_QEMU=<pinned qemu-segment-limit build>/qemu-system-x86_64 pytest tests/test_qemu_machine.py -k real_",
+    "result": "5 failed",
+    "error": "qemu: could not load PC BIOS 'bios-256k.bin'",
+    "meaning": "the pinned build directory is a bare QEMU build without share/qemu firmware; DOS suites pass because firmware is supplied explicitly, while machine-boot tests rely on the executable prefix. Not a code failure."
+  },
+  "limits": [
+    "Affected-contract witness selection; no campaign qualification and no vendor comparison.",
+    "Two runtimes are recorded separately; results must not be merged into one identity claim.",
+    "No code change."
+  ]
+}

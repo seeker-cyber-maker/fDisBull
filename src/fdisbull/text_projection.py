@@ -6,7 +6,10 @@ import json
 import secrets
 import uuid
 
-from .progressive_scenes import _digest, _encoded, _text
+from .progressive_scenes import RUNTIME_WORKFLOW, _digest, _encoded, _require_scene, _text
+
+
+RUNTIME_PROJECTION = 'fdisbull-text-projection-2'
 
 
 def _init(project):
@@ -15,11 +18,14 @@ def _init(project):
 
 
 def _validate(project, doc, version):
-    if not isinstance(doc, dict) or set(doc) != {'format', 'workflow_revision', 'contexts'} or doc['format'] != 'fdisbull-text-projection-1':
+    if not isinstance(doc, dict) or set(doc) != {'format', 'workflow_revision', 'contexts'} or doc['format'] not in ('fdisbull-text-projection-1', RUNTIME_PROJECTION):
         raise ValueError('Invalid text projection format')
     wf = project.debug_workflow_info(doc['workflow_revision'], version=version)
     if wf['id'] != doc['workflow_revision']:
         raise ValueError('Projection must pin a workflow revision')
+    runtime = doc['format'] == RUNTIME_PROJECTION
+    if runtime != (wf['definition']['format'] == RUNTIME_WORKFLOW):
+        raise ValueError('Projection and workflow profiles differ')
     actions = {a['name']: a for a in wf['definition']['actions']}
     contexts = doc['contexts']
     if not isinstance(contexts, list) or not contexts or len(contexts) > 128 or len(_encoded(doc)) > 1024 * 1024:
@@ -32,6 +38,7 @@ def _validate(project, doc, version):
         if c['id'] in ids or type(c['partial']) is not bool or not isinstance(c['objects'], list): raise ValueError('Invalid public context')
         ids.add(c['id'])
         scene = project.debug_scene_info(c['scene_revision'], version=version)
+        _require_scene(scene, runtime)
         if scene['id'] != c['scene_revision']: raise ValueError('Context must pin a scene revision')
         scene_ids = {o['id'] for o in scene['definition']['objects']}
         object_ids = set()
@@ -140,6 +147,12 @@ class TextProjectionHandle:
     def _opaque(self, data):
         return hmac.new(self.secret, _encoded(data), hashlib.sha256).hexdigest()
 
+    def _context_identity(self, check):
+        frame = check.get('frame')
+        keys = ('frame_id', 'mode_id', 'state_revision')
+        if not isinstance(frame, dict) or any(k not in frame for k in keys): return None
+        return {k: frame[k] for k in keys}
+
     def _read(self):
         if getattr(self.session, '_player_checkpoint_failed', False): return None
         self.info = self.session.project.debug_text_projection_info(self.info['id'], version=self.session.version['id'])
@@ -148,9 +161,9 @@ class TextProjectionHandle:
         for c in self.info['definition']['contexts']:
             check = self.session.scene(c['scene_revision']).check()
             if check.get('complete') is not True or check.get('status') not in ('matched','mismatch'): return None
-            frame = check.get('frame')
-            if not isinstance(frame, dict) or any(k not in frame for k in ('frame_id','mode_id','state_revision')): return None
-            frames.append({k: frame[k] for k in ('frame_id','mode_id','state_revision')})
+            identity = self._context_identity(check)
+            if identity is None: return None
+            frames.append(identity)
             if check['status'] == 'matched': matched.append((c,check))
         if len(matched) != 1 or any(f != frames[0] for f in frames): return None
         c, check = matched[0]

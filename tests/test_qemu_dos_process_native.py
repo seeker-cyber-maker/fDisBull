@@ -408,6 +408,45 @@ def test_native_loop_and_explicit_close_do_not_invent_guest_completion(
                        for event in events)
 
 
+def test_native_timed_public_pause_resume_and_step_keep_the_same_process(
+        tmp_path, process_runtime, process_disk, record_property):
+    from fdisbull.cli import respond
+    from fdisbull.debugger import DebugWorkspace
+
+    # A guest-owned loop cannot reach a DOS return while the request runs.
+    _, project = create_project(tmp_path, b"\xeb\xfe")
+    with project:
+        database = str(project.path)
+    workspace = DebugWorkspace()
+
+    def invoke(method, **params):
+        response = respond({"method": method, "params": {"project": database, **params}},
+                           debugger=workspace)
+        assert response["ok"], response
+        return response["result"]
+
+    try:
+        run = invoke("debug-launch", executable=str(process_runtime["executable"]),
+                     game_dir=str(tmp_path), **launch_options(process_runtime, process_disk))["run"]
+        native = workspace.sessions[run].vm.process
+        initial = invoke("debug-dos-process", run=run)
+        assert initial["state"] == "active"
+        resumed = invoke("debug-resume", run=run, timeout_ms=5000)
+        assert resumed["state"] == "running" and resumed["native_state"]["running"] is True
+        paused = invoke("debug-pause", run=run, timeout_ms=5000)
+        assert paused["state"] == "stopped" and paused["native_state"]["running"] is False
+        assert paused["native_state"]["status"] == "paused"
+        stepped = invoke("debug-step", run=run, timeout_ms=5000)
+        assert stepped["outcome"] == "step" and not stepped["timed_out"]
+        assert invoke("debug-dos-process", run=run) == initial
+        assert workspace.sessions[run].vm.process is native and native.poll() is None
+        assert invoke("debug-stop", run=run)["process_reaped"]
+        assert native.poll() is not None
+        record_property("timed_dos_controls", "running,paused,step,same-active-process,reaped")
+    finally:
+        workspace.close()
+
+
 def test_native_changed_program_is_refused_before_qemu_spawn(
         tmp_path, process_runtime, process_disk):
     binary, project = create_project(tmp_path, com_exit(37))

@@ -1,0 +1,164 @@
+"""Paired large MZ process acceptance against caller-selected native owners."""
+import hashlib
+import os
+import struct
+
+import pytest
+
+from fdisbull.project import Project
+from support.dos_process_fixture import digest, large_mz_exit
+from test_qemu_dos_process_native import assert_completion, number, process_record
+from test_qemu_dosbox_parity_native import (
+    _ip, _launch_qemu, _memory_bytes, _owned_process, _word, parity_inputs,
+)
+
+
+@pytest.fixture(scope="module")
+def require_mz_pair(request):
+    if os.environ.get("FDISBULL_REQUIRE_QEMU_MZ_PAIRED") != "1":
+        pytest.skip("Set FDISBULL_REQUIRE_QEMU_MZ_PAIRED=1 for the large MZ pair")
+    assert os.environ.get("FDISBULL_REQUIRE_QEMU_DOS_OS") == "1"
+    assert not getattr(request.config.option, "numprocesses", None)
+
+
+def _source():
+    raw, _ = large_mz_exit()
+    source = bytearray(raw)
+    # Relocate the store's DS into the second 64 KiB. Ask DOS for the
+    # current PSP (AH=62h, BX result) after clearing BX to exclude a stale value.
+    struct.pack_into("<H", source, 64 + 0x22, 0x1007)
+    source[64 + 0x2c:64 + 0x37] = bytes.fromhex("31db b462 cd21 b82a4c cd21")
+    # Third fixup spans module offsets FFFFh and 10000h. Its segment
+    # addend also forces a 16-bit wrap at conventional DOS load addresses.
+    struct.pack_into("<H", source, 6, 3)
+    struct.pack_into("<HH", source, 0x24, 15, 0xfff)
+    struct.pack_into("<H", source, 64 + 0xffff, 0xffff)
+    return bytes(source)
+
+
+def _check_module(source, load, actual, *, stored=False):
+    # Decode the disk header directly, independently of project metadata and
+    # the fixture builder. Undo each disjoint fixup and compare every byte.
+    magic, last, pages, count, paragraphs = struct.unpack_from("<5H", source)
+    assert magic == 0x5a4d and len(source) == (pages - 1) * 512 + (last or 512)
+    table, = struct.unpack_from("<H", source, 0x18)
+    positions = [seg * 16 + off for off, seg in struct.iter_unpack(
+        "<HH", source[table:table + count * 4])]
+    assert positions == [0x22, 4, 0xffff]
+    expected = bytearray(source[paragraphs * 16:])
+    assert len(actual) == len(expected) == 0x14000
+    assert expected[0x10070:0x10072] != b"\xef\xbe"
+    if stored:
+        expected[0x10070:0x10072] = b"\xef\xbe"
+    normalized = bytearray(actual)
+    for offset in positions:
+        word, = struct.unpack_from("<H", actual, offset)
+        struct.pack_into("<H", normalized, offset, (word - load) & 0xffff)
+    assert normalized == expected
+    return hashlib.sha256(normalized).hexdigest()
+
+
+def _observe(directory, runtime, source, *, qemu, record_property):
+    directory.mkdir()
+    path = directory / "LARGE.EXE"
+    path.write_bytes(source)
+    with Project.create(directory / "large.fdb", path) as project:
+        project.analyze(max_instructions=64)
+        session = (_launch_qemu(project, runtime, directory) if qemu else
+                   project.debugger(str(runtime["dosbox"]), directory))
+        with session as debug:
+            owner = _owned_process(debug, qemu=qemu)
+            regs = debug.registers()
+            psp = _word(regs, "ds")
+            assert psp == _word(regs, "es") and psp > 1
+            ss, sp, _, ip, cs = struct.unpack_from("<5H", source, 14)
+            load = _word(regs, "cs") - cs
+            base = load * 16
+            assert _ip(regs) == ip == 0 and load == psp + 16
+            assert _word(regs, "ss") == load + ss
+            assert _word(regs, "sp", "esp", "rsp") == sp
+            assert _memory_bytes(debug, psp * 16, 2, qemu=qemu) == b"\xcd\x20"
+            mcb = _memory_bytes(debug, (psp - 1) * 16, 5, qemu=qemu)
+            kind, child, size = struct.unpack("<cHH", mcb)
+            assert kind in (b"M", b"Z") and child == psp
+            assert base + 0x14000 <= (load + ss) * 16 + sp <= (psp + size) * 16
+
+            def module():
+                return b"".join(_memory_bytes(debug, base + offset, 0x4000, qemu=qemu)
+                                for offset in range(0, 0x14000, 0x4000))
+
+            loaded = module()
+            before = _check_module(source, load, loaded)
+            if qemu:
+                info = process_record(debug)
+                assert number(info["psp_segment"]) == psp
+                mapping = info["source_mapping"]
+                assert number(mapping["runtime_base"]) == base
+                assert mapping["loader_writes"] == []
+                assert mapping["relocated_module_sha256"] == hashlib.sha256(loaded).hexdigest()
+            prefix = "qemu" if qemu else "dosbox"
+            record_property(prefix + "_psp", hex(psp))
+            record_property(prefix + "_load", hex(load))
+            record_property(prefix + "_loaded_sha256", hashlib.sha256(loaded).hexdigest())
+            point = debug.breakpoint((base if qemu else debug.static_base) + 0x32)
+            options = {} if qemu else {"fast_forward": True}
+            stop = debug.run(timeout_ms=5000, **options)
+            assert stop["outcome"] == "breakpoint", stop
+            regs = debug.registers()
+            assert _word(regs, "cs") == load + cs and _ip(regs) == 0x12
+            assert _word(regs, "bx", "ebx", "rbx") == psp
+            assert _word(regs, "ds") == load + 0x1007
+            debug.delete_breakpoint(point["breakpoint_id"])
+            after = _check_module(source, load, module(), stored=True)
+            result = debug.run(timeout_ms=5000, **options)
+            assert result["outcome"] == "guest_exit", result
+            if qemu:
+                finished = assert_completion(debug, result, exit_code=42)
+                assert number(finished["psp_segment"]) == psp
+                code = finished["termination"]["code"]
+            else:
+                guest = result["session"]["stop_reason"]["guest_exit"]
+                assert int(guest["psp"], 16) == psp and not guest["resident"]
+                code = guest["requested_exit_code"]
+            assert code == 42
+            record_property(prefix + "_exit", code)
+        assert owner.poll() == 0
+    assert path.read_bytes() == source
+    return before, after, code
+
+
+def test_paired_large_mz_process(require_mz_pair, tmp_path, parity_inputs, record_property):
+    source = _source()
+    record_property("source_sha256", hashlib.sha256(source).hexdigest())
+    reference = _observe(tmp_path / "dosbox", parity_inputs, source, qemu=False,
+                         record_property=record_property)
+    candidate = _observe(tmp_path / "qemu", parity_inputs, source, qemu=True,
+                         record_property=record_property)
+    assert candidate == reference
+    assert digest(parity_inputs["boot_image"]) == parity_inputs["boot_sha256"]
+
+
+def test_large_mz_oracle_rejects_partial_fixups_and_spurious_writes(tmp_path):
+    source = _source()
+    path = tmp_path / "LARGE.EXE"
+    path.write_bytes(source)
+    with Project.create(tmp_path / "static.fdb", path) as project:
+        project.analyze(max_instructions=64)
+        image = project.regions(1)[0]
+        row, = project.disassembly(address=image.start + 0x32, version=1, lines=1)["instructions"]
+        assert int(row["address"], 16) == image.start + 0x32 and row["bytes"] == "b82a4c"
+        load = image.start // 16
+        loaded = image.data[:0x14000]
+    assert path.read_bytes() == source
+    assert loaded[0xffff:0x10001] == (load - 1).to_bytes(2, "little")
+    assert _check_module(source, load, loaded) == hashlib.sha256(source[64:]).hexdigest()
+    for offset in (4, 0x22, 0xffff, 0x10000, 0x10070, 0x13fff):
+        damaged = bytearray(loaded)
+        damaged[offset] ^= 1
+        with pytest.raises(AssertionError):
+            _check_module(source, load, damaged)
+    with pytest.raises(AssertionError):
+        _check_module(source, load, loaded, stored=True)
+    changed = bytearray(loaded)
+    changed[0x10070:0x10072] = b"\xef\xbe"
+    _check_module(source, load, changed, stored=True)

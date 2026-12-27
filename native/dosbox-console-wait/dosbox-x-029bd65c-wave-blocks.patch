@@ -1,0 +1,40 @@
+--- a/src/hardware/hardware.cpp
++++ b/src/hardware/hardware.cpp
+@@ -25,6 +25,9 @@
+ 
+ #include "bitmapinfoheader.h"
+ #include "dosbox.h"
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++#include "agent/video_adapter.h"
++#endif
+ #include "control.h"
+ #include "hardware.h"
+ #include "logging.h"
+@@ -1927,6 +1930,27 @@
+ #endif
+ 			LOG_MSG("Started capturing wave output to: %s", path.c_str());
+ 		}
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++        // In an agent session the stopped WAV extent is a measurement
++        // boundary. Publish complete mixer blocks before returning instead
++        // of retaining up to WAVE_BUF frames until a later guest interval.
++        if (dosbox_agent::AGENT_IsSession()) {
++            while (len) {
++                const uint32_t frames = len < WAVE_BUF ? len : WAVE_BUF;
++                const int bytes = static_cast<int>(frames * 4u);
++                if (riff_wav_writer_data_write(capture.wave.writer, data, bytes) != bytes) {
++                    LOG_MSG("Agent wave capture stopped on a short write");
++                    CaptureState &= ~((unsigned int)CAPTURE_WAVE);
++                    capture.wave.writer = riff_wav_writer_destroy(capture.wave.writer);
++                    return;
++                }
++                capture.wave.length += frames * 4u;
++                data += frames * 2u;
++                len -= frames;
++            }
++            return;
++        }
++#endif
+ 		int16_t * read = data;
+ 		while (len > 0 ) {
+ 			Bitu left = WAVE_BUF - capture.wave.used;

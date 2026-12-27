@@ -1,0 +1,28 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass_with_one_preexisting_native_failure",
+  "scope": "Run workspace-host and the full 110-file host matrix at d1e91e36, and classify the single mixed-environment failure",
+  "base_head": "d1e91e36",
+  "runs": [
+    {"set": "workspace-host", "argv": "python -m pytest -q -rs tests/test_qemu_workspace.py tests/test_qemu_workspace_edits.py tests/test_qemu_workspace_output.py tests/test_dos_workspace_export_atomic.py tests/test_qemu_dos_provenance.py tests/test_qemu_dos_save_admission.py tests/test_qemu_save_stop_run.py", "result": "107 passed in 11.39 s"},
+    {"set": "host matrix, pure host environment (all FDISBULL_QEMU_*/DOSBOX/REQUIRE vars unset)", "files": 110, "result": "3931 passed, 28 skipped in 158.74 s"},
+    {"set": "host matrix, mixed environment (session native inputs present)", "files": 110, "result": "3958 passed, 1 failed in 188.34 s"}
+  ],
+  "failure": {
+    "test": "tests/test_qemu_dos_trace_contract.py::test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process",
+    "assertion": "result['outcome'] == 'error' and result['error']['type'] == 'OSError' (observed outcome 'predicate')",
+    "classification": "pre-existing, runtime-environment specific",
+    "evidence": "git log 1f8d5a4b..HEAD shows no change to src/fdisbull or this test file, so the code is identical at the published head; the case only executes in the mixed run because the session environment selects the candidate QEMU runtime, and its monkeypatched GDB-style step injection does not observe the expected 's' command under that runtime. It is unrelated to this branch's documentation-only commits and was not modified."
+  },
+  "notes": [
+    "The pure host run has 28 skips, all missing-input gates for native sets, not failures.",
+    "The mixed run exercised 27 additional native cases because the session environment carried the candidate runtime; only one failed.",
+    "workspace-files is now covered by both declared sets at the current head: workspace-native 52/52 and workspace-host 107/107."
+  ],
+  "limits": [
+    "declared host-profile sets only; the mixed run is not a host qualification",
+    "no product behavior changed",
+    "the one mixed-run failure is reported, not fixed"
+  ]
+}

@@ -1,15 +1,101 @@
 # DOSBox-X to native QEMU: capability inventory
 
-This inventory records the migration boundary at
-`089c1841c415eb2b5cdfa90d03b6291a07f73919`. It is a coverage ledger, not a
-claim that the native QEMU replacements have passed. Each slice needs its own
-native witnesses and DOSBox regression evidence before its status advances.
+This inventory preserves the migration boundary at
+`089c1841c415eb2b5cdfa90d03b6291a07f73919` and reconciles source availability
+against `1b3c11736fff947b5b34b6d7014cfe425bd6d074`, with the stereo and bounded
+macro, runtime-memory, bounded host-proof, spatial-policy and movement integrations through
+`ec3a6ec548a46b3dd2c4f5149446b823c6005891`.
+It is a coverage ledger, not a runtime parity claim. Each surface
+needs native acceptance, affected DOSBox regressions and a reviewed observable
+comparison before its qualification advances.
+
+The [private vendor guest tests](DOS_QEMU_VENDOR_GUESTS.md) add explicit
+QEMM 9.00 DOS EXEC and service observations plus DESQview 2.8 task switching,
+handle reuse and recovery. Each input has its own test set. A stopped task
+observation grants no authority over intervals between stops.
 
 **Keep `dosbox` and `dosbox-qemu` selectable while proving parity.** Unsupported
 operations must fail before mutation. An uncertain native result must not trigger
 an automatic retry on another backend. Changing the default and removing the
 retained runtime are separate gates. The removal gate stays closed while any
 required behavior is missing, unqualified, or has no recovery path.
+
+## Current remaining work
+
+The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
+**145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
+surfaces, plus **seven required compatibility campaigns**. Every qualification
+remains open. The original nine extra surfaces have been joined by fourteen
+explicit workspace/file-service surfaces; the combined 0.35 integration includes both `debug-tracking` and `debug-step`.
+
+The machine-readable [remaining work plan](DOS_QEMU_PARITY_WORK.json) assigns
+every identifier to exactly one of eighteen contract groups. It supplies
+existing pytest argument lists, explicit runtime inputs, missing adapters and
+primitives, and the minimum independent observations for each campaign. The
+listed test sets are reusable selections; only separately linked execution
+receipts establish results. A missing runtime, skipped native case or absent
+primitive remains an open gate.
+
+The December 27 integration audit found a callable method on
+`QemuDOSProcessSession` for each of the 85 public routes. All remain partial.
+The [workflow gates](QEMU_WORKFLOW_GATES.md) describe eight newly connected
+routes, their input and recovery constraints, and the real-game text check.
+
+- Native checkpoint rewind, selected CPU/RAM undo, renderer timelines,
+  comparative trials, RAM/fetch layers, hooks and fourteen workspace services
+  already have bounded implementations and existing native tests. Their next
+  work is contract composition and qualification, not a fresh port.
+- Protected LE admission, stopped source binding, trace/event identity and
+  separate LE checkpoint/capture histories exist. They do not recreate the old
+  MZ allocation authority. The three [runtime RAM routes](QEMU_RUNTIME_MEMORY.md)
+  now supply explicit ordinary physical or observed unpaged linear witnesses
+  with their own owner/epoch and write guards.
+- [Observed scene clicks](QEMU_SCENE_INTERACTION.md) require exact retained
+  frames. Optional bounded CuteMouse travel rechecks readiness after every
+  packet. [Saved scripts](QEMU_SCENE_SCRIPTS.md) now compose the eight
+  scene, map, text and workflow routes with explicit restrictions.
+- [Spectator controls](QEMU_SPECTATOR.md) offer a native macOS window for
+  stopped COM/MZ display surfaces and a separate loopback preview for
+  retained source rasters. Both require explicit refresh.
+- [HimemX and JemmEx](DOS_QEMU_MEMORY_SERVICES.md) have authored XMS,
+  EMS, A20 and cold recovery checks. Wider hardware campaigns remain open.
+- The independently reviewed [bounded macro adapter](QEMU_MACROS.md) now
+  composes admitted native input, run, wait and observation primitives while
+  preserving held-key ownership and incomplete stops. The [host proof adapter](QEMU_MODEL_PROOFS.md) now checks caller-supplied
+  finite-width models with run provenance and no guest effects. The
+  [witnessed movement adapter](QEMU_WITNESSED_MOVEMENT.md) now composes held keys,
+  explicit runtime RAM predicates and native virtual time. Richer movement,
+  workflow composition and fresh-frame screenshot hooks remain open. Macro route
+  availability does not qualify their separate contracts. The
+  [integrated native evidence](evidence/qemu-macros-runtime-memory-2026-11-18/README.md)
+  covers two macro and two runtime-memory cases without native skips.
+- The [host spatial policy](QEMU_SPATIAL_POLICY.md) now preserves the shared
+  voluntary mode and irreversible fair-play latch through actual native owner
+  replacement. Physical map actions and assisted placement check that policy
+  separately from their required guest evidence.
+- The [explicit stereo capture evidence](evidence/qemu-stereo-capture-2026-11-18/README.md)
+  records nine native cases on macOS and nine on Linux, including paired
+  asymmetric tones, hot/cold futures and malformed core4 refusal. General
+  audio fidelity and real-game composition remain separate obligations.
+- Original [Ultimate Doom](evidence/qemu-doom-stereo-2026-11-18/README.md),
+  [TNT and Plutonia](evidence/qemu-final-doom-stereo-2026-11-18/README.md)
+  now have paired installed-DOSBox/QEMU boot and firing observations, plus exact
+  QEMU hot/cold 600 ms machine/audio futures. Their frozen producer still has
+  the separately reproduced single-cycle stereo length bug. These bounded
+  game receipts do not qualify audio fidelity or the full real-game campaign.
+- The existing paired Tic-Tac-Toe file now covers full rounds, recovery/replay,
+  reset and guest exit. Original Five Dice and Snake add source-assisted
+  complete-game/RNG and keyboard/growth/clock/exit witnesses. Actual
+  QEMM/DESQview, protected real-game media/input,
+  Windows and clean installed fallback campaigns still require their declared
+  evidence. Authored task schedulers and parser tests cannot substitute for
+  vendor execution.
+
+Run the affected existing test groups first, implement each blocked primitive
+with an independent guest oracle, then run its compound consumers and the seven
+campaigns. Reuse a fresh receipt across surfaces only when its assertions cover
+each contract. Do not promote a row from a method count, a historical receipt or
+an aggregate passing-test total.
 
 ## What exists at the starting revision
 
@@ -36,6 +122,17 @@ process. The authored witnesses compare CPU, RAM and guest-written sectors,
 reopen the project, and check stale memory plan/rule refusal. Source-bound DOS
 process restore, instrumented profiles, state forks and history consumers
 remain unqualified; the checkpoint rows are partial.
+
+The separate native-only [owned-machine recovery contract](DOS_OWNED_MACHINE_CHECKPOINTS.md)
+now has [bounded original-Doom hot/cross-host/exit evidence](evidence/qemu-owned-machine-recovery-2026-11-14/README.md).
+It deliberately retires source authority and does not advance the stronger
+source-bound checkpoint/history rows or the default/removal gates.
+The opt-in `rebind_protected_source=True` load option performs a fresh stopped
+LE admission after machine recovery. It never restores the old handle or MZ
+allocation authority. The separate
+[LE checkpoint and stopped-capture history](DOS_LE_SOURCE_CHECKPOINTS.md) now
+persists and revalidates that LE relation. Ordinary MZ histories, trials/undo and
+the default/removal gates retain their distinct qualification requirements.
 
 The trace slice adds source-bound stopped observations and `trace-until` to
 the original COM/MZ process adapter, plus persistent event-search integration.
@@ -151,9 +248,13 @@ requires explicit suffix cancellation and release. No movement is requested;
 prior accumulators, external button state, disabled/remote mode and FIFO
 capacity remain unnormalized. Callback/sync evidence does not establish device
 acceptance, guest consumption or cursor position. This narrowly extends the
-physical `input.mouse.button` route; pixel `input.mouse.click`, `debug-click`
-and `debug-click-frame` remain open. General `timed_input`, `absolute_mouse`,
-`guest_time_control` and `completed_guest_frames` remain false.
+physical `input.mouse.button` route. Separately, `input.mouse.click`,
+`debug-click` and `debug-click-frame` have an opt-in `delivery=observed-int33`
+path for retained source-raster coordinates, verified target motion and
+observed press/hold/release. These routes remain partial: other DOS drivers,
+modes and legacy behavior are unqualified. General `timed_input`,
+`absolute_mouse`, `guest_time_control` and `completed_guest_frames` remain
+false.
 
 Virtual-profile COM/MZ source traces now retain stable stopped clock brackets
 under `source_trace_clock`. A `virtual-time-range` predicate binds the exact run,
@@ -171,17 +272,17 @@ DOSBox as a Linux process inside QEMU and forwards the DOSBox protocol. Its
 `dos-cpu` context and outer `machine` context are different CPUs. Passing its
 tests does not establish native DOS-on-QEMU compatibility.
 
-The audited DOSBox surface comprises **35 backend RPC methods** and **83
+The audited DOSBox surface comprises **37 backend RPC methods** and **85
 public debugger route names** resolving on `DebugSession`. Two of those public
 routes intentionally refuse direct DOS writes. Counting names alone is
 insufficient: inherited methods can still reject the selected backend, and
 apparently similar operations can have different timing, state or address
 semantics.
 
-Together with the nine non-method surfaces, **all 127 default-switch
-qualification rows remain open**. The new QEMU-only routes below do not change
-that frozen DOSBox inventory or promote a compatibility campaign. DOSBox remains
-the default and both DOSBox selectors remain available.
+Together with the twenty-three extra surfaces, **all 145 default-switch
+qualification rows remain open**. New native prerequisites do not promote
+their legacy consumers or a compatibility campaign. DOSBox remains the default
+and both DOSBox selectors remain available.
 
 The ninth optional native extension adds `renderer_probe` through
 `display_probe(points, *, window=None, update_id=None, timeout_ms=1000)`, JSON
@@ -195,11 +296,13 @@ before earlier effects and resolved values validate again. One intersected host
 deadline covers I/O and persistence. Invalid native evidence or failed/late
 persistence closes with available evidence and no retry.
 
-This adds a sparse renderer observation prerequisite. `video.probe` and
-`debug-frame-probe` remain pending: their legacy mode/frame/state identities are
-not supplied by a renderer update. Coordinate clicks, INT33 mapping, application
-readiness and completed guest frames remain separate. Full pixel hashes still
-come from `capture_display()`. All 127 promotion qualifications remain open.
+This adds a sparse renderer observation prerequisite. `debug-frame-probe` also
+has a partial retained-source-raster route through the QEMU frame contract,
+which supplies session/mode/frame identity for RGB samples; `video.probe` and
+its broader legacy mode/frame/state contract remain open. Coordinate clicks,
+INT33 mapping beyond the opt-in observed path, application readiness and
+completed guest frames remain separate. Full pixel hashes still come from
+`capture_display()`. All 145 promotion qualifications remain open.
 
 The bounded [public DESQview raw-checkpoint witness](DOS_QEMU_HANDOFF.md#public-desqview-checkpoints-and-fresh-physical-qualification-2026-11-14) now composes an attached automatic observer with standard raw save/load. Save suspends only its verified native control while paused; restore replaces the owner/epoch and requires fresh snapshot/certificate authority. Two original-guest endpoint pairs and eleven preservation cases passed locally. User/hook breakpoints, active raw layers, pending lifecycle stops and unreleased input still refuse. The original selected RAM window was unchanged before restore, so this is saved-window preservation; changed-RAM recovery has separate authored witnesses. Broader parity and default-switch gates remain open.
 
@@ -225,29 +328,33 @@ compound consumers.
 
 ## Complete backend RPC ledger
 
-The table covers the stable and layers patches. `layers.configure` requires
-the layers profile. Names were cross-checked against the DOS session/helper
-calls, patch dispatch conditions, and strings in the supplied DOSBox backend;
-that last check is not runtime qualification.
+The table covers the complete pinned stable and layers server sources.
+`layers.configure` requires the layers profile. The offline source census
+reconstructs both servers, validates their hashes and reconciles known-method
+declarations with exact dispatch and explicitly reviewed prefix fallbacks.
+Host consumer calls are checked separately. Neither census is runtime
+qualification.
 
 | RPC methods | Slice | Existing native seam and remaining distinction |
 | --- | --- | --- |
 | `agent.capabilities` | Core | Machine capability metadata exists; advertise only implemented, admitted operations and distinguish availability from qualification |
+| `debug.output.read` | Core | [Local diagnostic records](DOS_QEMU_CONTROL_CLIENT.md#stopped-diagnostics) use a per-VM ring of 1,024 rows with `out-N` cursors and expiry. `debug-diagnostics` separately pages process-log bytes. |
+| `debugger.execute_command` | Core | The stopped local client supports `HELP`, `CPU` and `PIC`, retains unparsed text and reports the observed GDT. Remote and parsed-register compatibility remain unqualified. |
 | `session.start` | DOS process | Native COM/MZ adapter now uses actual DOS EXEC, verifies PSP/MCB, ordered relocations and exact loader writes, then stops at entry; protected/V86 and full DOSBox launch parity remain unqualified |
-| `session.status`, `session.stop` | Core / DOS process | Machine status/cleanup exist; machine stop or process reaping is not selected DOS process termination |
-| `execution.continue`, `execution.pause`, `execution.step`, `execution.wait` | Core | QMP/GDB control exists; bounded machine run is not the DOS asynchronous-operation schema or guest-time run contract |
-| `execution.timing` | Clock, media and input | `clock_observe` separates machine icount, host time and opt-in API1 native virtual nanoseconds. `clock_advance` retains requested/fired/stopped times and earlier native stops; opt-in `clock_sync_*` preserves a fixed 1:1 host mapping and `retrace_wait` verifies one modeled transition. Legacy guest_ms and exact-cutoff parity remain unqualified |
-| `state.get_registers`, `state.set_register` | Core | GDB register inspection/guarded writes exist; expose CPU mode, segment bases, widths and selected-vCPU identity, without inventing DOS source coordinates |
-| `memory.read`, `memory.write` | Core / DOS process | Physical and selected-vCPU virtual memory plus guarded writes exist; DOS segmented/static addresses and task/allocation identity need separate admission |
-| `breakpoints.create`, `breakpoints.delete`, `breakpoints.list` | Core / Trace and events | QEMU TCG execution/data controls exist; preserve byte-free breakpoints, access kind, length, bounded count and cause/resume semantics |
+| `session.status`, `session.stop` | Core / DOS process | [Local status](DOS_QEMU_CONTROL_CLIENT.md) distinguishes process exit from stopped or closed VM state. [Scoped shutdown](QEMU_EXECUTION_RPC.md#stop-the-owned-dos-machine) closes the owned machine and preserves already observed exit evidence. Program-only termination remains open. |
+| `execution.continue`, `execution.pause`, `execution.step`, `execution.wait` | Core | [Local DOS process RPCs](QEMU_EXECUTION_RPC.md) support one continue/pause pair, bounded polling and one synchronous into/over stop. Counted steps remain a separate native API. Guest-time, full register and reply schemas remain open |
+| `execution.timing` | Clock, media and input | [Stopped client](DOS_QEMU_CONTROL_CLIENT.md#stopped-guest-time) reads virtual nanoseconds, epoch and whole milliseconds. `clock_advance` retains requested, fired and stopped times. Speed control, cycle settings and exact-cutoff parity remain open. |
+| `state.get_registers`, `state.set_register` | Core | [Register RPC](DOS_QEMU_REGISTER_RPC.md) with observed widths and controls in real mode and selected QEMM V86 or flat protected stops. The setter supports one full general register in unpaged real mode. |
+| `memory.read`, `memory.write` | Core / DOS process | [Stopped conventional RAM RPC](QEMU_MEMORY_RPC.md) supports segmented, linear and physical reads. Selected QEMM virtual reads verify 4 KiB translations and physical bytes. Protected stops refuse segmented reads. Guarded writes remain restricted to unpaged real mode. |
+| `breakpoints.create`, `breakpoints.delete`, `breakpoints.list` | Core / Trace and events | [Local persistent real-mode execution aliases](QEMU_DOS_BREAKPOINT_RPC.md) retain the requested address and process lifetime. One-shot and watchpoint RPCs remain open. |
 | `trace.start`, `trace.read`, `trace.stop` | Trace and events | Stopped-boundary machine/source traces exist; ordinary debug stops do not prove retirement, and no equivalent streaming before-fetch trace cursor is supplied |
-| `video.screenshot`, `video.probe` | Clock, media and input | Stopped QMP surface/CPU/clock bracket and PNG exist; they do not establish the DOSBox last-completed-frame, scanline, mode, guest-tick or revision contract |
+| `video.screenshot`, `video.probe` | Clock, media and input | [Retained source raster](QEMU_FRAME_CONTRACT.md#local-dos-client) with session, mode, frame, clock and revision identity. The stopped display capture is a separate operation. Sampling phase and application completion remain open. |
 | `input.keyboard.press`, `input.keyboard.type`, `input.keyboard.state` | Clock, media and input | State reports owned queue/leases and immediate or scheduled receipts. Optional virtual keyboard extensions arm one timed chord or 1..64 US-layout characters, retaining a delivered prefix and held leases on cancellation. Native BIOS/IRQ witnesses separately inspect selected consumption cases |
-| `input.keyboard.down`, `input.keyboard.up`, `input.keyboard.frame_edges` | Clock, media and input | Machine-owned make/break leases support immediate, explicit virtual-delay or generation-checked modeled-retrace scheduling; stale leases invalidate on close. A modeled callback phase does not qualify guest-frame edges, consumption or replay parity |
-| `input.mouse.move`, `input.mouse.click`, `input.mouse.button`, `input.mouse.state` | Clock, media and input | Relative PS/2 movement/button leases support immediate or scheduled dispatch. The button route also has an opt-in passive timed pair with separate syncs and explicit held-lease recovery. DOSBox INT33, pixel/range mapping, coordinate clicks and guest cursor state remain unqualified; IRQ12 packet evidence is a separate witness |
-| `frame.step` | Clock, media and input | Native frame boundary stop is required; instruction stepping or sleeping until a host refresh is not equivalent |
-| `state.save`, `state.load` | Checkpoints | Raw `MachineContext` advertises `save_states=False`; DOSBox `.sav` data cannot be interpreted as a QEMU VM checkpoint |
-| `layers.configure` | Layers and hooks | Raw `MachineContext` advertises `code_layers=False`; a RAM write or changed PC is not a fetch-only layer |
+| `input.keyboard.down`, `input.keyboard.up`, `input.keyboard.frame_edges` | Clock, media and input | [Stopped keyboard client](DOS_QEMU_CONTROL_CLIENT.md#paused-keyboard-edges) separates queued leases from hardware edges. Frame packets use the current owner, actual device capacity and keyboard journal. Wider consumption and replay behavior remain unqualified. |
+| `input.mouse.move`, `input.mouse.click`, `input.mouse.button`, `input.mouse.state` | Clock, media and input | [Stopped CuteMouse client](DOS_QEMU_CONTROL_CLIENT.md#stopped-mouse-state-motion-and-buttons) with mode 13h driver readback, small calibrated motion and owned buttons. Coordinate clicks use explicit observed delivery. Other drivers, modes, timing and broad movement remain open. |
+| `frame.step` | Clock, media and input | [Local source step](QEMU_FRAME_CONTRACT.md#local-dos-client) advances an active QEMU stream to one accepted raster or an earlier observed stop. Completed guest-frame equivalence remains open. |
+| `state.save`, `state.load` | Checkpoints | [Local full process and workspace checkpoints](DOS_QEMU_CONTROL_CLIENT.md#full-project-checkpoints) use a project artifact and a fresh session on load. Raw, owned-machine and LE checkpoints have separate authority. DOSBox-X `.sav` files require the explicit fallback. |
+| `layers.configure` | Layers and hooks | [Local source selection](CODE_LAYERS.md#select-a-qemu-dos-project-stack) checks session, generation, project definitions, original bytes and native readback. Task-private and direct backing controls remain separate. |
 
 The raw transport remains an owned, bounded channel. Its failure policy—close
 on uncertain dispatched I/O rather than replay—must survive the migration.
@@ -263,30 +370,30 @@ the observed allocation-chain intersection.
 
 ## Complete public debugger route ledger
 
-The following groups enumerate the 83 routes found by resolving the
+The following groups enumerate the 85 routes found by resolving the
 [`DebugWorkspace` router](../src/fdisbull/debugger.py) against `DebugSession`
 and all its mixins. Engine-only and machine-only routes are not counted as
 existing DOSBox capabilities. Backend selection, live ownership and
 `debug-stop` also require explicit integration checks even though launch/stop
 dispatch are outside this router dictionary.
 
-| Group | Public routes | Native transfer status at the baseline |
+| Group | Public routes | Inspected native availability; qualification remains open |
 | --- | --- | --- |
-| Core control and inspection | `debug-status`, `debug-registers`, `debug-breakpoint`, `debug-delete-breakpoint`, `debug-memory`, `debug-run`, `debug-contexts`, `debug-script` | Machine equivalents exist with different scope/signatures; the full legacy DOS script grammar and source mapping are pending |
+| Core control and inspection | `debug-status`, `debug-tracking`, `debug-registers`, `debug-breakpoint`, `debug-delete-breakpoint`, `debug-memory`, `debug-run`, `debug-step`, `debug-contexts`, `debug-script` | Machine equivalents exist with different scope/signatures; the full legacy DOS script grammar and source mapping are pending |
 | Explicit direct-write refusals | `debug-write-memory`, `debug-write-registers` | Legacy DOS deliberately refuses these routes; preserve that contract while native machine writes remain explicitly guarded |
 | Memory investigations and driver context | `debug-memory-snapshot`, `debug-memory-apply`, `debug-memory-rule-tick`, `debug-desqview-observe`, `debug-bind-runtime-memory`, `debug-runtime-memory`, `debug-write-runtime-memory` | Snapshot, one-shot edit/rule and report code has machine paths; live runtime bindings and source/task identity need qualification |
 | Periodic memory rules | `debug-memory-rule-run` | Partial explicit QEMU virtual-clock route with guarded native RAM views, owned overlays and hook-aware stops; ten bounded authored native cases and a 1,159-test bounded regression passed; broader parity remains unqualified |
-| Trace and predicates | `debug-trace`, `debug-trace-until` | Raw stopped-boundary traces; verified COM/MZ source traces, register/PC/region predicates and saved event searches. Virtual profile adds stopped clock brackets and run/epoch-bound time ranges. Initial real-mode module only; no queued input or overlay rebinding |
-| Waits and input | `debug-wait`, `debug-keyboard-press`, `debug-keyboard-type`, `debug-keyboard-state`, `debug-keyboard-down`, `debug-keyboard-up`, `debug-click`, `debug-click-frame` | Owned make/break/state routes and opt-in native timed chords/text have partial support; legacy waits, coordinate clicks, guest layout and frame contracts remain open |
-| Frames | `debug-screenshot`, `debug-frame-probe`, `debug-frame-advance`, `debug-frame-inputs` | Stored-surface screenshot exists; coherent probes, boundaries and physical frame input are pending |
-| Checkpoints and Anchor Stones | `debug-save-state`, `debug-load-state`, `debug-save-anchor-stone`, `debug-load-anchor-stone` | Pending native serializer, identity, disk and epoch contracts |
-| Layers, code and controls | `debug-layer-stack`, `debug-layer-enable`, `debug-layer-patch`, `debug-code`, `debug-capture-code`, `debug-branch`, `debug-cave`, `debug-hook`, `debug-hooks`, `debug-delete-hook`, `debug-controls`, `debug-screenshot-hooks` | Pending fetch-view and hook adapter; screenshots with preparation hooks also depend on this slice |
-| Reproducible trials | `debug-save-experiment`, `debug-restore-experiment`, `debug-compare-experiment` | Pending native state/control qualification; incomplete or misaligned observations cannot prove equality |
-| Checkpoint rewind | `debug-rewind-start`, `debug-rewind-status`, `debug-rewind-record`, `debug-rewind` | Explicitly DOSBox-only at the baseline |
-| CPU/RAM deltas | `debug-delta-start`, `debug-delta-status`, `debug-delta-record`, `debug-delta-rewind`, `debug-delta-recover` | Pending native adapter; selected-state undo must retain its partial-restoration/frozen-state distinction |
-| Frame history | `debug-timeline-start`, `debug-timeline-status`, `debug-timeline-advance`, `debug-timeline-rewind`, `debug-timeline-stop`, `debug-timeline-pin`, `debug-timeline-image` | Pending full checkpoint/frame/input composition and restored key ownership |
+| Trace and predicates | `debug-trace`, `debug-trace-until` | Raw stopped-boundary traces; verified COM/MZ or explicitly bound embedded-LE source, register/PC/region predicates and saved event searches. Virtual profile adds stopped clock brackets and run/epoch-bound time ranges. LE code relation supplies no allocation/task authority; streaming and general action causality remain open |
+| Waits and input | `debug-wait`, `debug-keyboard-press`, `debug-keyboard-type`, `debug-keyboard-state`, `debug-keyboard-down`, `debug-keyboard-up`, `debug-click`, `debug-click-frame` | Owned make/break/state routes and opt-in native timed chords/text have partial support; coordinate clicks have a guarded observed-INT33 profile. Legacy waits, other drivers/modes and guest layout remain open |
+| Frames | `debug-screenshot`, `debug-frame-probe`, `debug-frame-advance`, `debug-frame-inputs` | Stored surfaces, renderer publication advancement, owned frame-key edges and retained-source RGB probes exist. Legacy raw RGBA and completed-guest-frame equivalence remain open |
+| Checkpoints and Anchor Stones | `debug-save-state`, `debug-load-state`, `debug-save-anchor-stone`, `debug-load-anchor-stone` | Native serializers, admitted source/disk/control identity and fresh-process restore exist. Raw, COM/MZ, owned-machine and LE authority remain separate; broader device/workload qualification is open |
+| Layers, code and controls | `debug-layer-stack`, `debug-layer-enable`, `debug-layer-patch`, `debug-code`, `debug-capture-code`, `debug-branch`, `debug-cave`, `debug-hook`, `debug-hooks`, `debug-delete-hook`, `debug-controls`, `debug-screenshot-hooks` | Bounded RAM/fetch/source layers, code views, hooks and experiment control receipts exist. Screenshot hooks admit a bounded stopped-surface preparation profile; fresh-frame and execution preparation, source/task/mapping and capture composition need qualification |
+| Reproducible trials | `debug-save-experiment`, `debug-restore-experiment`, `debug-compare-experiment` | Bounded full-checkpoint baseline/candidate trials and final recovery exist. Incomplete/misaligned observations cannot prove equality; file/media/workload composition remains open |
+| Checkpoint rewind | `debug-rewind-start`, `debug-rewind-status`, `debug-rewind-record`, `debug-rewind` | Native bounded checkpoint histories, branches and cold restore exist; separate stopped LE capture history does not broaden ordinary MZ authority |
+| CPU/RAM deltas | `debug-delta-start`, `debug-delta-status`, `debug-delta-record`, `debug-delta-rewind`, `debug-delta-recover` | Native selected projections, guarded inverse, frozen partial-state boundary and full recovery exist. Hidden CPU/device rollback and continued execution from a partial inverse are not claimed |
+| Frame history | `debug-timeline-start`, `debug-timeline-status`, `debug-timeline-advance`, `debug-timeline-rewind`, `debug-timeline-stop`, `debug-timeline-pin`, `debug-timeline-image` | Bounded checkpoint/PNG renderer DAGs, full or lossless delta retention, branches, pin reconstruction and fresh held-key ownership exist. Completed guest frames and broader file-aware composition remain open |
 | Scenes | `debug-scene-check`, `debug-scene-assert`, `debug-scene-click`, `debug-scene-act`, `debug-scene-wait`, `debug-scene-navigation` | Reusable host algorithms, pending native frame/input dependencies |
-| Macros, movement and proofs | `debug-macro`, `debug-move`, `debug-proof-check` | Reusable host algorithms, pending source/control/budget adapter and observed native effects |
+| Macros, movement and proofs | `debug-macro`, `debug-move`, `debug-proof-check` | Bounded macro route is implemented with native ownership and one total deadline. Bounded model proofs and witnessed held-key movement are implemented; richer postconditions remain pending |
 | Higher workflows and policy | `debug-workflow-observe`, `debug-workflow-act`, `debug-text-observe`, `debug-text-act`, `debug-assisted-travel`, `debug-spatial-policy`, `debug-spatial-action` | Pending coherent lower-level composition; preserve physical/assisted/story/fair-play distinctions |
 
 The QEMU-only scheduling routes are `debug-input-schedule` and
@@ -295,13 +402,14 @@ The QEMU-only scheduling routes are `debug-input-schedule` and
 `input_schedule_observe()` and `input_cancel_pending()`. Saved scripts use
 `input-schedule`, `input-schedule-observe` and `input-cancel-pending`, with the
 same capability admission and one shared host deadline. They are additional
-native surfaces, not new names in the 83-route legacy DOSBox qualification set.
+native surfaces, not new names in the 85-route legacy DOSBox qualification set.
 
 `debug-mouse-button-click` is also QEMU-only. It routes directly to
 `mouse_button_click`, with script operation `mouse.button-click`; it adds no
 `GuestMouse` facade or legacy `DebugSession` stub. It does not replace the
 coordinate/frame behavior of `debug-click` or `debug-click-frame`, and it adds
-no row to the frozen 127-surface promotion inventory.
+no row to the legacy RPC/public-route set. The complete current inventory has
+145 required surfaces, including its explicit workspace additions.
 
 ### Surfaces a method count does not cover
 
@@ -327,11 +435,12 @@ no row to the frozen 127-surface promotion inventory.
 - BIOS, disks, graphics, sound, interrupts, EMS/XMS/A20/paging, QEMM and DESQview
   are compatibility obligations beyond the JSON protocol. A bare-metal fixture
   does not prove an actual DOS driver, scheduler or game works.
-- UDL/UIL region selection, pending Python services, selective joins and
-  original/replacement effect ownership are planned additions. The separate
-  hostcall/layer experiments do not qualify a production backend. Their own
-  completion, cancellation, duplicate-notification and restore-epoch contracts
-  need independent witnesses.
+- [Cooperative block services](QEMU_DOS_BLOCK_SERVICES.md) cover region
+  priority, masks, a single typed COM request, original or UIL selection,
+  pending CP437 text preparation and selective joins. The guest retains
+  effect ownership. Review completion, cancellation, duplicate notification
+  and restored epochs independently. Wider effects and transparent region
+  replacement remain open.
 
 The tenth optional extension adds `vga_configuration` and the stopped
 `vga_configuration_observe` / `debug-vga-configuration` / `vga-configuration`
@@ -346,7 +455,7 @@ configuration vector. See the [configuration contract](DOS_QEMU_MIGRATION.md#obs
 This separate QEMU observation adds no row to the frozen DOSBox promotion
 inventory. A publication stamp does not prove raster coherence, guest frame
 completion, BIOS mode identity, INT33 mapping or scene readiness. Native reset,
-overflow and restore invalidation do not supply checkpoint parity. All 127
+overflow and restore invalidation do not supply checkpoint parity. All 145
 promotion qualifications remain open and DOSBox remains the default.
 
 The eleventh optional [display-motion extension](../native/qemu-display-motion/README.md)
@@ -365,7 +474,7 @@ or verified driver calibration. Count values fit −127..127, with no rounding o
 splitting; packet acceptance still remains unknown. An authored guest separates
 packet receipt, application pointer commit and drawing, including a deliberately
 wrong scale. Actual pixel travel, pointer position, raster freshness and arbitrary
-INT33 behavior remain unqualified. This adds no promotion row; all 127 remain open.
+INT33 behavior remain unqualified. This adds no promotion row; all 145 remain open.
 See the [mapped motion contract](DOS_QEMU_MIGRATION.md#move-with-a-declared-image-to-relative-scale).
 
 ## Regression witnesses and promotion gates
@@ -379,7 +488,7 @@ automatically start hosted CI.
 | --- | --- |
 | Machine control, memory, capture, restart and source isolation | `tests/test_qemu_machine.py`, `tests/test_debugger.py`, `tests/test_debug_semantics.py` |
 | DOS entry and process lifecycle | `tests/test_dos_com.py`, `tests/test_dos_launch.py`, `tests/test_dos_guest_exit.py` |
-| Paired original COM game witness | `tests/test_qemu_dos_game_parity_native.py` (Tic-Tac-Toe startup and one physical key, matching loaded COM bytes) |
+| Paired original game witnesses | `tests/test_qemu_dos_game_parity_native.py` (Tic-Tac-Toe full round/recovery/replay/reset/exit), `tests/test_qemu_dos_workloads_native.py` (source-assisted original Five Dice and Snake); these assetless fixtures do not qualify mouse, protected-game or full-raster behavior |
 | Mode, mapping, QEMM/DESQview and searched RAM | `tests/test_dos_memory.py`, `tests/test_qemm_runtime.py`, `tests/test_desqview_runtime.py`, `tests/test_desqview_memory_native.py`, `tests/test_memory_search_runtime.py`, `tests/test_memory_rules.py` |
 | Traces and event predicates | `tests/test_execution_trace.py`, `tests/test_execution_event_native.py`, `tests/test_protected_mode_trace.py` |
 | Guest time, completed frames and input | `tests/test_debug_wait.py`, `tests/test_keyboard.py`, `tests/test_frame_capture_native.py`, `tests/test_frame_coherence.py`, `tests/test_screenshot_codecs.py`, `tests/test_protected_runtime_native.py` |
@@ -419,17 +528,77 @@ not replaying an uncertain mutation or loading an incompatible checkpoint.
 
 ## Preventing inventory drift
 
-The coverage check should derive public routes from the router and
-`DebugSession` inheritance, including methods that explicitly refuse. Derive
-raw RPC names from literal `.call(...)` first arguments in the session/mixin
-and helper modules; expand literal `_keyboard_call(...)` operations; add
-`method == "..."` dispatch names from added/context lines of the stable and
-layers patches. Ignore deleted lines, trailing-dot dispatch prefixes and
-filenames such as `agent.env`.
+The coverage check derives public routes from the router and `DebugSession`
+inheritance, including methods that explicitly refuse. Raw native names come
+from the **complete reconstructed server**, not patch hunks:
 
-At this baseline that extraction produces exactly the 35 RPC names above and
-83 public routes. Require set equality with the ledger, unique entries,
-recognized slices/statuses and existing test paths. New or removed surfaces
-must update the inventory deliberately. Keep implementation status separate
-from qualification receipts: a referenced test path, advertised capability or
-importable method is not evidence that the native replacement passed.
+```sh
+python scripts/dosbox_rpc_census.py
+```
+
+The [160 KB pinned upstream member](../experimental/dosbox-x/census/README.md)
+makes exact in-memory stable/layers reconstruction possible in ordinary offline
+tests. Baseline/member, patch and resulting-source identities must all match.
+The helper reconciles the complete known-method filter with every dispatch
+use, rejects unknown syntax and requires explicit statement evidence for the
+existing `input.mouse.state` prefix fallback. It accepts no new method merely
+because its namespace resembles an old one.
+
+The host literal scan covers session/mixin helpers and
+`runtime_source_matching`, expands literal `_keyboard_call` operations and
+accepts all syntactically valid RPC namespaces. In particular,
+`runtime_source_matching._descriptors` calls `debugger.execute_command` with
+`CPU` on DOSBox-X. Its QEMU path reads the same table directly from a
+stopped observation. The paired diagnostic client checks both paths against
+the authored descriptor layout. This covers a single protected-mode fixture.
+
+There are 36 stable / 37 layer-profile RPC names and 85 legacy public routes.
+The earlier 35-row RPC ledger missed unchanged upstream `debug.output.read`
+and `debugger.execute_command` because neither name occurs in a supplied patch
+hunk. Both are explicit unqualified obligations. With `debug-tracking` and `debug-step`, the current gate covers **145 surfaces plus seven campaigns**. The diagnostics are read-only and
+restricted; no arbitrary monitor-command passthrough is added.
+
+Tests require exact ledger equality, unique entries, complete work-plan
+partitioning, recognized slices and existing witnesses. They also reject
+missing/extra declarations or dispatch, missing fallback code and source/hash
+drift. A native patch/manifest update is checked automatically against the
+same pinned baseline, without rewriting a generated census list. New or
+removed surfaces require deliberate inventory changes. Referenced tests,
+advertised capabilities and importable methods never qualify native parity.
+
+### 2026-11-16: scoped digital SB16 audio
+
+The optional [SB16 extension](../native/qemu-sb16-checkpoint/README.md) adds
+U8 mono/stereo guest voices with retained 32 kHz mono U8 PCM and passive
+DSP/DMA/IRQ/timer/mixer checkpoint restoration. The
+[dated receipt](evidence/qemu-sb16-checkpoint-2026-11-16/README.md) gives the
+authored, application and preservation gates separately. This is an explicit
+profile and exact native-build contract. OPL/FM/music, ideal amplitude and
+paired DOSBox-X audio remain unqualified. The backend default and retirement
+gates do not change.
+
+### 2026-11-16: corrected bounded history-root CPU continuation
+
+The [timing fix](evidence/qemu-history-cpu-timing-2026-11-16/README.md) pins the
+virtual profile's RTC to VM time and moves selected SB16 DMA service off the
+host idle loop. The actual Doom explicit/root continuations now match full
+exposed CPU as well as PCM/chunks, device, image and clock/count across hot and
+separate-process recovery. This resolves the observed endpoint discrepancy
+for the qualified tuple. It does not enable general deterministic replay,
+complete a whole migration milestone or change the default/removal gates.
+
+## 2026-11-16 OPL2 qualification update
+
+The distinct `sb16-opl` profile provides bounded combined FM music and digital
+effects persistence on its exact native/tool tuple. It retains OPL operator,
+envelope/LFO/noise/register and wrapper state plus two named audio voices and
+callback order. Original Doom passes six hot/cold selections and all four full
+CPU/media continuations through explicit and history-root checkpoints.
+[Detailed gates](evidence/qemu-opl-checkpoint-2026-11-16/README.md) keep signal,
+persistence, native preservation and broader compatibility evidence separate.
+
+FM/OPL2 is no longer wholly untested, but this does not close general device
+parity: OPL3, MIDI, hardware-timed AdLib timers, analog waveform fidelity, paired
+DOSBox-X comparison, broad mixed-device stress and portable delivery remain
+unqualified. Existing trials, histories, layers, hooks and IRQ contracts retain
+their prior scope. DOSBox-X remains the default and is retained. No CI.

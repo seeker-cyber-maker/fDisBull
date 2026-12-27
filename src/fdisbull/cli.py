@@ -82,9 +82,12 @@ AGENT_SKILLS = {
 }
 
 METHODS = {
-    "debug-step": "Step native or engine instructions using the selected backend. DOSBox-X and Rust-DOS accept mode into or a single over for qualified cases; run,[count,timeout_ms,mode]",
-    "debug-spectator": "Read or enable the owned watch-only Windows spectator viewer; run,[enabled]",
-    "debug-spectator-frame": "Capture one native paused Windows frame for the watch-only viewer; run",
+    "debug-step": "Step into or qualified single over. QEMU counts observed stops. run,[count,mode,timeout_ms]",
+    "debug-spectator": "Watch Windows or paused QEMU DOS. Keep viewer_url private. run,[enabled,preview,timeout_ms]",
+    "debug-spectator-frame": "Refresh the Windows viewer or the explicitly enabled stopped QEMU DOS viewer. run,[timeout_ms]",
+    "debug-agi-scene-observe": "Read coherent stopped AGI actor state and native observation journal; run,[timeout_ms]",
+    "debug-agi-reply": "Answer a pending AGI request. run,ticket,accepted,[text,number,snapshot_hex,guest_save_artifact,timeout_ms] (requires agi_host_replies)",
+    "debug-agi-capture-guest-save": "Capture a pending AGI guest save into a private project artifact without answering; run,ticket,[name,timeout_ms] (requires agi_guest_saves)",
     "debug-engine-state": "Read paused engine VM state with its own address context; run",
     "debug-write-engine-state": "Apply a checked engine state edit; run,kind,index,value,[expected,width,signed,endian]",
     "debug-read-variable": "Read a typed engine variable at a byte offset; run,offset,[width,signed,endian]",
@@ -144,17 +147,17 @@ METHODS = {
     "debug-spatial-route": "Plan a bounded cardinal route through known clear cells; revision,start,goal,[conditions,maxnodes,version]",
     "debug-spatial-overlay": "Export a stored game-unit map as PNG; revision,output,[conditions,version]",
     "debug-spatial-policy": "Inspect or select physical, assisted or story policy; run,[mode,fair_play]",
-    "debug-spatial-action": "Run an original input under a qualified spatial policy; run,map_revision,definition,[room_field,conditions,zone,actor_recipe,travel_plan,timeout_ms]",
+    "debug-spatial-action": "Apply spatial policy. QEMU needs physical scene-3 input. run,map_revision,definition,[room_field,conditions,zone,actor_recipe,travel_plan,timeout_ms]",
     "debug-save-workflow": "Save a resource-bound partial workflow; name,definition,resource_root,[parent,version,author]",
     "debug-workflow-info": "Read an immutable workflow revision; workflow,[version]",
     "debug-workflow-receipts": "Read persisted workflow attempts and outcomes; workflow,[version]",
     "debug-save-text-projection": "Save a public projection over a pinned workflow; name,definition,[parent,version]",
     "debug-text-projection-info": "Read a projection revision for authoring; name,[version]",
-    "debug-workflow-observe": "Inspect qualified coverage and fresh action conditions; run,workflow,resource_root,[action,research_context]",
-    "debug-workflow-act": "Dispatch a qualified scene action; run,workflow,action,resource_root,[timeout_ms]",
-    "debug-text-observe": "Read the public text view without guest execution; run,projection,resource_root",
-    "debug-text-act": "Dispatch a resolved public command; run,projection,request,resource_root",
-    "debug-assisted-travel": "Apply qualified travel assistance and observe the original engine; run,plan,[timeout_ms]",
+    "debug-workflow-observe": "Check workflow readiness and any cursor plan. run,workflow,resource_root,[action,research_context,position_cursor]",
+    "debug-workflow-act": "Request scene action. QEMU allows scene-1 click or scene-3 key. run,workflow,action,resource_root,[timeout_ms,position_cursor]",
+    "debug-text-observe": "Read a stopped projection. Opt into motion again on act. run,projection,resource_root,[position_cursor]",
+    "debug-text-act": "Send a projected click or key. run,projection,request,resource_root,[position_cursor]",
+    "debug-assisted-travel": "Apply qualified travel assistance and observe the original engine; run,plan,[timeout_ms]. QEMU supports one witnessed within-room field edit",
     "proof-check": "Check a bounded explicit bitvector model and persist assumptions/result; spec,[version,timeout_ms,author,evidence]",
     "proofs": "List source/version-bound proof results; [version]",
     "proof-info": "Read and authenticate a persisted bounded proof; proof,[version]",
@@ -164,7 +167,7 @@ METHODS = {
     "debug-export-macros": "Return a metadata-only portable vocabulary envelope; macro_set,[version]",
     "debug-import-macros": "Import a matching source/version vocabulary envelope; envelope,[version,author]",
     "debug-macro": "Expand and execute a selected typed input macro; run,macro_set,name,[args,timeout_ms,allowed_authorities]",
-    "debug-move": "Observe a bounded route with explicit controls, destination, progress and stop contracts; run,macro_set,start,stop,observations,until,progress,settle,[guest_ms,timeout_ms,slice_ms,cleanup_guest_ms,max_polls,context,scene,spatial_map,map_conditions,room_field,position,target,target_tolerance,boundary_tolerance]",
+    "debug-move": "Track route progress. run,macro_set,start,stop,observations,until,progress,settle,[guest_ms,timeout_ms,slice_ms,cleanup_guest_ms,max_polls,context,scene,spatial_map,map_conditions,room_field,position,target,target_tolerance,boundary_tolerance]",
     "debug-bind-runtime-memory": "Qualify explicit runtime RAM with a source witness and address context; run,name,address,length,expected_hex,provenance,[mask_hex,space]",
     "debug-runtime-memory": "Read a qualified runtime view; run,binding,[offset,length]",
     "debug-write-runtime-memory": "Guard and verify a live RAM edit without save/load; run,binding,data_hex,expected_hex,[offset]",
@@ -173,7 +176,7 @@ METHODS = {
     "debug-keyboard-up": "Consume an owned lease and queue physical break; run,lease",
     "debug-scene-navigation": "Check an actor footprint in explicit game-space geometry; run,scene,point,[footprint]",
     "agent-skill": "Discover or read bundled skills; [skill,list,index,reference]; no project required",
-    "debug-save-scene": "Save a versioned scene manifest with persistent objects and screenshot evidence; name,definition,[parent,version,author]",
+    "debug-save-scene": "Save a frame-backed scene-1 manifest or explicit scene-2 runtime-memory profile; name,definition,[parent,version,author]",
     "debug-scenes": "List current scene revisions; [version]",
     "debug-scene-info": "Read a scene manifest, evidence and persistent object identities; scene,[version]",
     "debug-scene-domain-audit": "Audit stored object extents and expected margins; scene,[version,max_checks]",
@@ -182,30 +185,32 @@ METHODS = {
     "debug-export-scenes": "Export compatible scene definitions and clean PNG evidence only; scenes,output,[version]",
     "debug-import-scenes": "Atomically import a portable scene bundle with new local IDs; bundle,[version]",
     "debug-scene-observations": "Read persisted checks, collisions and diagnostic captures; [revision,run,limit]",
-    "debug-frame-probe": "Read up to 4096 RGB pixels from one paused display. On DOS, cell_grid=[columns,rows] samples cell centers and adds raw pixel coordinates and six high bits per RGB channel. With a known 320x200 linear VGA layout, mode13h=true adds current A000 bytes independently of the frame; run,points,[cell_grid,mode13h]",
+    "debug-frame-probe": "Read up to 4096 stopped RGB pixels or DOS cells. mode13h adds raw VGA bytes. run,points,[cell_grid,mode13h]",
     "debug-scene-check": "Check scene identity and optional object availability; run,scene,[object,compact]",
     "debug-scene-assert": "Assert current scene/object or save a diagnostic snapshot; run,scene,[object,compact]",
-    "debug-scene-click": "Perform checked real input and verify its bounded outcome; run,scene,object,[handle_popups,timeout_ms,slice_ms,compact]",
-    "debug-scene-act": "Perform a named guest mouse/keyboard action and verify its outcome; run,scene,object,[handle_popups,timeout_ms,slice_ms,compact]",
+    "debug-scene-click": "Click and verify. QEMU needs observed-int33 and frame identity. run,scene,object,[handle_popups,timeout_ms,slice_ms,compact]",
+    "debug-scene-act": "Perform and verify a scene action. run,scene,object,[handle_popups,timeout_ms,slice_ms,compact,guest_ms]",
     "debug-scene-wait": "Wait on authored scene/object conditions with explicit budgets; run,scene,[object,guest_ms,timeout_ms,slice_ms,compact]",
     "capture-signature": "Capture a named closed stored function for cross-project reuse; address,name,[version,cs,author,max_instructions]",
     "import-signatures": "Atomically import an explicit signature catalog; catalog,[version]",
     "export-signatures": "Export registered project identities as a reusable JSON catalog; [version]",
     "omf-catalog": "Extract fixup-free DOS16 public routines from an OMF library; path,[abi]",
     "dos-services": "List DOS/BIOS/audio contracts or describe a vector with pre-call registers",
-    "debug-wait": "Poll explicit observations with separate guest/host budgets; run,observations,until,guest_ms,[slice_ms,timeout_ms,fast_forward,max_polls,timeout_screenshot]",
+    "debug-wait": "Poll guest and host budgets. run,observations,until,guest_ms,[slice_ms,timeout_ms,fast_forward,max_polls,timeout_screenshot]",
     "debug-trace-view": "Compare stored trace instruction bytes/context against a temporal interpretation; artifact,version",
-    "debug-compare-runtime-code": "Compare captured PE64 temporal regions with unchanged trace evidence; baseline_version,layer_version,baseline_trace,layer_trace,contract,[correspondence,baseline_memory,layer_memory,timeout_ms]",
+    "debug-compare-runtime-code": "Compare PE64 snapshots under fixed traces. baseline_version,layer_version,baseline_trace,layer_trace,contract,[correspondence,baseline_memory,layer_memory,timeout_ms]",
     "debug-compare-runtime-functions": "Recover complete returning PE64 path families; baseline_version,layer_version,baseline_paths,layer_paths,contract,[timeout_ms,execution_mode]",
-    "debug-compare-runtime-modules": "Recover PE entry through observed ExitProcess under imported-call contracts; baseline_version,layer_version,baseline_paths,layer_paths,contract,[timeout_ms]",
-    "debug-recover-loader-module": "Compose proved DLL callbacks, actual Wine APIs and optional captured loader dispatch under explicit remaining environment contracts; dll_project,evidence,environment_contract,[loader_source,timeout_ms]",
-    "debug-import-call": "Observe one supported PE64 import CALL; optional Set/GetLastError implementation proof; run,[name,memory_ranges,code_ranges,timeout_ms,trace_implementation]",
+    "debug-compare-runtime-modules": "Recover PE entry through observed ExitProcess. baseline_version,layer_version,baseline_paths,layer_paths,contract,[timeout_ms]",
+    "debug-recover-loader-module": "Combine DLL callbacks, Wine APIs and optional loader dispatch. dll_project,evidence,environment_contract,[loader_source,timeout_ms]",
+    "debug-import-call": "Observe PE64 import CALL. run,[name,memory_ranges,code_ranges,timeout_ms,trace_implementation]",
     "debug-loader-control": "Select stops before continuing PE64 DLL-load events in process-create mode; run,stop_on_load",
     "debug-loader-events": "Read bounded native loader history with explicit retention gaps; run,[after,limit]",
     "debug-thread-info": "Observe selected-thread debug-event TEB; hidden GS-base register remains unobserved; run",
     "debug-capture-module-entry": "Capture original PE data/IAT at actual post-loader entry; run,data_ranges,[name]",
-    "doctor": "Run disposable authored debugger acceptance. backend,executable,[kernel,initramfs,output,boot_timeout_ms,qemu_transport,qemu_firmware,native_extensions]",
+    "doctor": "Check a disposable guest. backend,executable,[kernel,initramfs,output,boot_timeout_ms,qemu_transport,qemu_firmware,native_extensions,freedos_runtime,dos_mcopy,qemu_checkpoint_tool]",
     "preflight": "Report installation capability readiness without execution; expectations",
+    "debug-analyze-le-tracking-trace": "Replay a stored paged LE tracking trace offline; artifact",
+    "debug-analyze-le-code": "Revalidate a stored protected-mode LE instruction, selector and fixups offline; artifact",
     "debug-promote-code": "Analyze a qualified runtime code capture as a preserved temporal child; artifact,[label,max_instructions,defer]",
     "runtime-version-info": "Inspect temporal capture/edit provenance for a byte version; [version]",
     "debug-controls": "Inspect owned breakpoint/watch/hook definitions and layer controls for experiment capture; run",
@@ -213,7 +218,7 @@ METHODS = {
     "debug-experiments": "List immutable saved experiments; [version]",
     "debug-experiment-info": "Inspect a saved experiment and verify its identities offline; artifact",
     "debug-restore-experiment": "Restore native state, layers, breakpoints, watches and hook hit counts; run,experiment",
-    "debug-compare-experiment": "Compare a bounded script from the same full checkpoint with a candidate layer stack; native DOS/CHIP-8 require final full baseline recovery; run,experiment,layers,[timeout_ms]",
+    "debug-compare-experiment": "Compare a candidate layer stack from a full checkpoint. run,experiment,layers,[timeout_ms]",
     "debug-contexts": "List explicit DOS/process and outer-machine execution contexts; run",
     "debug-chip8-seed-rng": "Seed the stopped native CHIP-8 RNG without executing CPU instructions; run,seed",
     "debug-chip8-environment": "Observe stopped CHIP-8 pixels, keypad and 60 Hz timer state; run",
@@ -221,40 +226,51 @@ METHODS = {
     "debug-chip8-tick": "Apply explicit stopped CHIP-8 timer ticks without advancing CPU or virtual time; run,ticks",
     "debug-pause": "Request a pause in a supported execution context; run,[context,timeout_ms]",
     "debug-resume": "Resume a supported execution context with its declared budgets; run,[context,timeout_ms,guest_ms,max_instructions]",
-    "debug-launch": "Launch a project-bound DOS, Windows, machine, Rust-DOS or experimental ScummVM backend. executable,[game_dir,version,backend,guest_profile,loader_mode,qemu_transport,qemu_firmware,qemu_clock,qemu_audio,qemu_retrace,qemu_checkpoint_tool,dos_boot_image,dos_mcopy,dos_startup_batch,dos_arguments,freedos_runtime,dos_directory,dos_file_mode,dos_generation,deterministic,real_mode,native_extensions,arguments,guest_dir,game_id,language,platform,kernel,initramfs,files,boot_timeout_ms,state,remote_server,window,dot_mode,memory_mib,spatial_mode,fair_play]",
+    "debug-launch": "Launch a project session. executable,[game_dir,version,backend,guest_profile,loader_mode,qemu_transport,qemu_firmware,qemu_clock,qemu_audio,qemu_retrace,qemu_checkpoint_tool,qemu_disk_read_profile,qemu_key_repeat_profile,qemu_video_source_profile,agi_runtime_package,dos_boot_image,dos_mcopy,dos_startup_batch,dos_arguments,freedos_runtime,dos_directory,dos_file_mode,dos_generation,deterministic,real_mode,native_extensions,arguments,guest_dir,game_id,language,platform,kernel,initramfs,files,boot_timeout_ms,state,remote_server,window,dot_mode,memory_mib,win16_cpus,spatial_mode,fair_play]",
     "debug-le-map": "Rust-DOS LE project: verify where the loaded LE objects are at this pause; run",
     "debug-le-entry": "Rust-DOS LE project: find the module the DOS extender loads, then stop at its LE entry; run,[guest_ms,slice_ms,timeout_ms]",
     "debug-screen-text": "Read the guest text-mode screen from a Rust-DOS session; run",
     "debug-clock-observe": "Observe a stopped QEMU clock profile; run (instruction and native virtual clocks stay distinct)",
     "debug-clock-advance": "Continue once with a native QEMU virtual timer; run,delta_ns,[timeout_ms] (requires virtual profile and clock extension)",
     "debug-capture-surface": "Capture a stopped QEMU display and CPU/clock bracket; run,[name] (not a completed guest frame)",
-    "debug-audio-start": "Start a bounded native PC-speaker PCM capture window without running; run,[max_frames]",
+    "debug-audio-start": "Start bounded native PCM capture without running (default u8-mono; s16-stereo requires sb16-opl); run,[max_frames],[capture_format]",
     "debug-audio-observe": "Observe native retained PCM frames and callback timestamps; run",
+    "debug-mixer-observe": "Read stopped native software-voice gains and channel formats without changing audio; run",
     "debug-audio-stop": "Stop native audio capture without flushing or advancing the machine; run",
     "debug-capture-audio": "Save retained native PCM as WAV with stopped clock brackets; run,[name]",
     "debug-display-start": "Start native completed-renderer observation at an explicit virtual cadence; run,[period_ns]",
     "debug-display-observe": "Observe the latest retained renderer publication and its age; run",
-    "debug-display-probe": "Read ordered RGB samples from one retained renderer publication without refresh; run,points,[window,update_id,timeout_ms] (requires renderer_probe)",
-    "debug-vga-configuration": "Observe current VGA configuration and its retained publication stamp without rendering; run,[timeout_ms] (requires vga_configuration)",
+    "debug-display-probe": "Read retained RGB samples without refresh (renderer_probe). run,points,[window,update_id,timeout_ms]",
+    "debug-vga-configuration": "Read VGA state and last publication stamp while stopped (vga_configuration). run,[timeout_ms]",
     "debug-display-stop": "Stop renderer observation without refreshing or advancing the machine; run",
     "debug-capture-display": "Save a retained renderer publication without refresh; run,[name,after_update] (guest frame completion unknown)",
-    "debug-retrace-observe": "Observe stopped native precise VGA retrace phase and timing generation; run,[timeout_ms] (guest frame completion unknown)",
-    "debug-retrace-wait": "Continue once toward the next precise VGA retrace edge and verify its timing generation; run,[edge,timeout_ms] (preserves earlier stops)",
-    "debug-clock-sync-start": "Start an owned 1:1 virtual/host monotonic clock mapping without execution; run,[tolerance_ns,max_lag_ns,max_wait_ns,timeout_ms]",
-    "debug-clock-sync-observe": "Observe accumulated drift in the owned clock mapping without execution; run,[timeout_ms]",
-    "debug-clock-sync-step": "Automatically choose one bounded guest catch-up or stopped host wait; run,[timeout_ms] (preserves earlier stops)",
-    "debug-clock-sync-stop": "Stop the owned clock mapping between sync calls without guest execution; run,[timeout_ms]",
-    "debug-mouse-move-relative": "Queue owned physical PS/2 movement; run,dx,dy (dispatches during bounded QEMU run)",
-    "debug-mouse-button-down": "Queue a physical mouse make and own its lease; run,button",
-    "debug-mouse-button-up": "Queue the matching physical mouse release; run,lease",
-    "debug-mouse-button-click": "Passively arm a native timed physical button click without requested motion; run,[button,hold_ms] (requires virtual_mouse_click; caller chooses execution)",
-    "debug-mouse-move-mapped": "Passively arm exact relative input from a caller-declared pixel scale, bound to a stopped retained publication and VGA configuration; run,dx_pixels,dy_pixels,counts_per_pixel,window,update_id,configuration_generation,[timeout_ms] (requires mapped_mouse_motion; actual guest pointer movement unknown)",
-    "debug-input-state": "Observe owned QEMU pending edges and held leases; run (not guest consumption)",
-    "debug-input-schedule": "Arm the pending physical batch at a native virtual delay without running; run,delta_ns",
-    "debug-input-schedule-observe": "Read the owned native input dispatch/cancellation receipt; run (not guest consumption)",
-    "debug-input-schedule-retrace": "Arm queued physical input for the strictly next precise VGA retrace edge; run,[edge,timeout_ms] (timing changes cancel before delivery)",
+    "debug-video-frame-start": "Start stopped VGA capture (video_frame_capture, virtual/precise). run,[timeout_ms]",
+    "debug-video-frame-observe": "Read the stopped raster stream. Application redraw completion is unknown. run,[timeout_ms]",
+    "debug-video-frame-state-observe": "Bracket raster and stopped RAM. Non-atomic, keyboard only. run,ram_ranges,[stream,frame_id,timeout_ms,native_control_token]",
+    "debug-stopped-control-arm": "Arm native_stopped_control once after verified raster export (one process, non-atomic). run,[timeout_ms]",
+    "debug-video-frame-stop": "Retain the last complete raster and stop sampling. run,[timeout_ms]",
+    "debug-video-frame-probe": "Read 0..4096 ordered RGB pixels while stopped. run,points,[stream,frame_id,timeout_ms]",
+    "debug-capture-video-frame": "Save retained VGA raster as PNG while stopped. run,[name,stream,frame_id,max_bytes,timeout_ms]",
+    "debug-video-frame-advance": "Run to the next accepted raster or earlier stop (video_frame_control). run,[timeout_ms,stop_on_hook]",
+    "debug-retrace-observe": "Read stopped VGA phase and generation. Drawing completion unknown. run,[timeout_ms]",
+    "debug-retrace-wait": "Run to next VGA retrace edge or earlier stop and verify generation. run,[edge,timeout_ms]",
+    "debug-clock-sync-start": "Map virtual to host monotonic time 1:1 while stopped. run,[tolerance_ns,max_lag_ns,max_wait_ns,timeout_ms]",
+    "debug-clock-sync-observe": "Read accumulated clock drift while stopped. run,[timeout_ms]",
+    "debug-clock-sync-step": "Catch up or wait once within budget. Earlier stops win. run,[timeout_ms]",
+    "debug-clock-sync-stop": "End the clock mapping while stopped. run,[timeout_ms]",
+    "debug-mouse-observe-int33": "Read CuteMouse 2.1b4 beside a stopped Mode 13h raster (QEMU DOS floppy, virtual/precise). run,[stream,frame_id,timeout_ms]",
+    "debug-mouse-move-int33": "Queue one CuteMouse packet, then run and verify separately. run,x,y,stream,frame_id,[step_toward,timeout_ms]",
+    "debug-mouse-move-relative": "Queue PS/2 motion for the next bounded run. run,dx,dy",
+    "debug-mouse-button-down": "Queue a mouse press and own its lease. run,button",
+    "debug-mouse-button-up": "Queue release of a held button. run,lease",
+    "debug-mouse-button-click": "Arm a timed click without motion or execution (virtual_mouse_click). run,[button,hold_ms]",
+    "debug-mouse-move-mapped": "Request scaled VGA motion. Landing unverified. run,dx_pixels,dy_pixels,counts_per_pixel,window,update_id,configuration_generation,[timeout_ms]",
+    "debug-input-state": "Read pending edges and leases. Guest consumption unknown. run",
+    "debug-input-schedule": "Arm queued input after a virtual delay without running. run,delta_ns",
+    "debug-input-schedule-observe": "Read dispatch or cancellation. Guest consumption unknown. run",
+    "debug-input-schedule-retrace": "Arm for next precise retrace edge. Timing changes cancel. run,[edge,timeout_ms]",
     "debug-input-cancel-pending": "Cancel only unsent QEMU edges; run (accepted holds remain owned)",
-    "dos-profile": "Pin a caller-owned raw DOS/PC boot image for native QEMU; boot_image,[cpu,memory_mib]; does not boot or qualify DOS",
+    "dos-profile": "Pin a caller-owned raw DOS/PC boot image for native QEMU; boot_image,[cpu,memory_mib,max_ram_below_4g_mib]; does not boot or qualify DOS",
     "dos-migration": "Inspect DOSBox-to-QEMU capability slices and retained fallback; [details,surface,slice]; no runtime execution",
     "le-driver-inspect": "Inspect mixed-width LE driver objects and symbolic fixups without process loading; path",
     "le-driver-disasm": "Bounded object-relative LE driver view; path,object_number,[offset,max_instructions,abi]",
@@ -262,7 +278,7 @@ METHODS = {
     "rtlink-extract": "Extract private RTLink regions and a manifest; path,output,[expected_sha256]",
     "rtlink-disasm": "Linear candidate disassembly of one RTLink overlay; path,overlay_id,[offset,max_instructions,max_bytes]",
     "qemm-config": "Preview or validate an unconditional QEMM CONFIG.SYS without editing files; [config_file,config_sys,qemm_path,options,validate_only]",
-    "qemm-profile": "Bind a QEMM guest profile to CONFIG.SYS and driver bytes in a caller-owned FAT12/16 boot image; boot_image,[config_sys,driver_path]",
+    "qemm-profile": "Bind a QEMM guest profile to the selected configuration and driver in a FAT12/16 boot image. Parameters include boot_image,[config_name,config_sys,driver_path]",
     "qpi-probe": "Export an authored read-only DOS QPI observation helper; output,[mode]",
     "qpi-report": "Read a bounded guest-produced QPI report; path,[include_pages]",
     "debug-memory-translation": "Observe an x86 page walk or read one verified RAM backing layer at the current stop; run,address,[context,length]",
@@ -293,7 +309,7 @@ METHODS = {
     "event-trace-query": "Find historical predicate matches without changing the live stop; trace,predicate,[regions,offset,limit]",
     "debug-memory-rule-tick": "Observe and conditionally edit one rule candidate at a qualified stop; run,rule,[context]",
     "debug-memory-rule-run": "Execute finite rule ticks with DOSBox or deterministic Rust-DOS guest-time intervals; run,rule,ticks,[interval_ms,timeout_ms]",
-    "desqview-profile": "Pin a caller-owned DOS boot image and selected DESQview MZ/modules; boot_image,[program,modules,qemm,startup]",
+    "desqview-profile": "Pin a caller-owned DOS boot image and selected DESQview MZ/modules. Parameters include boot_image,[program,modules,qemm,qemm_config_name,startup]",
     "desqview-probe": "Emit an authored presence-gated cooperative DESQview COM helper; output,[mode,yields,nonce]",
     "desqview-report": "Parse an exact guest-produced DESQview report without inferring freshness; path",
     "desqview-module-inspect": "Inspect raw DVdx or caller-described older DESQview modules; path,[expected_type,expected_version]",
@@ -302,7 +318,8 @@ METHODS = {
     "debug-tracking": "Automatic stopped-state source bindings and lifetime diagnostics; run,[context]",
     "debug-status": "Live debugger status and address mapping; run",
     "debug-dos-process": "Read observed native DOS PSP, source mapping, driver registration and exit/residency evidence; run",
-    "debug-dos-source-admit": "Match a fresh stopped unpaged protected32 LE/GDT/fixup source view without changing the MZ binding; run,[name,max_compare_bytes,max_scan_bytes,timeout_ms,expected_source_sha256]",
+    "debug-block-service": "Reply to a cooperative COM. Read status first. run,action,[session_id,epoch,entries,mask,ticket,event_id,event_ids]",
+    "debug-dos-source-admit": "Verify unpaged LE source at the current stop. run,[name,max_compare_bytes,max_scan_bytes,timeout_ms,expected_source_sha256]",
     "debug-dos-source-bind": "Install an owned protected32 LE source revalidation recipe; run,[name,max_compare_bytes,max_scan_bytes,timeout_ms,expected_source_sha256]",
     "debug-dos-source-binding": "Inspect or refresh the owned LE source relation; run,[refresh,timeout_ms]",
     "debug-dos-source-unbind": "Retire the LE source recipe without changing guest controls; run,[timeout_ms]",
@@ -322,6 +339,8 @@ METHODS = {
     "debug-dos-task-scheduler-disable": "Disable the native DOS task scheduler at a supported stop; run",
     "debug-dos-task-preemption": "Configure native PIC timer/IRQ preemption after real guest EOI; run,[enabled,irq,quantum]",
     "debug-registers": "Live CPU registers with project address mapping; run",
+    "debug-diagnostics": "Read bounded owned QEMU diagnostic bytes by cursor; run,[cursor,limit,identity,timeout_ms,context]",
+    "debug-cpu-inventory": "Read architecture-neutral QEMU target, CPU and status inventory; run,[timeout_ms,context]",
     "debug-layer": "Save an immutable guarded RAM or execution layer; name,kind,patches,[version]",
     "debug-layer-info": "Inspect an immutable layer definition; layer",
     "debug-layers": "List saved layers for a static version; [version]",
@@ -333,13 +352,13 @@ METHODS = {
     "debug-capture-code": "Save a temporal code view as an immutable project artifact; run,address,[cs,length,view,name,space]",
     "debug-branch": "Invert or force an observed 16-bit Jcc using an execution layer; run,name,address,[mode,activate]",
     "debug-cave": "Create an execution-only code cave with normalized far return; run,name,address,code_hex,return_to,[activate]",
-    "debug-hook": "Attach bounded declarative actions to a breakpoint or watchpoint. On DOS, use debug-run with stop_on_hook=true to inspect stop.causing_instruction and stop.resume_pc after a redirect; run,address,actions,[once,max_hits,cs,access,length,space]",
+    "debug-hook": "Bind breakpoint actions. Use stop_on_hook to inspect redirects. run,address,actions,[once,max_hits,cs,access,length,space]",
     "debug-hooks": "Inspect active breakpoint actions and hit counts; run",
     "debug-delete-hook": "Remove an owned hook and its native breakpoints; run,hook",
-    "debug-breakpoint": "Translate an execution or data access breakpoint. Rust-DOS views instruction, layered, dosbox-rep, rep-element and rep-boundary check x, r, w or rw. The instruction view accepts max_steps 1..10000 and max_string_bytes 1..65535. The negotiated native view watches r, w or rw ranges for up to 10000 instructions. Check native_range.max_ranges; run,address,[cs,access,length,view,rep_boundaries,max_steps,max_string_bytes]",
+    "debug-breakpoint": "Set execution or data stops. Rust-DOS ranges require negotiated support. run,address,[cs,access,length,view,rep_boundaries,max_steps,max_string_bytes]",
     "debug-delete-breakpoint": "Delete a live breakpoint; run,breakpoint_id",
     "debug-run": "Run to a breakpoint or bounded guest time, pausing at host timeout; run,[timeout_ms,guest_ms,fast_forward,stop_on_hook]",
-    "debug-click": "Queue a screenshot-pixel mouse click; run,x,y,[button,hold_ms,mode_id,frame_id]",
+    "debug-click": "Click a pixel. QEMU needs delivery=observed-int33 and session_id. run,x,y,[button,hold_ms,mode_id,frame_id]",
     "debug-input-result": "Check a Rust-DOS input operation without resending it; run,operation",
     "debug-mouse-down": "Hold a Rust-DOS mouse button and return a lease; run,x,y,[button,mode_id,frame_id]",
     "debug-mouse-up": "Release an owned Rust-DOS mouse button at its current position; run,lease",
@@ -347,18 +366,26 @@ METHODS = {
     "debug-keyboard-press": "Queue a guest keyboard press/release; run,key,[modifiers,hold_ms,gap_ms]",
     "debug-keyboard-type": "Queue 1..64 US-layout ASCII characters; run,text,[hold_ms,gap_ms]",
     "debug-keyboard-state": "Inspect guest keyboard events or CHIP-8 logical frame-key ownership; run",
-    "debug-click-frame": "Capture, label and click a pixel. For zero-based cells use cell_grid=[columns,rows]. DOSBox-X and Rust-DOS accept placement=center (default) or dosbox on supported grids; run,x,y,[name,grid_step,button,hold_ms,mode_id,cell_grid,placement]",
-    "debug-screenshot": "Store an actual guest PNG with optional grid, DOS hooks and negotiated native encoding; run,[name,grid,grid_step,hooks,encoding]",
+    "debug-click-frame": "Label and click a pixel or zero-based grid cell. QEMU needs delivery=observed-int33. run,x,y,[name,grid_step,button,hold_ms,mode_id,cell_grid,placement]",
+    "debug-screenshot": "Save guest PNG. QEMU advance_source_frames=2..128 runs the stream first. run,[name,grid,grid_step,hooks,encoding,advance_source_frames]",
     "debug-screenshot-hooks": "Inspect or persist DOS screenshot pre/post scripts and suspended layers; run,[configuration]",
     "debug-grid": "Derive a coordinate grid from a stored clean screenshot offline; artifact,[name,step,target]",
-    "debug-trace": "Store bounded CPU trace with source mappings. Use before-last on both DOS backends to leave the final instruction pending. QEMU DOS supports initial-dos or an explicit embedded-le binding. Rust-DOS layered view separates native runs from paused substitutions; run,[name,count,timeout_ms,fast_forward,source_view,view]",
-    "debug-trace-until": "Stop at a qualified DOS source boundary or instruction predicate. QEMU supports initial-dos or an explicit embedded-le binding. DOSBox and real or V86 Rust-DOS support optional input actions. QEMU DOS requires a separate input boundary; run,until,[regions,max_steps,timeout_ms,name,action,label,source_view]",
+    "debug-trace": "Trace source steps. Choose initial-dos or bound embedded-le on QEMU. run,[name,count,timeout_ms,fast_forward,source_view,view]",
+    "debug-trace-until": "Stop on a source or instruction match. Send QEMU input separately. run,until,[regions,max_steps,timeout_ms,name,action,label,source_view]",
     "debug-memory": "Read project-mapped runtime bytes; run,address,[cs,length]",
     "debug-stack-memory": "Observe a bounded window around the stopped Wine thread's stack pointer; run,[offset,length]",
     "debug-write-memory": "Guarded PE64 or Rust-DOS runtime edit with readback; run,address,data_hex,expected_hex",
     "debug-write-registers": "Guarded PE64 or Rust-DOS register edits; run,registers",
     "debug-save-state": "Compatibility name for saving a full native Anchor Stone; run,[name,max_bytes]",
-    "debug-load-state": "Load an Anchor Stone. Rust-DOS checks the optional hash and expected ordered layer IDs. Legacy active stacks require expected_layers; run,artifact,[expected_sha256,expected_layers]",
+    "debug-load-state": "Load Anchor Stone. Active legacy layers require expected_layers. run,artifact,[expected_sha256,expected_layers]",
+    "debug-save-machine-state": "QEMU DOS owned VM/private-disk checkpoint, separate from source binding; run,[name,max_bytes]",
+    "debug-load-machine-state": "Recover QEMU DOS machine state; optional fresh stopped LE rebind; run,artifact,[timeout_ms,rebind_protected_source]",
+    "debug-save-le-source-state": "Capture qualified stopped LE proof and full owned machine; run,[name,max_bytes,timeout_ms]",
+    "debug-load-le-source-state": "Restore LE checkpoint with fresh source proof before completion; run,artifact,[timeout_ms]",
+    "debug-le-rewind-start": "Start or attach capture-only LE source checkpoint history; run,[max_steps,max_bytes,history,timeout_ms]",
+    "debug-le-rewind-status": "Inspect separate LE source checkpoint history; run,[history]",
+    "debug-le-rewind-record": "Capture one stopped LE source history node; run,[count=1,advance=capture,timeout_ms]",
+    "debug-le-rewind": "Restore an LE source history node with fresh proof; run,[count,history,node,timeout_ms]",
     "debug-rewind-start": "Start bounded native checkpoint history. QEMU DOS/CHIP-8 also accept [history,timeout_ms]; run,[max_steps,max_bytes]",
     "debug-rewind-status": "Inspect history cursor, budgets and validity. QEMU DOS/CHIP-8 accept [history] for persistent history; run",
     "debug-rewind-record": "Record DOSBox fetch intervals or QEMU DOS/CHIP-8 full checkpoints. QEMU adds advance=step|capture; run,[count,timeout_ms]",
@@ -366,41 +393,41 @@ METHODS = {
     "debug-save-anchor-stone": "Save a full native Anchor Stone; run,[name,max_bytes]",
     "debug-load-anchor-stone": "Jump directly to a compatible Anchor Stone; run,artifact",
     "debug-anchor-stone-info": "Inspect a saved Anchor Stone offline; artifact",
-    "debug-delta-start": "Selected CPU/RAM history with a full recovery anchor; native DOS/CHIP-8 select registers and freeze after undo; run,ranges,[registers,max_steps,max_bytes,timeout_ms]",
+    "debug-delta-start": "Track CPU/RAM. QEMU freezes after undo. run,ranges,[registers,max_steps,max_bytes,timeout_ms]",
     "debug-delta-status": "Inspect selected-state delta scope, cursor, costs and execution guard; run",
-    "debug-delta-record": "Record selected CPU/RAM intervals; native DOS/CHIP-8 observe single-step stops without retirement proof, DOSBox next-fetch and Wine completed-instruction boundaries; run,[count,timeout_ms]",
-    "debug-delta-rewind": "Undo selected CPU/RAM deltas with an experimental preservation policy; native DOS/CHIP-8 freeze until full recovery and refuse partial resume; run,[count,policy,timeout_ms]",
+    "debug-delta-record": "Log CPU/RAM. QEMU counts stops only. run,[count,timeout_ms]",
+    "debug-delta-rewind": "Undo CPU/RAM with experimental policy. QEMU freezes until recovery. run,[count,policy,timeout_ms]",
     "debug-delta-recover": "Load the recovery Anchor Stone and clear the partial-state guard; run",
-    "debug-workspace-status": "Inspect the native DOS private directory workspace and last sealed generation; run",
+    "debug-workspace-status": "Inspect sealed DOS workspace and stopped cursors (run, include_guest_files)",
     "debug-workspace-files": "Inspect sealed base/effective/diff file generations; run,[generation,view]",
     "debug-workspace-read": "Read a file from a retained DOS workspace generation; run,path,[generation]",
     "debug-workspace-seal": "Save a complete native VM/C:/D: checkpoint and seal its committed FAT generation; run,[name,timeout_ms]",
     "debug-workspace-export": "Export a coherently admitted sealed file to a new exclusive destination; run,path,new_destination,[generation]",
     "debug-workspace-keep": "Keep a witnessed new sealed output without replacing original files; run,path,new_destination,[generation]",
-    "debug-workspace-edit": "Stage a new immutable workspace generation without changing the live VM; run,generation,operation,[path,data_hex,offset,size,destination,expected_sha256,timeout_ms]",
-    "debug-workspace-save-output": "Capture and export caller-attested closed/flushed output from a qualified stopped FreeDOS workspace; run,path,new_destination,closed_and_flushed,[timeout_ms]",
+    "debug-workspace-edit": "Stage an immutable generation without changing the VM. run,generation,operation,[path,data_hex,offset,size,destination,expected_sha256,timeout_ms]",
+    "debug-workspace-save-output": "Export caller-attested closed output on stopped FreeDOS. run,path,new_destination,closed_and_flushed,[timeout_ms]",
     "debug-workspace-provenance-start": "Arm native evidence for one root D: save; run,path,[mode,temporary_path,predecessor,timeout_ms]",
     "debug-workspace-provenance-status": "Inspect the owned native guest-create ledger and optional keep policy; run,[timeout_ms]",
     "debug-workspace-provenance-capture": "Seal and verify native guest-create evidence against exact FAT bytes; run,[timeout_ms]",
     "debug-workspace-provenance-stop": "Persist and disarm the native guest-create observer; run,[timeout_ms]",
-    "debug-workspace-keep-policy": "Opt in one witnessed save path to versioned keeps at explicit seals; run,path,directory,[mode,temporary_path,predecessor,safe_stop,timeout_ms]",
+    "debug-workspace-keep-policy": "Version one witnessed save path at seals. run,path,directory,[mode,temporary_path,predecessor,safe_stop,timeout_ms]",
     "debug-workspace-keep-policy-enabled": "Enable or disable a host keep policy independently of guest rewind; run,policy,enabled,[timeout_ms]",
     "freedos-runtime-info": "Verify a selected FreeDOS runtime component; [path], or FDISBULL_FREEDOS_RUNTIME",
     "freedos-runtime-prepare": "Build a new private FreeDOS runtime component from locked inputs; boot_image,kernel_package,freecom_package,output,mtools_dir",
-    "debug-frame-advance": "Advance native DOS renderer updates, DOSBox renderer frames, Rust-DOS observations or CHIP-8 60 Hz samples without recording. Use guest-ms, step or negotiated retrace sampling; run,[frames,timeout_ms,sampling,max_steps]",
+    "debug-frame-advance": "Advance DOS or CHIP-8 samples without recording. run,[frames,timeout_ms,sampling,max_steps]",
     "debug-frame-inputs": "Apply owned DOS keyboard or CHIP-8 hex-key edges at a stopped boundary. Requires frame-key ownership; run,edges",
-    "debug-timeline-start": "Start bounded full/delta frame history; CHIP-8 deltas require v6 and preserve native 60 Hz samples; run,[storage_mode,keyframe_interval,timeline,timeout_ms]",
+    "debug-timeline-start": "Start frame history. QEMU allows frame_source=source-raster. CHIP-8 deltas require v6. run,[storage_mode,keyframe_interval,timeline,timeout_ms]",
     "debug-timeline-status": "Inspect live frame history, cursor, input log, retained bytes and validity; run",
-    "debug-timeline-advance": "Capture DOS renderer updates, frames with optional input edges or CHIP-8 60 Hz samples. Rust-DOS supports guest-ms, step or negotiated retrace sampling. Indexed input requires native frame-key ownership; run,[frames,inputs,timeout_ms,sampling,max_steps]",
-    "debug-timeline-rewind": "Restore a recent full frame state. DOSBox adds partial policy. QEMU DOS and CHIP-8 add [timeline,point,timeout_ms]. frames=0 restores current point. Explicit policy can preserve declared runtime RAM as an experiment; run,[frames,policy,timeline,point,timeout_ms]",
+    "debug-timeline-advance": "Record DOS or CHIP-8 frames. Indexed input requires key ownership. run,[frames,inputs,timeout_ms,sampling,max_steps]",
+    "debug-timeline-rewind": "Restore a frame. Zero selects current. RAM retention is experimental. run,[frames,policy,timeline,point,timeout_ms]",
     "debug-timeline-stop": "Stop automatic recording and release its live cache; run",
     "debug-timeline-pin": "Persist the current cached frame as a durable Anchor Stone without recapture; run,[name]",
-    "debug-timeline-image": "Export the cached guest PNG, including after rewind. Rust-DOS observation selects checkpoint (default) or first_observed when retained; run,[name,observation]",
+    "debug-timeline-image": "Export cached PNG. Rust-DOS defaults to checkpoint. run,[name,observation]",
     "debug-script": "Execute bounded menu/debug script; run,[script,script_id,timeout_ms]",
     "debug-save-script": "Save an immutable version-bound script; name,script,[version]",
     "debug-scripts": "List saved scripts; [version]",
     "debug-state-info": "Inspect native checkpoint metadata and component sizes offline; artifact",
-    "debug-fork-state": "Restore, edit and recapture native state with target stopped; artifact,executable,game_dir,[name,memory,registers,backend,kernel,initramfs,window,boot_timeout_ms]",
+    "debug-fork-state": "Fork stopped state. QEMU needs the source COM/MZ launch and full checkpoint. artifact,executable,game_dir,[name,memory,registers,backend,kernel,initramfs,window,boot_timeout_ms]",
     "debug-stop": "Stop and reap a live emulator; run",
     "debug-runs": "Saved runtime history for a static version; [version]",
     "debug-artifacts": "Saved screenshots and traces, available after restart; [version,run]",
@@ -540,7 +567,7 @@ METHODS = {
     "source-candidate": "Inspect candidate identity without attaching; path,[version]",
     "bind-source": "Bind exact source or explicitly approved divergent layer; path,[version,approval]",
     "new-source-analysis": "Explicitly create a separate analysis without changing this one; path,destination,[version]",
-    "help": "List methods; all project operations require project path",
+    "help": "List method signatures. Use method for one full description or details=true for all. Project operations need a project path.",
     'udc-dos-define': 'Define a bounded DOS COM compiler from native blocks and fixed data; name,native_definition,[data,references,parent,author]',
     'udc-dos-info': 'Read a standard DOS compiler definition; definition,[include_blocks]',
     'udc-dos-implementation': 'Register an immutable straight-line replacement; definition,block,code,expected_block_revision,[purpose,projection,references,parent,author]',
@@ -665,12 +692,71 @@ def source_catalog_request(method, params):
     )
 
 
+# Keep method names and parameter lists in the default response. Additional
+# backend conditions are available separately, even on a small output budget.
+_METHOD_NOTES = {
+    "debug-launch": "Select DOSBox, Rust-DOS, QEMU, Windows or a supported engine explicitly when the default does not apply.",
+    "debug-breakpoint": "Rust-DOS supports instruction, layered, dosbox-rep, rep-element and rep-boundary views. For instruction use max_steps=1..10000 and max_string_bytes=1..65535. Native ranges watch r, w or rw for up to 10000 instructions. Check native_range.max_ranges.",
+    "debug-trace": "Use before-last to leave the last instruction pending. The Rust-DOS layered view separates native runs and stopped substitutions.",
+    "debug-click-frame": "Set cell_grid=[columns,rows]. DOSBox-X and Rust-DOS support placement=center (default) or dosbox on supported grids. QEMU requires delivery=observed-int33 and session_id when supplying expected mode or frame.",
+    "debug-frame-probe": "Use cell_grid=[columns,rows] for centers, pixel coordinates and six high bits per RGB channel. mode13h=true reads A000 separately for a known 320x200 linear VGA layout.",
+    "debug-trace-until": "QEMU supports initial-dos or bound embedded-le. DOSBox and real or V86 Rust-DOS can take an input action.",
+    "debug-scene-click": "QEMU requires delivery=observed-int33, session_id, mode_id and frame_id. Position the cursor first or use position_cursor=true for CuteMouse. Full motion evidence permits one declared pixel popup with handle_popups=true.",
+    "debug-timeline-rewind": "DOSBox supports partial policy. QEMU DOS and CHIP-8 support timeline, point and timeout_ms.",
+    "debug-timeline-advance": "CHIP-8 samples at 60 Hz. Rust-DOS supports guest-ms, step or negotiated retrace sampling.",
+    "doctor": "For a QEMU DOS guest restore, provide freedos_runtime, dos_mcopy and qemu_checkpoint_tool together. native_extensions is Rust-DOS only.",
+    "debug-hook": "Inspect stop.causing_instruction and stop.resume_pc after a DOS hook redirect.",
+    "debug-fork-state": "QEMU also supports dos_boot_image, dos_mcopy, dos_directory, dos_arguments, dos_startup_batch, dos_file_mode, freedos_runtime, qemu_firmware, qemu_transport, qemu_clock, qemu_checkpoint_tool and qemu_disk_read_profile.",
+    "debug-frame-advance": "Use guest-ms, step or negotiated retrace sampling with Rust-DOS. CHIP-8 samples at 60 Hz.",
+    "debug-spectator": "QEMU opens with enabled=true. Choose preview=stopped-surface, retained-source or native-window.",
+    "debug-mouse-move-mapped": "Requires mapped_mouse_motion and the retained display and VGA state. Supply your own scale.",
+    "debug-video-frame-state-observe": "Requires video_frame_state_observe. A token also requires native_stopped_control.",
+    "debug-timeline-start": "CHIP-8 deltas preserve 60 Hz samples.",
+    "debug-workflow-observe": "For QEMU frame clicks, position_cursor checks the plan without moving.",
+    "debug-step": "DOSBox-X and Rust-DOS support into and a single qualified over. QEMU mode=over accepts a bounded real16 near CALL or ordinary NEXT. A counted stop does not establish instruction retirement.",
+    "debug-delta-record": "The DOSBox boundary is next fetch. Wine reports completed instructions. QEMU DOS and CHIP-8 observe stops without proving retirement.",
+    "debug-load-state": "Rust-DOS can check the expected hash and ordered layer IDs.",
+    "debug-dos-source-admit": "The protected32 LE/GDT/fixup check leaves the MZ binding unchanged.",
+    "debug-compare-experiment": "Compare the same script from one full checkpoint. Native DOS and CHIP-8 require final full baseline recovery.",
+    "debug-delta-rewind": "After selected CPU/RAM undo, native DOS and CHIP-8 require full recovery before resuming.",
+    "debug-block-service": "Commit and cancel send one typed guest reply.",
+    "debug-delta-start": "Native DOS and CHIP-8 accept selected registers. Keep the full recovery anchor.",
+    "debug-timeline-image": "Rust-DOS also supports first_observed when retained, including after rewind.",
+    "debug-text-act": "QEMU supports projected frame clicks or runtime keyboard presses.",
+    "debug-import-call": "Optional Set/GetLastError implementation proof.",
+    "debug-scene-act": "Use guest_ms for QEMU scene-3.",
+    "debug-click": "QEMU requires delivery=observed-int33 and the retained session_id, mode_id and frame_id.",
+}
+
+
+def _method_help(params):
+    name = params.pop("method", None)
+    details = params.pop("details", False)
+    if params or type(details) is not bool:
+        raise ValueError("help accepts method or Boolean details")
+    if name is not None and (not isinstance(name, str) or name not in METHODS or details):
+        raise ValueError("Specify a known method without details")
+    methods = METHODS
+    if details or name is not None:
+        selected = METHODS if details else [name]
+        methods = {key: " ".join((METHODS[key], _METHOD_NOTES.get(key, ""))).rstrip()
+                   for key in selected}
+    return {
+        "application": "fDisBull",
+        "version": __version__,
+        "protocol": "JSON lines, one response per request; not MCP/JSON-RPC",
+        "methods": methods,
+    }
+
+
 def invoke(method, params, debugger=None):
     if method not in METHODS:
         raise ValueError(f"unknown method: {method}")
     if not isinstance(params, dict):
         raise ValueError("params must be an object")
     p = dict(params)
+    if method == "help":
+        return _method_help(p)
     if method == "chip8-packages":
         from .chip8_packages import catalog
         if p:
@@ -1011,13 +1097,6 @@ def invoke(method, params, debugger=None):
     for field in ("base", "entry"):
         if field in p and p[field] is not None:
             p[field] = number(p[field])
-    if method == "help":
-        return {
-            "application": "fDisBull",
-            "version": __version__,
-            "protocol": "JSON lines, one response per request; not MCP/JSON-RPC",
-            "methods": METHODS,
-        }
     if method == "analyze-module":
         from .modules import analyze_module
 
@@ -1354,6 +1433,8 @@ def invoke(method, params, debugger=None):
         "debug-events",
         "debug-experiments",
         "debug-experiment-info",
+        "debug-analyze-le-tracking-trace",
+        "debug-analyze-le-code",
         "debug-promote-code",
         "debug-trace-view",
         "debug-compare-runtime-code",
@@ -1448,6 +1529,8 @@ def invoke(method, params, debugger=None):
             "debug-events",
             "debug-experiments",
             "debug-experiment-info",
+            "debug-analyze-le-tracking-trace",
+            "debug-analyze-le-code",
             "debug-promote-code",
             "debug-trace-view",
             "debug-compare-runtime-code",
@@ -1635,6 +1718,11 @@ def invoke(method, params, debugger=None):
 
 
 def public_addresses(value, field=None):
+    # This receipt has typed physical-RAM selections shared by Python, JSON
+    # and nested scripts. Keep its observed evidence unchanged on every route.
+    if (isinstance(value, dict) and (value.get("format") == "fdisbull-source-raster-state-observation-1"
+            or value.get("schema") == "fdisbull-qemu-agi-scene-observation-1")):
+        return value
     address_fields = {
         "address",
         "virtual_address",
@@ -1811,29 +1899,165 @@ def respond(request, default_project=None, debugger=None):
         ):
             result = public_addresses(result)
         value = {"id": request_id, "ok": True, "result": result}
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        OSError,
-        sqlite3.Error,
-        OverflowError,
-        AttributeError,
-        RecursionError,
-    ) as e:
+    except Exception as e:
+        # Counted native steps and scene waits preserve their primary exception type. Return
+        # the bounded prefix on this route even for a callback RuntimeError;
+        # unrelated exceptions keep the previous propagation behavior.
+        observed = getattr(e, "result", None)
+        step_sequence_error = False
+        if isinstance(request, dict) and request.get("method") == "debug-step" and isinstance(observed, dict):
+            from .qemu_steps import FORMAT as STEP_SEQUENCE_FORMAT
+            from .qemu_step_over import FORMAT as STEP_OVER_FORMAT
+            step_sequence_error = observed.get("format") in (STEP_SEQUENCE_FORMAT, STEP_OVER_FORMAT)
+        agi_execution_error = (isinstance(request, dict) and request.get('method') in ('debug-step', 'debug-run')
+                               and isinstance(observed, dict)
+                               and observed.get('format') == 'fdisbull-qemu-agi-execution-error-1')
+        agi_reply_error = (isinstance(request, dict) and request.get('method') == 'debug-agi-reply'
+                           and isinstance(observed, dict)
+                           and observed.get('format') == 'fdisbull-qemu-agi-host-reply-error-1')
+        agi_guest_save_error = (isinstance(request, dict) and request.get('method') == 'debug-agi-capture-guest-save'
+                                and isinstance(observed, dict)
+                                and observed.get('format') == 'fdisbull-qemu-agi-guest-save-error-1')
+        agi_checkpoint_error = (isinstance(request, dict) and request.get('method') in
+                                ('debug-save-state', 'debug-load-state', 'debug-save-anchor-stone',
+                                 'debug-load-anchor-stone') and isinstance(observed, dict)
+                                and observed.get('format') == 'fdisbull-qemu-agi-checkpoint-error-1')
+        scene_wait_result = getattr(e, "scene_wait_result", None)
+        coordinate_click = getattr(e, "coordinate_click", observed)
+        coordinate_click_error = (isinstance(request, dict)
+            and request.get("method") in ("debug-click", "debug-click-frame")
+            and isinstance(coordinate_click, dict)
+            and coordinate_click.get("format") == "fdisbull-qemu-coordinate-click-1")
+        scene_act_result = getattr(e, "scene_act_result", None)
+        spatial_result = getattr(e, "spatial_result", None)
+        spatial_error = (isinstance(request, dict) and isinstance(spatial_result, dict)
+                         and spatial_result.get("backend") == "qemu-dos"
+                         and (request.get("method"), spatial_result.get("format")) in (
+                             ("debug-spatial-action", "fdisbull-spatial-action-result-1"),
+                             ("debug-assisted-travel", "fdisbull-assisted-travel-result-1")))
+        script_result = getattr(e, "script_result", None)
+        video_frame_error = (isinstance(request,dict) and request.get("method") in (
+            "debug-video-frame-start", "debug-video-frame-observe", "debug-video-frame-stop",
+            "debug-video-frame-probe", "debug-capture-video-frame", "debug-video-frame-advance")
+            and any(isinstance(item,dict) and item.get("format") in (
+                "fdisbull-video-frame-error-1", "fdisbull-video-frame-advance-1")
+                for item in (observed, getattr(e,"video_frame_evidence",None),
+                             getattr(e,"video_frame_advance_evidence",None))))
+        video_frame_state_error = (isinstance(request,dict)
+            and request.get("method") == "debug-video-frame-state-observe"
+            and any(isinstance(item,dict)
+                    and item.get("format") == "fdisbull-source-raster-state-observation-1"
+                    for item in (observed, getattr(e,"video_frame_state_evidence",None))))
+        native_stopped_control_error = (isinstance(request,dict)
+            and request.get("method") == "debug-stopped-control-arm"
+            and any(isinstance(item,dict)
+                    and item.get("format") == "fdisbull-qemu-stopped-control-1"
+                    for item in (observed, getattr(e,"native_stopped_control_evidence",None))))
+        checkpoint_script_error = (isinstance(request, dict) and request.get("method") == "debug-script"
+                                   and getattr(e, "_qemu_checkpoint_script_error", False) is True
+                                   and isinstance(script_result, dict)
+                                   and script_result.get("format") == "fdisbull-script-result-1")
+        scene_wait_error = (isinstance(request, dict) and request.get("method") == "debug-scene-wait"
+                            and any(isinstance(item, dict)
+                                    and item.get("format") == "fdisbull-scene-observation-2"
+                                    and isinstance(item.get("wait"), dict)
+                                    and item["wait"].get("format") == "fdisbull-scene-wait-1"
+                                    for item in (observed, scene_wait_result)))
+        scene_act_error = (isinstance(request, dict) and request.get("method") in ("debug-scene-act", "debug-workflow-act")
+                           and any(isinstance(item, dict)
+                                   and item.get("format") == "fdisbull-scene-action-1"
+                                   for item in (observed, scene_act_result)))
+        scene_click_error = (isinstance(request, dict) and request.get("method") == "debug-scene-click"
+                             and isinstance(observed, dict)
+                             and observed.get("format") == "fdisbull-qemu-scene-click-1")
+        action_script_error = (isinstance(request, dict) and request.get("method") == "debug-script"
+                               and getattr(e, "_qemu_scene_action_script_error", False) is True
+                               and isinstance(script_result, dict)
+                               and script_result.get("format") == "fdisbull-script-result-1")
+        if not isinstance(e, (ValueError, TypeError, KeyError, OSError, sqlite3.Error,
+                              OverflowError, AttributeError, RecursionError)) and not (step_sequence_error or scene_wait_error or scene_act_error or scene_click_error or spatial_error or checkpoint_script_error or action_script_error or video_frame_error or video_frame_state_error or native_stopped_control_error or coordinate_click_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error):
+            raise
         value = {
             "id": request_id,
             "ok": False,
             "error": {"type": type(e).__name__, "message": str(e)},
         }
-        from .udc_layers import LayerQualificationError
+        # Formatting an unrelated error must not import a debugger backend.
+        # A backend that raised its own exception is already loaded.
+        def raised_by(module, name):
+            return isinstance(e, getattr(sys.modules.get(f"{__package__}.{module}"), name, ()))
 
-        if isinstance(e, LayerQualificationError):
+        if raised_by("qemu_control", "QMPCommandError") and not agi_reply_error:
+            value["error"]["type"] = "DebuggerError"
+        if raised_by("udc_layers", "LayerQualificationError"):
             value["error"]["qualification"] = e.receipt
-        from .execution_trace import ExecutionTraceError
-
-        if isinstance(e, ExecutionTraceError):
+        if raised_by("execution_trace", "ExecutionTraceError"):
             value["error"]["result"] = e.result
+        if step_sequence_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error:
+            value["error"]["result"] = observed
+        if coordinate_click_error:
+            value["error"]["coordinate_click"] = coordinate_click
+            if observed is not None:
+                value["error"]["result"] = observed
+        if video_frame_error:
+            if observed is not None:
+                value["error"]["result"] = observed
+            for field in ("video_frame_evidence", "video_frame_advance_evidence"):
+                detail = getattr(e,field,None)
+                if isinstance(detail,dict) and detail is not observed:
+                    value["error"][field] = detail
+            for field in ("video_frame_cleanup_error", "video_frame_file_cleanup_error"):
+                detail = getattr(e,field,None)
+                if isinstance(detail,str):
+                    value["error"][field] = detail
+        if video_frame_state_error:
+            if observed is not None:
+                value["error"]["result"] = observed
+            detail = getattr(e,"video_frame_state_evidence",None)
+            if isinstance(detail,dict) and detail is not observed:
+                value["error"]["video_frame_state_evidence"] = detail
+            for field in ("video_frame_state_cleanup_error", "video_frame_cleanup_error",
+                          "video_frame_file_cleanup_error", "video_frame_state_evidence_error",
+                          "native_stopped_control_cleanup_error"):
+                detail = getattr(e,field,None)
+                if isinstance(detail,str):value["error"][field] = detail
+        if native_stopped_control_error:
+            if observed is not None:
+                value["error"]["result"] = observed
+            detail = getattr(e,"native_stopped_control_evidence",None)
+            if isinstance(detail,dict) and detail is not observed:
+                value["error"]["native_stopped_control_evidence"] = detail
+            detail = getattr(e,"native_stopped_control_cleanup_error",None)
+            if isinstance(detail,str):value["error"]["native_stopped_control_cleanup_error"] = detail
+        if scene_wait_error or scene_act_error or scene_click_error or spatial_error:
+            # Keep a primary native stop separate from the wait's observed
+            # prefix. The ordinary output policy bounds this failure envelope
+            # exactly as successful replies; exporting it never reruns a wait.
+            if observed is not None:
+                value["error"]["result"] = observed
+            if scene_wait_result is not None and scene_wait_result is not observed:
+                value["error"]["scene_wait_result"] = scene_wait_result
+            if scene_act_result is not None and scene_act_result is not observed:
+                value["error"]["scene_act_result"] = scene_act_result
+            if spatial_error and spatial_result is not observed:
+                value["error"]["spatial_result"] = spatial_result
+        if scene_act_error or spatial_error:
+            for field in ("scene_act_cleanup_error", "scene_act_owner_cleanup_error", "scene_act_evidence_error"):
+                detail = getattr(e, field, None)
+                if isinstance(detail, str):
+                    value["error"][field] = detail
+        if checkpoint_script_error or action_script_error:
+            if observed is not None:
+                value["error"]["result"] = observed
+            value["error"]["script_result"] = script_result
+            for field in ("script_publication_error", "script_cleanup_error"):
+                detail = getattr(e, field, None)
+                if isinstance(detail, dict):
+                    value["error"][field] = detail
+            for field in ("machine_cleanup_error", "new_machine_cleanup_error"):
+                detail = getattr(e, field, None)
+                if isinstance(detail, str):
+                    value["error"][field] = detail
     return (policy or OutputPolicy()).bound(value)
 
 
@@ -1857,10 +2081,30 @@ def emit(value):
         sys.stdout.flush()
 
 
-def serve(default_project=None, debug_launch=None):
-    from .debugger import DebugWorkspace
+class _ServerDebugger:
+    """Own one workspace per stream, loading transports only for live calls."""
 
-    debugger = DebugWorkspace()
+    def __init__(self):
+        self.workspace = None
+
+    def invoke(self, method, project, params):
+        if self.workspace is None:
+            try:
+                from .debugger import DebugWorkspace
+            except ModuleNotFoundError as error:
+                if error.name not in ("fdisbull_core", "fdisbull_core.pipe_rpc"):
+                    raise
+                raise ValueError("Live debugging requires the matching fdisbull-core package") from error
+            self.workspace = DebugWorkspace()
+        return self.workspace.invoke(method, project, params)
+
+    def close(self):
+        if self.workspace is not None:
+            self.workspace.close()
+
+
+def serve(default_project=None, debug_launch=None):
+    debugger = _ServerDebugger()
     try:
         if debug_launch is not None:
             result = respond(
@@ -2341,6 +2585,7 @@ def parser():
     c.add_argument("boot_image")
     c.add_argument("--cpu", choices=["486", "max"], default="486")
     c.add_argument("--memory-mib", type=int, default=32)
+    c.add_argument("--max-ram-below-4g-mib", type=int)
     c = sub.add_parser("dos-migration", help=METHODS["dos-migration"])
     c.add_argument("--details", action="store_true")
     c.add_argument("--surface")
@@ -2569,6 +2814,9 @@ def parser():
     c.add_argument("--boot-timeout-ms", type=int, default=240000)
     c.add_argument("--qemu-transport", choices=["unix", "pipe"])
     c.add_argument("--qemu-firmware")
+    c.add_argument("--freedos-runtime", help="Choose a prepared FreeDOS component for the optional guest restore check")
+    c.add_argument("--dos-mcopy", help="Select mcopy for FreeDOS staging")
+    c.add_argument("--qemu-checkpoint-tool", help="Select qemu-img for the FreeDOS restore check")
     c = sub.add_parser("preflight", help=METHODS["preflight"])
     c.add_argument("--expectations", required=True)
     c.add_argument("--output")
@@ -2589,8 +2837,9 @@ def parser():
     c.add_argument("--validate-only", action="store_true")
     c = sub.add_parser("qemm-profile", help=METHODS["qemm-profile"])
     c.add_argument("boot_image")
+    c.add_argument("--config-name", choices=["CONFIG.SYS", "DCONFIG.SYS"], default="CONFIG.SYS")
     c.add_argument(
-        "--config-sys", help="Optional host file to compare with the image's CONFIG.SYS"
+        "--config-sys", help="Optional host file to compare with the selected configuration"
     )
     c.add_argument(
         "--driver-path",
@@ -2607,6 +2856,7 @@ def parser():
     c.add_argument('--program', default=r'\DV\DV.EXE')
     c.add_argument('--module', dest='modules', action='append')
     c.add_argument('--qemm', action='store_true')
+    c.add_argument('--qemm-config-name', choices=['CONFIG.SYS', 'DCONFIG.SYS'])
     c.add_argument('--startup')
     c = sub.add_parser('desqview-probe', help=METHODS['desqview-probe'])
     c.add_argument('output')
@@ -2746,22 +2996,33 @@ def parser():
     )
     c.add_argument("project")
     c.add_argument("--executable", required=True)
-    c.add_argument("--game-dir", help="Target directory; qemu-dos defaults to the captured caller workspace")
-    c.add_argument("--memory-mib", type=int, help="Owned Windows guest RAM, up to 8192 MiB")
+    c.add_argument("--game-dir", help="Target directory; qemu-dos defaults to the captured caller workspace; qemu-agi uses its bound source")
+    c.add_argument("--memory-mib", type=int, help="Owned Windows or explicit DOSBox/QEMU guest RAM, up to 8192 MiB")
+    c.add_argument("--win16-cpus", type=int, choices=[1, 2],
+                   help="Select one or two virtual CPUs for an NE Wine guest. Defaults to two or the saved count.")
     c.add_argument("--version", type=int)
-    c.add_argument("--guest-profile", choices=["dos", "dos-pc-v1", "qemm", "qemm-386-v1", "desqview", "desqview-386-v1"],
-                   help="Admit and pin a DOS/QEMM/DESQview boot image (native QEMU only; dos profile uses qemu-dos)")
+    c.add_argument("--guest-profile", choices=["dos", "dos-pc-v1", "qemm", "qemm-edr", "qemm-386-v1",
+                   "jemmex-freedos", "jemmex-freedos-v1", "desqview", "desqview-386-v1"],
+                   help="Select a native DOS, QEMM, JemmEx or DESQview image. DOS and JemmEx use qemu-dos.")
     c.add_argument("--qemu-transport", choices=["unix", "pipe"],
                    help="Native QEMU control transport; pipe needs no Unix sockets")
     c.add_argument("--qemu-firmware", help="Explicit QEMU firmware directory (-L), recorded in runtime identity")
     c.add_argument("--qemu-clock", choices=["standard", "instruction", "virtual"],
                    help="Explicit native clock profile; virtual requires the fDisBull QEMU clock extension")
-    c.add_argument("--qemu-audio", choices=["off", "pc-speaker"],
-                   help="Explicit native audio profile; pc-speaker requires virtual clock and audio extension")
+    c.add_argument("--qemu-audio", choices=["off", "pc-speaker", "sb16", "sb16-opl"],
+                   help="Explicit native audio profile; capture requires virtual clock and the matching audio/checkpoint extension")
+    c.add_argument("--qemu-disk-read-profile", choices=["sync-pio"],
+                   help="Synchronous IDE PIO reads for QEMU DOS COM/MZ with virtual clock, pinned firmware and checkpoint tool.")
+    c.add_argument("--qemu-key-repeat-profile", choices=["dosbox-millisecond"],
+                   help="Select legacy DOSBox-X repeat pacing on a native DOS process.")
+    from .qemu_video_checkpoint import VIDEO_SOURCE_PROFILES
+    c.add_argument("--qemu-video-source-profile", choices=VIDEO_SOURCE_PROFILES,
+                   help="Select Mode 13h source timing or timed unchained VGA page selection.")
     c.add_argument("--qemu-retrace", choices=["standard", "precise"],
                    help="Explicit native VGA retrace profile; precise requires virtual clock and retrace extension")
     c.add_argument("--qemu-checkpoint-tool",
                    help="Explicit qemu-img executable for native machine and DOS process checkpoints")
+    c.add_argument("--agi-runtime-package", help="Private native AGI runtime package bound to the imported entry LOGIC")
     c.add_argument("--dos-boot-image", help="Separate caller-owned DOS disk for native COM/MZ launch; original disk is preserved")
     c.add_argument("--dos-mcopy", help="mcopy executable used to stage a private native DOS process disk")
     c.add_argument("--dos-startup-batch", help="Existing guest startup batch to append the loader to, default FDAUTO.BAT")
@@ -2772,9 +3033,11 @@ def parser():
     c.add_argument("--dos-generation", help="Activate a retained staged workspace generation at cold launch")
     c.add_argument(
         "--backend",
-        choices=["dosbox", "dosbox-qemu", "qemu-dos", "wine-qemu", "ida-wine-qemu", "qemu-machine", "qemu-chip8", "wine-ne",
+        choices=["dosbox", "dosbox-qemu", "qemu-dos", "wine-qemu", "ida-wine-qemu", "qemu-machine", "qemu-chip8", "qemu-agi", "wine-ne",
                  "scummvm-agi", "scummvm-gob", "scummvm-kyra", "rust-dos"],
     )
+    c.add_argument("--loader-mode", choices=["entry", "process-create"],
+                   help="PE64 Wine launch stop, default entry")
     c.add_argument("--game-id", help="Explicit ScummVM engine/game ID")
     c.add_argument("--language", help="Explicit Gob language code")
     _rust_dos_options(c)
@@ -2796,7 +3059,7 @@ def parser():
         "--window",
         dest="window",
         action="store_true",
-        help="Request dot-mode: a watch-only DOSBox window or Rust-DOS or Windows spectator viewer; host input stays outside the guest",
+        help="Request a watch-only DOSBox, Rust-DOS or Windows viewer, or a stopped QEMU DOS COM/MZ window on macOS. Refresh QEMU DOS with debug-spectator-frame.",
     )
     c.add_argument("--spatial-mode", choices=["physical", "assisted", "story"])
     c.add_argument(
@@ -2814,6 +3077,8 @@ def parser():
         "debug-fork-state",
         "debug-experiments",
         "debug-experiment-info",
+        "debug-analyze-le-tracking-trace",
+        "debug-analyze-le-code",
         "debug-promote-code",
         "debug-trace-view",
         "debug-compare-runtime-code",
@@ -2828,6 +3093,8 @@ def parser():
             "debug-state-info",
             "debug-anchor-stone-info",
             "debug-experiment-info",
+            "debug-analyze-le-code",
+            "debug-analyze-le-tracking-trace",
         ):
             c.add_argument("artifact")
         elif name == "debug-trace-view":
@@ -2873,7 +3140,19 @@ def parser():
             c.add_argument("--name", default="derived.sav")
             c.add_argument("--memory", type=json.loads, default=[])
             c.add_argument("--registers", type=json.loads, default={})
-            c.add_argument("--backend", choices=["dosbox", "dosbox-qemu", "wine-qemu", "rust-dos"])
+            c.add_argument("--backend", choices=["dosbox", "dosbox-qemu", "wine-qemu", "rust-dos", "qemu-dos"])
+            c.add_argument("--dos-boot-image")
+            c.add_argument("--dos-mcopy")
+            c.add_argument("--dos-startup-batch")
+            c.add_argument("--dos-arguments")
+            c.add_argument("--dos-directory")
+            c.add_argument("--dos-file-mode", choices=["checkpointed"])
+            c.add_argument("--freedos-runtime", help="Versioned FreeDOS component used to create the saved workspace")
+            c.add_argument("--qemu-transport", choices=["pipe", "unix"])
+            c.add_argument("--qemu-firmware")
+            c.add_argument("--qemu-clock", choices=["standard", "virtual"])
+            c.add_argument("--qemu-checkpoint-tool")
+            c.add_argument("--qemu-disk-read-profile", choices=["sync-pio"])
             c.add_argument("--kernel")
             c.add_argument("--initramfs")
             c.add_argument(
@@ -3203,7 +3482,7 @@ def parser():
     )
     c.add_argument(
         "--arch",
-        choices=["x86", "arm64", "thumb", "chip8"],
+        choices=["x86", "arm64", "thumb", "chip8", "agi"],
         help="explicit raw mode (bypasses executable loader)",
     )
     c.add_argument("--bits", type=int, choices=[16, 32, 64])
@@ -3794,7 +4073,10 @@ def parser():
             c.add_argument('--offset', type=lambda s: int(s, 0), default=0)
             c.add_argument('--max-instructions', type=int, default=64)
             c.add_argument('--max-bytes', type=int, default=4096)
-    sub.add_parser("methods", help="describe JSON methods")
+    c = sub.add_parser("methods", help="describe JSON methods")
+    selection = c.add_mutually_exclusive_group()
+    selection.add_argument("--method", help="Show the full description of one JSON method")
+    selection.add_argument("--details", action="store_true", help="Return all descriptions, possibly as an output artifact")
     return root
 
 

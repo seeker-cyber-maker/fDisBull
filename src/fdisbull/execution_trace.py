@@ -334,6 +334,14 @@ def _cleanup_pause(session, result):
 class ExecutionTraceSessionMixin:
     """Exact live predicate matching for the qualified DOSBox boundary adapter."""
 
+    def _require_fetch_bytes(self):
+        # The stable DOSBox CPU trace reports a mnemonic and register deltas.
+        # Only the layers profile also supplies both fetched byte strings.
+        caps = self.rpc.capabilities
+        if (caps.get('code_layers') != 'normal_core_real_mode_guarded_fetch_v1'
+                and caps.get('trace', {}).get('execution_bytes') is not True):
+            raise ValueError('Live trace-until needs execution_bytes from a DOSBox-X layers build')
+
     @timeline_locked
     @rpc_budget
     def trace_until(self, until, *, regions=None, max_steps=1000, timeout_ms=10000,
@@ -350,6 +358,8 @@ class ExecutionTraceSessionMixin:
             raise ValueError("Live trace-until requires an owned DOSBox session")
         if not self.rpc.capabilities.get("trace", {}).get("cpu"):
             raise ValueError("Backend lacks the required CPU observation contract")
+        if max_steps:
+            self._require_fetch_bytes()
         if self.layers().get("active"):
             raise ValueError("Live trace-until does not qualify active execution byte layers")
         if action is not None:

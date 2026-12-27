@@ -1,0 +1,43 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass",
+  "scope": "Rebuild capability-equivalent legacy witness runtimes from the retained patch chain and close the seven legacy-witness cases in three declared sets",
+  "base_head": "980fc521",
+  "provenance": {
+    "source_archive": {"path": "/Volumes/CODEX/Codex_Projects/active/fDisBull-local-studies/QEMU-DOSBox-Parity-20261110/native-runtime/qemu-10.0.13.tar.xz", "sha256": "4a59b74dac7ead8b162a7c4595dcbbeebe989b90c89cfe6bb4dec5447342f6fa"},
+    "method": "fresh extraction; per patch: patch_sha256 verified, every listed file base_sha256 verified before apply, patched_sha256 verified after apply; reversals verified against base_sha256 and new-file removal",
+    "patch_order": ["qemu-clock", "qemu-media", "qemu-input", "qemu-retrace", "qemu-input-retrace", "qemu-keyboard-press", "qemu-keyboard-type", "qemu-mouse-click", "qemu-display-probe", "qemu-vga-configuration", "qemu-display-motion"],
+    "identity": "these are new capability-equivalent builds with their own sha256, not the historical witness images; no exact-hash reproduction was attempted and none is claimed. The witness tests assert capability surfaces, not image hashes; treating these as witness substitutes is a reviewer admission decision.",
+    "build_root": "/Volumes/GitHub/GitHub/fDisBull-private/witness-rebuild-20261207"
+  },
+  "builds": [
+    {"name": "b4", "patches": 4, "sha256_16": "03936ede3c4cb2fe", "capabilities": {"query-retrace": true, "input-retrace": false}},
+    {"name": "b5", "patches": 5, "sha256_16": "a908b1a6520e33a6", "capabilities": {"keyboard-press": false, "keyboard-type": false, "input-retrace": true}},
+    {"name": "b6", "patches": 6, "sha256_16": "6f88caa02cbb2d9f", "capabilities": {"keyboard-press": true, "keyboard-type": false}},
+    {"name": "w6", "patches": 7, "sha256_16": "948619bba5782219", "capabilities": {"mouse-click": false, "display-motion": false, "vga-configuration": false}},
+    {"name": "b8", "patches": 8, "sha256_16": "9072a73e9bfa3672", "capabilities": {"probe-display": false, "vga-configuration": false, "mouse-click": true}},
+    {"name": "b9", "patches": 9, "sha256_16": "45ab770ac914a8ca", "capabilities": {"probe-display": true, "vga-configuration": false}},
+    {"name": "w9", "patches": 10, "sha256_16": "1bbfc1bc3dbb4942", "capabilities": {"display-motion": false, "vga-configuration": true, "probe-display": true}}
+  ],
+  "witnesses": {
+    "results": "6 legacy-witness node ids pass: keyboard-press (b5), keyboard-type (b6), mouse-click (w6), display-probe (b8), vga-configuration (b9), mapped-mouse (w9)",
+    "invocations": ["mapped-mouse + mouse-click: 2 passed in 11.47 s", "keyboard-press + keyboard-type: 2 passed in 7.20 s", "display-probe + vga: 2 passed in 3.05 s"]
+  },
+  "declared_sets": [
+    {"set": "clock-input-native", "argv": "python -m pytest -q tests/test_qemu_io_native.py tests/test_qemu_clock_budget_native.py tests/test_qemu_input_schedule_native.py tests/test_qemu_keyboard_press_native.py tests/test_qemu_keyboard_type_native.py tests/test_qemu_mouse_click_native.py tests/test_qemu_input_retrace_native.py tests/test_qemu_timing_native.py tests/test_qemu_wait_native.py", "result": "109 passed in 93.24 s (previously 106 passed + 3 witness failures)"},
+    {"set": "renderer-frame-native", "argv": "python -m pytest -q tests/test_qemu_display_native.py tests/test_qemu_display_probe_native.py tests/test_qemu_vga_configuration_native.py tests/test_qemu_frame_keys_native.py tests/test_qemu_dos_frames_native.py", "result": "48 passed in 75.13 s (previously 46 passed + 2 witness failures)"},
+    {"set": "mapped-mouse-native", "argv": "python -m pytest -q tests/test_qemu_mapped_mouse_native.py tests/test_qemu_mouse_click_native.py", "result": "31 passed in 26.49 s (previously 29 passed + 2 witness failures)"}
+  ],
+  "notes": [
+    "b8 and b9 were first built one patch too far (9 and 10 files); the extra patches were reverted against the manifests and the trees rebuilt. Final capability sets match each witness precondition exactly.",
+    "No test asserts a witness image hash; the legacy env selectors only choose the executable.",
+    "Doom/AGI legacy selectors are untouched: FDISBULL_QEMU_AGI_LEGACY still has no retained pre-checkpoint candidate.",
+    "The build root is retained for reruns; it is a private tree, not committed."
+  ],
+  "limits": [
+    "capability-equivalent rebuilds only; no exact historical binary identity",
+    "declared sets only; no campaign or surface qualification",
+    "no product code or pin decision changed"
+  ]
+}

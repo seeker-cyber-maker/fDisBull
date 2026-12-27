@@ -7,7 +7,8 @@ separation, not a sanitizer for arbitrary user-authored text or exported UIL.
 from __future__ import annotations
 
 import hashlib
-from contextlib import closing
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
@@ -198,10 +199,26 @@ class ExternalConnection(sqlite3.Connection):
         return value[start - 1:start - 1 + count]
 
 
+_private_project = ContextVar('fdisbull_disposable_project', default=None)
+
+
+@contextmanager
+def _disposable_store(database, directory):
+    """Keep one temporary diagnostic project's objects with that project."""
+    token = _private_project.set((Path(database).resolve(), TargetStore(directory)))
+    try:
+        yield
+    finally:
+        _private_project.reset(token)
+
+
 def connect(path, *, external=False, store=None):
     db = sqlite3.connect(path, timeout=30, factory=ExternalConnection if external else sqlite3.Connection)
     db.row_factory = sqlite3.Row
     if external:
+        local = _private_project.get()
+        if store is None and local is not None and Path(path).resolve() == local[0]:
+            store = local[1]
         db.configure(store or TargetStore())
     else:
         db.create_function('fdb_length', 1, lambda x: len(x) if x is not None else None)

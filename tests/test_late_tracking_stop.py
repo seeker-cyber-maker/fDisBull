@@ -166,6 +166,70 @@ def test_internal_control_timeout_uses_one_budget_and_retains_latest_native_stop
   assert not caught.value.result['tracking_control_repair']['complete']
  assert closed and machine._automatic_internal_pending is None
 
+def test_near_deadline_suspension_keeps_single_pending_observation(stopped):
+    machine, clock = stopped
+    point = owned(machine)
+    machine.remote.stops = [(0x20200, False, .096, b'T05'), (0x20201, False, 0, b'T05'),
+                            (0x20300, False, 0, b'T05')]
+    machine.remote.requests.clear()
+    first = machine.run(timeout_ms=100)
+    assert first['outcome'] == 'tracking-budget' and first['timed_out']
+    assert first['automatic_breakpoints'] == [point]
+    assert first['registers']['linear_pc'] == '0x20200'
+    pending = deepcopy(machine._automatic_internal_pending)
+    assert pending['ids'] == [point] and count(machine) == 1
+    assert machine.remote.calls == ['c'] and not machine.remote.requests
+    machine.vm.operation_deadline = clock.now + .003
+    again = machine.step(timeout_ms=100)
+    assert again['outcome'] == 'tracking-budget' and again['automatic_breakpoints'] == [point]
+    assert machine._automatic_internal_pending == pending and count(machine) == 1
+    assert not machine.remote.requests
+    machine.vm.operation_deadline = None
+    # A deliberately short new request must be able to make progress.
+    assert machine.step(timeout_ms=8)['outcome'] == 'step'
+    assert count(machine) == 1 and machine._automatic_internal_pending is None
+    assert machine.remote.calls == ['c', 's']
+    assert machine.remote.requests == ['z1,20200,1', 'Z1,20200,1']
+
+
+def test_known_stop_can_rearm_near_deadline_without_granting_a_continue(stopped):
+    machine, clock = stopped
+    owned(machine)
+    machine.remote.stops = [(0x20200, False, 0, b'T05'), (0x20201, False, .098, b'T05')]
+    original = machine.remote.request
+    machine.remote.requests.clear()
+    machine.remote.operation_deadline = .110
+    def control(text, *, timeout_ms=10000):
+        if text.startswith('Z'):
+            assert timeout_ms == 1000 and machine.remote.operation_deadline == pytest.approx(1.098)
+            clock.sleep(.006)
+        return original(text, timeout_ms=timeout_ms)
+    machine.remote.request = control
+    result = machine.run(timeout_ms=100)
+    assert result['outcome'] == 'tracking-budget' and result['timed_out']
+    assert machine.remote.calls == ['c', 's']
+    assert machine.remote.requests == ['z1,20200,1', 'Z1,20200,1']
+    assert machine.remote.operation_deadline == .110
+    assert result['tracking_control_repair']['complete']
+    assert result['tracking_control_repair']['grace_used']
+    assert result['tracking_control_repair']['elapsed_ms'] in (5, 6)
+    assert machine._automatic_internal_pending is None and count(machine) == 1
+
+
+def test_control_deferral_before_input_keeps_edges_owned(stopped, monkeypatch):
+    machine, clock, _ = pending_with_physical_edges(stopped, monkeypatch)
+    pending = deepcopy(machine._automatic_internal_pending)
+    inputs = deepcopy(machine.vm._physical_input)
+    machine.remote.stops = [(0x20201, True, 0, b'S02')]
+    machine.vm.operation_deadline = clock.now + .003
+    result = machine.run(timeout_ms=100)
+    assert result['outcome'] == 'tracking-budget'
+    assert machine.vm._physical_input == inputs and machine._automatic_internal_pending == pending
+    assert not machine.remote.calls and not machine.remote.requests
+    assert machine.vm.qmp.calls == [('query-status', None)]
+
+
+
 def test_expired_inherited_budget_preserves_pending_controls_without_dispatch(stopped):
  machine,clock=stopped;point=owned(machine)
  machine.remote.stops=[(0x20200,True,.11,b'T05')]

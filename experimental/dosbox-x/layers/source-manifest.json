@@ -1,7 +1,7 @@
 {
   "feature": "Bounded automatic frame stepping and physical frame input; complete native keyboard state and frame ownership restoration",
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "0a1e91a22ce109137bbe21710454b707ab021e19299da2b5803abdb530d24f27",
+  "patch_sha256": "cd84874e092fd5ca1e13b04cea6ee78a59569f4fad58e8227d018bd1d26ba077",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -135,8 +135,8 @@
     },
     {
       "path": "src/dosbox.cpp",
-      "sha256": "c69141980af6f0fa62739da49d9a7007f1ed9561bfe72e22b00e7ab04f2e0814",
-      "size": 346262
+      "sha256": "895621ccc8510de681818858b1ab06672b932328ebbff321c056e03e9a329e48",
+      "size": 346764
     },
     {
       "path": "src/gui/render.cpp",
@@ -289,5 +289,17 @@
     "completion": "Validate the selected DOS process against its shell parent with guest paging disabled. Restore a 16-bit shell context before DOS cleanup.",
     "guest_exit": false,
     "regression": "tests/test_dos_guest_exit.py"
+  },
+  "ordinary_pause_quiescence": {
+    "source_paths": [
+      "src/dosbox.cpp"
+    ],
+    "boundary": "After agent bridge pump, before PIC_RunQueue and TIMER_AddTick",
+    "guard": "Agent session with debugger active and runwatch inactive; consume pending exit and return",
+    "preserved": "Continue, step-over and runwatch execute; both frame-step boundaries remain unchanged",
+    "source_regression": "tests/test_dosbox_pause_source.py",
+    "native_regression": "tests/test_dosbox_pause_native.py",
+    "native_verification": "Pending a rebuilt exact producer; previous stock stopped-clock failures remain preserved",
+    "verification_document": "docs/DOS_PAUSE_QUIESCENCE_FIX.md"
   }
 }

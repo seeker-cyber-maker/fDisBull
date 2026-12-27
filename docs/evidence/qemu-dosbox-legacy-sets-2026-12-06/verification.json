@@ -1,0 +1,37 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass",
+  "scope": "Run all nine declared DOSBox-X legacy sets at 1f8d5a4b; record the exact engine and binutils prerequisites",
+  "base_head": "1f8d5a4b",
+  "inputs": {
+    "dosbox": "/Users/Shared/fDisBull/releases/0.33.0-bdd096f/backend/native-macos-arm64/dosbox-layers",
+    "frame_dosbox": "/Users/Shared/fDisBull/releases/0.33.0-bdd096f/backend/native-macos-arm64/dosbox-layers",
+    "assembler": "/opt/homebrew/bin/i686-elf-as",
+    "linker": "/opt/homebrew/bin/i686-elf-ld",
+    "path_shim": "temporary directory with as -> i686-elf-as and ld -> i686-elf-ld; tests/test_frame_capture_native.py uses shutil.which('as'/'ld') and Apple /usr/bin/as rejects --32",
+    "pytest": "--require-native for every set"
+  },
+  "runs": [
+    {"set": "trace-legacy", "result": "57 passed in 7.89 s"},
+    {"set": "clock-input-legacy", "result": "43 passed in 8.72 s (first attempt 1 failed / 42 passed because FDISBULL_AS/FDISBULL_LD were unset)"},
+    {"set": "renderer-frame-legacy", "result": "112 passed in 16.39 s (first attempt 2 failed / 102 passed / 8 skipped: Apple as rejected --32 and FDISBULL_FRAME_DOSBOX was unset)"},
+    {"set": "checkpoint-legacy", "result": "7 passed in 6.07 s"},
+    {"set": "layers-legacy", "result": "40 passed in 42.28 s"},
+    {"set": "histories-legacy", "result": "81 passed in 25.64 s"},
+    {"set": "workflow-legacy", "result": "92 passed in 9.25 s"},
+    {"set": "core-legacy", "result": "22 passed in 14.18 s"},
+    {"set": "window-legacy", "result": "33 passed, 1 skipped in 2.24 s; the skip is the Linux display-environment guard in tests/test_dosbox_window.py"}
+  ],
+  "totals": {"passed": 487, "skipped": 1, "failed": 0},
+  "notes": [
+    "The two first-attempt failures were environment selection, not product failures: missing GNU x86 binutils and missing FDISBULL_FRAME_DOSBOX.",
+    "The single window skip is platform-conditional (Linux display guard), not a missing input on macOS.",
+    "DOSBox-X is the retained engine; this establishes the legacy reference behavior at the current head while QEMU migration continues."
+  ],
+  "limits": [
+    "declared sets only; a pass covers the asserted cases of the listed files",
+    "the legacy sets exercise DOSBox-X, not QEMU parity",
+    "no product behavior changed; no default switched"
+  ]
+}

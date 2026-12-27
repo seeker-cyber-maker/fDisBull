@@ -99,6 +99,7 @@ REQUIRED_TEST_HELPERS = {
 }
 REQUIRED_TEST_HELPERS.add("tests/fixtures_z_scenes.py")
 REQUIRED_SOURCE_DELIVERY = {
+    "docs/DOS_QEMU_PARITY_WORK.json",
     "skills/dos-target-media-rip/SKILL.md",
     "skills/dos-target-media-rip/references/catalog-intake.md",
     "skills/dos-target-media-rip/references/disc-audio.md",
@@ -108,6 +109,10 @@ REQUIRED_SOURCE_DELIVERY = {
     "docs/evidence/gog-galaxy-chimprec-2026-11-02/receipt.json",
     "docs/evidence/0.32.0-release/intake.json",
     "docs/evidence/0.33.0-release/intake.json",
+    "tests/fixtures/qemu_frame_key_batch_vectors.json",
+    "docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01/built-tree-delta.patch",
+    "docs/evidence/dosbox-cold-parent-psp-candidate-2026-12-01/release-to-candidate.patch-text.diff",
+    "docs/evidence/dosbox-console-wait-2026-12-11/verification.json",
 }
 REQUIRED_TEST_HELPERS.add("tests/test_analysis_approach_skill.py")
 REQUIRED_TEST_HELPERS |= {

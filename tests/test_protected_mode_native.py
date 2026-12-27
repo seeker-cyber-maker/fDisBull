@@ -19,6 +19,7 @@ import time
 import pytest
 
 from fdisbull.dosbox_rpc import DOSBoxRPC
+from support.dos_binutils import x86_binutils
 
 
 SOURCE = Path(__file__).with_name('fixtures') / 'protected_mode_mouse.S'
@@ -27,10 +28,7 @@ FIXTURE_SHA256 = '7d24c97b21b317e2f53d70714003ee16dce4e34f0777a18420f70c37a9f9d4
 
 def assemble_fixture(directory):
     """GNU ELF tools on Linux; explicitly selected GNU PE tools on macOS."""
-    assembler = os.environ.get('FDISBULL_AS') or shutil.which('as')
-    linker = os.environ.get('FDISBULL_LD') or shutil.which('ld')
-    if not assembler or not linker:
-        pytest.fail('Protected-mode native acceptance requires GNU as and ld')
+    assembler, linker = x86_binutils()
     version = subprocess.check_output([assembler, '--version'], text=True)
     if 'GNU assembler' not in version:
         pytest.fail('Set FDISBULL_AS/FDISBULL_LD to GNU x86 binutils')

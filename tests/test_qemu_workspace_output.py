@@ -253,3 +253,138 @@ def test_context_rejects_additional_active_input_and_clock_owners(session,tmp_pa
     elif kind=='clock_budget':debug.vm._active_clock_budget={'token':'active'}
     else:debug.vm._frame_key_owner={'held':['a']}
     with pytest.raises(ValueError):output._context(debug)
+
+
+def _child_files():
+    def entry(handle, sft_index, position, refs):
+        return dict(handle=handle, sft_index=sft_index, kind='file', references=refs,
+                    access='read-write', drive=3, dos_name='SLOT.DAT', position=position, size=600)
+    return dict(child_psp=0x300, handles=[dict(handle=0, kind='device'),
+        entry(5, 7, 2, 2), entry(6, 8, 511, 1), entry(7, 7, 2, 2)],
+        ordinary_open_count=3, dirty_buffer_count=2, sharing='unknown', locks='unknown',
+        flush_boundary='unknown', consistency='two observations', open_sft=[{'other': True}])
+
+
+def test_status_reports_only_child_file_cursors_on_request(session, tmp_path, monkeypatch):
+    from fdisbull import qemu_workspace_output as output
+    from fdisbull.debugger import DebugWorkspace
+
+    debug, _ = prepared_host(session, tmp_path)
+    _qualified(debug)
+    server = DebugWorkspace()
+    server.sessions[debug.run_id] = debug
+    seen = []
+    snapshot = _child_files()
+
+    def scan(read, segment, offset, psp):
+        seen.append((segment, offset, psp))
+        return snapshot
+
+    monkeypatch.setattr(output, 'observe_guest_files', scan)
+    old = deepcopy(debug._dos_workspace)
+    plain = debug.workspace_status()
+    assert 'guest_files' not in plain and not seen
+    reply = server.invoke('debug-workspace-status', debug.project.path,
+                          dict(run=debug.run_id, include_guest_files=True))
+    observed = reply.pop('guest_files')
+    assert plain == reply and plain['live_guest_visibility'] is False
+    assert observed['capture_epoch'] == 'epoch-1' and observed['child_psp'] == 0x300
+    assert observed['run'] == debug.run_id and observed['linear_pc'] == '0x1100'
+    assert observed['system_open_file_entries'] == 3 and observed['system_dirty_buffers'] == 2
+    assert observed['flush_boundary'] == observed['sharing'] == observed['locks'] == 'unknown'
+    assert 'open_sft' not in observed and 'buffers' not in observed
+    first, second = observed['cursors']
+    assert first['handles'] == [5, 7] and first['position'] == 2
+    assert second['handles'] == [6] and second['position'] == 511
+    assert first['dos_name'] == second['dos_name'] == 'SLOT.DAT'
+    assert first['path'] is second['path'] is None
+    assert seen == [(0x100, 0x20, 0x300)]
+    assert debug._dos_workspace == old and plain == debug.workspace_status(include_guest_files=False)
+    assert snapshot == _child_files()
+    # Observing positions never authorizes a write, flush or host export.
+    with pytest.raises(ValueError, match='open files'):
+        output._boundary(debug)
+
+
+@pytest.mark.parametrize('value', [0, 1, 'false', None, {}, []])
+def test_status_requires_explicit_boolean_before_observation(session, tmp_path, monkeypatch, value):
+    from fdisbull import qemu_workspace_output as output
+    debug, _ = prepared_host(session, tmp_path)
+    monkeypatch.setattr(output, '_context', lambda owner: pytest.fail('reached stopped guest'))
+    with pytest.raises(ValueError, match='include_guest_files'):
+        debug.workspace_status(include_guest_files=value)
+
+
+@pytest.mark.parametrize('problem', ['partial', 'other-runtime', 'epoch-change', 'missing-reference'])
+def test_status_never_guesses_positions(session, tmp_path, problem, monkeypatch):
+    from fdisbull import qemu_workspace_output as output
+    debug, _ = prepared_host(session, tmp_path)
+    _qualified(debug)
+    old = debug.workspace_status()
+    if problem == 'partial':
+        debug._qemu_cpu_delta_history = dict(valid=False, frozen=True)
+    if problem == 'other-runtime':
+        debug._workspace_runtime_component['files']['system.img']['sha256'] = '0' * 64
+
+    def scan(*args):
+        if problem == 'epoch-change':
+            debug._runtime_epoch = 'new-owner'
+        elif problem in ('partial', 'other-runtime'):
+            pytest.fail('ineligible guest reached the file observer')
+        snapshot = _child_files()
+        if problem == 'missing-reference':
+            for handle in snapshot['handles']:
+                if handle.get('sft_index') == 7:
+                    handle['references'] = 1
+        return snapshot
+
+    monkeypatch.setattr(output, 'observe_guest_files', scan)
+    with pytest.raises(ValueError, match='partial CPU|runtime|context changed|reference count'):
+        debug.workspace_status(include_guest_files=True)
+    assert debug.workspace_status() == old
+
+
+def test_passive_file_status_keeps_a_released_frame_owner_but_export_stays_blocked(
+        session, tmp_path, monkeypatch):
+    from fdisbull import qemu_workspace_output as output
+    debug, _ = prepared_host(session, tmp_path)
+    _qualified(debug)
+    owner = dict(held=[], generation=4)
+    debug.vm._frame_key_owner = owner
+    queries = []
+
+    def query():
+        queries.append(True)
+        return {'active': True, 'generation': 4, 'held': [], 'foreign-held': []}
+
+    debug._frame_keys_query = query
+    monkeypatch.setattr(output, 'observe_guest_files', lambda *args: _child_files())
+    result = debug.workspace_status(include_guest_files=True)
+    assert len(queries) == 2 and debug.vm._frame_key_owner is owner
+    assert owner == dict(held=[], generation=4)
+    assert result['guest_files']['cursors'][0]['handles'] == [5, 7]
+    assert 'frame_key_state' not in result['guest_files']
+    with pytest.raises(ValueError, match='frame keys'):
+        output._boundary(debug)
+    assert len(queries) == 2 and debug.vm._frame_key_owner is owner
+
+
+@pytest.mark.parametrize('case', ['held', 'foreign-held', 'changed-generation', 'inactive'])
+def test_file_positions_refuse_inconsistent_or_held_frame_keys(session, tmp_path, monkeypatch, case):
+    from fdisbull import qemu_workspace_output as output
+    debug, _ = prepared_host(session, tmp_path)
+    _qualified(debug)
+    debug.vm._frame_key_owner = dict(held=[], generation=4)
+    state = {'active': case != 'inactive', 'generation': 4, 'held': [], 'foreign-held': []}
+    if case in ('held', 'foreign-held'):
+        state[case] = ['a']
+    debug._frame_keys_query = lambda: state
+
+    def observe(*args):
+        assert case == 'changed-generation'
+        state['generation'] += 1
+        return _child_files()
+
+    monkeypatch.setattr(output, 'observe_guest_files', observe)
+    with pytest.raises(ValueError, match='frame keys|context changed'):
+        debug.workspace_status(include_guest_files=True)

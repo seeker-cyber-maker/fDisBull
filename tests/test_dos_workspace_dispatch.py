@@ -72,4 +72,18 @@ def test_legacy_process_state_info_does_not_claim_workspace(session,monkeypatch)
     info=session.project.debug_state_info(artifact['artifact'])
     assert info['metadata']['format']==checkpoint.FORMAT
     assert 'workspace' not in info['metadata']
+    assert 'disk_read_profile' not in info and 'disk_read_profile' not in info['metadata']
     assert info['scope']=='stopped DOS process, private disk, layers and debugger controls'
+
+
+@pytest.mark.parametrize('runtime,listing', [(None, {}), ([], {}), ({'machine': None}, {}),
+                                              ({}, {'disk_read_profile': 'sync-pio'})])
+def test_state_listing_refuses_invalid_or_unverified_disk_hint(session, monkeypatch, runtime, listing):
+    import fdisbull.qemu_dos_checkpoint as checkpoint
+
+    bundle = {'format': checkpoint.FORMAT, 'runtime': runtime}
+    listing.update(format=checkpoint.FORMAT, sidecar_sha256=checkpoint._sha(checkpoint._json(bundle)))
+    artifact = session.project._debug_artifact(session.run_id, 'hint.qcow2', 'state', b'fixture', listing)
+    monkeypatch.setattr(checkpoint, '_unarchive', lambda data: (b'machine', bundle))
+    with pytest.raises(ValueError, match='sidecar|machine configuration|disk read profile'):
+        session.project.debug_state_info(artifact['artifact'])

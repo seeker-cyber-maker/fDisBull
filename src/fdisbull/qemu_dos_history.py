@@ -13,6 +13,7 @@ from functools import wraps
 import hashlib
 import inspect
 import json
+import sys
 import time
 import uuid
 
@@ -28,11 +29,15 @@ MAX_STATE = 128 * 1024 * 1024
 # Every other operation invalidates the live edge before it can be dispatched.
 _READ_ONLY = frozenset({
     'rewind_status', 'status', 'registers', 'memory', 'memory_snapshot',
+    'frame_probe', 'frame_rgba', '_frame_screenshot', 'scene_navigation',
+    'bind_runtime_memory', 'runtime_memory', 'scene_check', 'scene_assert',
     'memory_translation', 'dos_process_info', 'dos_source_admit', 'dos_source_bind', 'dos_source_binding', 'dos_source_unbind', '_le_source_refresh', 'tracking_status', 'dos_task_observe',
     'dos_task_context', 'dos_task_scheduler_observe', 'dos_task_memory',
-    'dos_task_layers', 'code',
-    'hooks', 'layer_stack', 'clock_observe', 'audio_observe',
+    'dos_task_layers', 'code', 'breakpoints_list',
+    'hooks', 'layer_stack', 'clock_observe', 'audio_observe', 'mixer_observe',
     'display_observe', 'retrace_observe', 'input_state', 'keyboard_state', 'cpu_delta_status', 'controls',
+    'video_frame_observe', 'video_frame_probe', 'video_frame_rgba', 'capture_video_frame', 'observe_int33_mouse',
+    'vga_configuration_observe',
     'workspace_status', 'workspace_files', 'workspace_read',
     'workspace_provenance_status',
 })
@@ -52,10 +57,29 @@ def _hex_digest(value):
             and all(char in '0123456789abcdef' for char in value))
 
 
+def _workspace_lineage(workspace):
+    """Use the immutable base, never the active child generation."""
+    base = workspace.get('base_generation') if isinstance(workspace, dict) else None
+    if (not isinstance(base, dict) or not isinstance(base.get('artifact'), str)
+            or not base['artifact'] or not _hex_digest(base.get('sha256'))
+            or workspace.get('mode') != 'checkpointed'):
+        raise ValueError('Incomplete DOS workspace history identity')
+    return dict(artifact=base['artifact'], sha256=base['sha256'], mode=workspace['mode'])
+
+
 def _positive_int(value, label, minimum, maximum):
     if type(value) is not int or not minimum <= value <= maximum:
         raise ValueError(f'{label} must be an integer in {minimum}..{maximum}')
     return value
+
+
+def _check_workspace_base(identity, metadata):
+    """A file-aware history point must use the same private disk lineage."""
+    if 'workspace_lineage' not in identity:
+        return
+    if (metadata.get('workspace_state_present') is not True
+            or _workspace_lineage(metadata.get('workspace')) != identity['workspace_lineage']):
+        raise ValueError('History checkpoint workspace base differs from the saved history')
 
 
 def _history_operation(function):
@@ -93,6 +117,8 @@ def _history_operation(function):
             detail_guard = getattr(vm, 'history_operation_guard', None)
             if detail_guard is not None:
                 detail_guard(function.__name__, args, kwargs)
+            from .qemu_session_revision import session_revision
+            session_revision(vm).public_operation(function.__name__, args, kwargs)
             self._rpc_deadline = deadline
             self._deadline = deadline
             vm.operation_deadline = deadline
@@ -116,14 +142,16 @@ def _history_operation(function):
                 raise error
             return result
         finally:
-            self._history_busy = saved['busy']
-            self._rpc_deadline = saved['rpc_deadline']
-            self._deadline = saved['session_deadline']
+            new_vm = getattr(self, 'vm', None)
+            foreign = new_vm is not None and getattr(sys.exc_info()[1], 'history_foreign_owner', None) is new_vm
+            if not foreign:
+                self._history_busy = saved['busy']
+                self._rpc_deadline = saved['rpc_deadline']
+                self._deadline = saved['session_deadline']
             vm.operation_deadline = saved['vm_deadline']
             for channel_name, (channel, old) in saved['channels'].items():
                 channel.operation_deadline = old
-            new_vm = getattr(self, 'vm', None)
-            if new_vm is not None and new_vm is not vm:
+            if not foreign and new_vm is not None and new_vm is not vm:
                 new_vm.operation_deadline = saved['vm_deadline']
                 for name in ('qmp', 'gdb'):
                     channel = getattr(new_vm, name, None)
@@ -227,6 +255,30 @@ class QemuDOSHistoryMixin:
             guest_profile_sha256=profile['profile_sha256'],
         )
 
+    def _checkpoint_history_identity(self):
+        """Bind full process rewinds, timelines and trials to the original workspace.
+
+        The launch disk includes whichever generation was selected at
+        startup. It changes after ordinary guest writes. Only a full process
+        checkpoint owns those bytes. Other history kinds and older manifests
+        retain the original launch-image comparison.
+        """
+        identity = self._history_identity()
+        if self.HISTORY_FORMAT != FORMAT or not getattr(self, '_dos_workspace_enabled', False):
+            return identity
+        lineage = _workspace_lineage(getattr(self, '_dos_workspace', None))
+        runtime = identity['runtime']
+        profile = runtime.get('guest_profile')
+        if (not isinstance(profile, dict) or not _hex_digest(profile.get('profile_sha256'))
+                or not isinstance(runtime.get('workspace'), dict)
+                or not runtime['workspace']
+                or runtime['workspace'] != getattr(self, '_workspace_launch_identity', None)):
+            raise ValueError('Incomplete DOS workspace history identity')
+        # The checkpoint profile already binds the system component, source
+        # DOS path and partition layout independently of the mutable D: disk.
+        return dict(identity, guest_profile_sha256=profile['profile_sha256'],
+                    workspace_lineage=lineage)
+
     def _history_admission(self):
         """Reject known checkpoint/controller conflicts before any intent."""
         from .qemu_dos_checkpoint import _preflight, _serial_idle
@@ -285,7 +337,9 @@ class QemuDOSHistoryMixin:
             if (metadata.get('format') != manifest['format'] or metadata.get('history_id') != manifest['id']
                     or metadata.get('manifest_sha256') != row['sha256']):
                 raise ValueError('History manifest metadata does not match its content')
-        if manifest['identity'] != self._history_identity():
+        expected = (self._checkpoint_history_identity() if 'workspace_lineage' in manifest['identity']
+                    else self._history_identity())
+        if manifest['identity'] != expected:
             raise ValueError('History source, version, runtime or target identity differs')
         manifest['_artifact_id'] = artifact
         return manifest, row
@@ -497,7 +551,6 @@ class QemuDOSHistoryMixin:
         _positive_int(max_bytes, 'max_bytes', 1, MAX_HISTORY_BYTES)
         self._history_supported()
         self._stopped()
-        identity = self._history_identity()
         if history is not None:
             manifest, row = self._history_latest(history)
             same_live = (getattr(self, '_qemu_history_live', None) or {}).get('history_id') == manifest['id']
@@ -518,6 +571,7 @@ class QemuDOSHistoryMixin:
             return summary
         self._history_require_live()
         self._history_admission()
+        identity = self._checkpoint_history_identity()
         project_used = int(self.project.db.execute(
             'SELECT coalesce(sum(fdb_length(data)),0) FROM debug_artifacts').fetchone()[0])
         if 256 * 1024 * 1024 - project_used < min(MAX_STATE, max_bytes):
@@ -741,7 +795,9 @@ class QemuDOSHistoryMixin:
         prepare_restore = getattr(self, '_history_prepare_restore', None)
         prepared = prepare_restore(manifest, target) if prepare_restore is not None else None
         if prepared is None:
-            self._history_state_artifact(target['checkpoint'])
+            row = self._history_state_artifact(target['checkpoint'])
+            if 'workspace_lineage' in manifest['identity']:
+                _check_workspace_base(manifest['identity'], json.loads(row['metadata']))
         validate_node = getattr(self, '_history_validate_node_before_restore', None)
         if validate_node is not None:
             validate_node(target)
@@ -749,6 +805,8 @@ class QemuDOSHistoryMixin:
         self._history_admission()
         self._history_pending(manifest, target['id'], 'restore')
         pending_manifest, pending_row = self._history_row(self._qemu_history_live['history'])
+        source_point = target.get('frame', {}).get('source_raster') is not None
+        restored_owner = None
         try:
             with self._history_internal():
                 if prepared is None:
@@ -756,16 +814,20 @@ class QemuDOSHistoryMixin:
                                                timeout_ms=self._history_remaining_ms())
                 else:
                     restored = self._history_load_prepared(prepared,timeout_ms=self._history_remaining_ms())
+                restored_owner = self.vm
                 self._history_verify_restored(restored)
                 current = self.registers()
+                if source_point and self.vm is not restored_owner:
+                    raise ValueError('Source timeline restore owner changed during CPU readback')
                 expected = target.get('registers')
                 if not isinstance(expected, dict) or any(current.get(key) != expected.get(key)
                         for key in ('registers', 'general', 'segments', 'instruction_pointer',
                                     'linear_pc', 'flags', 'cpu_mode', 'address_state')):
                     raise ValueError('Restored CPU readback differs from the selected history node')
                 validate_restored = getattr(self, '_history_restore_node_check', None)
-                if validate_restored is not None:
-                    validate_restored(target)
+                readback = validate_restored(target) if validate_restored is not None else None
+                if source_point and self.vm is not restored_owner:
+                    raise ValueError('Source timeline restore owner changed during raster readback')
                 update_manifest = getattr(self, '_history_restore_manifest_updates', None)
                 if update_manifest is not None:
                     update_manifest(target, pending_manifest)
@@ -776,9 +838,15 @@ class QemuDOSHistoryMixin:
                 new, artifact = self._history_new_revision(pending_manifest)
                 return dict(self._history_summary(new, artifact['artifact']),
                     rewound_count=count, target_node=target['id'],
-                    target_checkpoint=deepcopy(target['checkpoint']), restore=restored)
-        except BaseException:
-            # Load implementations close the owner on partial restoration. A
-            # later failure is also uncertain, so never retry or replay it.
-            self.close()
+                    target_checkpoint=deepcopy(target['checkpoint']), restore=restored,
+                    **({'frame_readback': readback} if readback is not None else {}))
+        except BaseException as error:
+            # Load implementations close the owner on partial restoration.
+            # On later uncertainty retire only the expected restored machine.
+            if source_point and restored_owner is not None and self.vm is not restored_owner:
+                error.history_foreign_owner = self.vm
+                if not getattr(restored_owner, 'closed', False):
+                    restored_owner.close()
+            else:
+                self.close()
             raise

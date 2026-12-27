@@ -143,6 +143,8 @@ def test_native_dos_selection_nonzero_segment_edits_trace_frame_and_reopen(tmp_p
             assert debug.step(timeout_ms=1000)['outcome'] == 'step'
             assert debug.resume()['state'] == 'running'
             assert debug.pause()['state'] == 'stopped'
+            assert debug.resume(timeout_ms=5000)['state'] == 'running'
+            assert debug.pause(timeout_ms=5000)['state'] == 'stopped'
             assert debug.step(timeout_ms=1000)['outcome'] == 'step'
             assert debug.memory(0xb8000, length=4)['hex'] == '511f461f'
             run_id = debug.run_id

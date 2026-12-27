@@ -5,6 +5,7 @@ optional FDBTASK1 anchor is an explicit cooperating-monitor protocol, not a
 decoder for undocumented QEMM or DESQview scheduler structures.
 """
 from __future__ import annotations
+from .qemu_ram import low_ram_end
 
 from copy import deepcopy
 import hashlib
@@ -67,7 +68,7 @@ def read_task_context(vm, binding=None):
     if binding is not None:
         task_key(binding)
         address = binding['anchor_address']
-        ram_end = min(vm.machine_configuration['memory_mib'] << 20, 0xc0000000)
+        ram_end = low_ram_end(vm.machine_configuration)
         if not (0 <= address < address + 56 <= 0xa0000
                 or 0x100000 <= address < address + 56 <= ram_end):
             raise ValueError('Task anchor must reside in conventional or extended PC RAM')
@@ -114,9 +115,26 @@ def validate_register_context(raw, registers):
             raise ValueError('Native task control register differs: ' + observed)
 
 
+def require_task_lifetime(session, binding):
+    """A stopped DOS parent can still contain the departed child's anchor."""
+    process = getattr(session, '_process', None)
+    epoch = getattr(session, '_runtime_epoch', None)
+    if epoch is not None and (not isinstance(process, dict) or process.get('machine_closed')
+            or process.get('termination') is not None or process.get('state') != 'active'
+            or process.get('capture_epoch') != epoch):
+        raise ValueError('Monitor tasks require the active DOS child and its current capture epoch')
+    nonce = getattr(session, '_nonce', None)
+    if nonce is not None and binding['process_nonce'] != nonce.hex():
+        raise ValueError('Task binding differs from the DOS helper lifetime')
+
+
 def observe_task(session, binding=None, vm=None):
     vm = session.vm if vm is None else vm
     binding = getattr(session, '_dos_task_binding', None) if binding is None else binding
+    # A fresh candidate VM is checked against its archived origin separately
+    # before replacing the live session and renewing its process nonce.
+    if binding is not None and vm is session.vm:
+        require_task_lifetime(session, binding)
     first = read_task_context(vm, binding)
     if first is None:
         raise ValueError('Native DOS task-context observation is unavailable')
@@ -158,7 +176,8 @@ def require_task(session, binding=None):
         raise ValueError('Selected native DOS task differs from the bound task lifetime')
     if getattr(session, '_dos_task_monitor', None):
         from .qemu_dos_task_views import _observe, _row
-        _observe(session, _row(session, binding['task_id']))
+        if not _observe(session, _row(session, binding['task_id']))['selected']:
+            raise DebuggerError('Selected native DOS task changed during binding verification')
     return observed
 
 
@@ -184,6 +203,14 @@ def restore_task_checkpoint(vm, saved, binding):
             or current['epoch'] <= saved['epoch']
             or current['context-generation'] <= saved['context-generation']):
         raise DebuggerError('Restored native task context, anchor or epoch differs from checkpoint')
+    if binding is not None:
+        sequence, cookie, incarnation = struct.unpack_from('<QQQ', bytes.fromhex(current['anchor-hex']), 24)
+        if (cookie, incarnation) != (binding['cookie'], binding['incarnation']):
+            raise DebuggerError('Restored native task anchor differs from its bound lifetime')
+        # Seed the fresh owner's monotonic fence immediately. The private-view
+        # proof and subsequent process read must agree with this saved stop.
+        vm._dos_task_frontier = dict(binding, native_epoch=current['epoch'],
+            context_generation=current['context-generation'], scheduler_generation=sequence)
     return dict(source_epoch=saved['epoch'], native_epoch=current['epoch'],
                 source_generation=saved['context-generation'],
                 context_generation=current['context-generation'])
@@ -197,6 +224,9 @@ class QemuDOSTaskMixin:
         self._stopped()
         try:
             result = observe_task(self)
+            if getattr(self, '_dos_task_monitor', None):
+                from .qemu_dos_task_views import attribute_task
+                result = attribute_task(self, result, self._dos_task_binding)
             self._event('dos-task-observe', result)
             return result
         except DebuggerError:
@@ -214,6 +244,12 @@ class QemuDOSTaskMixin:
         candidate = dict(format=FORMAT, anchor_address=_number(anchor_address),
             monitor_uuid=expected_monitor.lower(), cookie=1, incarnation=1,
             process_nonce=self._nonce.hex())
+        monitor = getattr(self, '_dos_task_monitor', None)
+        if monitor and any(candidate[key] != monitor[key]
+                           for key in ('anchor_address', 'monitor_uuid', 'process_nonce')):
+            # Do not let a foreign anchor advance the admitted monitor's
+            # sequence frontier before a later private-view refusal.
+            raise ValueError('Cannot rebind a different monitor while private views are enabled')
         observed = observe_task(self, candidate)
         candidate = observed['task_identity']
         previous = getattr(self, '_dos_task_binding', None)

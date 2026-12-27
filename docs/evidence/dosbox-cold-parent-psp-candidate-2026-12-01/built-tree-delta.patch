@@ -1,0 +1,306 @@
+--- a/src/agent/server/agent_server.cpp
++++ b/src/agent/server/agent_server.cpp
+@@ -10,6 +10,8 @@
+ #include "dosbox.h"
+ #include "pic.h"
+ #include "debug.h"
++#include "dos_mcb.h"
++#include "mem.h"
+ #include <zlib.h>
+ #if defined(C_DOSBOX_AGENT_ZSTD)
+ #include <zstd.h>
+@@ -27,6 +29,7 @@
+ #include <iomanip>
+ #include <limits>
+ #include <map>
++#include <set>
+ #include <memory>
+ #include <mutex>
+ #include <sstream>
+@@ -42,7 +45,8 @@
+ #include <unistd.h>
+ #endif
+ 
+-extern bool AGENT_StateFile(const std::string&, bool, std::string*);
++extern bool AGENT_StateFile(const std::string&, bool, std::string*, bool);
++extern void DOS_UpdatePSPName();
+ extern bool ChangeRegister(char* const);
+ extern bool ticksLocked;
+ extern void DOSBOX_UnlockSpeed2(bool pressed);
+@@ -592,8 +596,6 @@
+         JsonValue last_data_access;
+         JsonValue guest_exit;
+         std::uint16_t target_psp = 0;
+-        std::map<std::string, std::uint16_t> saved_state_psps;
+-        std::deque<std::string> saved_state_psp_order;
+         bool stop_requested = false;
+         std::string failure_message;
+         std::uint64_t state_revision = 0;
+@@ -1425,9 +1427,79 @@
+ 
+ // State files are bounded to the project native-state artifact limit. The
+ // byte hash identifies the native state; the bridge checks the restored PSP
+-// before trusting the saved process identity in a new host session.
+-// This deliberately fails closed when a selected parent differs from the
+-// current child PSP after restore.
++// before enabling selected-process exit tracking. A selected process may be
++// the current PSP or a validated ancestor while a child is running.
++static bool DosPspIsInMainMcbChain(const std::uint16_t psp_segment,
++                                   std::set<std::uint16_t>* valid_psps)
++{
++    if (psp_segment == 0 || valid_psps == NULL)
++        return false;
++    const std::uint64_t memory_bytes = static_cast<std::uint64_t>(MEM_TotalPages()) * MEM_PAGESIZE;
++    const std::uint32_t psp_address = static_cast<std::uint32_t>(psp_segment) << 4;
++    if (psp_address + 256u > memory_bytes)
++        return false;
++
++    std::set<std::uint16_t> seen_mcb_segments;
++    std::uint32_t segment = dos.firstMCB;
++    bool terminated = false;
++    for (std::size_t count = 0; count < 4096; ++count) {
++        const std::uint64_t mcb_address = static_cast<std::uint64_t>(segment) << 4;
++        if (segment == 0 || segment > 0xffffu || mcb_address + 16u > memory_bytes ||
++            !seen_mcb_segments.insert(static_cast<std::uint16_t>(segment)).second)
++            return false;
++        DOS_MCB mcb(static_cast<std::uint16_t>(segment));
++        if (!mcb.isValid())
++            return false;
++        const std::uint32_t size = mcb.GetSize();
++        const std::uint32_t end_segment = segment + size + 1u;
++        const std::uint64_t end_address = static_cast<std::uint64_t>(end_segment) << 4;
++        if (end_segment <= segment || end_segment > 0x10000u || end_address > memory_bytes)
++            return false;
++        if (segment + 1u == psp_segment && mcb.GetPSPSeg() == psp_segment && size >= 16u)
++            valid_psps->insert(psp_segment);
++        if (mcb.isLastMCB()) {
++            terminated = true;
++            break;
++        }
++        segment = end_segment;
++    }
++    if (!terminated || valid_psps->count(psp_segment) == 0)
++        return false;
++
++    const PhysPt psp_address_phys = PhysMake(psp_segment, 0);
++    std::uint8_t signature[2] = {};
++    MEM_BlockRead(psp_address_phys, signature, sizeof(signature));
++    return signature[0] == 0xcd && signature[1] == 0x20;
++}
++
++static bool DosPspIsCurrentOrAncestor(const std::uint16_t selected_psp,
++                                      const std::uint16_t current_psp)
++{
++    if (selected_psp == 0 || current_psp == 0)
++        return false;
++    std::set<std::uint16_t> valid_psps;
++    if (!DosPspIsInMainMcbChain(selected_psp, &valid_psps) ||
++        !DosPspIsInMainMcbChain(current_psp, &valid_psps))
++        return false;
++
++    std::set<std::uint16_t> visited;
++    std::uint16_t cursor = current_psp;
++    for (std::size_t depth = 0; depth < 32; ++depth) {
++        if (cursor == 0 || valid_psps.count(cursor) == 0 || !visited.insert(cursor).second)
++            return false;
++        if (cursor == selected_psp)
++            return true;
++        DOS_PSP psp(cursor);
++        const std::uint16_t parent = psp.GetParent();
++        if (parent == cursor || parent == 0)
++            return false;
++        if (!DosPspIsInMainMcbChain(parent, &valid_psps))
++            return false;
++        cursor = parent;
++    }
++    return false;
++}
++
+ static std::string StateFileHash(const std::string& path)
+ {
+     std::ifstream file(path, std::ios::binary | std::ios::ate);
+@@ -2362,7 +2434,7 @@
+ 
+             const std::shared_ptr<Impl::AdapterOperation> operation(new Impl::AdapterOperation());
+             const std::string session_id = session->id;
+-            if (SubmitEmulationCommandLocked(impl, [impl, session_id, operation, load, path, frame_keys, identity_present, identity_hash, identity_psp, saved_psp](const std::uint64_t) {
++            if (SubmitEmulationCommandLocked(impl, [impl, session_id, operation, load, path, frame_keys, identity_present, identity_hash, identity_psp](const std::uint64_t) {
+                     std::string error;
+                     if(load && !AGENT_KeyboardFrameKeys(frame_keys,false,&error)) {
+                         std::lock_guard<std::mutex> guard(operation->mutex);
+@@ -2375,14 +2447,20 @@
+                     if (load) { dosbox_agent::AGENT_MouseResetInput(); dosbox_agent::AGENT_KeyboardResetInput(); dosbox_agent::AGENT_EnableFrameCapture(false); }
+                     AgentKeyboardState keyboard; AGENT_KeyboardGetState(&keyboard);
+                     const std::string before_hash = load ? StateFileHash(path) : std::string();
++                    // Identity metadata is compatible fDisBull-artifact provenance,
++                    // not issuer authentication. Direct RPC callers must not use
++                    // caller-invented identity metadata to request this allowance.
++                    const bool allow_program_mismatch = load && identity_present &&
++                        !before_hash.empty() && before_hash==identity_hash;
+                     const bool ok = (!load && (keyboard.pending_events || keyboard.owned_keys))
+                         ? (error="Run until pending keyboard input completes before saving",false)
+-                        : ((!load && !AGENT_KeyboardCheckpointReady(&error)) ? false : AGENT_StateFile(path, load, &error));
++                        : ((!load && !AGENT_KeyboardCheckpointReady(&error)) ? false :
++                           AGENT_StateFile(path, load, &error, allow_program_mismatch));
+                     if(ok && load) AGENT_KeyboardFrameKeys(frame_keys,true,&error);
+                     AGENT_KeyboardGetState(&keyboard);
+                     const std::string after_hash = ok ? StateFileHash(path) : std::string();
+                     const bool state_bytes_valid = !load || (!before_hash.empty() && before_hash==after_hash);
+-                    const bool operation_ok = ok && state_bytes_valid;
++                    bool operation_ok = ok && state_bytes_valid;
+                     if(load && !operation_ok) {
+                         // A failed native load may already have replaced part
+                         // of the machine state; retire this session instead
+@@ -2392,21 +2470,40 @@
+                             impl->session->target_psp=0;
+                             impl->session->state=Impl::SessionState::Failed;
+                             impl->session->failure_message = ok ? "Native state bytes changed during restore" : error;
+-                            impl->session->state_changed.notify_all();
++                            impl->state_changed.notify_all();
+                         }
+                     }
+                     std::uint16_t restored_target_psp=0;
+-                    if(operation_ok && load && identity_present && before_hash==identity_hash && after_hash==identity_hash) {
+-                        bool saved_here=false;
+-                        {
+-                            std::lock_guard<std::mutex> identity_lock(impl->mutex);
+-                            if(impl->session && impl->session->id==session_id) {
+-                                const auto saved=impl->session->saved_state_psps.find(identity_hash);
+-                                saved_here=saved!=impl->session->saved_state_psps.end() && saved->second==identity_psp;
++                    if(operation_ok && load) {
++                        std::uint16_t candidate_psp=0;
++                        bool candidate_present=false;
++                        if(identity_present) {
++                            candidate_present=true;
++                            if(before_hash==identity_hash && after_hash==identity_hash)
++                                candidate_psp=identity_psp;
++                        }
++                        if(candidate_present) {
++                            const std::uint16_t observed_psp=impl->runtime->CurrentDosPsp();
++                            // Exact artifact metadata supplies the selected PSP;
++                            // the restored guest must independently validate it
++                            // against the current PSP or bounded ancestry.
++                            if (candidate_psp != 0 && DosPspIsCurrentOrAncestor(candidate_psp, observed_psp)) {
++                                restored_target_psp=candidate_psp;
++                                // Derive the display/program name from the
++                                // validated current PSP MCB, never from ZIP text.
++                                DOS_UpdatePSPName();
++                            } else {
++                                operation_ok=false;
++                                error="Restored DOS PSP identity is invalid or not current/a validated ancestor";
++                                std::lock_guard<std::mutex> identity_lock(impl->mutex);
++                                if(impl->session && impl->session->id==session_id) {
++                                    impl->session->target_psp=0;
++                                    impl->session->state=Impl::SessionState::Failed;
++                                    impl->session->failure_message=error;
++                                    impl->state_changed.notify_all();
++                                }
+                             }
+                         }
+-                        const std::uint16_t observed_psp=impl->runtime->CurrentDosPsp();
+-                        if(saved_here || observed_psp==identity_psp) restored_target_psp=identity_psp;
+                     }
+                     if (load) { DEBUG_AgentClearLastBreakpoint(); dosbox_agent::AGENT_EnableFrameCapture(true); }
+                     std::lock_guard<std::mutex> guard(operation->mutex);
+@@ -2434,27 +2531,8 @@
+                         return Error(response_id, kErrorSessionNotFound, "Session was not found", "SESSION_NOT_FOUND");
+                     Impl::Session& active = *impl->session;
+                     if (!operation->success) return Error(response_id, kErrorCapabilityUnavailable, operation->error, "STATE_FAILED");
+-                    if (!operation->state_hash.empty()) {
+-                        if (!load && saved_psp) {
+-                            if (!active.saved_state_psps.count(operation->state_hash)) {
+-                                // Frequent frame snapshots must not grow trust
+-                                // metadata without bound across history restarts.
+-                                while (active.saved_state_psps.size() >= 8192) {
+-                                    active.saved_state_psps.erase(active.saved_state_psp_order.front());
+-                                    active.saved_state_psp_order.pop_front();
+-                                }
+-                                active.saved_state_psp_order.push_back(operation->state_hash);
+-                            }
+-                            active.saved_state_psps[operation->state_hash] = saved_psp;
+-                        }
+-                        if (load) {
+-                            if(identity_present) active.target_psp=operation->restored_target_psp;
+-                            else {
+-                                const auto saved = active.saved_state_psps.find(operation->state_hash);
+-                                if (saved != active.saved_state_psps.end()) active.target_psp = saved->second;
+-                            }
+-                        }
+-                    }
++                    if (!operation->state_hash.empty() && load && identity_present)
++                        active.target_psp=operation->restored_target_psp;
+                     ++active.state_revision;
+                     active.last_stop_kind = "pause";
+                     active.last_data_access = JsonValue();
+--- a/src/misc/savestates.cpp
++++ b/src/misc/savestates.cpp
+@@ -59,6 +59,7 @@
+ 
+ #if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
+ static bool agent_state_active = false;
++static bool agent_allow_program_mismatch = false;
+ static std::string agent_state_error;
+ #endif
+ 
+@@ -601,7 +602,11 @@
+ std::string loadstate_detail_current;
+ bool loadstateconfirm(int ind) {
+ #if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
+-    if (agent_state_active) { agent_state_error = "State compatibility mismatch"; return false; }
++    if (agent_state_active) {
++        if (ind == 1 && agent_allow_program_mismatch) return true;
++        agent_state_error = "State compatibility mismatch";
++        return false;
++    }
+ #endif
+ 	if (ind<0||ind>4) return false;
+ 	confres=true;
+@@ -705,12 +710,19 @@
+ 			buffer[length]='\0';
+ 			loadstate_detail_saved = length ? std::string(buffer) : std::string("(none)");
+ 			loadstate_detail_current = RunningProgram.empty() ? std::string("(none)") : RunningProgram;
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++            const bool agent_deferred_program_name = agent_state_active && agent_allow_program_mismatch;
++#else
++            const bool agent_deferred_program_name = false;
++#endif
+ 			if(!force_load_state&&!loadstateconfirm(1)) {
+ 				LOG_MSG("Aborted. Check your program name: %s",buffer);
+ 				load_err=true;
+ 				goto done;
+ 			}
+-			if (length<9) {
++			// The agent validates the loaded bytes and restored PSP ancestry
++			// before deriving RunningProgram from the current PSP's MCB.
++			if (!agent_deferred_program_name && length<9) {
+ 				static char pname[9];
+ 				if (length) {
+ 					strncpy(pname,buffer,length);
+@@ -961,7 +973,8 @@
+ }
+ 
+ #if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
+-bool AGENT_StateFile(const std::string& path, bool load, std::string* error) {
++bool AGENT_StateFile(const std::string& path, bool load, std::string* error,
++                     bool allow_program_name_mismatch) {
+     // Until the pending register-driven mode change has executed, the old
+     // frame's line handler cannot be reconstructed from the new registers.
+     // Refuse before touching the destination or global save/load controls.
+@@ -971,14 +984,17 @@
+     }
+     const bool old_file = use_save_file, old_remark = noremark_save_state;
+     const bool old_force = force_load_state;
++    const bool old_program_mismatch = agent_allow_program_mismatch;
+     const std::string old_name = savefilename;
+     use_save_file = true; noremark_save_state = true; force_load_state = false;
++    agent_allow_program_mismatch = load && allow_program_name_mismatch;
+     savefilename = path; agent_state_error.clear(); agent_state_active = true;
+     try {
+         if (load) SaveState::instance().load(0); else SaveState::instance().save(0);
+     } catch (const std::string& e) { agent_state_error = e; }
+       catch (...) { agent_state_error = "Native state serialization failed"; }
+     agent_state_active = false;
++    agent_allow_program_mismatch = old_program_mismatch;
+     use_save_file = old_file; noremark_save_state = old_remark;
+     force_load_state = old_force; savefilename = old_name;
+     if (error) *error = agent_state_error;

@@ -26,7 +26,7 @@ def authored_driver():
     return bytes(data)
 
 
-def fat_image(config=None, *, bits=12, partition=False):
+def fat_image(config=None, *, bits=12, partition=False, edr_config=None):
     if config is None:
         config = FLOPPY_CONFIG if bits == 12 and not partition else CONFIG
     sectors, fat_sectors, root_count = (2880, 9, 224) if bits == 12 else (5200, 21, 512)
@@ -77,6 +77,8 @@ def fat_image(config=None, *, bits=12, partition=False):
     root = (1 + 2 * fat_sectors) * 512
     data[root:root + 32] = entry(b'CONFIG  SYS', config_cluster, len(config))
     data[root + 32:root + 64] = entry(b'QEMM       ', directory_cluster, 0, 0x10)
+    if edr_config is not None:
+        data[root + 64:root + 96] = entry(b'DCONFIG SYS', allocate(edr_config), len(edr_config))
     data[512:512 + len(fat)] = fat
     data[512 + len(fat):512 + len(fat) * 2] = fat
     if not partition:
@@ -186,6 +188,53 @@ def test_profile_rechecks_image_and_discards_supplied_observation_claim(tmp_path
         admit_qemm_profile(profile, image)
 
 
+def test_checkpoint_ignores_only_qpi_observations(tmp_path):
+    from fdisbull.qemu_machine import _checkpoint_guest_profile
+    image = tmp_path / 'manager.img'
+    image.write_bytes(fat_image())
+    baseline = prepare_qemm_profile(image)
+    observed = copy.deepcopy(baseline)
+    observed['memory_manager'].update(observed='guest-reported-active', report_complete=True,
+                                      report_sha256='a' * 64, observation_scope='one stop')
+    assert _checkpoint_guest_profile(observed) == baseline
+    assert observed['memory_manager']['observed'] == 'guest-reported-active'
+    for key in ('config_sys', 'boot_image', 'qemm_driver'):
+        changed = copy.deepcopy(observed)
+        changed[key]['sha256'] = 'b' * 64
+        assert _checkpoint_guest_profile(changed) != baseline
+    observed['memory_manager']['configuration_scope'] = 'changed'
+    assert _checkpoint_guest_profile(observed) != baseline
+    assert _checkpoint_guest_profile(None) is None
+
+
+def test_edr_profile_selects_a_root_member_and_rechecks_it_at_launch(tmp_path):
+    image = tmp_path / 'edr.img'
+    disk = fat_image(bits=16, partition=True).replace(b'CONFIG  SYS', b'DCONFIG SYS')
+    image.write_bytes(disk)
+    with pytest.raises(ValueError, match='CONFIG.SYS'):
+        admit_qemm_profile('qemm', image)
+    edr = prepare_qemm_profile(image, config_name='DCONFIG.SYS')
+    assert edr['config_sys']['guest_path'] == r'C:\DCONFIG.SYS'
+    assert admit_qemm_profile('qemm-edr', image) == admit_qemm_profile(edr, image) == edr
+    # The two directory entries have identical bytes in distinct files.
+    disk = fat_image(bits=16, partition=True, edr_config=CONFIG)
+    image.write_bytes(disk)
+    ordinary = prepare_qemm_profile(image)
+    edr = prepare_qemm_profile(image, config_name='DCONFIG.SYS')
+    assert ordinary['config_sys']['sha256'] == edr['config_sys']['sha256']
+    assert ordinary['profile_sha256'] != edr['profile_sha256']
+    edr['config_sys']['guest_path'] = ordinary['config_sys']['guest_path']
+    with pytest.raises(ValueError, match='config_sys'):
+        admit_qemm_profile(edr, image)
+    assert image.read_bytes() == disk
+
+
+@pytest.mark.parametrize('name', [None, '../CONFIG.SYS', 'AUTOEXEC.BAT', r'C:\CONFIG.SYS'])
+def test_guest_configuration_selector_is_not_an_arbitrary_path(tmp_path, name):
+    with pytest.raises(ValueError, match='CONFIG.SYS or DCONFIG.SYS'):
+        prepare_qemm_profile(tmp_path / 'unused.img', config_name=name)
+
+
 @pytest.mark.parametrize('bits,partition,config,drive', [
     (12, False, CONFIG, 'A:'),
     (12, True, FLOPPY_CONFIG, 'C:'),
@@ -253,7 +302,17 @@ def test_pinned_machine_copy_is_private_immutable_and_cleaned(tmp_path, monkeypa
     image = tmp_path / 'private.img'
     original = b'authored boot provenance'
     image.write_bytes(original)
-    monkeypatch.setattr(qemu_machine, 'QemuControl', lambda *args: SimpleNamespace(close=lambda: None, call=lambda method, **options: []))
+    def authored_control(path, process, deadline):
+        def call(method, **options):
+            if method == 'query-cpus-fast':
+                return [{'cpu-index': 0, 'thread-id': process.pid}]
+            assert method == 'query-commands'
+            return []
+
+        greeting = {'QMP': {'version': {'qemu': {'major': 9, 'minor': 2, 'micro': 4}}}}
+        return SimpleNamespace(close=lambda: None, call=call, greeting=greeting)
+
+    monkeypatch.setattr(qemu_machine, 'QemuControl', authored_control)
     machine = qemu_machine.QemuMachine(executable, boot_image=image, cpu_model='486', cpus=1,
                                        memory_mib=32, boot_image_sha256=hashlib.sha256(original).hexdigest(),
                                        boot_device=boot_device)
@@ -269,6 +328,11 @@ def test_pinned_machine_copy_is_private_immutable_and_cleaned(tmp_path, monkeypa
         image.write_bytes(b'changed caller image')
         assert private.read_bytes() == original
         assert machine.inputs['boot_image']['sha256'] == hashlib.sha256(original).hexdigest()
+        interpreter = Path(sys.executable).resolve()
+        executing = machine.inputs['qemu_image']
+        assert Path(executing['path']).resolve() == interpreter
+        assert executing['sha256'] == hashlib.sha256(interpreter.read_bytes()).hexdigest()
+        assert machine.inputs['qemu']['sha256'] == hashlib.sha256(executable.read_bytes()).hexdigest()
     finally:
         machine.close()
     assert machine.process.poll() is not None and not temporary.exists()

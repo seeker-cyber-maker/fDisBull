@@ -2,6 +2,39 @@
 
 This page describes the **DOSBox layers backend**. Version 0.13.0 also supports PE64 RAM/execution layers through Wine/QEMU; see [PE64 usage and limits](WINE_DEBUGGER.md#pe64-watches-layers-and-native-states-0130). PE execution layers relocate instructions into a private guest allocation and single-step them. The DOS zero-additional-guest-RAM guarantee, virtual caves, segmented addresses and breakpoint action hooks below do not apply to PE64.
 
+## Select a QEMU DOS project stack
+
+The local `layers.configure` request selects existing source layers from
+one project version. At a stopped DOS child, list the project definitions
+with `project.debug_layers()`. Confirm that the desired IDs belong to this
+version. Check the current session **before** reading the active stack.
+
+```python
+caps = debug.call('agent.capabilities')
+assert 'layers.configure' in caps['layers']['methods']
+before = debug.layers()
+changed = debug.call('layers.configure', dict(
+    session_id=caps['session_id'], expected_generation=before['generation'],
+    active=[data_layer_id, first_overlay_id, second_overlay_id]))
+assert changed['generation'] == before['generation'] + 1
+assert changed['guest_instructions_during_transition'] == 0
+```
+
+Use up to 64 unique IDs. Within each view the last covering definition wins.
+The request always checks original bytes, stops on conflicts and rereads the
+new native generation. An empty list clears a source stack. Direct backing
+definitions, raw byte ranges, task-private layers and a mixed active stack
+require the native SDK. On restore, read the new session ID and generation.
+A number may recur in a different machine. On interrupted readback inspect
+the error's result and the project's `layer-transition` events before deciding
+how to proceed. Repeating an accepted change advances the generation again.
+
+The [paired COM test](../tests/test_qemu_dos_layer_rpc_native.py) compares
+the guest's instruction operand with a normal read of the same bytes. It
+checks the original values, a data layer, two overlay orders, a cleared stack
+and QEMU continuation from a checkpoint. DOSBox-X uses its layers build and
+its own SDK. Its initial host cache may predate the first native observation.
+
 ## Native QEMU backing layers
 
 The optional [native layer extension](../native/qemu-layers/README.md) enables
@@ -23,6 +56,16 @@ preserves active layers and hooks across a new session in the same project.
 A layered COM/MZ program that exits or
 becomes resident closes its owned machine because DOS can release or reuse
 the underlying allocation.
+
+On the split-RAM QEMU-DOS profile, the [physical64 extension](../native/qemu-high-execute/README.md)
+also accepts execute layers for high-backed PAE or PSE-36 code. Create the
+layer at a stopped guest **linear** address. The checked page walk binds it to
+the physical backing at creation. Read the same linear address with
+`capture_code(..., space='linear', view='ram')` and `view='execute'` to compare
+the original bytes with TCG's fetch view. The execute artifact records the
+native binary, layer generation and override count. For active layers these
+are runtime observations. Offline source promotion requires a separate
+unlayered capture. High-address RAM layer writes remain unsupported.
 
 Use `debug.hook` with a source address or a linear machine address. The
 QEMU debugger dispatches only an identified owned breakpoint or watchpoint.

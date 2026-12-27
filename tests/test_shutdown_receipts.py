@@ -87,6 +87,18 @@ def test_successful_guest_stop_does_not_hide_abnormal_host_exit():
     assert result['process_returncode'] == -6 and result['termination_signal'] == 6
 
 
+def test_successful_guest_stop_does_not_hide_native_cleanup_corruption():
+    debug, _, events = session(returncode=0)
+    debug.rpc.close_evidence['native_cleanup_interrupted'] = True
+    with pytest.raises(DebuggerError, match='corrupt MCB cleanup') as raised:
+        DebugSession.close(debug)
+    result = raised.value.receipt
+    assert result == debug.close_receipt == events[-1][1]
+    assert result['guest_stop_complete'] and result['process_returncode'] == 0
+    assert result['status'] == 'interrupted' and result['closed'] is False
+    assert result['diagnostics']['native_cleanup_interrupted'] is True
+
+
 def test_running_stop_and_cleanup_error_are_not_success():
     debug, _, events = session(terminal={'state': 'running', 'running': True},
                                cleanup_error=RuntimeError('native cleanup failed'))
@@ -139,6 +151,21 @@ def test_rpc_retains_bounded_log_and_exit_status_before_temporary_cleanup(tmp_pa
     assert len(evidence['native_log']['tail'].encode()) <= 8192
     assert evidence['native_log']['tail'].endswith('authored fatal cleanup message\n')
     assert evidence['native_log']['truncated'] is True
+
+
+def test_rpc_detects_native_cleanup_corruption_outside_retained_log_tail(tmp_path):
+    log = tmp_path/'emulator.log'
+    log.write_bytes(b'AGENT: shell cleanup interrupted by corrupt MCB chain\n'
+                    + b'other diagnostics\n'*900)
+    rpc = object.__new__(DOSBoxRPC)
+    rpc.reader = rpc.writer = None
+    rpc.process = SimpleNamespace(poll=lambda: 0, wait=lambda **kw: 0)
+    rpc.temporary = SimpleNamespace(name=str(tmp_path), cleanup=lambda: log.unlink())
+    evidence = rpc.close()
+    assert not log.exists()
+    assert evidence['process_returncode'] == 0 and evidence['process_reaped']
+    assert evidence['native_cleanup_interrupted'] is True
+    assert 'corrupt MCB chain' not in evidence['native_log']['tail']
 
 
 def test_workspace_close_releases_all_projects_after_a_shutdown_failure():

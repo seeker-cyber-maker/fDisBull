@@ -1,0 +1,43 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-02",
+  "status": "pass",
+  "scope": "Repair the stale QEMU-DOS spatial-surface assertion and record the remaining declared-set results at 8d2c01e2; no product behavior changed",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "base_head": "8d2c01e2",
+    "test": "tests/test_qemu_spatial_policy_native.py",
+    "test_sha256_after": "bcc1ec05"
+  },
+  "runtime": {
+    "qemu_pin": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate", "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c"},
+    "boot_image": {"sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"},
+    "freedos_runtime": {"path": "/Volumes/CODEX/Codex_Projects/active/fDisBull-local-studies/QEMU-DOSBox-Parity-20261110/freedos-runtime/component-02", "format": "fdisbull-freedos-runtime-1", "version": "1.4-minimal-1", "resolve_runtime": "ok"},
+    "firmware": "/opt/homebrew/Cellar/qemu/11.1.3/share/qemu"
+  },
+  "failure": {
+    "test": "tests/test_qemu_spatial_policy_native.py::test_native_older_checkpoint_preserves_newer_fair_play_policy[owned-machine,source-process]",
+    "result_before": "2 failed, 19 passed in 29.55 s",
+    "error": "AssertionError: assert (not False and not True) at the surface check",
+    "cause": "The assertion was written on 2026-11-19 (865f34de) expecting no frame_probe attribute; QEMU machine retained-frame probing landed on 2026-11-20/21 (d0f41cc3, 8b79ad5c) and MachineContext now exposes frame_probe. The host spatial test already expects frame_probe callable (tests/test_qemu_spatial_policy.py:90)."
+  },
+  "fix": {
+    "change": "Surface check now matches the host contract: assisted_travel and spatial_action stay absent; frame_probe is callable. The fair-play latch assertions are unchanged.",
+    "product_effect": "none; test only"
+  },
+  "runs": [
+    {"set": "spatial/movement/scenes native group after fix", "files": ["test_qemu_spatial_policy_native", "test_qemu_movement_native", "test_qemu_scenes_native", "test_qemu_scene_wait_native", "test_qemu_scene1_frame_wait_native", "test_qemu_scene_act_native"], "result": "21 passed in 28.48 s"},
+    {"set": "workspace-native with recovered component-02", "result": "10 passed, 42 failed in 32.29 s; every failure is an environment gate: FDISBULL_QEMU_PROVENANCE, FDISBULL_QEMU_SAVE_OPERATIONS, FDISBULL_QEMU_SAVE_STOP unset, and 'Output capture runtime image has not been qualified'"},
+    {"set": "real-game-paired", "result": "7 passed, 1 failed in 33.23 s; the failure is the documented strict DOSBox-X ATTT cold-restore display gap (mode 0 / 40 columns, scalar state correct), recorded in docs/DOS_QEMU_HANDOFF.md under the 2026-11-14 ordinary end-to-end section"},
+    {"set": "fallback-dosbox-qemu + core-legacy host", "result": "26 passed, 5 skipped in 17.39 s"},
+    {"set": "legacy witness probes", "result": "clock-input-native 106 passed + 3 witness failures; renderer-frame-native 46 passed + 2 witness failures; scanned every retained top-level QEMU build and all advertise arm-keyboard-press/type, arm-mouse-click and query-vga-configuration, so the older five/six/seven/eight/nine-patch witnesses are not present on this host"}
+  ],
+  "decision": "Update the stale test assertion to the current supported surface so the declared spatial/movement/scenes sets pass; retain and classify the ATTT DOSBox gap, the legacy witness absence and the workspace feature-binary gates as environment limits.",
+  "limits": [
+    "declared sets only; no campaign or surface qualification",
+    "the recovered FreeDOS component is an external private input, not committed",
+    "the DOSBox-X ATTT cold-restore gap needs a checkpoint continuation representation; not addressed here",
+    "no DOSBox-X default change"
+  ]
+}

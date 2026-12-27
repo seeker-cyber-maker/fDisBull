@@ -4,7 +4,8 @@ import hashlib
 import json
 
 from . import frame_state_codec as codec
-from .qemu_dos_history import MAX_NODES, MAX_STATE
+from .qemu_source_timeline import SOURCE_RASTER
+from .qemu_dos_history import MAX_NODES, MAX_STATE, _check_workspace_base
 
 FORMAT = 'fdisbull-qemu-renderer-history-2'
 REF_FORMAT = 'fdisbull-qemu-frame-state-1'
@@ -108,8 +109,10 @@ def validate_manifest(manifest):
                     or storage['depth'] != desc['depth'] or desc.get('payload_sha256') != storage['payload_sha256']):
                 raise ValueError('Renderer delta parent identity or depth differs')
         frame = node.get('frame')
+        kind = (SOURCE_RASTER if config.get('frame_source') == SOURCE_RASTER else
+                'initial-paused' if node.get('parent') is None else 'renderer-update')
         if (not isinstance(frame,dict) or frame.get('completed_guest_frame') is not None
-                or frame.get('kind') != ('initial-paused' if node.get('parent') is None else 'renderer-update')):
+                or frame.get('kind') != kind):
             raise ValueError('Invalid renderer publication scope')
         if frame['kind'] == 'renderer-update' and (
                 not _integer(frame.get('width'),1,8192) or not _integer(frame.get('height'),1,8192)
@@ -152,13 +155,14 @@ def _row(session, cp, expected_kind):
     return data, metadata
 
 
-def _full_metadata(session, metadata):
+def _full_metadata(session, metadata, identity):
     from .qemu_dos_checkpoint import checkpoint_format
     if (not isinstance(metadata,dict) or metadata.get('format') != checkpoint_format(session)
             or metadata.get('host_files_restored') is not False
             or metadata.get('source_sha256') != session.metadata['source_sha256']
             or metadata.get('version_sha256') != session.metadata['version_sha256']):
         raise ValueError('Renderer checkpoint source, version or scope differs')
+    _check_workspace_base(identity, metadata)
 
 
 def materialize(session, manifest, node):
@@ -173,7 +177,7 @@ def materialize(session, manifest, node):
         cp = current['checkpoint']; storage = cp['storage']
         if storage['kind'] == 'full':
             data, metadata = _row(session,cp,'state')
-            _full_metadata(session,metadata)
+            _full_metadata(session, metadata, manifest['identity'])
             if len(data) != cp['size'] or _digest(data) != cp['sha256']:
                 raise ValueError('Full renderer checkpoint differs from its identity')
             break
@@ -184,7 +188,7 @@ def materialize(session, manifest, node):
                 or wrapper['format'] != REF_FORMAT or wrapper['history_id'] != manifest['id']
                 or wrapper['node_id'] != current['id'] or wrapper['descriptor'] != storage['descriptor']):
             raise ValueError('Renderer delta artifact binding differs')
-        _full_metadata(session,wrapper['full_metadata'])
+        _full_metadata(session, wrapper['full_metadata'], manifest['identity'])
         delta = dict(wrapper['descriptor'],payload=payload)
         codec.validate(delta,result_sha256=cp['sha256'],result_size=cp['size'],
                        max_bytes=manifest['frame_config']['max_state_bytes'],
@@ -210,8 +214,8 @@ def store(session, manifest, node_id, parent, captured, *, reserve_bytes=0):
             or not _integer(captured['size'],1,manifest['frame_config']['max_state_bytes'])
             or not isinstance(node_id,str) or not 1 <= len(node_id) <= 128):
         raise ValueError('Invalid captured renderer checkpoint')
-    _full_metadata(session,captured.get('metadata'))
     used = validate_manifest(manifest)
+    _full_metadata(session, captured.get('metadata'), manifest['identity'])
     if any(node['id'] == node_id for node in manifest['nodes']):
         raise ValueError('Renderer history node ID already exists')
     if (parent is None) != (not manifest['nodes']):

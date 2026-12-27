@@ -18,7 +18,8 @@ from .qemu_keyboard_press import press_receipt, validate_native_press
 from .qemu_keyboard_type import typing_receipt, validate_native_typing
 from .qemu_mouse_click import click_receipt, validate_native_click
 from .qemu_mapped_mouse import motion_receipt, validate_native_motion
-from .qemu_retrace import RETRACE_COMMANDS, validate_retrace_snapshot
+from .qemu_retrace import (RETRACE_COMMANDS, VBE101_TIMING_FIELD, retrace_source_profile,
+                           retrace_vertical_window, validate_retrace_snapshot)
 
 
 INPUT_SCHEDULE_COMMANDS = frozenset({
@@ -46,11 +47,7 @@ def validate_retrace_input_parameters(*, edge='enter', timeout_ms=1000):
 def _retrace_input_window(armed, edge):
     if not armed['phase-supported']:
         raise ValueError('Retrace input phase is unsupported: ' + armed['unsupported-reason'])
-    timing = armed['timing']
-    tick, horizontal = timing['ticks-per-char'], timing['htotal']
-    period = tick * timing['total-chars']
-    entry = tick * horizontal * timing['vstart']
-    exit_ = tick * horizontal * (timing['vend'] + 1)
+    period, entry, exit_ = retrace_vertical_window(armed['timing'], armed.get(VBE101_TIMING_FIELD))
     if entry == 0 and exit_ == period:
         raise ValueError('Retrace input requires a real transition, not a whole-period interval')
     now = armed['virtual-ns']
@@ -73,9 +70,10 @@ def _retrace_input_remaining(owner):
 
 
 def _invalid(owner, message):
-    owner._input_invalidate(message)
-    owner.vm.close()
-    raise DebuggerError(message)
+    from .qemu_input import _close_input_failure
+    error = DebuggerError(message)
+    _close_input_failure(owner, error, message)
+    raise error
 
 
 def _timed_mode(schedule):
@@ -112,8 +110,10 @@ def _native_retrace_schedule(owner, value, expected):
                 or any(type(descriptor[key]) is not int or not 0 <= descriptor[key] < 1 << 63
                        for key in ('target-ns', 'window-end-ns'))):
             raise ValueError('Invalid native retrace-input descriptor fields')
+        source_profile = retrace_source_profile(owner.vm)
         armed = validate_retrace_snapshot(descriptor['armed'], epoch=value['epoch'],
-            virtual_ns=value['start-ns'], previous=planned['before']['native'])
+            virtual_ns=value['start-ns'], previous=planned['before']['native'],
+            source_profile=source_profile)
         if armed != planned['before']['native']:
             raise ValueError('Native retrace-input arm differs from its exact stopped observation')
         target, end = _retrace_input_window(armed, descriptor['edge'])
@@ -131,7 +131,7 @@ def _native_retrace_schedule(owner, value, expected):
         checked = None
         if 'checked' in descriptor:
             checked = validate_retrace_snapshot(descriptor['checked'], epoch=value['epoch'],
-                virtual_ns=value['terminal-ns'], previous=armed)
+                virtual_ns=value['terminal-ns'], previous=armed, source_profile=source_profile)
         if needs_check:
             if checked['virtual-ns'] < target:
                 raise ValueError('Native retrace-input callback preceded its target')
@@ -298,11 +298,14 @@ class QemuScheduledInputMixin:
         return result
 
     def _input_schedule_read(self, clock, *, owned_budget=None, after_stop=False):
+        vm = self.vm
         state = self._input_storage()
         schedule = state.get('schedule')
         received = None
         try:
-            received = self.vm.qmp.call('x-fdisbull-query-input')
+            received = vm.qmp.call('x-fdisbull-query-input')
+            if self.vm is not vm:
+                raise ValueError('Native input observation owner changed during its query')
             native = _native_schedule(self, received, clock, schedule,
                                       owned_budget=owned_budget, after_stop=after_stop)
             if schedule is not None:
@@ -329,11 +332,13 @@ class QemuScheduledInputMixin:
                         error.result[mode + '_plan'] = deepcopy(schedule[mode])
                     if motion is not None:
                         error.result['motion_plan'] = deepcopy(motion)
-            self._input_invalidate('Native input observation failed; schedule must not be replayed')
-            self.vm.close()
+            from .qemu_input import _close_input_failure
+            _close_input_failure(self, error,
+                'Native input observation failed; schedule must not be replayed', vm=vm)
             raise
 
     def _input_schedule_accept(self, native, clock):
+        from .qemu_session_revision import session_revision
         state = self._input_storage()
         schedule = state['schedule']
         if schedule['bound']:
@@ -345,6 +350,8 @@ class QemuScheduledInputMixin:
                 if count < schedule['applied_count']:
                     _invalid(self, 'Owned timed mouse applied prefix regressed' if mode == 'click'
                              else 'Owned timed keyboard applied prefix regressed')
+                if count != schedule['applied_count'] or native['state'] == 'dispatched':
+                    session_revision(self.vm).effect()
                 records = schedule['records'][schedule['applied_count']:count]
                 if mode == 'typing':
                     self._input_mark_text_prefix_dispatched(state, schedule, records, 'native_dispatched')
@@ -356,6 +363,7 @@ class QemuScheduledInputMixin:
                 if native['state'] == 'dispatched':
                     schedule['bound'] = False
             elif native['state'] == 'dispatched':
+                session_revision(self.vm).effect()
                 self._input_mark_dispatched(state, schedule['records'], 'native_dispatched')
                 schedule['bound'] = False
         schedule['native'] = deepcopy(native)

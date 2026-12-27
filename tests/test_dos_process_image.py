@@ -89,7 +89,8 @@ def inputs(tmp_path, *, files=None, program=COM, name='TARGET.COM', bits=12,
     disk = tmp_path / 'caller-disk.img'
     original = authored_fat(files if files is not None else {
         'FDAUTO.BAT': STARTUP, 'CONFIG.SYS': CONFIG,
-        'FDCONFIG.SYS': b'!DOS=HIGH\r\n', 'OTHER.DAT': b'caller-owned data',
+        'FDCONFIG.SYS': b'!DOS=HIGH\r\n', 'DCONFIG.SYS': b'BUFFERS=20\r\n',
+        'OTHER.DAT': b'caller-owned data',
     }, bits=bits, partition=partition, full=full)
     disk.write_bytes(original)
     source = tmp_path / name
@@ -132,6 +133,8 @@ def test_real_mcopy_preserves_source_config_and_original_startup(tmp_path, actua
     assert staged.read('\\FDAUTO.BAT', maximum=65536) == expected_startup
     assert staged.read('\\CONFIG.SYS', maximum=65536) == CONFIG
     assert staged.read('\\FDCONFIG.SYS', maximum=65536) == b'!DOS=HIGH\r\n'
+    assert staged.read('\\DCONFIG.SYS', maximum=65536) == b'BUFFERS=20\r\n'
+    assert result['preserved_configuration']['DCONFIG.SYS']['sha256'] == sha(b'BUFFERS=20\r\n')
     assert staged.read('\\OTHER.DAT', maximum=100) == b'caller-owned data'
     assert result['original_boot_image']['sha256'] == sha(original)
     assert result['prepared_boot_image']['sha256'] == sha(staged_bytes)

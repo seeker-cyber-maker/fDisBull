@@ -13,7 +13,7 @@ from .code_layers import groups
 from .debug_state import byte_string
 from .dosbox_rpc import DebuggerError
 from .memory_search_runtime import _locked
-from .qemu_dos_tasks import FORMAT, _identifier, observe_task, require_task, task_key
+from .qemu_dos_tasks import FORMAT, _identifier, observe_task, require_task, require_task_lifetime, task_key
 from .qemu_layers import MAX_BYTES, _chunks
 
 COMMANDS = frozenset(('x-fdisbull-task-monitor-init', 'x-fdisbull-task-register',
@@ -44,15 +44,21 @@ def _preflight(session):
         raise ValueError('Task-private layers require the native task-view extension')
     if not getattr(session, '_dos_task_monitor', None):
         raise ValueError('Enable native task switching before registering private views')
+    require_task_lifetime(session, session._dos_task_monitor)
 
 
-def _observe(session, row):
+def _read_status(session, row):
     raw = session.vm.qmp.call('x-fdisbull-task-layer-observe', _arguments(row['binding']))
     try:
         _validate_status(session, row, raw)
     except BaseException:
         session.close()
         raise
+    return raw
+
+
+def _observe(session, row):
+    raw = _read_status(session, row)
     actual = observe_task(session, binding=row['binding'])
     current = actual['task_identity']
     if (raw['selected-uuid'] != current['monitor_uuid'] or raw['selected-cookie'] != current['cookie']
@@ -62,6 +68,39 @@ def _observe(session, row):
     return raw
 
 
+def attribute_task(session, observed, binding):
+    """Distinguish a completed anchor write from the guest's later OUTW.
+
+    An execution trap can precede the commit instruction itself. Neither
+    the outgoing private view nor the incoming anchor authorizes an action
+    there. Keep both identities for diagnosis and preserve the raw stop.
+    """
+    if not getattr(session, '_dos_task_monitor', None):
+        return observed
+    rows = session._dos_task_views
+    announced = observed['task_id']
+    # An unregistered lifetime can be announced before the guest rings the
+    # doorbell. Query an admitted row without registering or adopting it.
+    row = rows[announced] if announced in rows else _row(session, binding['task_id'])
+    raw = _read_status(session, row)
+    if observe_task(session, binding=binding) != observed:
+        raise DebuggerError('Task changed during native selection observation')
+    selected = (raw['selected-uuid'], raw['selected-cookie'], raw['selected-incarnation'])
+    active = [task for task, item in rows.items()
+              if task_key(item['binding'])[1:4] == selected and not item['retired']]
+    if len(active) != 1:
+        raise DebuggerError('Native selection lacks a unique live task lifetime')
+    committed = (active[0] == announced and raw['sequence'] == observed['scheduler_generation'])
+    result = dict(observed, selection_committed=committed, native_selected_task_id=active[0],
+                  native_sequence=raw['sequence'], announced_task_id=announced)
+    if not committed:
+        for key in ('cookie', 'incarnation', 'monitor_uuid', 'anchor_address', 'process_nonce'):
+            result.pop(key, None)
+        result.update(task_identity=None, task_id=None, matches_binding=False,
+                      scope='monitor anchor and native private view disagree; no task attribution')
+    return result
+
+
 def _validate_status(session, row, raw):
     def uint(value, minimum=0): return type(value) is int and minimum <= value < 1 << 64
     def digest(value): return isinstance(value,str) and re.fullmatch('[0-9a-f]{64}',value)
@@ -69,6 +108,7 @@ def _validate_status(session, row, raw):
     if (not isinstance(raw,dict) or raw.get('model') != 'qemu-pc-task-private-v1'
             or type(raw.get('api-version')) is not int or raw['api-version'] != 1
             or not uint(raw.get('epoch'),1) or not uint(raw.get('generation'),1)
+            or not uint(raw.get('cookie'),1) or not uint(raw.get('incarnation'),1)
             or any(raw.get(key) != value for key,value in wanted.items())
             or not uint(raw.get('task-generation')) or raw['task-generation'] != row['generation']
             or type(raw.get('selected')) is not bool or type(raw.get('pending')) is not bool
@@ -86,6 +126,9 @@ def _validate_status(session, row, raw):
     expected_epoch = session._dos_task_monitor.get('native_epoch')
     if expected_epoch is not None and raw['epoch'] != expected_epoch:
         raise DebuggerError('Native task-view owner epoch changed')
+    frontier = getattr(session.vm, '_dos_task_frontier', None)
+    if frontier is not None and raw['epoch'] != frontier['native_epoch']:
+        raise DebuggerError('Native task-view epoch differs from the architectural task owner')
     previous = getattr(session.vm,'_dos_task_view_generation',0)
     if raw['generation'] < previous:
         raise DebuggerError('Native task-view generation regressed')
@@ -99,6 +142,8 @@ def _validate_status(session, row, raw):
                 or not uint(info.get('execution-bytes')) or not digest(info.get('execution-sha256'))):
             raise DebuggerError('Invalid native task registry receipt')
         key = (info['uuid'],info['cookie'],info['incarnation'])
+        if key == (raw['selected-uuid'],raw['selected-cookie'],raw['selected-incarnation']) and info['retired']:
+            raise DebuggerError('Native task view selected a retired lifetime')
         if key in seen: raise DebuggerError('Duplicate native task registry key')
         seen.add(key)
         pages = set()
@@ -156,8 +201,9 @@ def private_reader(vm, binding, generation):
             count = min(4096,length-offset)
             raw = vm.qmp.call('x-fdisbull-task-layer-read',dict(_arguments(binding),
                 address=address+offset,length=count,view='ram'))
-            if not isinstance(raw,dict) or raw.get('generation') != generation:
-                raise DebuggerError('Private ownership reader generation changed')
+            if (not isinstance(raw,dict) or type(raw.get('generation')) is not int
+                    or raw['generation'] != generation or raw.get('active') is not True):
+                raise DebuggerError('Private ownership reader selection or generation changed')
             try: data = bytes.fromhex(raw['data-hex'])
             except (KeyError,TypeError,ValueError):
                 raise DebuggerError('Invalid private ownership byte receipt') from None
@@ -219,7 +265,8 @@ def selected_view(session):
     row = _row(session, current['task_id'])
     if task_key(current) != task_key(row['binding']) or row['retired']:
         raise ValueError('Selected native task does not have a live registered view')
-    _observe(session, row)
+    if not _observe(session, row)['selected']:
+        raise DebuggerError('Selected native task changed while resolving its private view')
     return row
 
 
@@ -349,6 +396,13 @@ def verify_task_views(vm, saved):
                 or raw.get('generation',0) <= expected.get('generation',0)
                 or _stable_native(raw) != _stable_native(expected)):
             raise DebuggerError('Restored native task-private state differs from checkpoint')
+        frontier = getattr(vm, '_dos_task_frontier', None)
+        if frontier is not None and (
+                raw['epoch'] != frontier['native_epoch']
+                or raw['sequence'] != frontier['scheduler_generation']
+                or (raw['selected-uuid'], raw['selected-cookie'], raw['selected-incarnation'])
+                    != task_key(frontier)[1:4]):
+            raise DebuggerError('Restored private task selection differs from the restored monitor anchor')
         proofs.append(raw)
     return proofs
 
@@ -472,7 +526,17 @@ class QemuDOSTaskViewMixin:
         if view not in ('ram', 'execute', 'base'):
             raise ValueError('Task memory view must be ram, execute or base')
         self._layer_ram_extent(address, length)
+        if row['retired']:
+            raise ValueError('Retired native tasks have no live private memory view')
+        # Per-task configuration generations can repeat across lifetimes.
+        # An explicitly named inactive view is valid, but every chunk must
+        # describe that same selection under the committed monitor epoch.
+        before = _observe(self, row)
         data, raw = _read(self, row, address, length, view)
+        receipts = raw['chunks'] if length > 4096 else (raw,)
+        if (_observe(self, row) != before
+                or any(chunk['active'] != before['selected'] for chunk in receipts)):
+            raise DebuggerError('Task-private selection changed during memory observation')
         return dict(task_id=row['binding']['task_id'], address=hex(address), length=length,
             view=view, hex=data.hex(), sha256=hashlib.sha256(data).hexdigest(), native=raw)
 

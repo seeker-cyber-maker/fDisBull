@@ -71,7 +71,7 @@ mutation, callback, deadline or evidence results close the VM without replay.
 
 The new host/native witnesses are `tests/test_qemu_input_schedule.py` and
 `tests/test_qemu_input_schedule_native.py`; test paths are not passing receipts.
-All 134 default-switch qualifications remain open and DOSBox stays the default.
+All 145 default-switch qualifications remain open and DOSBox stays the default.
 Legacy `guest_ms`, timed press/type, frame presses, pixel/INT33 semantics and
 whole-game timing remain unqualified. The separate host clock-sync controller
 preserves input's first-stop semantics and never re-arms a cancelled batch.
@@ -167,7 +167,7 @@ scripts reject an unsupported profile or invalid literal timeout before earlier
 writes. A journal can commit before a late timeout is detected, so inspect
 `error.result` for retained observation evidence. Do not infer rollback or
 replay. Use the separate explicit operations below for bounded edge waiting
-or host auto-sync. All 134 default-switch gates remain open.
+or host auto-sync. All 145 default-switch gates remain open.
 
 ## Synchronize at an explicit cooperation point
 
@@ -222,7 +222,18 @@ API1 operations. Select `qemu_clock='virtual'`; add `qemu_audio='pc-speaker'`
 only for PC-speaker capture. The raw machine factory takes `clock_profile` and
 `audio_profile` instead. This profile uses QEMU's timer-driven `none` audiodev,
 32,000 Hz mono unsigned 8-bit PCM, and no host playback. Other sound devices
-remain unqualified. Host clock auto-sync is separate from media capture and
+remain unqualified by that profile. The separate `qemu_audio='sb16'` profile
+requires the additional `native/qemu-sb16-checkpoint/` extension and its passive
+`x-fdisbull-query-sb16` admission. It selects a single digital-only SB16 at
+220h/IRQ7/DMA1/HDMA5 with host playback disabled, preserving the same 32 kHz
+mono U8 capture contract. Its stopped checkpoint scope is an extant U8 mono/stereo
+guest voice at 5–45 kHz, including resampler/mixer queues, device credit,
+auxiliary timer and passively restored DMA state. Unsupported voice topologies
+refuse capture. OPL/FM, MIDI and paired DOSBox audio parity remain separate
+qualification gates. The pinned integer mixer sums its two channels (duplicating
+a mono source), including its existing gain, saturation and integer-cast edge
+behavior; exact retained PCM is not ideal-amplitude parity. The old native runtime is refused for this new profile;
+retain it for its existing exact-binary checkpoints. Host clock auto-sync is separate from media capture and
 does not change its sampling rate, renderer cadence or playback qualification.
 
 Start windows at a caller-selected stopped point with
@@ -307,7 +318,7 @@ overlapping coordinates only with the immediately preceding probe, bounded to
 not contain one. Keep `frame_probe`, `video.probe`, coordinate clicks and scene
 readiness unavailable until their mode/frame/state and mouse mappings are
 qualified. Do not infer cursor position, INT33 semantics, VBlank, input
-consumption or guest drawing completion. All 134 promotion qualifications remain
+consumption or guest drawing completion. All 145 promotion qualifications remain
 open, and DOSBox remains the default.
 
 ## Observe VGA configuration identity
@@ -375,7 +386,7 @@ native evidence and completed clock brackets in `error.result`. Successful
 `machine-vga-configuration-observe` journal entries survive reopening as
 history, without restoring a live machine. Reset/overflow/restore identity
 rules do not provide checkpoint compatibility. DOSBox stays the default and
-all 134 promotion qualifications remain open.
+all 145 promotion qualifications remain open.
 
 ## Declare pixel displacement for relative mouse motion
 
@@ -453,4 +464,42 @@ callbacks with a different application displacement. Do not promote those
 fixture facts to arbitrary DOS drivers/games. Legacy coordinate click/frame
 operations and scene consumers remain unqualified. General `timed_input`,
 `absolute_mouse`, `guest_time_control` and `completed_guest_frames` remain false.
-DOSBox stays the default; all 134 promotion qualifications remain open.
+DOSBox stays the default; all 145 promotion qualifications remain open.
+
+## Explicit combined SB16 and OPL2 audio
+
+Use `qemu_audio='sb16-opl'` (CLI `--qemu-audio sb16-opl`) with the virtual
+clock and a matching native candidate to select SB16 digital effects plus
+AdLib/YM3812 FM music. Admission requires both passive SB16 and OPL API 1
+identities. This selects one headless mixer at 32000 Hz, mono U8; AdLib feeds
+it signed 16-bit mono at 32000 Hz. The OPL2 synth has nine channels and eighteen
+operators. OPL3 and MIDI are outside this profile.
+
+The combined profile has a distinct machine/checkpoint identity. Its native
+state must retain operator phases, envelopes, feedback, LFO/cache selectors,
+private rhythm noise, pending synthesized samples, both software voices and
+mixer/capture/resampler frontiers. Restore must not replay register writes or
+synthesize while stopped. QEMU's existing AdLib timer convention expires an
+armed timer at the next port access; this profile does not establish hardware
+80/320 microsecond timer accuracy or analog audio fidelity. Private rhythm
+noise is repeatable, not a claim of chip-accurate noise. Existing `sb16`,
+PC-speaker and off profiles retain their descriptors. DOSBox-X stays default.
+Exact-binary local qualification is recorded separately in the migration evidence;
+none of these options proves general replay or replacement parity.
+
+## Passive mixer gains
+
+When `capabilities['mixer_gain_readback']` is true, use `mixer_observe()` or
+JSON `debug-mixer-observe` / script `mixer-observe` while stopped. This optional
+native query works without starting a capture window. It retains actual card
+and voice identities, mute, exact Q32 left/right software gains and PCM formats
+inside unchanged clock brackets. Divide raw gains by native `gain-scale` to
+read their software multiplier. Do not invent a master setting or infer that
+SB mixer-register writes have been applied. Missing/inactive voices remain
+explicit, and a backend-volume callback is distinguished from software mixing.
+
+Observation never runs, flushes, changes gain or changes channel conversion.
+It preserves history and selected-undo read-only guards. Older native binaries
+keep their existing capabilities and refuse only this unavailable operation.
+DOSBox-X's retained RPC has no equivalent passive mixer readback; running its
+shell `MIXER` command updates volume state and must not be labeled passive.

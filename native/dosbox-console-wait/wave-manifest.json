@@ -1,0 +1,17 @@
+{
+  "format": "fdisbull-dosbox-x-native-delta-1",
+  "upstream_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
+  "applied_after": "source-manifest.json",
+  "patch": "dosbox-x-029bd65c-wave-blocks.patch",
+  "patch_bytes": 1535,
+  "patch_sha256": "80c1f9c109da856334e00c1aad51847a05249227446cfb71a4c00346abd6724d",
+  "files": [
+    {
+      "path": "src/hardware/hardware.cpp",
+      "base_bytes": 80536,
+      "base_sha256": "488268eec264d60f3f7151d9b23ad5b0e327e04062e25b5c849cdf7401c0a6b0",
+      "patched_bytes": 81647,
+      "patched_sha256": "90f5f97f9446deb1a5054d5d38d457d8b4aa82e1e86955bc5f1de3f46595ddc3"
+    }
+  ]
+}

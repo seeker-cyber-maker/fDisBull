@@ -10,6 +10,13 @@ from functools import wraps
 
 from .debugger import bounded
 from .operation_budget import rpc_budget
+from .qemu_scene_script import (ACTIONS as QEMU_ACTIONS, OPERATIONS as QEMU_SCENE_ROUTES,
+                                SPATIAL as QEMU_SPATIAL,
+                                require_completion, validate_route)
+from .qemu_video_checkpoint import VIDEO_SOURCE_PROFILES, video_frame_size, video_vm_size
+from .qemu_video_frame import VIDEO_FRAME_SCRIPT_OPERATIONS, validate_video_frame_script_parameters
+from .qemu_video_frame_state import validate_video_frame_state_parameters
+from .qemu_stopped_control import validate_stopped_control_parameters
 
 ENGINE_OPERATIONS = {
     'engine-state':'engine_state', 'engine-set':'write_engine_state',
@@ -29,6 +36,9 @@ RUST_DOS_OPERATIONS = {
 OPERATIONS = {
     **ENGINE_OPERATIONS,
     **RUST_DOS_OPERATIONS,
+    **VIDEO_FRAME_SCRIPT_OPERATIONS,
+    'video-frame-state-observe':'video_frame_state_observe',
+    'stopped-control-arm':'stopped_control_arm',
     'frame-probe':'frame_probe','scene-check':'scene_check','scene-assert':'scene_assert',
     'scene-click':'scene_click','scene-act':'scene_act','scene-wait':'scene_wait',
     'keyboard.press':'keyboard_press','keyboard.type':'keyboard_type','keyboard.state':'keyboard_state',
@@ -36,11 +46,14 @@ OPERATIONS = {
     'mouse.move-relative':'mouse_move_relative','mouse.button-down':'mouse_button_down','mouse.button-up':'mouse_button_up',
     'mouse.button-click':'mouse_button_click',
     'mouse.move-mapped':'mouse_move_mapped',
+    'mouse.observe-int33':'observe_int33_mouse',
+    'mouse.move-int33':'mouse_move_int33',
     'input-state':'input_state','input-cancel-pending':'input_cancel_pending',
     'input-schedule':'input_schedule','input-schedule-observe':'input_schedule_observe',
     'input-schedule-retrace':'input_schedule_retrace',
     'clock-observe':'clock_observe','clock-advance':'clock_advance','capture-surface':'capture_surface',
     'audio-start':'audio_start','audio-observe':'audio_observe','audio-stop':'audio_stop','capture-audio':'capture_audio',
+    'mixer-observe':'mixer_observe',
     'display-start':'display_start','display-observe':'display_observe','display-stop':'display_stop','capture-display':'capture_display',
     'display-probe':'display_probe',
     'vga-configuration':'vga_configuration_observe',
@@ -58,6 +71,10 @@ OPERATIONS = {
     'trace-until':'trace_until',
     'breakpoint':'breakpoint', 'delete-breakpoint':'delete_breakpoint',
     'save-state':'save_state', 'load-state':'load_state',
+    'save-machine-state':'save_machine_state', 'load-machine-state':'load_machine_state',
+    'save-le-source-state':'save_le_source_state', 'load-le-source-state':'load_le_source_state',
+    'le-rewind-start':'le_rewind_start', 'le-rewind-status':'le_rewind_status',
+    'le-rewind-record':'le_rewind_record', 'le-rewind':'le_rewind',
     'save-anchor-stone':'save_anchor_stone', 'load-anchor-stone':'load_anchor_stone',
     'rewind-start':'rewind_start', 'rewind-status':'rewind_status',
     'rewind-record':'rewind_record', 'rewind':'rewind',
@@ -90,7 +107,8 @@ def _check_hook_expectation(step, params, *, allow_references=False):
 def validate_script(script, *, session=None):
     from .debugger import DebugSession
     if (not isinstance(script,dict) or not {'format','steps'}<=set(script)
-            or set(script)-{'format','steps','backend'} or script['format'] != 'fdisbull-script-1'):
+            or set(script)-{'format','steps','backend','video_source_profile'}
+            or script['format'] != 'fdisbull-script-1'):
         raise ValueError('Script requires format=fdisbull-script-1 and steps')
     backend=script.get('backend')
     supported_backends=('rust-dos','wine-qemu','wine-ne','scummvm-agi','scummvm-gob','scummvm-kyra','qemu-machine','qemu-dos','qemu-chip8')
@@ -132,16 +150,25 @@ def validate_script(script, *, session=None):
             from .scummvm_debugger import ScummVMAGISession
             owner=ScummVMAGISession
     outcomes={'breakpoint','watchpoint','guest_time','timeout','exited','pause'}
-    if (backend or actual) in (None, 'dosbox', 'dosbox-qemu'):
-        outcomes |= {'guest_exit', 'guest_tsr', 'hook'}
     if (backend or actual)=='rust-dos':
         outcomes={'breakpoint','watchpoint','guest_time','timeout','pause',
                   'program_exit','guest_exit','guest_tsr','hook','instruction_budget','layer_conflict'}
-    if (backend or actual) == 'qemu-dos':
-        # DOS return/residency leave the owned machine alive. Preserve the
-        # separate 'exited' outcome for native machine termination.
+    vm = getattr(session, 'vm', None)
+    if 'video_source_profile' in script:
+        profile = script['video_source_profile']
+        if (backend not in ('qemu-machine', 'qemu-dos') or type(profile) is not str
+                or profile not in VIDEO_SOURCE_PROFILES):
+            raise ValueError('Script video source profile requires an explicit native QEMU backend and known profile')
+        if session is not None and profile != getattr(vm, 'machine_configuration', {}).get('video_source_profile'):
+            raise ValueError('Script video source profile differs from the live debugger')
+        probe_size = video_frame_size(VIDEO_SOURCE_PROFILES[profile][0])
+    else:
+        probe_size = video_vm_size(vm)
+    if (backend or actual) in (None, 'dosbox', 'dosbox-x', 'dosbox-qemu', 'qemu-dos'):
+        # Both DOS process implementations distinguish a selected program's
+        # return or residency from the native emulator exiting.
         outcomes|={'guest_exit','guest_tsr'}
-    if (backend or actual) in ('qemu-machine','qemu-dos'):
+    if (backend or actual) in (None,'dosbox','dosbox-qemu','qemu-machine','qemu-dos'):
         outcomes.add('hook')
     if (backend or actual) == 'qemu-chip8':
         outcomes|={'hook','key_wait','layer_conflict','exception','stopped'}
@@ -200,8 +227,61 @@ def validate_script(script, *, session=None):
                         if session is not None:
                             from .qemu_memory_rules import admit_native_rule_run
                             admit_native_rule_run(session)
-                    if op in ('save-state','load-state') and (backend or actual) in ('qemu-machine','qemu-dos'):
-                        raise ValueError('Unsupported operation for native QEMU scripts: '+op)
+                    if op in ('save-state','load-state','save-anchor-stone','load-anchor-stone') and (backend or actual) in ('qemu-machine','qemu-dos'):
+                        if (backend or actual) != 'qemu-dos':
+                            raise ValueError('Unsupported operation for native QEMU scripts: '+op)
+                        from .qemu_checkpoint_script import validate_parameters
+                        validate_parameters(op,params,session=session)
+                    if op in ('save-machine-state','load-machine-state'):
+                        if (backend or actual) != 'qemu-dos':
+                            raise ValueError('Owned-machine scripts require the qemu-dos backend')
+                        if session is not None:
+                            if not getattr(session,'capabilities',{}).get('owned_machine_checkpoints'):
+                                raise ValueError('Owned-machine checkpoints are not enabled')
+                            if session.project.db.in_transaction:
+                                raise ValueError('Owned-machine scripts require no caller transaction')
+                        if 'name' in params:
+                            from .external_files import _file_name
+                            _file_name(params['name'])
+                            if params['name'].startswith('$'):
+                                raise ValueError('Owned-machine checkpoint names must be literal')
+                        for key, bounds in (('max_bytes',(1,128*1024*1024)),('timeout_ms',(1,600000))):
+                            if key in params:
+                                bounded(params[key],key,*bounds)
+                        if 'artifact' in params and (not isinstance(params['artifact'],str) or not params['artifact']):
+                            raise ValueError('Owned-machine artifact must be a nonempty identifier or result reference')
+                        if 'rebind_protected_source' in params and type(params['rebind_protected_source']) is not bool:
+                            raise ValueError('rebind_protected_source must be a literal Boolean')
+                    if op in ('save-le-source-state','load-le-source-state','le-rewind-start',
+                              'le-rewind-status','le-rewind-record','le-rewind'):
+                        if (backend or actual) != 'qemu-dos':
+                            raise ValueError('LE source scripts require the qemu-dos backend')
+                        if session is not None:
+                            capability = 'le_source_histories' if op.startswith('le-rewind') else 'le_source_checkpoints'
+                            if not getattr(session,'capabilities',{}).get(capability):
+                                raise ValueError('LE source checkpoints/history are not enabled')
+                            if session.project.db.in_transaction:
+                                raise ValueError('LE source scripts require no caller transaction')
+                        if 'name' in params:
+                            from .external_files import _file_name
+                            _file_name(params['name'])
+                            if params['name'].startswith('$'):
+                                raise ValueError('LE source checkpoint names must be literal')
+                        from .qemu_dos_le_checkpoint import MAX_DESCRIPTOR
+                        for key, limits in (('timeout_ms',(1,600000)), ('max_steps',(1,128)),
+                                            ('max_bytes',(MAX_DESCRIPTOR+1,1024**3 if op=='le-rewind-start' else 128*1024**2))):
+                            if key in params:
+                                bounded(params[key],key,*limits)
+                        for key in ('artifact','history','node'):
+                            if key in params and (not isinstance(params[key],str) or not params[key]):
+                                raise ValueError('LE source references must be nonempty identifiers or result references')
+                        if op=='le-rewind-record':
+                            if params.get('advance','capture') != 'capture' or type(params.get('count',1)) is not int or params.get('count',1) != 1:
+                                raise ValueError('LE source history records one explicit capture; stepping is unsupported')
+                        if op=='le-rewind' and 'count' in params:
+                            bounded(params['count'],'count',1,128)
+                    if op in ('click', 'click-frame') and (backend or actual) in ('qemu-machine', 'qemu-dos'):
+                        raise ValueError('Unsupported operation for this backend script: ' + op)
                     operation_owner=owner
                     if session is None and backend is None and op in ENGINE_OPERATIONS and op!='step':
                         # Engine-only saved routes retain the AGI grammar; ordinary
@@ -246,6 +326,10 @@ def validate_script(script, *, session=None):
                         if (backend or actual)=='rust-dos' and action and action['op']=='keyboard.press':
                             from .rust_dos_keyboard import validate_pacing
                             validate_pacing(action, deterministic=getattr(session,'deterministic',None))
+                        if ((backend or actual) in ('dosbox', 'dosbox-qemu')
+                                and session is not None and params.get('max_steps', 1000)
+                                and hasattr(session, '_require_fetch_bytes')):
+                            session._require_fetch_bytes()
                         from .execution_clock import clock_predicates
                         if clock_predicates(params['until']):
                             if (backend or actual) != 'qemu-dos':
@@ -316,6 +400,11 @@ def validate_script(script, *, session=None):
                         from .debug_timeline import validate_edges, validate_schedule, validate_timeline_policy, validate_storage
                         native_frames = (backend or actual) in ('qemu-dos','qemu-chip8')
                         chip8_frames = (backend or actual) == 'qemu-chip8'
+                        source_step = (op == 'frame-advance' and (backend or actual) in ('qemu-machine','qemu-dos')
+                            and session is not None and bool(getattr(session,'capabilities',{}).get('frame_step')))
+                        if (session is not None and op == 'frame-advance'
+                                and (backend or actual) == 'qemu-machine' and not source_step):
+                            raise ValueError('Source frame advancement requires the frame_step capability')
                         if chip8_frames:
                             from .chip8_keys import validate_edges, validate_schedule
                             if op == 'timeline-rewind' and params.get('policy') not in (None, {}):
@@ -333,7 +422,13 @@ def validate_script(script, *, session=None):
                                     raise ValueError('Native frame key input requires its ownership extension')
                             if session is not None and op in ('frame-advance','timeline-start',
                                     'timeline-advance','timeline-rewind','timeline-pin'):
-                                if not getattr(session,'capabilities',{}).get('frame_timeline'):
+                                capabilities = getattr(session,'capabilities',{})
+                                source_timeline = _source_timeline_step(op, params, backend or actual)
+                                if (op == 'timeline-start' and params.get('frame_source') == 'source-raster'
+                                        and not capabilities.get('source_raster_timeline')):
+                                    raise ValueError('Source raster timeline requires native source stepping and checkpoints')
+                                if (not source_step and not capabilities.get('frame_timeline')
+                                        and not (source_timeline and capabilities.get('source_raster_timeline'))):
                                     raise ValueError('Native frame histories require the renderer-frame fence and full checkpoints')
                                 if session.project.db.in_transaction:
                                     raise ValueError('Native frame histories require a project outside a caller-owned transaction')
@@ -370,6 +465,11 @@ def validate_script(script, *, session=None):
                                 from .external_files import _file_name
                                 _file_name(params['name'])
                         if op=='timeline-start':
+                            source = params.get('frame_source')
+                            if source not in (None, 'renderer', 'source-raster'):
+                                raise ValueError('frame_source must be renderer or source-raster')
+                            if source == 'source-raster' and params.get('period_ns',16666667) != 16666667:
+                                raise ValueError('Source raster timing uses the native stream period')
                             validate_storage(params.get('storage_mode','full'), params.get('keyframe_interval',8), allow_references=True)
                             sizes=[params.get('max_state_bytes',(128 if native_frames else 8)*1024**2),
                                    params.get('max_image_bytes',2*1024**2),
@@ -397,7 +497,9 @@ def validate_script(script, *, session=None):
                         if (backend or actual) in ('qemu-machine','qemu-dos'):
                             from .qemu_wait import validate_qemu_wait_parameters, validate_qemu_wait_session
                             validate_qemu_wait_parameters(**params)
-                            if session is not None:validate_qemu_wait_session(session)
+                            if session is not None:
+                                validate_qemu_wait_session(session, guest_ms=params['guest_ms'],
+                                                          slice_ms=params.get('slice_ms',50))
                         elif getattr(owner,'scene_time_basis',None)=='host':
                             checked=dict(params)
                             active=checked.pop('active_ms',None);legacy=checked.pop('guest_ms',None)
@@ -411,6 +513,39 @@ def validate_script(script, *, session=None):
                         value=params['slice_ms']
                         if not (isinstance(value,str) and value.startswith('$')):
                             bounded(value,'slice_ms',1,1000)
+                    if op in ('scene-check','scene-assert') and (backend or actual)=='qemu-dos':
+                        from .runtime_scenes import validate_parameters
+                        validate_parameters(**params,allow_references=True)
+                        if session is not None:
+                            from .qemu_scenes import preflight
+                            preflight(session,**params,allow_references=True)
+                    if op=='scene-wait' and (backend or actual)=='qemu-dos':
+                        from .qemu_scene_wait import validate_parameters, preflight
+                        validate_parameters(**params,allow_references=True)
+                        if session is not None:
+                            preflight(session,**params,allow_references=True)
+                    if op=='scene-act' and (backend or actual)=='qemu-dos':
+                        from .qemu_scene_act import validate_parameters, preflight
+                        validate_parameters(**params,allow_references=True)
+                        if session is not None:
+                            preflight(session,**params,allow_references=True)
+                    if session is not None and not ((backend or actual)=='qemu-dos' and op in QEMU_SCENE_ROUTES):
+                        from .runtime_scenes import require_frame_scene
+                        frame_scenes=[]
+                        if (op in ('scene-navigation','scene-click','scene-act','scene-wait','move')
+                                and not (op in ('scene-wait','scene-act') and (backend or actual)=='qemu-dos')):
+                            frame_scenes.append(params.get('scene'))
+                        if op in ('scene-check','scene-assert') and (backend or actual)!='qemu-dos':
+                            frame_scenes.append(params.get('scene'))
+                        plan=params.get('plan') if op=='assisted-travel' else params.get('travel_plan') if op=='spatial-action' else None
+                        if isinstance(plan,dict):
+                            frame_scenes.extend(plan.get(key) for key in ('scene_revision','destination_scene'))
+                        map_revision=params.get('map_revision') if op=='spatial-action' else params.get('spatial_map') if op=='move' else None
+                        if isinstance(map_revision,str) and not map_revision.startswith('$'):
+                            frame_scenes.append(session.project.debug_spatial_map_info(map_revision,version=session.version['id'])['document']['source']['context'])
+                        for selected_scene in frame_scenes:
+                            if isinstance(selected_scene,str) and not selected_scene.startswith('$'):
+                                require_frame_scene(session.project.debug_scene_info(selected_scene,version=session.version['id']))
                     if op=='write-runtime-memory':
                         from .debug_state import byte_string
                         literal={}
@@ -447,6 +582,13 @@ def validate_script(script, *, session=None):
                         count = params.get('count', 512)
                         if not (isinstance(count, str) and count.startswith('$')):
                             bounded(count, 'trace count', 1, 128 if view == 'layered' else 10000)
+                    if op=='proof-check' and (backend or actual)=='qemu-dos':
+                        from .qemu_proofs import validate_proof_parameters
+                        validate_proof_parameters(**params, allow_references=True, session=session)
+                    if ((backend or actual)=='qemu-dos'
+                            and op in ('bind-runtime-memory','runtime-memory','write-runtime-memory')):
+                        from .qemu_runtime_memory import validate_script_parameters
+                        validate_script_parameters(op, params, session=session)
                     if op=='step':
                         if (backend or actual) == 'dosbox-qemu':
                             raise ValueError('The DOSBox-QEMU transport does not expose portable steps')
@@ -461,8 +603,13 @@ def validate_script(script, *, session=None):
                                 raise ValueError('DOS step count must be a positive integer')
                         for key,limits in (('count',(1,10000)),('timeout_ms',(1,600000))):
                             value=params.get(key)
-                            if value is not None and not (isinstance(value,str) and value.startswith('$')):
+                            if key in params and not (isinstance(value,str) and value.startswith('$')):
                                 bounded(value,key,*limits)
+                        if (backend or actual) in ('qemu-machine','qemu-dos'):
+                            from .qemu_step_over import validate_step_mode
+                            mode, count = params.get('mode','into'), params.get('count',1)
+                            if not (isinstance(mode,str) and mode.startswith('$')):
+                                validate_step_mode(mode,1 if isinstance(count,str) and count.startswith('$') else count)
                     if op=='clock-advance':
                         from .qemu_clock import MAX_CLOCK_BUDGET_NS
                         for key,limits in (('delta_ns',(1,MAX_CLOCK_BUDGET_NS)),
@@ -488,14 +635,25 @@ def validate_script(script, *, session=None):
                                  if key in ('edge','timeout_ms')
                                  and not (isinstance(value,str) and value.startswith('$'))}
                         validate_retrace_input_parameters(**literal)
+                    if op=='mixer-observe':
+                        if session is not None and not getattr(session,'capabilities',{}).get('mixer_gain_readback'):
+                            raise ValueError('Mixer gain readback requires the optional native mixer extension and audio profile')
                     if op in ('audio-start','audio-observe','audio-stop','capture-audio'):
                         if session is not None and not getattr(session,'capabilities',{}).get('audio_capture'):
-                            raise ValueError('Audio operations require the explicit QEMU pc-speaker audio profile')
+                            raise ValueError('Audio operations require an explicit QEMU audio profile')
                         if op=='audio-start' and 'max_frames' in params:
                             value=params['max_frames']
                             if not (isinstance(value,str) and value.startswith('$')):
                                 from .qemu_audio import validate_audio_capacity
                                 validate_audio_capacity(value)
+                        if op=='audio-start' and 'capture_format' in params:
+                            value=params['capture_format']
+                            if not (isinstance(value,str) and value.startswith('$')):
+                                from .qemu_audio import validate_audio_capture_format
+                                validate_audio_capture_format(value)
+                                if (value=='s16-stereo' and session is not None
+                                        and not getattr(session,'capabilities',{}).get('audio_stereo_capture')):
+                                    raise ValueError('Audio stereo capture requires the sb16-opl profile and optional native format extension')
                     if op in ('display-start','display-observe','display-stop','capture-display'):
                         if session is not None and not getattr(session,'capabilities',{}).get('renderer_capture'):
                             raise ValueError('Renderer operations require the native display extension and virtual clock')
@@ -516,6 +674,34 @@ def validate_script(script, *, session=None):
                             raise ValueError('Renderer probe requires its native extension and virtual clock')
                         from .qemu_display import validate_display_probe_parameters
                         validate_display_probe_parameters(**params, allow_references=True)
+                    if op == 'frame-probe' and (backend or actual) in ('qemu-machine','qemu-dos'):
+                        if session is not None and not getattr(session,'capabilities',{}).get('frame_contract'):
+                            raise ValueError('Frame probe requires the owned QEMU source-raster contract')
+                        from .qemu_video_frame import validate_video_frame_probe
+                        validate_video_frame_probe(**params, allow_references=True, frame_size=probe_size)
+                    if op in VIDEO_FRAME_SCRIPT_OPERATIONS:
+                        if (backend or actual) not in ('qemu-machine','qemu-dos'):
+                            raise ValueError('Source video frames require an explicit native QEMU backend')
+                        capability = 'video_frame_control' if op == 'video-frame-advance' else 'video_frame_capture'
+                        if session is not None and not getattr(session,'capabilities',{}).get(capability):
+                            raise ValueError('Source video frames require their native extension and explicit virtual/precise profiles')
+                        validate_video_frame_script_parameters(op, params, allow_references=True,
+                                                              frame_size=probe_size)
+                    if op == 'video-frame-state-observe':
+                        if (backend or actual) not in ('qemu-machine','qemu-dos'):
+                            raise ValueError('Source raster state observation requires an explicit native QEMU backend')
+                        if session is not None and not getattr(session,'capabilities',{}).get('video_frame_state_observe'):
+                            raise ValueError('Source raster state observation requires its native input queries and owned control authority')
+                        if (params.get('native_control_token') is not None and session is not None
+                                and not getattr(session,'capabilities',{}).get('native_stopped_control')):
+                            raise ValueError('Native stopped-control observation requires the native_stopped_control capability')
+                        validate_video_frame_state_parameters(**params, allow_references=True)
+                    if op == 'stopped-control-arm':
+                        if (backend or actual) not in ('qemu-machine','qemu-dos'):
+                            raise ValueError('Native stopped-control requires an explicit native QEMU backend')
+                        if session is not None and not getattr(session,'capabilities',{}).get('native_stopped_control'):
+                            raise ValueError('Native stopped-control requires the native_stopped_control capability')
+                        validate_stopped_control_parameters(**params, allow_references=True)
                     if op=='vga-configuration':
                         if session is not None and not getattr(session,'capabilities',{}).get('vga_configuration'):
                             raise ValueError('VGA configuration requires its native extension and virtual/precise profiles')
@@ -538,9 +724,15 @@ def validate_script(script, *, session=None):
                                  if not (isinstance(value,str) and value.startswith('$'))}
                         validate_clock_sync_options(**literal)
                     if op=='move':
-                        from .movement import validate_movement, _call
-                        _call(params['start']);_call(params['stop'])
-                        validate_movement(**{k:v for k,v in params.items() if k not in ('macro_set','start','stop')})
+                        if (backend or actual)=='qemu-dos':
+                            from .qemu_movement import validate_parameters, control_plans
+                            validate_parameters(**params, allow_references=True)
+                            if session is not None:
+                                control_plans(session,params['macro_set'],params['start'],params['stop'],allow_references=True)
+                        else:
+                            from .movement import validate_movement, _call
+                            _call(params['start']);_call(params['stop'])
+                            validate_movement(**{k:v for k,v in params.items() if k not in ('macro_set','start','stop')})
                     if op=='keyboard.key-down':
                         from .keyboard_input import KEYS
                         if not isinstance(params['key'],str) or params['key'] not in KEYS:raise ValueError('Unknown physical keyboard key')
@@ -564,6 +756,18 @@ def validate_script(script, *, session=None):
                         checked={key:(samples[key] if isinstance(value,str) and value.startswith('$') else value)
                                  for key,value in params.items()}
                         validate_mouse_click_parameters(**checked)
+                    if op in ('mouse.observe-int33', 'mouse.move-int33'):
+                        if (backend or actual) != 'qemu-dos':
+                            raise ValueError('INT33 mouse access requires the native QEMU DOS backend')
+                        if session is not None:
+                            from .qemu_mouse_rpc import require_int33
+                            require_int33(session, motion=op == 'mouse.move-int33')
+                        if op == 'mouse.move-int33':
+                            from .qemu_int33_mouse_control import validate_int33_motion
+                            validate_int33_motion(**params, allow_references=True)
+                        else:
+                            from .qemu_video_frame import validate_video_frame_parameters
+                            validate_video_frame_parameters(**params, allow_references=True)
                     if op=='mouse.move-mapped':
                         if session is not None and not getattr(session,'capabilities',{}).get('mapped_mouse_motion'):
                             raise ValueError('Mapped mouse motion requires its native extension and explicit virtual/precise profiles')
@@ -595,6 +799,12 @@ def validate_script(script, *, session=None):
     visit(script['steps'])
     if not expanded:
         raise ValueError('Script must contain at least one operation')
+    if (backend or actual) == 'qemu-dos':
+        from .qemu_spatial_policy import validate_policy_script
+        validate_policy_script(expanded, session=session)
+        from .qemu_screenshot_hooks import validate_hook_script
+        validate_hook_script(expanded, session=session)
+        validate_route(expanded, session)
     if (session is not None
             and getattr(session, 'metadata', {}).get('runtime_profile') == 'dos-exec-load-only-v1'
             and any(step['op'] in ('trace', 'trace-until') for step in expanded)
@@ -604,10 +814,15 @@ def validate_script(script, *, session=None):
         guarded={'keyboard.key-down','keyboard.key-up','keyboard.press','keyboard.type','mouse.move-relative','mouse.move-mapped','mouse.button-down','mouse.button-click',
                  'mouse.button-up','input-cancel-pending','input-schedule','input-schedule-observe',
                  'input-schedule-retrace',
-                 'clock-observe','clock-advance','wait','memory-rule-run','capture-surface','screenshot',
-                 'audio-start','audio-observe','audio-stop','capture-audio',
+                 'clock-observe','clock-advance','wait','memory-rule-run','capture-surface','screenshot','frame-probe',
+                 'audio-start','audio-observe','audio-stop','capture-audio','mixer-observe',
                  'display-start','display-observe','display-stop','capture-display','display-probe','vga-configuration','retrace-observe',
                  'retrace-wait','clock-sync-start','clock-sync-observe','clock-sync-step','clock-sync-stop'}
+        guarded.update(VIDEO_FRAME_SCRIPT_OPERATIONS)
+        guarded.update(('mouse.observe-int33', 'mouse.move-int33'))
+        guarded.add('video-frame-state-observe')
+        guarded.add('stopped-control-arm')
+        guarded.add('frame-advance')
         project=getattr(session,'project',None)
         if project is not None and project.db.in_transaction:
             pending=(any(step['op']=='run' for step in expanded)
@@ -624,6 +839,15 @@ def _suppress_automatic_keeps(function):
         from .qemu_save_stop import no_automatic_keeps
         return no_automatic_keeps(function)(*args, **kwargs)
     return invoke
+
+
+def _source_timeline_step(op, params, backend):
+    if backend != 'qemu-dos' or not op.startswith('timeline-'):
+        return False
+    if op != 'timeline-start':
+        return True
+    return (params.get('frame_source') == 'source-raster'
+            or 'timeline' in params and params.get('frame_source') is None)
 
 
 @rpc_budget
@@ -657,9 +881,15 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
     frame_operations = {'frame-advance','frame-inputs','timeline-start','timeline-advance',
                         'timeline-rewind','timeline-pin','timeline-image'}
     native_frames = getattr(session,'metadata',{}).get('backend') in ('qemu-dos','qemu-chip8')
-    capabilities = (getattr(session,'capabilities',{}) if native_frames else
+    source_steps = ((getattr(session,'backend_name',None) or getattr(session,'metadata',{}).get('backend'))
+        in ('qemu-machine','qemu-dos') and bool(getattr(session,'capabilities',{}).get('frame_step')))
+    capabilities = (getattr(session,'capabilities',{}) if native_frames or source_steps else
                     getattr(getattr(session,'rpc',None),'capabilities',{}))
-    if any(step['op'] in frame_operations and not (native_frames and step['op']=='frame-inputs') for step in steps):
+    backend = getattr(session,'metadata',{}).get('backend')
+    if any(step['op'] in frame_operations and not (native_frames and step['op']=='frame-inputs')
+            and not (source_steps and step['op']=='frame-advance')
+            and not (isinstance(capabilities,dict) and capabilities.get('source_raster_timeline')
+                     and _source_timeline_step(step['op'],step,backend)) for step in steps):
         if not isinstance(capabilities,dict) or not capabilities.get('frame_timeline'):
             raise ValueError('Frame/timeline script operations require backend frame_timeline capability')
     for step in steps:
@@ -667,12 +897,17 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             params={k:v for k,v in step.items() if k not in ('op','as','expect','timeout_ms')}
             session._macro_plan(**params)
         elif step['op']=='move':
-            from .movement import validate_stop_references
-            start,stop=step['start'],step['stop']
-            _,plan=session._macro_plan(step['macro_set'],start['name'],start.get('args',{}))
-            session._macro_plan(step['macro_set'],stop['name'],stop.get('args',{}))
-            validate_stop_references(plan,stop.get('args',{}))
-    restore_operations = {'load-state','load-anchor-stone','rewind','delta-recover','timeline-rewind'}
+            if getattr(session,'metadata',{}).get('backend')=='qemu-dos':
+                from .qemu_movement import control_plans
+                control_plans(session,step['macro_set'],step['start'],step['stop'],allow_references=True)
+            else:
+                from .movement import validate_stop_references
+                start,stop=step['start'],step['stop']
+                _,plan=session._macro_plan(step['macro_set'],start['name'],start.get('args',{}))
+                session._macro_plan(step['macro_set'],stop['name'],stop.get('args',{}))
+                validate_stop_references(plan,stop.get('args',{}))
+    restore_operations = {'load-state','load-machine-state','load-le-source-state','le-rewind',
+                          'load-anchor-stone','rewind','delta-recover','timeline-rewind'}
     def frame_owned_keys():
         from .keyboard_input import KEYS
         if getattr(session, 'backend_name', None) == 'rust-dos':
@@ -689,7 +924,9 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
         return normalized
     frame_owned_before = None
     native_key_tracking = native_frames and bool(capabilities.get('frame_key_ownership'))
-    track_restored_input = ((not native_frames or native_key_tracking) and isinstance(capabilities,dict) and capabilities.get('frame_timeline')
+    timeline_input = isinstance(capabilities,dict) and (
+        capabilities.get('frame_timeline') or capabilities.get('source_raster_timeline'))
+    track_restored_input = ((not native_frames or native_key_tracking) and timeline_input
                            and any(step['op'] in restore_operations for step in steps))
     track_native_edges = native_key_tracking and any(step['op'] in ('frame-inputs','timeline-advance') for step in steps)
     if track_restored_input or track_native_edges:
@@ -739,7 +976,15 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
     if time.monotonic() >= deadline:
         raise TimeoutError('Script host-time budget expired before route publication')
     source = session._artifact('route.fdisbull.json','script',encoded,{'format':script['format']})
-    results = dict(bindings or {}); records = []; failure = None
+    results = dict(bindings or {}); records = []; failure = None; primary_failure = None
+    from .qemu_checkpoint_script import OPERATIONS as CHECKPOINT_OPERATIONS
+    checkpoint_script = (getattr(session,'metadata',{}).get('backend')=='qemu-dos'
+                         and any(step['op'] in CHECKPOINT_OPERATIONS for step in steps))
+    qemu_dos = getattr(session,'metadata',{}).get('backend') == 'qemu-dos'
+    scene_route = qemu_dos and any(step['op'] in QEMU_SCENE_ROUTES for step in steps)
+    action_script = scene_route or (qemu_dos and any(step['op'] in QEMU_ACTIONS for step in steps))
+    action_owner = None
+    route_effect_owner = None
     owned_before=set(getattr(session,'_keyboard_leases',{}));keyboard_touched=False
     # A watch can fire at the exact requested step count. Allow a diagnostic
     # suffix, but do not advance past that stop without an explicit expectation.
@@ -750,7 +995,12 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             # The move owns this reference. Its key-down has yet to run.
             # A previous script alias named "start" must not supply the lease.
             if step['op']=='move' and path[:2]==('stop','args') and value.startswith('$start.'):
-                return value
+                if backend != 'qemu-dos':
+                    return value
+                # QEMU reserves only its validated movement lease namespace.
+                from .qemu_movement import local_lease_reference
+                if local_lease_reference(value):
+                    return value
             parts = value[1:].split('.')
             current = results[parts[0]]
             for part in parts[1:]:
@@ -774,6 +1024,16 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 raise TimeoutError('Script host-time budget expired')
             params = resolve({k:v for k,v in step.items() if k not in ('op','as','expect')})
             _check_hook_expectation(step, params)
+            if checkpoint_script and step['op'] in CHECKPOINT_OPERATIONS:
+                from .qemu_checkpoint_script import validate_parameters
+                validate_parameters(step['op'],params,session=session,references=False)
+            if step['op'] in ('load-machine-state','save-le-source-state','load-le-source-state',
+                              'le-rewind-start','le-rewind-record','le-rewind'):
+                if 'timeout_ms' in params:
+                    bounded(params['timeout_ms'],'timeout_ms',1,600000)
+                params['timeout_ms']=min(params.get('timeout_ms',60000),remaining)
+            if checkpoint_script and step['op']=='load-state':
+                params['timeout_ms']=min(params.get('timeout_ms',60000),remaining)
             if native_key_tracking and step['op']=='frame-inputs':
                 params['timeout_ms']=min(params.get('timeout_ms',remaining),remaining)
             if native_frames and step['op'] in ('delta-start','delta-record','delta-rewind','delta-recover'):
@@ -794,23 +1054,75 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if step['op']=='mouse.button-click':
                 from .qemu_mouse_click import validate_mouse_click_parameters
                 validate_mouse_click_parameters(**params)
+            if step['op']=='mouse.observe-int33':
+                from .qemu_video_frame import validate_video_frame_parameters
+                validate_video_frame_parameters(**params)
+            if step['op']=='mouse.move-int33':
+                from .qemu_int33_mouse_control import validate_int33_motion
+                validate_int33_motion(**params)
             if step['op']=='mouse.move-mapped':
                 from .qemu_mapped_mouse import validate_mapped_mouse_parameters
                 validate_mapped_mouse_parameters(**params)
             if step['op']=='display-probe':
                 from .qemu_display import validate_display_probe_parameters
                 validate_display_probe_parameters(**params)
+            if step['op'] == 'frame-probe' and (getattr(session,'backend_name',None)
+                    or getattr(session,'metadata',{}).get('backend')) in ('qemu-machine','qemu-dos'):
+                from .qemu_video_frame import validate_video_frame_probe
+                validate_video_frame_probe(**params, frame_size=video_vm_size(getattr(session, 'vm', None)))
+                params['timeout_ms'] = min(params.get('timeout_ms', 1000), remaining)
+            if step['op'] == 'frame-advance' and source_steps:
+                from .qemu_frame_step import validate_source_frame_advance
+                validate_source_frame_advance(**params)
+                params['timeout_ms'] = min(params.get('timeout_ms', 10000), remaining)
+            if step['op'] in VIDEO_FRAME_SCRIPT_OPERATIONS:
+                validate_video_frame_script_parameters(step['op'], params,
+                                                       frame_size=video_vm_size(getattr(session, 'vm', None)))
+                default = 5000 if step['op'] == 'video-frame-advance' else 1000
+                params['timeout_ms'] = min(params.get('timeout_ms', default), remaining)
+            if step['op'] == 'video-frame-state-observe':
+                validate_video_frame_state_parameters(**params)
+                params['timeout_ms'] = min(params.get('timeout_ms', 1000), remaining)
+            if step['op'] == 'stopped-control-arm':
+                validate_stopped_control_parameters(**params)
+                params['timeout_ms'] = min(params.get('timeout_ms', 1000), remaining)
             if step['op']=='vga-configuration':
                 from .qemu_vga_configuration import validate_vga_configuration_parameters
                 validate_vga_configuration_parameters(**params)
+            if (step['op']=='step'
+                    and getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos')):
+                # Resolve and validate before the common timeout clamp; a large
+                # invalid literal/reference must not become a valid allowance.
+                from .qemu_steps import validate_step_parameters
+                from .qemu_step_over import validate_step_mode
+                validate_step_mode(params.get('mode','into'),params.get('count',1))
+                validate_step_parameters(**{key:value for key,value in params.items() if key!='mode'})
+            if (step['op']=='scene-wait' and getattr(session,'metadata',{}).get('backend')=='qemu-dos'):
+                from .qemu_scene_wait import validate_parameters
+                validate_parameters(**params)
+            if action_script and step['op']=='scene-act':
+                from .qemu_scene_act import preflight
+                # Resolved values are still declarations. Validate before a
+                # remaining-time clamp could make an invalid timeout valid.
+                preflight(session, **params)
+            if action_script and step['op'] in ('workflow-act', 'assisted-travel', 'spatial-action'):
+                default = 60000 if step['op'] == 'workflow-act' else 10000
+                params['timeout_ms'] = min(params.get('timeout_ms') or default, remaining)
             if (step['op'] in ('run','clock-advance','retrace-observe','retrace-wait',
                              'input-schedule-retrace','display-probe','vga-configuration','mouse.move-mapped',
+                             'mouse.observe-int33','mouse.move-int33',
                              'clock-sync-start','clock-sync-observe','clock-sync-step','clock-sync-stop',
                              'trace','trace-until','step','engine-cycle','rewind-record','delta-record','frame-advance','timeline-advance','timeline-rewind','wait','scene-wait','scene-click','scene-act','macro','move','proof-check','spatial-action')
                     or (step['op']=='memory-rule-run'
                         and getattr(session,'metadata',{}).get('backend') not in ('qemu-machine','qemu-dos'))):
                 requested=params.get('timeout_ms')
-                if requested is None:requested=min(1000,remaining) if step['op'] in ('display-probe','vga-configuration','mouse.move-mapped') else remaining
+                if (requested is None and step['op']=='proof-check'
+                        and getattr(session,'metadata',{}).get('backend')=='qemu-dos'):
+                    requested=1000
+                if requested is None:
+                    short = ('display-probe','vga-configuration','mouse.move-mapped',
+                             'mouse.observe-int33','mouse.move-int33')
+                    requested=min(1000,remaining) if step['op'] in short else remaining
                 params['timeout_ms'] = min(requested,remaining,60000 if step['op'].startswith('scene-') or step['op']=='memory-rule-run' else remaining)
             if (step['op']=='memory-rule-run'
                     and getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos')):
@@ -828,13 +1140,47 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 if frame_edges and native_key_tracking:
                     native_frame_touched = True
                 if ((step['op'].startswith('keyboard.') and step['op']!='keyboard.state')
-                        or step['op'].startswith('mouse.') or step['op'] in ('input-cancel-pending','input-schedule','input-schedule-retrace')
+                        or (step['op'].startswith('mouse.') and step['op'] != 'mouse.observe-int33')
+                        or step['op'] in ('input-cancel-pending','input-schedule','input-schedule-retrace')
                         or (step['op']=='trace-until' and params.get('action') is not None)
                         or (frame_edges and not native_key_tracking)):
                     keyboard_touched=True
                 if track_restored_input and step['op'] in restore_operations:
                     frame_restore_attempted = True
-                result = getattr(session,OPERATIONS[step['op']])(**params)
+                checkpoint_owner = session.vm if checkpoint_script and step['op'] in CHECKPOINT_OPERATIONS else None
+                if action_script and step['op'] in QEMU_ACTIONS:
+                    generation = getattr(session, '_text_generation', 0)
+                    # This operation owns its single attempted arm and failure
+                    # disposition. A readiness refusal never touches input; a
+                    # known first stop retains its holds without legacy cleanup.
+                    action_owner = session.vm
+                try:
+                    result = getattr(session,OPERATIONS[step['op']])(**params)
+                finally:
+                    if (action_script and step['op'] in ('text-act', 'workflow-act')
+                            and getattr(session, '_text_generation', 0) != generation):
+                        route_effect_owner = action_owner
+                if checkpoint_owner is not None and step['op'].startswith('load-'):
+                    replacement = session.vm
+                    if (getattr(replacement,'lock',None) is not checkpoint_owner.lock or not isinstance(result,dict)
+                            or result.get('capture_epoch') != getattr(session,'_runtime_epoch',None)
+                            or result.get('checkpoint_epoch') != getattr(session,'_checkpoint_epoch',None)):
+                        error = ValueError('Checkpoint script restore owner differs from its returned receipt')
+                        error.result = result
+                        raise error
+                    checkpoint_owner = replacement
+                if (step['op']=='macro'
+                        and getattr(session,'metadata',{}).get('backend')=='qemu-dos'):
+                    # A returned native lease is owned by this outer route.
+                    # Preserve entry holds for observation-only macros, but do
+                    # not strand an inner macro's input if a later step fails.
+                    inner_steps=(result.get('execution') or {}).get('steps',[])
+                    before_input=(result.get('input_before') or {}).get('physical')
+                    after_input=(result.get('input_after') or {}).get('physical')
+                    if (any(item.get('op') in ('keyboard.key-down','keyboard.key-up','keyboard.press','keyboard.type')
+                            for item in inner_steps)
+                            or isinstance(before_input,dict) and isinstance(after_input,dict) and before_input!=after_input):
+                        keyboard_touched=True
                 if native_key_tracking:
                     record_frame_result(step['op'],result)
                 if track_restored_input and step['op'] in restore_operations:
@@ -843,7 +1189,45 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                         in ('not_requested','not_dispatched','skipped_initial_match')):
                     keyboard_touched = prior_input_touched
             record['result'] = result
-            if native_frames and step['op'] in ('timeline-advance','frame-advance'):
+            if scene_route and step['op'] == 'clock-advance':
+                # A fired timer can coincide with a different stop. Keep that
+                # receipt and leave the guest at the first stop for inspection.
+                from .qemu_clock import clock_timer_stop_is_ordinary
+                if (not clock_timer_stop_is_ordinary(result) or result.get('hook_hits')
+                        or result.get('layer_conflict') or result.get('save_boundary_conflict')):
+                    raise ValueError('Scene route clock advance ended early or with a competing stop')
+            if scene_route and step['op'] in QEMU_SCENE_ROUTES:
+                if (step['op'] == 'scene-click' and result.get('input')
+                        or step['op'] == 'spatial-action' and result.get('inputs')
+                        or step['op'] == 'assisted-travel' and result.get('writes')):
+                    route_effect_owner = action_owner
+                require_completion(step['op'], result)
+                if time.monotonic() >= deadline:
+                    error = TimeoutError('Scene route returned after the script deadline')
+                    error.result = result
+                    if step['op'] in QEMU_ACTIONS and route_effect_owner is action_owner:
+                        from .qemu_scene_act import _quarantine
+                        _quarantine(session, action_owner, error)
+                    raise error
+            if step['op'] == 'video-frame-advance':
+                if (not isinstance(result,dict) or result.get('format') != 'fdisbull-video-frame-advance-1'
+                        or result.get('advance_completed') is not True):
+                    raise ValueError('Source frame advance stopped before its owned completion stop')
+            if action_script and step['op']=='scene-act' and time.monotonic() >= deadline:
+                from .qemu_scene_act import _quarantine
+                error = TimeoutError('Scene action returned after the script deadline')
+                error.result = error.scene_act_result = result
+                _quarantine(session,action_owner,error)
+                raise error
+            if checkpoint_script and step['op'] in CHECKPOINT_OPERATIONS and time.monotonic() >= deadline:
+                error = TimeoutError('Checkpoint step returned after the script deadline')
+                error.result = result
+                from .qemu_dos_checkpoint import _close_failed
+                checkpoint_owner._fdisbull_control_quarantine = 'late checkpoint script result'
+                _close_failed(session,error,checkpoint_owner)
+                raise error
+            if ((native_frames and step['op'] in ('timeline-advance','frame-advance'))
+                    or source_steps and step['op']=='frame-advance'):
                 if (not isinstance(result,dict) or result.get('outcome') != 'completed'
                         or result.get('completed_frames') != params.get('frames',1)):
                     raise ValueError('Frame advancement stopped before completing the requested native frame boundaries')
@@ -874,9 +1258,29 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                 native_machine = getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos','qemu-chip8')
                 complete = (result.get('outcome')=='step' and result.get('timed_out') is False
                             if native_machine else result.get('completed'))
+                if (getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos')
+                        and params.get('mode','into')=='over'):
+                    from .qemu_step_over import FORMAT as STEP_OVER_FORMAT
+                    complete = (result.get('format') == STEP_OVER_FORMAT
+                                and result.get('step_over_completed') is True
+                                and result.get('timed_out') is False)
+                    if not complete:
+                        error = ValueError('CALL step-over stopped without its required completion evidence')
+                        error.result = result
+                        raise error
+                if (getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos')
+                        and params.get('count',1)>1):
+                    from .qemu_steps import FORMAT
+                    complete = (complete and result.get('format') == FORMAT
+                                and result.get('complete') is True
+                                and result.get('requested_count') == params['count']
+                                and result.get('completed_count') == params['count'])
                 if not complete:
                     if result.get('backend') in ('dosbox', 'rust-dos'):
                         raise ValueError('DOS step interrupted before completion: '+str(result.get('outcome', 'unknown')))
+                    if (getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos')
+                            and params.get('count',1)>1):
+                        raise ValueError('Counted steps stopped before the requested native step boundaries')
                     raise ValueError('Step stopped before the requested instruction boundary')
             if step['op']=='step' and result.get('backend') in ('dosbox', 'rust-dos'):
                 outcome = result.get('outcome')
@@ -894,10 +1298,65 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if 'as' in step:
                 results[step['as']] = result
             record.update(ok=True,result=result)
-        except Exception as error:
+        except BaseException as error:
+            if not isinstance(error, Exception) and not (action_script and step['op'] in QEMU_SPATIAL):
+                raise
+            primary_failure = error
             failure = {'index':index,'op':step['op'],'type':type(error).__name__,'message':str(error)}
             record.update(ok=False,error=failure)
             if hasattr(error,'result'):record['result']=error.result
+            if step['op'] in VIDEO_FRAME_SCRIPT_OPERATIONS:
+                for field in ('video_frame_evidence','video_frame_advance_evidence'):
+                    detail = getattr(error,field,None)
+                    if isinstance(detail,dict) and detail is not getattr(error,'result',None):
+                        record[field] = detail
+                cleanup = getattr(error,'video_frame_cleanup_error',None)
+                if isinstance(cleanup,str):record['video_frame_cleanup_error'] = cleanup
+            if step['op'] == 'video-frame-state-observe':
+                detail = getattr(error,'video_frame_state_evidence',None)
+                if isinstance(detail,dict) and detail is not getattr(error,'result',None):
+                    record['video_frame_state_evidence'] = detail
+                for field in ('video_frame_state_cleanup_error', 'video_frame_cleanup_error',
+                              'video_frame_file_cleanup_error', 'video_frame_state_evidence_error',
+                              'native_stopped_control_cleanup_error'):
+                    detail = getattr(error,field,None)
+                    if isinstance(detail,str):record[field] = detail
+            if step['op'] == 'stopped-control-arm':
+                detail = getattr(error,'native_stopped_control_evidence',None)
+                if isinstance(detail,dict) and detail is not getattr(error,'result',None):
+                    record['native_stopped_control_evidence'] = detail
+                detail = getattr(error,'native_stopped_control_cleanup_error',None)
+                if isinstance(detail,str):record['native_stopped_control_cleanup_error'] = detail
+            if checkpoint_script and step['op'] in CHECKPOINT_OPERATIONS and hasattr(error,'checkpoint_result'):
+                record['checkpoint_result']=error.checkpoint_result
+            if checkpoint_script and step['op'] in CHECKPOINT_OPERATIONS:
+                cleanup_errors={field:getattr(error,field) for field in
+                    ('machine_cleanup_error','new_machine_cleanup_error')
+                    if isinstance(getattr(error,field,None),str)}
+                if cleanup_errors:record['checkpoint_cleanup']=cleanup_errors
+            if (step['op']=='scene-wait' and getattr(session,'metadata',{}).get('backend')=='qemu-dos'
+                    and isinstance(getattr(error,'scene_wait_result',None),dict)
+                    and error.scene_wait_result is not getattr(error,'result',None)):
+                record['scene_wait_result']=error.scene_wait_result
+            if action_script and step['op'] in QEMU_SPATIAL:
+                spatial = getattr(error, 'spatial_result', None)
+                if isinstance(spatial, dict):
+                    if spatial is not record.get('result'):
+                        record['spatial_result'] = spatial
+                    if spatial.get('inputs') or spatial.get('writes'):
+                        route_effect_owner = action_owner
+            if action_script and step['op'] == 'scene-click' and isinstance(record.get('result'),dict):
+                if (record['result'].get('input') or (record['result'].get('positioning') or {}).get('steps')
+                        or (record['result'].get('popup') or {}).get('input_attempted')):
+                    route_effect_owner = action_owner
+            if action_script and step['op'] in ('scene-act', 'workflow-act'):
+                partial = getattr(error,'scene_act_result',None)
+                if isinstance(partial,dict) and partial is not getattr(error,'result',None):
+                    record['scene_act_result']=partial
+                cleanup_errors={field:getattr(error,field) for field in
+                    ('scene_act_cleanup_error','scene_act_owner_cleanup_error','scene_act_evidence_error')
+                    if isinstance(getattr(error,field,None),str)}
+                if cleanup_errors:record['scene_act_cleanup']=cleanup_errors
             if (step['op']=='trace-until' and isinstance(getattr(error,'result',None),dict)
                     and error.result.get('action',{}).get('dispatch')
                     in ('not_requested','not_dispatched','skipped_initial_match')):
@@ -925,13 +1384,67 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
         # A failed route must not leave input depressed or execute through a stop.
         reason = ('Failed script frame input ownership is unknown after restore' if restore_ownership_unknown
                   else 'Failed script owned unreleased input')
-        session.close();cleanup={'closed':True,'reason':reason}
+        if checkpoint_script or action_script:
+            try:
+                session.close()
+                cleanup={'closed':True,'reason':reason}
+            except BaseException as error:
+                cleanup={'closed':getattr(session,'closed',False),'reason':reason,
+                         'error':{'type':type(error).__name__,'message':str(error)}}
+                if primary_failure is not None:
+                    primary_failure.script_cleanup_error=cleanup['error']
+                else:
+                    raise
+        else:
+            session.close();cleanup={'closed':True,'reason':reason}
     report = {'format':'fdisbull-script-result-1','script_artifact':source['artifact'],
               'script_sha256':hashlib.sha256(encoded).hexdigest(),'run':session.run_id,
               'ok':failure is None,'error':failure,'completed_steps':sum(r['ok'] for r in records),
               'requested_steps':len(steps),'host_elapsed_ms':round((time.monotonic()-started)*1000,3),
               'steps':records,'input_cleanup':cleanup}
-    evidence = session._artifact('route-result.json','script-result',json.dumps(report,indent=2).encode(),
-                                 {'ok':report['ok'],'completed_steps':report['completed_steps']})
+    if primary_failure is not None and not isinstance(primary_failure, Exception):
+        # Cancellation must not run another step or attempt further publication.
+        primary_failure.script_result = report
+        raise primary_failure
+    try:
+        if (checkpoint_script or action_script) and time.monotonic() >= deadline:
+            raise primary_failure or TimeoutError('Checkpoint script deadline expired before report publication'
+                if checkpoint_script else 'Scene action script deadline expired before report publication')
+        evidence = session._artifact('route-result.json','script-result',json.dumps(report,indent=2).encode(),
+                                     {'ok':report['ok'],'completed_steps':report['completed_steps']})
+        if (checkpoint_script or action_script) and time.monotonic() >= deadline:
+            report = {**report,'artifact':evidence['artifact']}
+            raise primary_failure or TimeoutError('Checkpoint script report publication exceeded its deadline'
+                if checkpoint_script else 'Scene action script report publication exceeded its deadline')
+    except BaseException as error:
+        if checkpoint_script and not action_script:
+            from .qemu_checkpoint_script import retain_script_failure
+            if primary_failure is not None and error is not primary_failure:
+                primary_failure.script_publication_error={'type':type(error).__name__,'message':str(error)}
+                retain_script_failure(primary_failure,report)
+                raise primary_failure from error
+            retain_script_failure(error,report)
+        if action_script:
+            primary = (primary_failure or error) if isinstance(error, Exception) else error
+            if error is not primary:
+                primary.script_publication_error={'type':type(error).__name__,'message':str(error)}
+            primary.script_result=report
+            primary._qemu_scene_action_script_error=True
+            # Preserve the action's own first-stop/refusal disposition when
+            # the original error merely reaches its expired report boundary.
+            action_input_attempted = any(
+                record['op']=='scene-act' and any(
+                    isinstance(receipt,dict) and receipt.get('format')=='fdisbull-scene-action-1'
+                    and receipt.get('input',{}).get('attempted') is True
+                    for receipt in (record.get('result'),record.get('scene_act_result')))
+                for record in records)
+            affected = route_effect_owner if route_effect_owner is not None else action_owner if action_input_attempted else None
+            if (affected is not None and error is not primary_failure
+                    and not getattr(affected, '_fdisbull_control_quarantine', None)):
+                from .qemu_scene_act import _quarantine
+                _quarantine(session,affected,primary)
+            if primary is not error:
+                raise primary from error
+        raise
     if _bindings_out is not None:_bindings_out.update(results)
     return {**report,'artifact':evidence['artifact']}

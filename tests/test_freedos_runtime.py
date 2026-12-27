@@ -69,7 +69,9 @@ def test_packaged_resources_match_recipe_and_load_from_zip(tmp_path):
     import sys
     import zipfile
 
-    source_root=Path(runtime.__file__).resolve().parents[2]
+    # The expected recipe belongs to the checkout containing this test.
+    # The candidate under test may be imported from a separately installed wheel.
+    source_root=Path(__file__).resolve().parents[1]
     expected={name:(source_root/'native/freedos-runtime'/name).read_bytes()
               for name in ('NOTICE.md','recipe.json')}
     assert runtime._recipe_files()==expected

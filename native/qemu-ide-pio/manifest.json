@@ -1,0 +1,38 @@
+{
+  "format": "fdisbull-qemu-candidate-delta-1",
+  "qemu_version": "10.0.13",
+  "base": "fDisBull segment-limit source with the shift-7 clock extension",
+  "property": "x-fdisbull-sync-pio-read",
+  "default": false,
+  "patch": {
+    "path": "sync-pio-read.patch",
+    "sha256": "5b6272b2a724bdfc2a8cae85812c05adbd8fc9960692bd13029e06d24d3a2902"
+  },
+  "files": [
+    {
+      "path": "hw/ide/core.c",
+      "pre_sha256": "54c4bd0491c8813fec5e0ec156de83f1dc26f7c6fe985af67abc4f8d15d1c67c",
+      "post_sha256": "38c3c73cfb3db7a5e2e6ded2027789e0b271247ac9152d900b79e31efadba7a1"
+    },
+    {
+      "path": "hw/ide/ide-dev.c",
+      "pre_sha256": "772c98775b1b6ba31c7559792263d5bbb0f417bf640385bbdfc865948a7cae6c",
+      "post_sha256": "b6a09f1e433d15a6d6c3664b466d531a103625e6c842cc3fdc12ebd5c9fdb29d"
+    },
+    {
+      "path": "include/hw/ide/ide-dev.h",
+      "pre_sha256": "469447d63b8e0ec9bda998ce36dcd1d4f524cc3882103027790a8fd42a971663",
+      "post_sha256": "5502ec6aad35a498f215ae17f2ac95f612a1de915fb7c265437b87d60567b3e4"
+    },
+    {
+      "path": "include/system/fdisbull-clock.h",
+      "pre_sha256": "165d8dfa219b50cb9c5f17422d4d5893feed8582edeeca40393d900e6d285c4c",
+      "post_sha256": "1ae57d32f47e5342caffe459e6ad5940e86d7f38876307782f1f57debf2836c4"
+    },
+    {
+      "path": "system/fdisbull-clock.c",
+      "pre_sha256": "ce890f0b52a750f81ef63f95aa25ac1af2c4847dbca63ecd24c6f3523a9b72a7",
+      "post_sha256": "ab8048343f8f966c4e57f895b5d1e3c8d58be7575be50394298e5b6a571fe9aa"
+    }
+  ]
+}

@@ -115,6 +115,56 @@ proven object placements, GDT material and producer identities. `binding_id`
 identifies this owned recipe; it is not an OS task ID. Reopening/exporting an
 artifact does not reinstall a live handle or reconnect its owner.
 
+## Tracking paged code and LDT selectors
+
+At a protected 32-bit stop inside the original LE, select paged tracking on
+the public binding. A counted trace records the instruction about to execute
+at each observed boundary.
+
+```python
+bound = debug.dos_source_bind(tracking="paged", expected_source_sha256=exe_sha256)
+trace = debug.trace(count=32, bits=32, source_view="embedded-le")
+with Project(database) as offline:
+    report = offline.debug_analyze_le_tracking_trace(trace["artifact"])
+```
+
+The offline CLI is `fdisbull debug-analyze-le-tracking-trace PROJECT ARTIFACT`.
+Use `output-export` when a long trace returns an output artifact reference.
+For each qualified event, `qualification.source_location` identifies the LE
+object and offset. `mapping_identity` records the actual CS descriptor and
+the physical segments backing the instruction. The debugger reads the live
+selector and page tables at each stop. This allows the same source instruction
+to move to a new physical page, and a new LDT CS to select those same bytes.
+If the current bytes have no unique match, the event has no source or mapping
+identity. A later independently matched boundary can resume tracking.
+The trace describes stopped instruction boundaries and distinguishes them
+from the unobserved interval between the endpoints of an ordinary run.
+
+Use `save_machine_state()` for a checkpoint. After `load_machine_state(id)`,
+call `dos_source_bind(tracking="paged", ...)` again at a qualifying stop.
+The new binding has its own run and epoch identity. Prior traces can still
+be reopened against their original source and receipts. This mode covers
+counted traces, ordinary steps and run endpoints on a single stopped CPU.
+It supports legacy 4 KiB and 4 MiB pages (PSE) and protected-mode PAE with
+4 KiB or 2 MiB pages. Each selector, paging structure and instruction must be
+readable in ordinary guest RAM below the PC memory hole. Source attribution
+for active overlays, predicate traces, PSE-36 and high physical RAM remains open.
+
+For large pages and PAE, each `instruction_backing` segment includes the
+hardware page size, the entries read in walk order and their raw bytes. A
+segment ends at a 4 KiB boundary even inside a larger page. The debugger
+compares the addressed physical bytes with the virtual read and rechecks the
+evidence while stopped. Equal bytes at two aliases cannot distinguish cached
+CPU translations. The receipt identifies the mapping observed in the page
+tables. A PAE mapping marked execute-disabled cannot qualify an instruction.
+
+The locally verified QEMU 10.0.13 TCG build sets bit 5 in an in-memory PAE
+directory-pointer entry during its walk. A receipt retains that raw bit and
+marks it `qemu_tcg_accessed` when the recorded native executable matches the
+verified build. Other executables use the architectural reserved-bit check.
+Intel documents the directory-pointer register reload rules and bit layout
+in volume 3A, section 5.4.1. [Intel system programming guide](https://cdrdv2-public.intel.com/843836/325384-sdm-vol-3abcd-dec-24.pdf)
+
 ## Revalidated endpoints and instruction boundaries
 
 Current source authority is withdrawn before an owned `run` or `step`.

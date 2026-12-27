@@ -13,9 +13,16 @@ if str(TESTS) not in sys.path:
 def pytest_addoption(parser):
     parser.addoption('--require-native',action='store_true',default=False,
                      help='Fail before collection unless FDISBULL_DOSBOX names an executable backend')
+    parser.addoption('--require-qemu-games', action='store_true', default=False,
+                     help='Check every selected game with the configured DOS QEMU and no DOSBox selectors')
 
 
 def pytest_configure(config):
+    if config.getoption('--require-qemu-games'):
+        from support.qemu_game_admission import NativeGames
+        if config.getoption('--require-native'):
+            raise pytest.UsageError('Run the QEMU games and paired DOSBox selection separately')
+        config.pluginmanager.register(NativeGames(), 'qemu-games')
     if not config.getoption('--require-native'):
         return
     configured=os.environ.get('FDISBULL_DOSBOX')

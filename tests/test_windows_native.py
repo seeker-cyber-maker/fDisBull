@@ -21,6 +21,71 @@ from fdisbull.scenes import SceneError
 from fdisbull.windows_ui import WindowsCaptureUnavailable
 
 
+def _check_pe32_slice(paused):
+    helper=paused['pause_helper']
+    assert paused['stop_reason']['kind']=='slice'
+    assert helper['mechanism']=='observed-target32-ntdll-export'
+    assert helper['verified_breakpoint'] and not helper['pending']
+    assert paused['stop_reason']['thread']==helper['thread']
+    assert int(paused['stop_reason']['address'],16)==int(helper['breakpoint'],16)
+    assert 0<int(helper['module_base'],16)<1<<32
+    assert 0<int(helper['entry'],16)<1<<32 and helper['module_generation']>0
+    return helper
+
+
+def _replay_fresh_click(fresh, exports, mark):
+    """Separate the application's breakpoint from desktop presentation."""
+    orange, green = [224,160,32], [32,192,96]
+    owner = fresh.rpc.process
+    def state():
+        return {k:int.from_bytes(bytes.fromhex(fresh.memory(exports[k],length=4)['hex']),'little')
+                for k in ('counter','keys','clicks','last_key')}
+    def observe():
+        assert fresh.rpc.process is owner and owner.poll() is None
+        frame = fresh.frame_probe([[40,56]])
+        return dict(rgb=frame['samples'][0]['rgb'], **{k:frame[k] for k in (
+            'mode_id','window','width','height','frame_id','capture_sha256','state_revision')})
+    def same_window(frame):
+        assert all(frame[k] == before[k] for k in ('mode_id','window','width','height'))
+    assert fresh.registers()['project_address'] == hex(exports['checkpoint'])
+    assert state() == dict(counter=7,keys=0,clicks=0,last_key=0)
+    saved = fresh.screenshot('fresh-restored.png',hooks=False)['metadata']
+    before = observe()
+    assert before['rgb'] == orange and (before['width'],before['height']) == (320,200)
+    assert before['capture_sha256'] == saved['capture_sha256']
+    assert not fresh.keyboard_state()['pending']
+    queued = fresh.click(80,80,mode_id=before['mode_id'],frame_id=before['frame_id'])
+    assert queued['queued'] == 3 and queued['dispatch_outcome'] == 'queued'
+    stopped = fresh.run(timeout_ms=30000)
+    assert stopped['outcome'] == 'breakpoint'
+    pc = fresh.registers()['project_address']
+    assert pc == hex(exports['checkpoint'])
+    early = observe()
+    committed = state()
+    mark('fresh-click-at-checkpoint',before=before,checkpoint=early,project_address=pc,
+         green_at_checkpoint=early['rgb']==green,state=committed)
+    same_window(early)
+    assert early['rgb'] in (orange,green)
+    assert committed == dict(counter=8,keys=0,clicks=1,last_key=0)
+    assert not fresh.keyboard_state()['pending']
+
+    # The click handler can still be on the stack at checkpoint(). Give the
+    # GUI one input-free host slice, even if the first frame was already green.
+    advanced = fresh.scene_advance(slice_ms=250,timeout_ms=5000)
+    assert advanced['outcome'] == 'slice' and advanced['time_basis'] == 'host'
+    paused = fresh.status()
+    assert paused['stop_reason']['kind'] == 'slice'
+    if fresh.metadata['bits'] == 32:
+        _check_pe32_slice(paused)
+    late = observe()
+    settled = state()
+    mark('fresh-click-after-input-free-slice',frame=late,state=settled,
+         requested_host_ms=250,host_elapsed_ms=advanced['host_elapsed_ms'])
+    same_window(late)
+    assert settled == committed and not fresh.keyboard_state()['pending']
+    assert late['rgb'] == green and late['capture_sha256'] != before['capture_sha256']
+
+
 def qualify_windows_program(output,*,qemu,kernel,runtime,fixture,expected_bits=32):
     import lief
     from PIL import Image
@@ -149,14 +214,7 @@ def qualify_windows_program(output,*,qemu,kernel,runtime,fixture,expected_bits=3
                 mark('named-click-and-keyboard-scenes-committed',state=state(),scene_revision=scene['id'],
                      click_observation=clicked['observation'],keyboard_observation=keyed['observation'])
                 if expected_bits==32:
-                    paused=session.status();helper=paused['pause_helper']
-                    assert paused['stop_reason']['kind']=='slice'
-                    assert helper['mechanism']=='observed-target32-ntdll-export'
-                    assert helper['verified_breakpoint'] and not helper['pending']
-                    assert paused['stop_reason']['thread']==helper['thread']
-                    assert int(paused['stop_reason']['address'],16)==int(helper['breakpoint'],16)
-                    assert 0<int(helper['module_base'],16)<1<<32
-                    assert 0<int(helper['entry'],16)<1<<32 and helper['module_generation']>0
+                    helper=_check_pe32_slice(session.status())
                     mark('timed-slice-verified-owned-target32-remote-breakpoint',pause_helper=helper)
 
                 lease=session.keyboard_key_down('right')['lease']
@@ -234,24 +292,8 @@ def qualify_windows_program(output,*,qemu,kernel,runtime,fixture,expected_bits=3
                                    version=1,window=True,memory_mib=8192,boot_timeout_ms=600000,
                                    state=snapshot['artifact']) as fresh:
                 assert fresh.metadata['bits']==expected_bits
-                assert fresh.registers()['project_address']==hex(checkpoint)
-                assert fresh.memory(counter,length=4)['hex']=='07000000'
-                fresh_before=fresh.screenshot('fresh-restored.png',hooks=False)
-                assert fresh.frame_probe([[40,56]])['samples'][0]['rgb']==[224,160,32]
-                fresh.click(80,80,mode_id=fresh_before['metadata']['mode_id'])
-                assert fresh.run(timeout_ms=30000)['outcome']=='breakpoint'
-                assert fresh.registers()['project_address']==hex(checkpoint)
-                assert fresh.memory(counter,length=4)['hex']=='08000000'
-                assert fresh.memory(exports['clicks'],length=4)['hex']=='01000000'
-                # Wine can still show the pre-click surface at this CPU stop.
-                # Give it one presentation slice, with no further input.
-                presented=fresh.run(timeout_ms=100)
-                assert presented['outcome']=='timeout' and presented['session']['state']=='stopped',presented
-                assert fresh.memory(counter,length=4)['hex']=='08000000'
-                assert fresh.memory(exports['clicks'],length=4)['hex']=='01000000'
-                assert fresh.frame_probe([[40,56]])['samples'][0]['rgb']==[32,192,96]
-                mark('fresh-session-saved-state-rebound-and-click-replayed',
-                     state_artifact=snapshot['artifact'], presentation_slice_ms=100)
+                _replay_fresh_click(fresh,exports,mark)
+                mark('fresh-session-saved-state-rebound-and-click-replayed', state_artifact=snapshot['artifact'])
             assert fresh.rpc.process.poll() is not None
             reopened.debug_export(final['artifact'],output/'final.png')
             reopened.debug_export(trace['artifact'],output/'checkpoint-trace.json')

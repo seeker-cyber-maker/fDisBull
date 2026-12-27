@@ -41,6 +41,11 @@ RAM/execution layers. PE hook actions remain unsupported. The optional IDA
 backend and outer/raw machine context do not support saved experiments. The
 separate CHIP-8 v6 profile also supports the bounded trial contract below.
 
+For source-bound QEMU DOS processes, see
+[native comparative trials](DOS_QEMU_MIGRATION.md#native-comparative-trials)
+for the available controls and error fields. In particular, check both
+`ok` and `baseline_restored`. A restored baseline can follow a failed assertion.
+
 ## Capture and restore controls
 
 Place controls through the project debugger API before saving the experiment.

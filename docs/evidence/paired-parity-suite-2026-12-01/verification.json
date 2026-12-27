@@ -1,0 +1,33 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "source_commit": "665ff702",
+  "command": "python3 -m pytest tests/test_qemu_dosbox_parity_native.py -q",
+  "environment": {
+    "python": "3.13.13",
+    "admission": "FDISBULL_REQUIRE_QEMU_LAYERS=1 with pinned DOSBox and QEMU runtimes",
+    "dosbox_layers_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "qemu_runtime_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "dos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "mcopy_sha256": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+    "nasm_sha256": "5d22db7ed80aee4eb0e1cb5ff8a87e40294012f6ddf943601556922d5128b725",
+    "qemu_firmware_manifest": {
+      "files": 8,
+      "sha256": "e4de00a7e22c9865f5b4e1b8665ee2e5c2b1d777904b063201389b78fbacd5f9"
+    }
+  },
+  "result": {"passed": 14, "failed": 0, "duration_seconds": 56.76},
+  "paired_surfaces": [
+    "nested resident child through public JSON and saved script (AH=31h and INT 27h resident variants)",
+    "authored MZ relocation with PSP/MCB write and exit (normal and high-load-request)",
+    "MZ relocation write and exit through JSON and saved script",
+    "nested EXEC keeps the selected parent until its exit",
+    "nested resident child keeps a callable vector and MCB (INT 21/AH=31 and INT 27)",
+    "COM resume and explicit pause keep the selected process"
+  ],
+  "limits": [
+    "Paired authored targets on pinned runtimes; this is not vendor or whole-game compatibility and not timing parity.",
+    "No campaign qualification, merge or default change.",
+    "No code change."
+  ]
+}

@@ -483,8 +483,8 @@ def test_native_first_stop_requires_explicit_cancel_and_never_converts_or_replay
 
 
 def test_native_mapped_motion_json_script_journal_and_reopen_preserve_frozen_evidence(
-        mapped_mouse_witness, monkeypatch):
-    with (tempfile.TemporaryDirectory(prefix='fdisbull-mapped-output-', dir='/tmp') as temporary,
+        mapped_mouse_witness, monkeypatch, tmp_path):
+    with (tempfile.TemporaryDirectory(prefix='fdisbull-mapped-output-', dir=tmp_path) as temporary,
           mapped_mouse_witness() as (project, debug, symbols)):
         output_directory = Path(temporary).resolve(strict=True)
         observed = retain_publication(debug)

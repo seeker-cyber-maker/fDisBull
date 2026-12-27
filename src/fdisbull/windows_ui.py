@@ -111,6 +111,11 @@ def _decode_bgra(result,expected):
 
 class _Spectator:
     """A capability URL with read-only HTTP access to an owned PNG buffer."""
+    title = 'spectator'
+    heading = 'Watch-only spectator'
+    poll_interval = 0.5
+    description = 'Images update from retained debugger captures at native stops; no live frame rate is promised.'
+
     def __init__(self,session):
         self.session=session;self.token=secrets.token_hex(24);self.lock=threading.Lock()
         self.png=None;self.frame=None;self.closed=False;self.capture_available=False;self.capture_reason='not captured yet'
@@ -125,6 +130,7 @@ class _Spectator:
                 self.send_header('Content-Type',kind)
                 self.send_header('Content-Length',str(len(data)))
                 self.send_header('Cache-Control','no-store')
+                self.send_header('Referrer-Policy','no-referrer')
                 self.send_header('X-Content-Type-Options','nosniff')
                 self.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'")
                 self.end_headers();self.wfile.write(data)
@@ -135,11 +141,11 @@ class _Spectator:
                 prefix='/'+owner.token+'/'
                 if self.path==prefix:
                     page=("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=1>"
-                          "<title>fDisBull spectator</title>"
+                          f"<title>fDisBull {owner.title}</title>"
                           "<style>body{background:#15191f;color:#e7edf5;font:16px system-ui;margin:24px}"
                           "img{max-width:100%;image-rendering:pixelated;border:1px solid #637083}</style>"
-                          "<h1>Watch-only spectator</h1><p>View only. Host keyboard and mouse are never forwarded. "
-                          "Images update from retained debugger captures at native stops; no live frame rate is promised.</p>"
+                          f"<h1>{owner.heading}</h1><p>View only. Host keyboard and mouse are never forwarded. "
+                          f"{owner.description}</p>"
                           "<img alt='No retained frame yet; run or capture the guest first.' src='frame.png'>")
                     return self._send(200,'text/html; charset=utf-8',page.encode())
                 if self.path==prefix+'frame.png':
@@ -152,8 +158,11 @@ class _Spectator:
             do_PUT=do_DELETE=do_PATCH=do_POST
         self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
         self.server.daemon_threads=True
-        self.thread=threading.Thread(target=self.server.serve_forever,name='fdisbull-dot-spectator',daemon=True)
-        self.thread.start()
+        self.thread=threading.Thread(target=self.server.serve_forever,args=(self.poll_interval,),name='fdisbull-dot-spectator',daemon=True)
+        try:self.thread.start()
+        except BaseException:
+            self.server.server_close()
+            raise
 
     def state(self):
         with self.lock:frame=self.frame;available=self.capture_available;reason=self.capture_reason

@@ -1,0 +1,42 @@
+{
+  "format": "fdisbull-dosbox-x-native-delta-1",
+  "upstream_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
+  "bridge_commit": "011f1b8cb281edda208026aee9cdb238b800b2d7",
+  "bridge_path": "experimental/dosbox-x/headless-agent.patch",
+  "bridge_sha256": "bc0ca8c93deaf6cb96eea91e39176b2713ab333e29bfefcf730e1a1d3c75eb2f",
+  "regenerated_bridge_sha256": "363de97eb39b149aef5af5e7bc8b7aa175b673dee124f506587c9b3bd56e7a00",
+  "parent_delta_sha256": "3036fbff8f095b59d8b30f341609bf6ba17e01c86698be6ffb08e562fd7d69f6",
+  "patch": "dosbox-x-029bd65c-console-wait.patch",
+  "patch_bytes": 4995,
+  "patch_sha256": "fb3f3f900cfe201accc0c9631cd4e069e93926cde159ce0086ae159628dbf742",
+  "files": [
+    {
+      "path": "include/dos_system.h",
+      "base_bytes": 14533,
+      "base_sha256": "9a1fc569c71012c268c161ae7db71ecae4550365583d6818aa00049753369fc1",
+      "patched_bytes": 14637,
+      "patched_sha256": "f807d0a22fbf3bdfc460918c4ac0e05ebcecbab9419f2e3baa5a63ea1019882c"
+    },
+    {
+      "path": "src/dos/dev_con.h",
+      "base_bytes": 63468,
+      "base_sha256": "db81747ac03610896a39061116a4c657c1135743da25186f52306639d3a55c4c",
+      "patched_bytes": 63572,
+      "patched_sha256": "30f8664b94476ea465bcb134b8cee00c8d4a6c377f6b027416297e507c5d5386"
+    },
+    {
+      "path": "src/dos/dos.cpp",
+      "base_bytes": 230303,
+      "base_sha256": "2f4cfab7db684be973aa3141e1be0771e27bfb3341da295b82b5808c55f52fe6",
+      "patched_bytes": 233208,
+      "patched_sha256": "cee3823a1666d8bff5101a60a771c9a264cc53a16f1d280de491c03d39b3518d"
+    },
+    {
+      "path": "src/dos/dos_devices.cpp",
+      "base_bytes": 39123,
+      "base_sha256": "1c503caf848271c1ae2aea67ee7163b72bf2ccfc757904b7ceb34410034cb5ee",
+      "patched_bytes": 39599,
+      "patched_sha256": "0530ae21524b41c9ce526d93e27b2168b817cf93a66e62b3a3edabec018d0088"
+    }
+  ]
+}

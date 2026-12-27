@@ -11,6 +11,7 @@ import pytest
 from fdisbull.cli import main, respond
 from fdisbull.debugger import DebugSession, DebugWorkspace
 from fdisbull.dos_migration import migration_status
+from scripts.dosbox_rpc_census import census
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +37,9 @@ def test_every_public_dos_route_is_classified_once():
     declared = report['public_methods']
     assert len({row['method'] for row in declared}) == len(declared)
     assert {row['method']: row['operation'] for row in declared} == actual
-    assert len(declared) >= 83
+    assert len(declared) == 85
+    assert actual['debug-step'] == 'step'
+    assert actual['debug-tracking'] == 'tracking_status'
     # Refusing routes are intentional compatibility behavior, not missing ports.
     for row in declared:
         if row['method'] in ('debug-write-memory', 'debug-write-registers'):
@@ -47,16 +50,14 @@ def test_native_protocol_and_host_consumers_have_no_unclassified_dos_methods():
     report = migration_status(details=True)
     declared = {row['method'] for row in report['rpc_methods']}
     assert len(declared) == len(report['rpc_methods'])
-    discovered = set()
-    # Inspect the supplied native source patches, including layer-only commands.
-    for path in (ROOT / 'experimental/dosbox-x/headless-agent.patch',
-                 ROOT / 'experimental/dosbox-x/layers/headless-agent.patch'):
-        text = '\n'.join(line for line in path.read_text().splitlines() if not line.startswith('-'))
-        discovered.update(re.findall(r'\bmethod\s*==\s*"([a-z][a-z_.]+)"', text))
+    # Full-source replay includes unchanged upstream diagnostics outside every
+    # patch hunk. It validates declarations and dispatch, with pinned inputs.
+    discovered = set(census(ROOT)['methods'])
     modules = {Path(inspect.getfile(cls)) for cls in DebugSession.__mro__ if cls is not object}
     modules.update(ROOT / ('src/fdisbull/' + name) for name in (
         'dosbox_rpc.py', 'debug_state.py', 'runtime_observations.py',
-        'debug_wait.py', 'screenshot_codecs.py', 'runtime_code.py', 'keyboard_input.py', 'frame_coherence.py'))
+        'debug_wait.py', 'screenshot_codecs.py', 'runtime_code.py', 'keyboard_input.py',
+        'frame_coherence.py', 'runtime_source_matching.py'))
     for path in modules:
         if not path.is_file():
             continue
@@ -67,7 +68,9 @@ def test_native_protocol_and_host_consumers_have_no_unclassified_dos_methods():
                 method = node.args[0].value
                 if node.func.attr == '_keyboard_call':
                     method = 'input.keyboard.' + method
-                if re.fullmatch(r'(agent|session|execution|state|memory|breakpoints|trace|video|input|frame|layers)\.[a-z_.]+', method):
+                # No namespace allowlist: a new diagnostic family must not
+                # disappear just because its prefix was absent historically.
+                if re.fullmatch(r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+', method):
                     discovered.add(method)
     assert discovered == declared
 
@@ -101,6 +104,121 @@ def test_unqualified_slices_keep_default_and_fallback_policy_explicit():
     assert migration_status()['default_backend'] == 'dosbox'
 
 
+def test_diagnostic_rpc_consumers_remain_unqualified_until_dispositioned():
+    output = migration_status(surface='debug.output.read')['rpc_methods'][0]
+    diagnostic = migration_status(surface='debugger.execute_command')['rpc_methods'][0]
+    assert output['qualification'] == diagnostic['qualification'] == 'unqualified'
+    assert output['current_status'] == 'partial'
+    assert 'debug-diagnostics' in output['native_route']
+    assert "call('debug.output.read')" in output['native_route']
+    assert 'out-N' in output['native_route'] and 'CURSOR_EXPIRED' in output['native_route']
+    assert 'process-log bytes' in output['native_route']
+    assert diagnostic['current_status'] == 'partial'
+    assert "call('debugger.execute_command')" in diagnostic['native_route']
+    from fdisbull.qemu_diagnostic_rpc import CAPACITY, COMMANDS
+    assert str(CAPACITY) in output['native_route']
+    assert list(COMMANDS) == diagnostic['legacy_contract']['allowed_commands']
+    assert diagnostic['legacy_contract']['allowed_commands'] == ['HELP', 'CPU', 'PIC']
+    assert diagnostic['legacy_contract']['requires_stopped'] is True
+    assert 'runtime_source_matching._descriptors' in diagnostic['consumers']
+    assert output['disposition']['status'] == diagnostic['disposition']['status'] == 'open'
+    assert migration_status()['default_switch_gate']['eligible'] is False
+
+
+@pytest.mark.parametrize(('method', 'family', 'group'), [
+    ('layers.configure', 'layer', 'layers-and-controls'),
+    ('video.screenshot', 'video', 'coherent-frames'),
+    ('video.probe', 'video', 'coherent-frames'),
+    ('frame.step', 'video', 'coherent-frames'),
+    ('state.save', 'checkpoint', 'checkpoint-contract'),
+    ('state.load', 'checkpoint', 'checkpoint-contract'),
+    ('session.stop', 'shutdown', 'core-control'),
+    ('execution.timing', 'timing', 'clock-and-physical-input'),
+    ('input.keyboard.frame_edges', 'frame-key', 'coherent-frames'),
+    ('debugger.execute_command', 'diagnostic', 'core-control'),
+    ('debug.output.read', 'diagnostic', 'core-control'),
+])
+def test_local_client_declares_a_paired_check_without_qualification(method, family, group):
+    row = migration_status(surface=method)['rpc_methods'][0]
+    assert f"QemuDOSProcessSession.call('{method}')" in row['native_route']
+    assert row['qualification'] == 'unqualified' and row['current_status'] == 'partial'
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    section = next(g for g in plan['work_groups'] if g['id'] == group)
+    assert method in section['surface_ids']
+    for profile in ('host', 'paired'):
+        name = f'{family}-client-{profile}'
+        assert name in section['existing_test_sets']
+        argv = plan['test_sets'][name]['argv']
+        assert all((ROOT / item.split('::')[0]).is_file() for item in argv if item.startswith('tests/'))
+        if profile == 'paired':
+            assert '--require-native' in argv and '--maxfail=1' in argv
+
+
+def test_independent_games_do_not_replace_either_reference_or_fallback():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    games = next(item for item in plan['required_campaigns'] if item['id'] == 'real-game-comparison')
+    assert {'real-game-qemu-only', 'real-game-paired', 'fallback-paired'} <= set(games['existing_test_sets'])
+    assert games['qualification'] == 'unqualified'
+    independent = plan['test_sets']['real-game-qemu-only']
+    profile = plan['environment_profiles'][independent['environment_profile']]
+    assert not profile.get('extends') and not any('DOSBOX' in key for key in profile['inputs'])
+    assert profile['require']['FDISBULL_REQUIRE_QEMU_DOS_OS'] == '1'
+    assert profile['pytest_flag'] == '--require-qemu-games' and profile['pytest_flag'] in independent['argv']
+    assert '--require-native' not in independent['argv']
+    assert all((ROOT / arg.split('::')[0]).is_file() for arg in independent['argv'] if arg.startswith('tests/'))
+    paired = plan['test_sets']['real-game-paired']
+    assert '--require-native' in paired['argv'] and '--require-qemu-games' not in paired['argv']
+    assert {'tests/test_qemu_dos_game_parity_native.py', 'tests/test_qemu_dos_workloads_native.py'} <= set(paired['argv'])
+
+
+def test_retained_raster_input_routes_are_partial_but_unqualified():
+    report = migration_status(details=True)
+    rows = {row.get('method'): row for key in ('rpc_methods', 'public_methods')
+            for row in report[key]}
+    for method in ('input.mouse.click', 'debug-click', 'debug-click-frame',
+                   'debug-frame-probe', 'frame.step', 'video.probe'):
+        assert rows[method]['current_status'] == 'partial'
+        assert rows[method]['qualification'] == 'unqualified'
+        assert rows[method]['native_route']
+    extras = {row['id']: row for row in report['extra_surfaces']}
+    for name in ('python-frame-rgba', 'remote-tool-consumers'):
+        assert extras[name]['status'] == 'partial' and extras[name]['native_route']
+        assert extras[name].get('qualification', 'unqualified') == 'unqualified'
+    assert report['default_backend'] == 'dosbox'
+    assert report['default_switch_gate']['eligible'] is False
+
+
+def test_work_plan_partitions_every_inventory_obligation_once():
+    report = migration_status(details=True)
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    rows = [r for key in ('rpc_methods', 'public_methods', 'extra_surfaces') for r in report[key]]
+    identifiers = [r.get('method', r.get('id')) for r in rows]
+    planned = [name for group in plan['work_groups'] for name in group['surface_ids']]
+    assert len(planned) == len(set(planned))
+    assert set(planned) == set(identifiers)
+    assert {key: plan['coverage'][key] for key in report['inventory_counts']} == report['inventory_counts']
+    assert plan['coverage']['total'] == len(rows) == 145
+    from fdisbull.qemu_dos_process import QemuDOSProcessSession
+    present = {row['method'] for row in report['public_methods']
+               if hasattr(QemuDOSProcessSession, row['operation'])}
+    assert present == {row['method'] for row in report['public_methods']
+                       if row['current_status'] == 'partial'}
+    assert plan['audit']['public_methods_present'] == len(present)
+    assert plan['audit']['public_methods_absent'] == len(report['public_methods']) - len(present)
+    control = next(group for group in plan['work_groups'] if group['id'] == 'core-control')
+    assert {'debug-step', 'execution.step'} <= set(control['surface_ids'])
+    assert 'tests/test_dos_step.py' in plan['test_sets']['core-legacy']['argv']
+    identity = plan['test_sets']['legacy-process-identity']
+    assert 'legacy-process-identity' in control['existing_test_sets']
+    assert 'tests/test_dos_guest_exit.py' in identity['argv']
+    profile = plan['environment_profiles'][identity['environment_profile']]
+    assert profile['require']['FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY'] == '1'
+    assert report['inventory_counts']['rpc_methods'] == 37
+    assert report['default_switch_gate']['unqualified_surfaces'] == len(rows)
+    assert plan['policy']['qualified_surfaces_added'] == 0
+    assert plan['policy']['qualified_campaigns_added'] == 0
+
+
 def test_catalog_is_projectless_and_filterable(tmp_path, capsys):
     assert main(['dos-migration', '--surface', 'debug-layer-enable']) == 0
     reply = json.loads(capsys.readouterr().out)
@@ -122,3 +240,313 @@ def test_missing_operation_reports_slice_without_fallback(tmp_path):
         metadata={'backend': 'qemu-dos'})
     with pytest.raises(ValueError, match='slice=layers-hooks.*No fallback was launched'):
         workspace.invoke('debug-layer-enable', path, {'run': 'one', 'layer': 'test'})
+
+
+def test_native_method_audit_tracks_callable_routes_without_promoting_them():
+    from fdisbull.qemu_dos_process import QemuDOSProcessSession
+
+    rows = migration_status(details=True)['public_methods']
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    present = [row for row in rows if callable(getattr(QemuDOSProcessSession, row['operation'], None))]
+    assert plan['audit']['public_methods_present'] == len(present)
+    assert plan['audit']['public_methods_absent'] == len(rows) - len(present)
+    assert all(row['current_status'] == 'partial' and row['native_route'] for row in present)
+    adapters = {'assisted_travel', 'spatial_action', 'scene_navigation', 'scene_click',
+                'workflow_observe', 'workflow_act', 'text_observe', 'text_act'}
+    assert adapters <= {row['operation'] for row in present if row['qualification'] == 'unqualified'}
+    group = next(group for group in plan['work_groups'] if group['id'] == 'scene-workflows')
+    click = next(row for row in present if row['operation'] == 'scene_click')
+    assert 'handle_popups' in click['native_route']
+    for name in ('workflow-adapters-host', 'workflow-adapters-native'):
+        suffix = '_native' if name.endswith('-native') else ''
+        assert f'tests/test_qemu_scene_popup{suffix}.py' in plan['test_sets'][name]['argv']
+        assert name in group['existing_test_sets']
+        spec = plan['test_sets'][name]
+        assert spec['environment_profile'] in plan['environment_profiles']
+        assert all((ROOT / path).is_file() for path in spec['argv'] if path.startswith('tests/'))
+
+
+def test_retained_scene_frame_wait_selects_the_guest_witness():
+    from test_qemu_scene1_frame_wait_native import GATE
+
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    spec = plan['test_sets']['runtime-scene1-frame-wait-native']
+    profile = plan['environment_profiles'][spec['environment_profile']]
+    assert profile['require'][GATE] == '1' and 'native-clock' in profile['extends']
+    assert 'tests/test_qemu_scene1_frame_wait_native.py' in spec['argv']
+
+
+def test_standalone_core_control_selects_the_authored_native_case():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    spec = plan['test_sets']['core-control-paired-native']
+    profiles = plan['environment_profiles']
+    profile = profiles[spec['environment_profile']]
+    assert profile['require']['FDISBULL_REQUIRE_QEMU_CORE_CONTROL'] == '1'
+    assert 'paired-dos' in profile['extends']
+    assert 'native-dos' in profiles['paired-dos']['extends'] and 'dosbox' in profiles['paired-dos']['extends']
+    assert profiles['native-dos']['require']['FDISBULL_REQUIRE_QEMU_DOS_OS'] == '1'
+    assert '--maxfail=1' in spec['argv'] and '--require-native' in spec['argv']
+    assert 'tests/test_qemu_core_control_paired_native.py' in spec['argv']
+
+
+def test_large_page_restore_requires_its_own_reference_when_selected(tmp_path, monkeypatch):
+    import test_qemu_le_remap_tracking_native as remap
+
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    spec = plan['test_sets']['protected-remap-tracking-paired']
+    profile = plan['environment_profiles'][spec['environment_profile']]
+    assert 'paired-code-layers' in profile['extends']
+    key = 'FDISBULL_DOSBOX_LARGE_PAGE_CANDIDATE'
+    assert key in profile['inputs']
+    flag = 'FDISBULL_REQUIRE_DOSBOX_LARGE_PAGE_CANDIDATE'
+    assert profile['require'][flag] == '1'
+    monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv(flag, raising=False)
+    with pytest.raises(pytest.skip.Exception):
+        remap.test_dosbox_large_page_candidate_paired_unassisted(tmp_path, {})
+    monkeypatch.setenv(flag, '1')
+    with pytest.raises(pytest.fail.Exception, match=key):
+        remap.test_dosbox_large_page_candidate_paired_unassisted(tmp_path, {})
+
+
+def test_driver_and_preview_witnesses_keep_their_distinct_qualification_gates():
+    rows = {r['id']: r for r in migration_status(details=True)['extra_surfaces']}
+    assert rows['hardware-and-driver-compatibility']['status'] == 'partial'
+    assert rows['native-display-window']['status'] == 'partial'
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    for group, key, flag in (
+        ('hardware-driver-campaigns', 'memory-services-native', 'FDISBULL_REQUIRE_QEMU_MEMORY_SERVICES'),
+        ('hardware-driver-campaigns', 'qemm-edr-native', 'FDISBULL_REQUIRE_QEMM_NATIVE'),
+        ('hardware-driver-campaigns', 'desqview-native', 'FDISBULL_REQUIRE_DESQVIEW_NATIVE'),
+        ('native-display-window', 'appkit-window-native', 'FDISBULL_REQUIRE_QEMU_WINDOW'),
+        ('native-display-window', 'retained-preview-native', 'FDISBULL_REQUIRE_QEMU_SPECTATOR'),
+    ):
+        section = next(g for g in plan['work_groups'] if g['id'] == group)
+        assert section['qualification'] == 'unqualified'
+        assert key in section['existing_test_sets']
+        spec = plan['test_sets'][key]
+        assert plan['environment_profiles'][spec['environment_profile']]['require'][flag] == '1'
+        assert all((ROOT / path).is_file() for path in spec['argv'] if path.startswith('tests/'))
+
+
+def test_private_vendor_campaigns_pin_images_and_require_separate_native_evidence():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    campaigns = {item['id']: item for item in plan['required_campaigns']}
+    for name, label, key in [('qemm-and-protected-v86', 'QEMM', 'qemm-edr-native'),
+                             ('desqview-task-switching', 'DESQVIEW', 'desqview-native')]:
+        assert campaigns[name]['qualification'] == 'unqualified'
+        assert key in campaigns[name]['existing_test_sets']
+        assert key in campaigns['cold-restore-and-epoch']['existing_test_sets']
+        spec = plan['test_sets'][key]
+        tests = [f'tests/test_qemu_{label.lower()}_native.py']
+        if label == 'DESQVIEW':
+            tests.append('tests/test_qemu_desqview_pressure_native.py')
+        assert spec['argv'] == ['python', '-m', 'pytest', '-q', *tests]
+        profile = plan['environment_profiles'][spec['environment_profile']]
+        variable = f'FDISBULL_{label}_IMAGE'
+        assert {variable, variable + '_SHA256', 'FDISBULL_QEMU_DOS', 'FDISBULL_QEMU_IMG',
+                'FDISBULL_QEMU_DOS_FIRMWARE'} <= set(profile['inputs'])
+        assert profile['require'][f'FDISBULL_REQUIRE_{label}_NATIVE'] == '1'
+    paired = plan['test_sets']['qemm-game-paired']
+    assert '--require-native' in paired['argv']
+    assert (ROOT / paired['argv'][-1]).is_file()
+    assert set(plan['environment_profiles'][paired['environment_profile']]['extends']) == {
+        'native-qemm-edr', 'paired-dos'}
+    assert 'qemm-game-paired' in campaigns['real-game-comparison']['existing_test_sets']
+    for method in ('state.get_registers', 'memory.read'):
+        row, = migration_status(surface=method)['rpc_methods']
+        assert 'QEMM' in row['native_route'] and row['qualification'] == 'unqualified'
+
+
+def test_dos_process_execution_inventory_links_scoped_routes_and_paired_gate():
+    from fdisbull.qemu_execution_rpc import METHODS
+
+    report = migration_status(details=True)
+    rows = {row['method']: row for row in report['rpc_methods']}
+    assert set(METHODS) == {'execution.continue', 'execution.wait', 'execution.pause', 'execution.step'}
+    for method in METHODS:
+        entry = rows[method]
+        assert entry['qualification'] == 'unqualified' and entry['current_status'] == 'partial'
+        assert f"QemuDOSProcessSession.call('{method}')" in entry['native_route']
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    for group in ('core-control', 'source-and-protected-dos'):
+        item = next(g for g in plan['work_groups'] if g['id'] == group)
+        assert item['qualification'] == 'unqualified'
+        for key in ('dos-execution-host', 'dos-execution-paired-native'):
+            assert key in item['existing_test_sets']
+            spec = plan['test_sets'][key]
+            assert all((ROOT / path).is_file() for path in spec['argv'] if path.startswith('tests/'))
+    spec = plan['test_sets']['dos-execution-paired-native']
+    profile = plan['environment_profiles'][spec['environment_profile']]
+    assert '--maxfail=1' in spec['argv'] and '--require-native' in spec['argv']
+    for name in ('QEMU_DOS_OS', 'QEMU_EXECUTION_RPC', 'QEMU_MZ_PAIRED', 'PAIRED_DOS_STEPS', 'QEMU_CORE_CONTROL'):
+        assert profile['require']['FDISBULL_REQUIRE_' + name] == '1'
+
+
+def test_dos_keyboard_rpc_profiles_have_separate_host_and_bios_evidence():
+    from fdisbull.qemu_keyboard_rpc import METHODS
+    report = migration_status(details=True)
+    methods = {row['method']: row for row in report['rpc_methods']}
+    for name in (*METHODS, 'agent.capabilities'):
+        assert f"QemuDOSProcessSession.call('{name}')" in methods[name]['native_route']
+        assert methods[name]['qualification'] == 'unqualified'
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    for group in ('core-control', 'clock-and-physical-input'):
+        rows = next(g for g in plan['work_groups'] if g['id'] == group)
+        assert {'keyboard-client-host', 'keyboard-client-paired'} <= set(rows['existing_test_sets'])
+    test = plan['test_sets']['keyboard-client-paired']
+    assert '--maxfail=1' in test['argv'] and '--require-native' in test['argv']
+    profile = plan['environment_profiles'][test['environment_profile']]
+    for flag in ('FDISBULL_REQUIRE_QEMU_PAIRED_KEYBOARD', 'FDISBULL_REQUIRE_QEMU_CLOCK'):
+        assert profile['require'][flag] == '1'
+
+
+def test_mouse_client_calls_are_scoped_to_pinned_driver_evidence():
+    from fdisbull.qemu_mouse_rpc import METHODS
+    for method in METHODS:
+        row, = migration_status(surface=method)['rpc_methods']
+        assert f"QemuDOSProcessSession.call('{method}')" in row['native_route']
+        assert 'CuteMouse' in row['native_route'] and row['qualification'] == 'unqualified'
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    for group in ('coordinate-mouse', 'clock-and-physical-input', 'hardware-driver-campaigns'):
+        item = next(g for g in plan['work_groups'] if g['id'] == group)
+        assert {'mouse-client-host', 'mouse-client-paired', 'snake-mouse-native',
+                'snake-mouse-paired'} <= set(item['existing_test_sets'])
+    native = plan['test_sets']['snake-mouse-native']
+    live = plan['environment_profiles'][native['environment_profile']]
+    assert not live.get('extends') and not any('DOSBOX' in name for name in live['inputs'])
+    assert live['require'] == {'FDISBULL_REQUIRE_QEMU_MOUSE': '1', 'FDISBULL_REQUIRE_QEMU_CLOCK': '1'}
+    assert '--require-native' not in native['argv']
+    assert '--require-native' in plan['test_sets']['snake-mouse-paired']['argv']
+    spec = plan['test_sets']['mouse-client-paired']
+    profile = plan['environment_profiles'][spec['environment_profile']]
+    assert {'FDISBULL_CTMOUSE_EXE', 'FDISBULL_DOSBOX'} <= set(profile['inputs'])
+    assert profile['require']['FDISBULL_REQUIRE_QEMU_MOUSE'] == '1'
+    assert all((ROOT / p).is_file() for p in spec['argv'] if p.startswith('tests/'))
+
+
+def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    campaign = next(g for g in plan['required_campaigns'] if g['id'] == 'dosbox-fallback-rehearsal')
+    assert campaign['qualification'] == 'unqualified'
+    for name in ('fallback-host', 'fallback-paired', 'fallback-dosbox-qemu'):
+        assert name in campaign['existing_test_sets']
+        spec = plan['test_sets'][name]
+        assert all((ROOT / p).is_file() for p in spec['argv'] if p.startswith('tests/'))
+    bridge = plan['environment_profiles']['dosbox-in-qemu']
+    assert 'FDISBULL_DOS_QEMU_MEMORY_MIB' in bridge['inputs']
+    assert bridge['require']['FDISBULL_REQUIRE_DOS_QEMU_MEMORY'] == '1'
+    assert bridge['require']['FDISBULL_REQUIRE_DOS_QEMU'] == '1'
+    pair = plan['environment_profiles']['paired-dos-fallback']
+    assert pair['require']['FDISBULL_REQUIRE_DOSBOX_FALLBACK_REHEARSAL'] == '1'
+
+
+def test_scoped_dos_control_calls_stay_linked_to_both_evidence_levels():
+    from fdisbull.qemu_dos_control_rpc import METHODS
+    report = migration_status(details=True)
+    methods = {row['method']: row for row in report['rpc_methods']}
+    assert set(METHODS) == {'session.status', 'state.get_registers', 'state.set_register',
+                            'memory.read', 'memory.write',
+                            'breakpoints.create', 'breakpoints.delete'}
+    for name in (*METHODS, 'breakpoints.list'):
+        row = methods[name]
+        assert f"QemuDOSProcessSession.call('{name}')" in row['native_route']
+        assert row['qualification'] == 'unqualified' and row['current_status'] == 'partial'
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    group = next(g for g in plan['work_groups'] if g['id']=='core-control')
+    for name in ('dos-control-host','dos-control-paired-native'):
+        assert name in group['existing_test_sets']
+        spec = plan['test_sets'][name]
+        assert all((ROOT / p).is_file() for p in spec['argv'] if p.startswith('tests/'))
+        profile = plan['environment_profiles'][spec['environment_profile']]
+        if name.endswith('-native'):
+            assert '--require-native' in spec['argv'] and '--maxfail=1' in spec['argv']
+            assert profile['require']['FDISBULL_REQUIRE_QEMU_CONTROL_RPC']=='1'
+            assert profile['require']['FDISBULL_REQUIRE_QEMU_DOS_OS']=='1'
+
+
+def test_stopped_file_positions_keep_reference_and_cold_restore_separate():
+    report = migration_status(surface='debug-workspace-status', details=True)
+    row, = report['extra_surfaces']
+    assert row['qualification'] == 'unqualified' and 'include_guest_files' in row['native_route']
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    group = next(g for g in plan['work_groups'] if g['id'] == 'workspace-files')
+    for name, profile, path in (
+        ('workspace-history-native', 'native-workspace', 'tests/test_qemu_workspace_handles_native.py'),
+        ('workspace-handles-reference', 'dosbox-nasm', 'tests/test_qemu_workspace_handles_reference.py'),
+    ):
+        batch = plan['test_sets'][name]
+        assert name in group['existing_test_sets'] and batch['environment_profile'] == profile
+        assert path in row['tests'] and path in batch['argv']
+    assert '--require-native' in plan['test_sets']['workspace-handles-reference']['argv']
+    assert report['default_backend'] == 'dosbox' and not report['default_switch_gate']['eligible']
+
+
+def test_workspace_frame_and_producer_batches_retain_explicit_runtime_selection():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    cold = next(c for c in plan['required_campaigns'] if c['id'] == 'cold-restore-and-epoch')
+    assert cold['qualification'] == 'unqualified'
+    for name, profile, test in (
+        ('workspace-timeline-native', 'native-workspace', 'tests/test_qemu_workspace_timeline_native.py'),
+        ('checkpoint-producer-native', 'native-checkpoint-producers', 'tests/test_qemu_image_native.py'),
+    ):
+        row = plan['test_sets'][name]
+        assert row['environment_profile'] == profile and test in row['argv']
+        assert name in cold['existing_test_sets'] and (ROOT / test).is_file()
+    pins = plan['environment_profiles']['native-checkpoint-producers']
+    assert pins['require']['FDISBULL_REQUIRE_QEMU_IMAGE_IDENTITY'] == '1'
+    assert {'FDISBULL_QEMU_IMAGE_BASELINE', 'FDISBULL_QEMU_SB16', 'FDISBULL_QEMU_IMAGE_EXPECTED_OLD',
+            'FDISBULL_QEMU_IMAGE_EXPECTED_NEW'} <= set(pins['inputs'])
+
+
+@pytest.mark.parametrize('replacement', ['a' * 64, 'b' * 63, 'g' * 64])
+def test_two_producer_selection_requires_distinct_native_digests(monkeypatch, replacement):
+    from test_qemu_image_native import runtime
+    for key in ('FDISBULL_QEMU_IMAGE_BASELINE', 'FDISBULL_QEMU_SB16', 'FDISBULL_QEMU_DOS_BOOT_IMAGE',
+                'FDISBULL_QEMU_DOS_MCOPY', 'NASM', 'FDISBULL_QEMU_DOS_FIRMWARE', 'FDISBULL_QEMU_IMG'):
+        monkeypatch.setenv(key, 'unused')
+    monkeypatch.setenv('FDISBULL_REQUIRE_QEMU_IMAGE_IDENTITY', '1')
+    monkeypatch.setenv('FDISBULL_QEMU_IMAGE_EXPECTED_OLD', 'a' * 64)
+    monkeypatch.setenv('FDISBULL_QEMU_IMAGE_EXPECTED_NEW', replacement)
+    with pytest.raises(pytest.fail.Exception, match='distinct'):
+        runtime()
+    monkeypatch.setenv('FDISBULL_QEMU_IMAGE_EXPECTED_NEW', 'b' * 64)
+    assert runtime()['FDISBULL_QEMU_IMAGE_EXPECTED_NEW'] == 'b' * 64
+
+
+@pytest.mark.parametrize('details', [False, True])
+def test_exact_surface_implies_its_slice_without_narrowing_the_review_gate(details):
+    overall = migration_status()
+    report = migration_status(surface='protected-v86-memory', details=details)
+    row, = report['extra_surfaces']
+    matching = [item for item in migration_status(details=details)['slices'] if item['id'] == row['slice']]
+    assert len(matching) == 1 and report['slices'] == matching
+    assert report == migration_status(surface=row['id'], slice=row['slice'], details=details)
+    assert report['default_switch_gate'] == overall['default_switch_gate']
+    assert report['inventory_counts'] == overall['inventory_counts']
+    assert report['runtime_validation'] == 'not_run'
+    other = next(item['id'] for item in overall['slices'] if item['id'] != row['slice'])
+    with pytest.raises(ValueError, match='selected slice'):
+        migration_status(surface=row['id'], slice=other, details=details)
+
+
+def test_desqview_second_application_uses_its_own_profile_and_retains_monitor_only_case():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    key = 'desqview-game-native'
+    original = plan['test_sets']['desqview-native']
+    spec = plan['test_sets'][key]
+    path = 'tests/test_qemu_desqview_game_native.py'
+    assert spec['argv'] == ['python', '-m', 'pytest', '-q', path]
+    profiles = plan['environment_profiles']
+    profile = profiles[spec['environment_profile']]
+    monitor = profiles[original['environment_profile']]
+    assert profile['require'] == monitor['require'] == {'FDISBULL_REQUIRE_DESQVIEW_NATIVE': '1'}
+    assert 'FDISBULL_QEMU_DOS_MCOPY' not in monitor['inputs']
+    assert profile['inputs'] == [*monitor['inputs'], 'FDISBULL_QEMU_DOS_MCOPY']
+    campaigns = {row['id']: row for row in plan['required_campaigns']}
+    for name in ('cold-restore-and-epoch', 'desqview-task-switching'):
+        assert campaigns[name]['qualification'] == 'unqualified'
+        assert {key, 'desqview-native'} <= set(campaigns[name]['existing_test_sets'])
+    for name in ('hardware-and-driver-compatibility', 'protected-v86-memory'):
+        row, = migration_status(surface=name, details=True)['extra_surfaces']
+        assert path in row['tests'] and row['status'] == 'partial'

@@ -284,15 +284,17 @@ class _FATVolume:
                 return self._chain(cluster, length=length, maximum=maximum)
 
 
-def prepare_qemm_profile(boot_image, *, config_sys=None, driver_path=None):
+def prepare_qemm_profile(boot_image, *, config_sys=None, driver_path=None, config_name='CONFIG.SYS'):
     """Inspect a private FAT12/16 boot image and return a hash-bound profile.
 
-    Optional external files must exactly match the selected image's CONFIG.SYS
-    and QEMM386.SYS. No source disk, configuration, or target bytes are changed.
+    Select DCONFIG.SYS explicitly for EDR-DOS. Optional external files must
+    match the selected member and QEMM386.SYS. The image is read only.
     """
+    if type(config_name) is not str or config_name not in ('CONFIG.SYS', 'DCONFIG.SYS'):
+        raise ValueError('Select CONFIG.SYS or DCONFIG.SYS at the boot volume root')
     image, data = _file(boot_image, MAX_IMAGE, 'DOS boot image')
     volume = _FATVolume(data)
-    config = volume.read(r'\CONFIG.SYS', maximum=MAX_CONFIG)
+    config = volume.read('\\' + config_name, maximum=MAX_CONFIG)
     checked = validate_qemm_config(config.decode('cp437'))
     driver = volume.read(checked['driver']['path'], maximum=16 * 1024 * 1024)
     driver_guest_path = volume.boot_drive + '\\' + '\\'.join(_dos_parts(checked['driver']['path'], boot_drive=volume.boot_drive))
@@ -302,25 +304,29 @@ def prepare_qemm_profile(boot_image, *, config_sys=None, driver_path=None):
     attributes, strategy, interrupt = struct.unpack_from('<3H', driver, image_offset + 4)
     if not attributes & 0x8000 or not all(18 <= entry < len(driver) - image_offset for entry in (strategy, interrupt)):
         raise ValueError('Configured QEMM386.SYS has an invalid character-driver header or entry extent')
-    for path, expected, label in ((config_sys, config, 'CONFIG.SYS'), (driver_path, driver, 'QEMM386.SYS')):
+    for path, expected, label in ((config_sys, config, config_name), (driver_path, driver, 'QEMM386.SYS')):
         if path is not None:
-            _, supplied = _file(path, MAX_CONFIG if label == 'CONFIG.SYS' else 16 * 1024 * 1024, label)
+            _, supplied = _file(path, MAX_CONFIG if label == config_name else 16 * 1024 * 1024, label)
             if supplied != expected:
                 raise ValueError(label + ' does not match the member inside the boot image')
     result = dict(schema=1, profile=PROFILE, backend='qemu-machine',
                 boot_image=dict(path=str(image), size=len(data), sha256=_digest(data)),
                 volume=dict(format='FAT' + str(volume.bits), offset=volume.offset, partition=volume.partition, drive=volume.boot_drive),
-                config_sys=dict(guest_path=volume.boot_drive + r'\CONFIG.SYS', size=len(config), sha256=_digest(config), validation=checked),
+                config_sys=dict(guest_path=volume.boot_drive + '\\' + config_name, size=len(config), sha256=_digest(config), validation=checked),
                 qemm_driver=dict(guest_path=driver_guest_path, size=len(driver), sha256=_digest(driver), device_name='QEMM386$'),
                 machine=dict(_MACHINE, boot_device=volume.boot_device, boot_drive=volume.boot_drive),
                 memory_manager=dict(configured='qemm', observed='unknown',
-                                    configuration_scope='CONFIG.SYS and driver bytes read from the selected boot image'),
+                                    configuration_scope=config_name + ' and driver bytes read from the selected boot image'),
                 limitations=['Configuration is not proof of a bootable DOS installation or an active QEMM manager.',
-                             'Only one unconditional CONFIG.SYS on a primary FAT12/16 volume is admitted.',
+                             f'Only one unconditional {config_name} on a primary FAT12/16 volume is admitted.',
                              'Other drivers, AUTOEXEC programs and operating-system implicit loading are not dynamically qualified.',
                              'QPI version/status and actual CPU paging require separate live observations.'])
     identity = dict(schema=result['schema'], profile=result['profile'], machine=result['machine'],
                     inputs={key: result[key]['sha256'] for key in ('boot_image', 'config_sys', 'qemm_driver')})
+    # Keep existing CONFIG.SYS identities stable. Two identical directory
+    # members on one disk still represent different startup selections.
+    if config_name != 'CONFIG.SYS':
+        result['config_name'] = identity['config_name'] = config_name
     result['profile_sha256'] = _digest(json.dumps(identity, sort_keys=True, separators=(',', ':')).encode())
     return result
 
@@ -328,16 +334,19 @@ def prepare_qemm_profile(boot_image, *, config_sys=None, driver_path=None):
 def admit_qemm_profile(profile, boot_image):
     """Re-read the selected image at launch; never trust supplied observation labels."""
     if isinstance(profile, str):
+        if profile == 'qemm-edr':
+            return prepare_qemm_profile(boot_image, config_name='DCONFIG.SYS')
         if profile not in ('qemm', PROFILE):
             raise ValueError('Unknown machine guest profile: ' + profile)
         return prepare_qemm_profile(boot_image)
     if (not isinstance(profile, dict) or type(profile.get('schema')) is not int
             or profile.get('schema') != 1 or profile.get('profile') != PROFILE):
         raise ValueError('Expected qemm-386-v1 profile or the explicit name qemm')
-    current = prepare_qemm_profile(boot_image)
+    current = prepare_qemm_profile(boot_image, config_name=profile.get('config_name', 'CONFIG.SYS'))
     for field in ('boot_image', 'config_sys', 'qemm_driver'):
         recorded = profile.get(field)
-        if not isinstance(recorded, dict) or any(recorded.get(key) != current[field][key] for key in ('size', 'sha256')):
+        keys = ('size', 'sha256') if field == 'boot_image' else ('size', 'sha256', 'guest_path')
+        if not isinstance(recorded, dict) or any(recorded.get(key) != current[field][key] for key in keys):
             raise ValueError('QEMM guest profile input changed: ' + field)
     if profile.get('machine') != current['machine']:
         raise ValueError('QEMM guest profile machine configuration differs')

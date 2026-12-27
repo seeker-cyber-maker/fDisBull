@@ -1,0 +1,132 @@
+--- a/include/dos_system.h
++++ b/include/dos_system.h
+@@ -133,6 +133,9 @@
+ 	virtual uint8_t	GetStatus(bool input_flag);
+ 	void SetDeviceNumber(Bitu num) { devnum=num;}
+ private:
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++    friend bool AgentConCanWait(DOS_File *file);
++#endif
+ 	Bitu devnum = 0;
+ };
+ 
+--- a/src/dos/dev_con.h
++++ b/src/dos/dev_con.h
+@@ -100,6 +100,9 @@
+ private:
+ 	void ClearAnsi(void);
+ 	void Output(uint8_t chr);
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++    friend bool AgentConCanWait(DOS_File *file);
++#endif
+ 	uint8_t readcache;
+ 	bool lasthat;
+ 	struct ansi { /* should create a constructor, which would fill them with the appropriate values */
+--- a/src/dos/dos.cpp
++++ b/src/dos/dos.cpp
+@@ -1028,6 +1028,62 @@
+ 	    }
+     }
+ }
++
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++#include "agent/video_adapter.h"
++
++// A blocked CON read normally invokes INT 28h inside CALLBACK_RunRealInt.
++// The return address in that C++ frame is absent after a cold load. Use the
++// guest stack for the idle return and recheck eligibility on each iteration.
++static RealPt agent_dos21, agent_idle28, agent_keyboard16;
++extern bool AgentConCanWait(DOS_File *file);
++
++static void AgentInstallConsoleWait() {
++    agent_dos21 = RealGetVec(0x21);
++    agent_idle28 = RealGetVec(0x28);
++    agent_keyboard16 = RealGetVec(0x16);
++    // CB_INT21 uses bytes 0..14, including the special exit and delay paths.
++    static const uint8_t code[] = {
++        0x50,             // +15 push ax (original DOS service)
++        0xb4, 0x11,       // +16 mov ah,11h (enhanced keyboard check)
++        0xcd, 0x16,       // +18 int 16h (peek, never consume)
++        0x75, 0x02,       // +20 jnz ready
++        0xcd, 0x28,       // +22 int 28h (guest IRET returns to +24)
++        0x58,             // +24 ready: pop ax
++        0xeb, 0xe6        // +25 jmp +1 (normal DOS callback)
++    };
++    static_assert(15 + sizeof(code) <= CB_SIZE, "console wait exceeds INT 21h slot");
++    for (size_t i = 0; i < sizeof(code); ++i)
++        phys_writeb(Real2Phys(agent_dos21) + 15 + i, code[i]);
++}
++
++static bool AgentDirectRead() {
++    if (!agent_dos21 || (reg_ah != 0x07 && reg_ah != 0x08) ||
++        cpu.pmode || cpu.code.big || cpu.stack.big || reg_sp < 32 || reg_sp > 0xfffa ||
++        DOS_BreakFlag || DOS_BreakConioFlag || DOS_BreakINT23InProgress || DOS_IS_IN_HMA() ||
++        SegValue(cs) != RealSeg(agent_dos21) || reg_eip != RealOff(agent_dos21) + 5u ||
++        RealGetVec(0x21) != agent_dos21 || RealGetVec(0x28) != agent_idle28 ||
++        RealGetVec(0x16) != agent_keyboard16 || !dosbox_agent::AGENT_IsSession())
++        return false;
++
++    // Require a guest INT 21h, excluding DOSBox's synthetic interrupt calls.
++    const uint16_t ip = real_readw(SegValue(ss), reg_sp);
++    const uint16_t caller_cs = real_readw(SegValue(ss), reg_sp + 2);
++    if (ip < 2 || caller_cs == CB_SEG || real_readw(caller_cs, ip - 2) != 0x21cd)
++        return false;
++    const uint8_t h = RealHandle(STDIN);
++    return h != 0xff && h < DOS_FILES && AgentConCanWait(Files[h]) &&
++           mem_readw(BIOS_KEYBOARD_BUFFER_HEAD) == mem_readw(BIOS_KEYBOARD_BUFFER_TAIL);
++}
++
++static Bitu AgentDos21Entry() {
++    if (AgentDirectRead()) {
++        reg_eip = RealOff(agent_dos21) + 15u;
++        return CBRET_NONE;
++    }
++    return DOS_21Handler();
++}
++#endif
+ 
+ static Bitu DOS_21Handler(void) {
+     bool unmask_irq0 = false;
+@@ -4600,7 +4656,11 @@
+ 		callback[0].Install(DOS_20Handler,CB_IRET,"DOS Int 20");
+ 		callback[0].Set_RealVec(0x20);
+ 
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++		callback[1].Install(AgentDos21Entry,CB_INT21,"DOS Int 21");
++#else
+ 		callback[1].Install(DOS_21Handler,CB_INT21,"DOS Int 21");
++#endif
+ 		callback[1].Set_RealVec(0x21);
+ 		//Pseudo code for int 21
+ 		// sti
+@@ -4623,6 +4683,11 @@
+ 			callback[5].Install(NULL,CB_IRET,"DOS idle");
+ 		}
+ 		callback[5].Set_RealVec(0x28);
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++        agent_dos21 = 0;
++        if (dosbox_agent::AGENT_IsSession() && section->Get_bool("dos idle api") && IS_EGAVGA_ARCH && !IS_PC98_ARCH)
++            AgentInstallConsoleWait();
++#endif
+ 
+ 		if (IS_PC98_ARCH) {
+ 			// PC-98 also has INT 29h but the behavior of some games suggest that it is handled
+--- a/src/dos/dos_devices.cpp
++++ b/src/dos/dos_devices.cpp
+@@ -952,6 +952,16 @@
+ 
+ // INT 29h emulation needs to keep track of CON
+ device_CON *DOS_CON = NULL;
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++// GetInformation can enter INT 16h via a nested C++ callback. Test for
++// the actual built-in device and its buffered bytes without polling it.
++bool AgentConCanWait(DOS_File *file) {
++    const auto *dev = dynamic_cast<DOS_Device *>(file);
++    return DOS_CON && dev && dev->open && dev->devnum < DOS_DEVICES &&
++           Devices[dev->devnum] == DOS_CON && !DOS_CON->readcache &&
++           dev_con_pos >= dev_con_max;
++}
++#endif
+ 
+ bool ANSI_SYS_installed() {
+     if (DOS_CON != NULL)

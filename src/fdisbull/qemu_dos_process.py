@@ -22,20 +22,46 @@ import uuid
 from .dos_launch import guest_name
 from .dosbox_rpc import DebuggerError
 from .qemu_dos import QemuDOSSession
-from .qemu_machine import MachineContext, MachineDebugSession, QemuMachine, machine_operation
+from .qemu_dos_v86 import exec_context
+from . import qemu_execution_rpc, qemu_dos_control_rpc
+from .qemu_dos_checkpoint import process_save_operation
+from .qemu_machine import (MachineContext, MachineDebugSession, QemuMachine, validate_disk_read_profile,
+                           _checkpoint_guest_profile, _retire_stale_qpi, machine_operation, machine_trace_operation)
+from .debug_timeline import timeline_locked
+from .qemu_fetch_trace import QemuFetchTraceMixin
 from .qemu_dos_trace import QemuDOSSourceTraceMixin
+from .qemu_paged_le_tracking import QemuPagedLETrackingMixin
 from .qemu_dos_tasks import QemuDOSTaskMixin
 from .qemu_dos_task_views import QemuDOSTaskViewMixin, COMMANDS as TASK_VIEW_COMMANDS
 from .qemu_dos_scheduler import QemuDOSSchedulerMixin, COMMANDS as SCHEDULER_COMMANDS
 from .qemu_dos_preemption import COMMAND as PREEMPTION_COMMAND
 from .qemu_dos_history import QemuDOSHistoryMixin
 from .qemu_dos_frames import QemuDOSFramesMixin, FRAME_COMMANDS
-from .qemu_frame_keys import QemuFrameKeysMixin, FRAME_KEY_COMMANDS
+from .qemu_frame_keys import QemuFrameKeysMixin, FRAME_KEY_COMMANDS, REPEAT_QUERY
 from .qemu_cpu_deltas import QemuCpuDeltaMixin
 from .qemu_experiments import QemuExperimentMixin
 from .qemu_workspace import QemuDOSWorkspaceMixin as QemuWorkspaceMixin
 from .qemu_dos_source_admission import QemuDOSSourceAdmissionMixin
 from .qemu_dos_le_binding import QemuDOSLEBindingMixin
+from .qemu_macros import QemuMacroSessionMixin
+from .qemu_runtime_memory import QemuRuntimeMemoryMixin
+from .qemu_proofs import QemuProofMixin
+from .qemu_spatial_policy import QemuSpatialPolicyMixin, initial_policy
+from .qemu_spatial_actions import QemuSpatialActionsMixin
+from .qemu_movement import QemuMovementMixin
+from .qemu_spectator import QemuSpectatorMixin
+from .qemu_scenes import QemuSceneObservationMixin
+from .qemu_scene_interaction import QemuSceneInteractionMixin
+from .qemu_text import QemuTextMixin
+from .qemu_screenshot_hooks import QemuScreenshotHookMixin
+from .qemu_pending_events import pending_status_operation, pending_status_owner
+from .qemu_int33_mouse import observe_int33_mouse
+from .qemu_int33_click import mouse_click_int33, validate_int33_click
+from .qemu_coordinate_click import (click, click_frame, validate_coordinate_click,
+                                    validate_coordinate_click_frame)
+from .qemu_int33_mouse_control import (mouse_button_down_int33, mouse_move_int33,
+                                     validate_int33_input, validate_int33_motion)
+from .qemu_video_frame import validate_video_frame_parameters
 
 
 def _sha(data):
@@ -44,6 +70,15 @@ def _sha(data):
 
 def _word(data, offset):
     return struct.unpack_from('<H', data, offset)[0]
+
+
+def _async_process_operation(function):
+    return machine_trace_operation(function, label='DOS asynchronous control',
+                                   default_timeout_ms=30000)
+
+
+def _pending_dos_status(function):
+    return pending_status_operation(_async_process_operation(function), dos=True)
 
 
 def relocated_source(source, dos, image_format, report):
@@ -162,7 +197,7 @@ def observe_devices(read, segment, offset, *, maximum=64):
     return dict(status='incomplete', reason='Device header budget exhausted', headers=headers, scope=scope)
 
 
-class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, QemuWorkspaceMixin, QemuExperimentMixin, QemuCpuDeltaMixin, QemuFrameKeysMixin, QemuDOSFramesMixin, QemuDOSHistoryMixin, QemuDOSSchedulerMixin, QemuDOSTaskViewMixin, QemuDOSTaskMixin, QemuDOSSourceTraceMixin, MachineDebugSession):
+class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreenshotHookMixin, QemuSceneObservationMixin, QemuSceneInteractionMixin, QemuTextMixin, QemuMovementMixin, QemuSpatialActionsMixin, QemuSpatialPolicyMixin, QemuProofMixin, QemuRuntimeMemoryMixin, QemuMacroSessionMixin, QemuPagedLETrackingMixin, QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, QemuWorkspaceMixin, QemuExperimentMixin, QemuCpuDeltaMixin, QemuFrameKeysMixin, QemuDOSFramesMixin, QemuDOSHistoryMixin, QemuDOSSchedulerMixin, QemuDOSTaskViewMixin, QemuDOSTaskMixin, QemuDOSSourceTraceMixin, MachineDebugSession):
     """One source-bound DOS process and its still-owned machine, per cold boot.
 
     All controls retain machine address semantics and a single breakpoint
@@ -170,13 +205,164 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
     as a DOS task. The internal return breakpoint is reserved until observed.
     """
     backend_id = 'qemu-dos'
+    observe_int33_mouse = machine_trace_operation(
+        observe_int33_mouse, label='Stopped INT33 mouse observation',
+        parameter_validator=validate_video_frame_parameters)
+    mouse_move_int33 = machine_trace_operation(
+        mouse_move_int33, label='Positioned INT33 mouse motion',
+        parameter_validator=validate_int33_motion)
+    mouse_button_down_int33 = machine_trace_operation(
+        mouse_button_down_int33, label='Positioned INT33 mouse press',
+        parameter_validator=validate_int33_input)
+    mouse_click_int33 = machine_trace_operation(
+        mouse_click_int33, label='Observed INT33 mouse click',
+        parameter_validator=validate_int33_click)
+    click = machine_trace_operation(
+        click, label='QEMU coordinate click', parameter_validator=validate_coordinate_click)
+    click_frame = machine_trace_operation(
+        click_frame, label='QEMU captured coordinate click', parameter_validator=validate_coordinate_click_frame)
+
+    def block_service(self, action, *, session_id=None, **params):
+        """Resolve a typed request made by an explicitly cooperating DOS COM."""
+        from .qemu_dos_block_services import service
+        return service(self, action, session_id=session_id, **params)
+
+    def call(self, method, params=None):
+        if method in ('state.save', 'state.load'):
+            from .qemu_dos_checkpoint_rpc import checkpoint_rpc
+            return checkpoint_rpc(self, method, params)
+        if method == 'session.stop':
+            from .qemu_dos_shutdown import stop
+            return stop(self, params)
+        if method == 'execution.wait' and getattr(self, '_dos_stop_receipt', None) is not None:
+            from .qemu_dos_shutdown import wait_for_stop
+            return wait_for_stop(self, params)
+        if method in qemu_dos_control_rpc.LOCAL_METHODS:
+            return qemu_dos_control_rpc.control_rpc(self, method, params)
+        if method in qemu_execution_rpc.METHODS:
+            return qemu_execution_rpc.execution_rpc(self, method, params)
+        if method in ("trace.start", "trace.read", "trace.stop"):
+            return self._trace_rpc(method, params)
+        if method == 'breakpoints.list':
+            return self._list_owned_breakpoints(params)
+        if method != 'input.mouse.click':
+            return super().call(method, params)
+        if type(params) is not dict:
+            raise ValueError('QEMU coordinate click requires an object with its retained frame identity')
+        return self.click(**params)
+
+    @timeline_locked
+    def _list_owned_breakpoints(self, params=None):
+        """Read the aliases owned by this stopped machine without native enumeration."""
+        from .qemu_machine import _machine_operation_guard
+
+        if params is not None and (type(params) is not dict or set(params) - {'session_id'}):
+            raise ValueError('QEMU breakpoint listing accepts empty parameters or a session_id')
+        if self.closed or self.vm is None:
+            raise DebuggerError('QEMU DOS machine is closed')
+        if params and params['session_id'] != self.session_id:
+            raise ValueError('Breakpoint list belongs to another session')
+        for hook in ('_cpu_delta_before_call', '_rewind_before_call', '_timeline_before_call'):
+            callback = getattr(self, hook, None)
+            if callback is not None:
+                callback('breakpoints.list', params) if hook == '_cpu_delta_before_call' else callback('breakpoints.list')
+        owner = self.vm
+        lock = owner.lock
+        def deadlines():
+            return [getattr(self, '_rpc_deadline', None), getattr(self, '_deadline', None),
+                    getattr(owner, 'operation_deadline', None),
+                    *(getattr(channel, 'operation_deadline', None) for channel in
+                      (getattr(owner, 'qmp', None), getattr(owner, 'gdb', None))
+                      if channel is not None)]
+        inherited = [value for value in deadlines() if value is not None]
+        remaining = 10.0 if not inherited else min(10.0, min(inherited) - time.monotonic())
+        if remaining <= 0:
+            raise TimeoutError('Breakpoint listing deadline expired before machine lock admission')
+        if not lock.acquire(timeout=remaining):
+            raise TimeoutError('Breakpoint listing could not acquire the machine before its deadline')
+        try:
+            qmp = owner.qmp
+            process = owner.process
+            aliases = self.breakpoints
+            capture_epoch = getattr(self, '_runtime_epoch', None)
+            epoch_number = getattr(self, '_epoch_number', None)
+            run_id = self.run_id
+            current_deadlines = [value for value in deadlines() if value is not None]
+            if current_deadlines and time.monotonic() >= min(current_deadlines):
+                raise TimeoutError('Breakpoint listing deadline expired during machine lock admission')
+            _machine_operation_guard(owner, 'breakpoints_list')
+            if self.vm is not owner or owner.qmp is not qmp or owner.process is not process:
+                raise DebuggerError('QEMU DOS machine owner changed before breakpoint listing')
+            if (self.breakpoints is not aliases or self.run_id != run_id
+                    or getattr(self, '_runtime_epoch', None) != capture_epoch
+                    or getattr(self, '_epoch_number', None) != epoch_number):
+                raise DebuggerError('QEMU DOS breakpoint ownership changed before listing')
+            if process is not None and process.poll() is not None:
+                raise DebuggerError('QEMU DOS machine has exited')
+            status = qmp.call('query-status')
+            if type(status) is not dict or type(status.get('running')) is not bool:
+                raise DebuggerError('QEMU status did not report native running state')
+            if status['running']:
+                raise ValueError('Pause the machine context before inspecting breakpoints')
+            if (self.vm is not owner or owner.qmp is not qmp or owner.process is not process
+                    or self.breakpoints is not aliases or self.run_id != run_id
+                    or getattr(self, '_runtime_epoch', None) != capture_epoch
+                    or getattr(self, '_epoch_number', None) != epoch_number):
+                raise DebuggerError('QEMU DOS breakpoint ownership changed during listing')
+            if process is not None and process.poll() is not None:
+                raise DebuggerError('QEMU DOS machine exited during breakpoint listing')
+            from .qemu_breakpoint_rpc import rpc_address
+            rows = []
+            for identifier, record in sorted(aliases.items()):
+                if (type(identifier) is not str or not identifier or type(record) is not dict
+                        or type(record.get('kind')) is not int
+                        or record.get('kind') not in (1, 2, 3, 4)
+                        or type(record.get('address')) is not int
+                        or type(record.get('length')) is not int
+                        or type(record.get('access')) is not str
+                        or record.get('access') not in ('x', 'r', 'w', 'rw')
+                        or type(record.get('owner')) is not str or not record['owner']):
+                    raise DebuggerError('QEMU DOS breakpoint alias registry is malformed')
+                rows.append(dict(
+                    breakpoint_id=identifier,
+                    kind='execution' if record['kind'] == 1 else 'watchpoint',
+                    enabled=True,
+                    once=False,
+                    address=dict(space='linear', offset=hex(record['address'])),
+                    access=record['access'],
+                    length=record['length'],
+                    address_space='selected-vCPU virtual address',
+                    owner=record['owner'],
+                ))
+                original = rpc_address(self, identifier, record)
+                if original is not None:
+                    rows[-1]['rpc_address'] = original
+            from .qemu_session_revision import session_revision
+            return dict(context='machine', state='stopped',
+                        **session_revision(owner).snapshot(), breakpoints=rows)
+        except BaseException:
+            qmp = getattr(owner, 'qmp', None)
+            gdb = getattr(owner, 'gdb', None)
+            qmp_failed = qmp is not None and hasattr(qmp, 'socket') and qmp.socket is None
+            gdb_failed = gdb is not None and hasattr(gdb, 'socket') and gdb.socket is None
+            if (qmp_failed or gdb_failed) and not getattr(owner, '_fdisbull_control_quarantine', None):
+                owner.close()
+            raise
+        finally:
+            lock.release()
 
     def __init__(self, project, executable, game_dir, *, boot_image=None, mcopy=None,
                  startup_batch='FDAUTO.BAT', arguments='', version=None,
                  boot_timeout_ms=30000, guest_profile=None, transport='unix',
                  firmware=None, clock_profile='standard', audio_profile='off', retrace_profile='standard',
                  checkpoint_tool=None, _on_spawn=None, directory=None, file_mode=None, freedos_runtime=None,
-                 generation=None):
+                 generation=None, spatial_mode=None, fair_play=False, frame_key_repeat_profile=None,
+                 video_source_profile=None, window=False, disk_read_profile=None):
+        from .qemu_native_window import supported
+        if type(window) is not bool:
+            raise ValueError('window must be boolean')
+        if window and not supported():
+            raise ValueError('The native QEMU DOS window requires macOS and Apple command line tools')
         from .dos_process_image import prepare_process_disk
         from .debugger import stamp
 
@@ -187,7 +373,10 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
         self._launching = True
         self._serial_buffer = bytearray()
         self._process = None
+        self._owned_machine_restored = False
         self._published = False
+        self._spatial_mode, self._fair_play = initial_policy(spatial_mode, fair_play)
+        self._allow_assisted_travel = self._spatial_mode == 'assisted' and not self._fair_play
         self._dos_workspace_enabled = (boot_image is None or directory is not None
                                        or file_mode is not None or freedos_runtime is not None or generation is not None)
         workspace_launch = None
@@ -205,10 +394,17 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
         self._deadline = time.monotonic() + boot_timeout_ms / 1000
         from .qemu_clock import machine_clock_configuration
         machine_clock_configuration(clock_profile, 1)
+        validate_disk_read_profile(disk_read_profile, clock_profile, checkpoint_tool, firmware)
         from .qemu_audio import machine_audio_configuration
         machine_audio_configuration(audio_profile, clock_profile)
         from .qemu_retrace import machine_retrace_configuration
         machine_retrace_configuration(retrace_profile, clock_profile)
+        from .qemu_video_checkpoint import validate_video_source_profile
+        validate_video_source_profile(video_source_profile, clock_profile, retrace_profile)
+        if frame_key_repeat_profile is not None:
+            from .qemu_frame_keys import DOSBOX_REPEAT_PROFILE
+            if frame_key_repeat_profile != DOSBOX_REPEAT_PROFILE or clock_profile != 'virtual':
+                raise ValueError('DOSBox repeat pacing requires the dosbox-millisecond profile and a virtual clock')
         if not isinstance(arguments, str):
             raise ValueError('DOS arguments must be a CP437 command-tail string')
         try:
@@ -244,6 +440,12 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             image = Path(boot_image).expanduser().resolve(strict=True)
         try:
             profile = QemuDOSSession._admit_guest_profile('dos' if guest_profile is None else guest_profile, image)
+            if disk_read_profile is not None and profile['machine']['boot_device'] != 'ide':
+                raise ValueError('sync-pio requires an IDE checkpoint disk')
+            if (profile['memory_manager']['configured'] == 'jemmex'
+                    and (not isinstance(startup_batch, str) or startup_batch.upper() not in
+                         ('FDAUTO.BAT', r'\FDAUTO.BAT', r'A:\FDAUTO.BAT'))):
+                raise ValueError('JemmEx FreeDOS requires the selected FDAUTO.BAT')
             copy_tool = shutil.which('mcopy') if mcopy is None else mcopy
             if copy_tool is None:
                 raise ValueError('Native DOS process staging requires mcopy; supply dos_mcopy explicitly')
@@ -254,6 +456,7 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             target = guest_name(source.name, project.meta['source_sha256'], project.meta['format'])
             guest_target = (workspace_launch['target'] if workspace_launch else
                             profile['machine']['boot_drive'] + '\\' + target)
+            self._dos_guest_command = guest_target
             helper = self._helper_module().build_loader(guest_target, tail, nonce)
             self._nonce = nonce
             self._helper = helper
@@ -288,6 +491,14 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                 timeout_ms=self._remaining(), transport=transport, firmware=firmware,
                 clock_profile=clock_profile, audio_profile=audio_profile,
                 retrace_profile=retrace_profile, checkpoint_tool=checkpoint_tool)
+            if disk_read_profile is not None:
+                self._checkpoint_launch['disk_read_profile'] = disk_read_profile
+            if 'max_ram_below_4g_mib' in profile['machine']:
+                self._checkpoint_launch['max_ram_below_4g_mib'] = profile['machine']['max_ram_below_4g_mib']
+            if frame_key_repeat_profile is not None:
+                self._checkpoint_launch['frame_key_repeat_profile'] = frame_key_repeat_profile
+            if video_source_profile is not None:
+                self._checkpoint_launch['video_source_profile'] = video_source_profile
             vm = QemuMachine(**self._checkpoint_launch, on_spawn=_on_spawn)
             MachineContext.__init__(self, vm)
             self.rpc = vm
@@ -324,8 +535,8 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                 raise DebuggerError('DOS process did not stop at its observed first instruction')
             MachineContext.delete_breakpoint(self, entry_point['breakpoint_id'])
             registers = entry_stop['registers']
-            if registers['cpu_mode'] != 'real':
-                raise DebuggerError('DOS process entry binding currently requires observed real mode')
+            if exec_context(profile, registers, ready['entry_cs'], ready['entry_ip']) != self._process.get('v86_context'):
+                raise DebuggerError('DOS process changed address context between helper and child')
             values = registers['registers']
             if any(int(values[name], 16) != ready['child_psp'] for name in ('ds', 'es')):
                 raise DebuggerError('DOS process entry DS/ES do not identify its selected PSP')
@@ -339,13 +550,28 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             # MachineContext initialization deliberately resets project/run_id;
             # bind only after the native entry and source evidence succeeded.
             self.run_id = self._runtime_epoch.split(':', 1)[0]
+            if project.meta['format'] == 'COM':
+                from .dos_block_services import profile as service_profile
+                service = service_profile(source_data)
+                if service:
+                    self.capabilities['dos_block_services'] = service
             self.capabilities.update(dos_process_observation=True,
                 dos_process_launch='original real-mode COM/MZ through DOS EXEC load-only',
                 dos_process_exit='nonce-bound helper callback and DOS return status; machine remains owned',
                 dos_driver_observation='validated device-header chain; successful device I/O unqualified',
                 source_trace='stopped boundaries in the initial verified real-mode DOS module',
                 source_trace_clock=vm.machine_configuration['clock_profile']['profile'] == 'virtual',
-                execution_event_search=True,
+                execution_event_search=True, input_macros=True,
+                screenshot_hooks='stopped-surface passive reads and guarded layers; require_fresh_frame=false only',
+                screenshot_source_advance=(dict(parameter='advance_source_frames', minimum=2, maximum=128,
+                    requires_observing_stream=True, completed_guest_frame=False)
+                    if self.capabilities.get('frame_step') else None),
+                runtime_memory_bindings=True,
+                bounded_model_proofs=True,
+                spatial_policy=True,
+                witnessed_movement='held keyboard leases; runtime_memory scalars; sample or witnessed guest-frame progress; native virtual clock only',
+                spatial_policy_scope='voluntary host permission only; no frame, action, assistance or memory authority',
+                runtime_memory_scope='witnessed ordinary physical RAM or observed unpaged linear RAM; no source/task/allocation lifetime inference',
                 trace_until='source-bound predicates; virtual-time ranges with the virtual profile; queued input unqualified',
                 desqview_observation=True,
                 qemm_observation=profile['memory_manager']['configured'] == 'qemm',
@@ -373,6 +599,8 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             self.capabilities['rewind_scope'] = 'persistent stopped full-checkpoint boundaries; private disk, layers, hooks and native task/IRQ state'
             self.capabilities['frame_timeline'] = bool(self.capabilities['rewind']
                 and self.capabilities['renderer_capture'] and FRAME_COMMANDS <= vm.qmp_commands)
+            from .qemu_source_timeline import source_timeline_capable
+            self.capabilities['source_raster_timeline'] = source_timeline_capable(self)
             self.capabilities['frame_timeline_unit'] = 'completed synchronous renderer publication followed by a safe CPU stop'
             self.capabilities['frame_timeline_storage'] = ['full','delta'] if self.capabilities['frame_timeline'] else []
             self.capabilities['frame_timeline_capture'] = 'complete native checkpoint at every point; delta mode changes retained storage only'
@@ -384,20 +612,88 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             self.capabilities['frame_timeline_input'] = 'released input only; frame key ownership is unqualified'
             self.capabilities['frame_key_ownership'] = bool(self.capabilities['source_trace_clock']
                 and FRAME_KEY_COMMANDS <= vm.qmp_commands)
-            self.capabilities['frame_key_repeat'] = False
+            self.capabilities['frame_key_repeat'] = bool(self.capabilities['frame_key_ownership']
+                and REPEAT_QUERY in vm.qmp_commands)
             if self.capabilities['frame_key_ownership']:
                 self.capabilities['frame_timeline_input'] = 'owned stopped frame-key edges and checkpoint restore; ordinary leases and schedules excluded'
             self.capabilities['save_states'] = checkpoint_tool is not None
+            self.capabilities['owned_machine_checkpoints'] = bool(self.capabilities['rewind'])
+            from .qemu_instrumented_checkpoint import COMMANDS as INSTRUMENTED_COMMANDS, INVALIDATE_VIDEO
+            self.capabilities['owned_machine_active_video_restore'] = bool(
+                self.capabilities['owned_machine_checkpoints'] and self.capabilities.get('frame_contract')
+                and INSTRUMENTED_COMMANDS <= vm.qmp_commands and INVALIDATE_VIDEO in vm.qmp_commands)
+            self.capabilities['le_source_checkpoints'] = bool(self.capabilities['rewind'])
+            self.capabilities['le_source_histories'] = bool(self.capabilities['rewind'])
+            self.capabilities['le_source_checkpoint_scope'] = 'qualified stopped LE relation; no DOS task/allocation lifetime'
+            self.capabilities['owned_machine_checkpoint_scope'] = (
+                'owned VM and private disk; original DOS source binding is retired on restore')
             self.capabilities['dos_protected_source_admission'] = True
+            self.capabilities['dos_paged_le_tracking'] = True
+            self.capabilities['dos_control_rpc'] = list(qemu_dos_control_rpc.METHODS)
+            from .qemu_keyboard_rpc import available as keyboard_methods
+            from .qemu_mouse_rpc import available as mouse_methods
+            self.capabilities['dos_keyboard_rpc'] = keyboard_methods(self.capabilities)
+            self.capabilities['dos_mouse_rpc'] = mouse_methods(self.capabilities, vm.machine_configuration)
+            self.capabilities['execution_step_rpc_modes'] = ['into', 'over']
+            self.capabilities['execution_operation_ids'] = True
+            self.capabilities['execution_operation_ids_scope'] = (
+                'Local execution.continue, pause and wait for one active DOS process. '
+                'Only the latest pair is retained. Bounded run required with user breakpoints.')
+            self.capabilities['native_stopped_window'] = supported() and 'screendump' in vm.qmp_commands
+            self.capabilities['native_stopped_window_scope'] = (
+                'macOS AppKit, local Apple clang and a desktop session required. '
+                'Last stopped display surface only. Refresh with debug-spectator-frame.')
+            self.capabilities['stopped_surface_preview'] = 'screendump' in vm.qmp_commands
+            self.capabilities['stopped_surface_preview_scope'] = (
+                'Explicit stopped PNG via debug-spectator with preview=stopped-surface. '
+                'Refresh with debug-spectator-frame. View only, no completed frame guarantee.')
+            self.capabilities['retained_source_preview'] = bool(self.capabilities.get('frame_contract'))
+            self.capabilities['retained_source_preview_scope'] = (
+                'Explicit stopped PNG via debug-spectator with preview=retained-source. '
+                'Refresh with debug-spectator-frame. View only, no launch window.')
+            self.capabilities['scene_navigation'] = bool(self.capabilities.get('frame_contract')
+                and self.capabilities.get('virtual_clock_budget'))
+            self.capabilities['scene_click'] = bool(self.capabilities['scene_navigation']
+                and self.capabilities.get('physical_input') and self.capabilities.get('video_frame_state_observe')
+                and vm.machine_configuration.get('boot_device') == 'floppy')
+            self.capabilities['scene_click_scope'] = ('Scene-1 pixels, exact raster and CuteMouse 2.1b4. '
+                'Explicit position_cursor=true permits up to 32 observed motion packets. '
+                'Check the landing before pressing. With position_cursor=true, handle_popups=true '
+                'permits one declared pixel popup under the same packet and time limits.')
+            self.capabilities['runtime_scene_observation'] = bool(self.capabilities.get('virtual_clock_budget'))
+            self.capabilities['runtime_scene_wait'] = bool(self.capabilities.get('virtual_clock_budget'))
+            self.capabilities['runtime_scene_act'] = bool(self.capabilities.get('virtual_clock_budget')
+                and self.capabilities.get('virtual_keyboard_press'))
+            self.capabilities['workflow_observe'] = self.capabilities['text_observe'] = self.capabilities['runtime_scene_observation']
+            self.capabilities['workflow_act'] = self.capabilities['text_act'] = (
+                self.capabilities['runtime_scene_act'] or self.capabilities['scene_click'])
+            self.capabilities['workflow_scope'] = ('workflow/projection-1 retained frames and observed '
+                'scene-1 clicks when scene_click is available. position_cursor=true allows verified motion. '
+                'workflow/projection-2 scene-3 witnessed RAM and a single physical press')
+            self.capabilities['spatial_action'] = self.capabilities['runtime_scene_act']
+            self.capabilities['assisted_travel'] = bool(self.capabilities['runtime_scene_observation']
+                and self.capabilities.get('virtual_input_schedule'))
+            self.capabilities['spatial_action_scope'] = 'physical policy, pinned map and one scene-3 press'
+            self.capabilities['assisted_travel_scope'] = 'assisted policy, one witnessed within-room edit and observed virtual time'
+            self.capabilities['runtime_scene_scope'] = 'explicit scene-2/3 witnessed RAM observations; scene-3 named fixed keyboard presses; no frame or source lifetime authority'
             self.capabilities['dos_protected_source_binding'] = 'owned stopped LE source revalidation; not task/allocation lifetime'
             self.capabilities['source_trace'] = 'initial real16 DOS module or explicitly bound protected32 embedded LE source'
+            if self._process.get('v86_context'):
+                manager = 'JemmEx' if profile['memory_manager']['configured'] == 'jemmex' else 'QEMM'
+                self.capabilities.update(dos_process_launch=manager + ' V86 DOS EXEC load-only',
+                                         source_trace=False, source_trace_clock=False, trace_until=False,
+                                         save_states=False, dos_process_source_scope='V86 initial load only')
+                self.capabilities['dos_control_rpc'] = ['session.status', 'state.get_registers', 'memory.read']
+                self.capabilities['execution_step_rpc_modes'] = ['into']
             self.metadata = dict(backend=self.backend_id, context='machine',
-                runtime_profile='dos-exec-load-only-v1', source_sha256=project.meta['source_sha256'],
+                window_requested=window, runtime_profile='dos-exec-load-only-v1', source_sha256=project.meta['source_sha256'],
                 version_sha256=selected['sha256'], runtime_inputs=vm.inputs,
                 machine_configuration=vm.machine_configuration, guest_profile=profile,
                 process_disk=staged, process=deepcopy(self._process), capabilities=self.capabilities,
                 address_mapping='machine virtual/physical controls; source_mapping describes the verified initial load',
                 guest_control='exclusive COM2 UART and an authored parent EXEC helper')
+            if window:
+                self.dot_mode(True, preview='native-window', timeout_ms=self._remaining())
             with project.transaction(True):
                 project.db.execute('INSERT INTO debug_runs VALUES (?,?,?,?,?,?)',
                     (self.run_id, selected['id'], stamp(), None, 'stopped', json.dumps(self.metadata)))
@@ -413,12 +709,14 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             self._launching = False
             self._checkpoint_entry_clean = True
             self._history_bind()
+            qemu_execution_rpc.remember_stop(self, qemu_dos_control_rpc.startup_stop(self._process))
             self._set_deadline(None)
         except BaseException:
             try:
                 if self.vm is not None:
                     self.vm.close()
             finally:
+                self._revoke_preview(closing=True)
                 self.closed = True
                 if self in project._live_debuggers:
                     project._live_debuggers.remove(self)
@@ -435,6 +733,10 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                     channel.operation_deadline = deadline
 
     def _advance_epoch(self):
+        self._revoke_preview()
+        from .qemu_session_revision import session_revision
+        session_revision(self.vm).effect()
+        self._invalidate_trace_for_machine_epoch()
         self._le_source_retire('DOS capture epoch changed')
         self._epoch_number = getattr(self, '_epoch_number', 1) + 1
         run_id = self.run_id or self._runtime_epoch.split(':', 1)[0]
@@ -443,6 +745,9 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
 
     def _on_machine_closed(self):
         """Invalidate ownership even when an inherited control fails closed."""
+        self._revoke_preview(closing=True)
+        self._execution_rpc = None
+        self._dos_async_pending = None
         if self._process is None or self._process.get('machine_closed'):
             return
         self._advance_epoch()
@@ -470,12 +775,20 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
     def _read(self, address, length):
         if type(address) is not int or type(length) is not int or not 0 <= address < address+length <= 0x100000:
             raise DebuggerError('DOS process observation requires an unwrapped real-mode range')
-        remote = self.vm.debugger()
+        asynchronous = getattr(self, '_dos_async_pending', None)
+        if asynchronous is not None:
+            self._async_owner_current(asynchronous)
+        reader = getattr(self, '_dos_control_reader', None)
+        remote = self.vm.debugger() if reader is None else reader
         parts = []
         for offset in range(0, length, 65536):
+            if asynchronous is not None:
+                self._async_owner_current(asynchronous)
             timeout = self._remaining() if self._deadline is not None else 5000
             parts.append(remote.memory(address+offset, min(65536, length-offset),
                                        space='virtual', timeout_ms=timeout))
+            if asynchronous is not None:
+                self._async_owner_current(asynchronous)
         return b''.join(parts)
 
     def _helper_module(self):
@@ -487,12 +800,17 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
 
     def _receive_report(self, deadline):
         from .dos_process_helper import REPORT_SIZE
+        asynchronous = getattr(self, '_dos_async_pending', None)
         while len(self._serial_buffer) < REPORT_SIZE:
+            if asynchronous is not None:
+                self._async_owner_current(asynchronous)
             remaining = deadline-time.monotonic()
             if remaining <= 0:
                 raise TimeoutError('DOS helper report deadline expired')
             self._channel.settimeout(remaining)
             part = self._channel.recv(REPORT_SIZE-len(self._serial_buffer))
+            if asynchronous is not None:
+                self._async_owner_current(asynchronous)
             if not part:
                 raise DebuggerError('DOS helper control channel closed')
             self._serial_buffer.extend(part)
@@ -519,8 +837,8 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                 raise DebuggerError('DOS helper park code differs from its staged source')
 
     def _validate_entry_memory(self, project, source, report):
-        if MachineContext.registers(self)['cpu_mode'] != 'real':
-            raise DebuggerError('DOS process binding currently requires observed real mode')
+        v86 = exec_context(self.guest_profile, MachineContext.registers(self),
+                           report['helper_segment'], report['ready_wait_ip'])
         blocks = observe_mcbs(self._read, report['first_mcb_segment'])
         child = report['child_psp']
         allocation = next((b for b in blocks if b['segment'] == child and b['owner_psp'] == child), None)
@@ -560,8 +878,14 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             termination=None, capture_epoch=self._runtime_epoch,
             evidence='DOS EXEC load-only report, observed PSP/MCB, full relocated file-backed bytes and native entry breakpoint')
         self._process['entry'].update(ss=report['stack_ss'], sp=report['stack_sp'], ax=report['initial_ax'])
+        if v86:
+            self._process['v86_context'] = v86
+            # The linear bytes at launch do not give a live physical mapping
+            # once the manager is allowed to change the guest page tables.
+            mapping.update(status='v86-initial-load-verified', live=False, live_ranges=[])
 
     def _persist_process(self):
+        _retire_stale_qpi(self)
         self.metadata['process'] = deepcopy(self._process)
         with self.project.transaction(True):
             self.project.db.execute('UPDATE debug_runs SET metadata=? WHERE id=?',
@@ -572,7 +896,9 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
         ready = self._ready
         expected_pc = ready['helper_segment']*16 + ready['exit_wait_ip']
         regs = result.get('registers')
-        if not regs or regs['cpu_mode'] != 'real' or int(regs['linear_pc'], 16) != expected_pc:
+        if (not regs or int(regs['linear_pc'], 16) != expected_pc
+                or exec_context(getattr(self, 'guest_profile', None), regs, ready['helper_segment'],
+                                ready['exit_wait_ip']) != self._process.get('v86_context')):
             raise DebuggerError('DOS process return trap did not establish the helper callback context')
         raw = self._read(ready['helper_segment']*16+ready['report_offset'], REPORT_SIZE)
         report = self._helper_module().parse_report(raw, self._nonce)
@@ -601,6 +927,9 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                 changes.append(dict(vector=vector, before=before.hex(), after=after.hex(),
                                     handler_linear=target,
                                     in_retained_allocation=any(b['start'] <= target < b['end'] for b in retained)))
+        status_owner = pending_status_owner(self)
+        if status_owner is not None:
+            status_owner.verified_return(self._dos_async_pending, report, raw, serial_bytes)
         self._advance_epoch()
         termination = dict(type=('normal', 'control_break', 'critical_error', 'resident')[termination_type],
             code=result_ax & 0xff, dos_ax=result_ax, resident=resident,
@@ -612,17 +941,22 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             vector_scope='before/after observations; vector changes alone do not prove causation')
         mapping = self._process['source_mapping']
         mapping['live_ranges'] = []
-        if resident:
+        if (resident and not getattr(self, '_owned_machine_restored', False)
+                and not self._process.get('v86_context')):
             for block in retained:
                 start = max(block['start'], mapping['runtime_base'])
                 end = min(block['end'], mapping['runtime_base']+mapping['module_size'])
                 if start < end:
                     mapping['live_ranges'].append(dict(runtime_address=start,
                         project_address=mapping['static_base']+start-mapping['runtime_base'], length=end-start))
-        mapping.update(live=bool(mapping['live_ranges']),
-                       status='resident-allocation-intersection' if resident else 'invalidated-on-process-exit')
+        mapping.update(live=bool(mapping['live_ranges']), status=(
+            'retired-by-owned-machine-restore' if getattr(self, '_owned_machine_restored', False) else
+            'v86-resident-allocation-only' if resident and self._process.get('v86_context') else
+            'resident-allocation-intersection' if resident else 'invalidated-on-process-exit'))
         self._process.update(state='resident' if resident else 'exited', termination=termination,
                              capture_epoch=self._runtime_epoch)
+        if status_owner is not None:
+            status_owner.accept_return_state()
         outcome = 'guest_tsr' if resident else 'guest_exit'
         result = deepcopy(result)
         result['native_machine_stop'] = deepcopy(result['session']['stop_reason'])
@@ -633,6 +967,8 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                               registers_stage='parent helper after DOS return; not target final registers',
                               causing_instruction=None, instruction_completed=None)
         try:
+            from .qemu_step_over import observe_step_over_guest_return
+            observe_step_over_guest_return(self, result)
             MachineContext.delete_breakpoint(self, self._return_breakpoint)
             self._return_breakpoint = None
             self._persist_process()
@@ -642,6 +978,8 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                 # Reverting RAM here could overwrite the new owner of a page.
                 self._event('layer-process-ended', {'active': list(self._layer_active),
                                                     'disposition': 'owner_closed'})
+                if status_owner is not None:
+                    status_owner.permit_closed_return()
                 self.close()
                 result['process'] = deepcopy(self._process)
                 result['session']['state'] = 'closed'
@@ -662,6 +1000,8 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
         from .qemu_input import require_released_machine_input
         if self.closed or self.vm.checkpoint_disk is None or self._checkpoint_launch['checkpoint_tool'] is None:
             raise ValueError('Restricted DOS process checkpoints are not enabled')
+        from .qemu_image import verify
+        verify(self.vm)
         if self.project.db.in_transaction:
             raise ValueError('Checkpoint requires a project outside a caller-owned transaction')
         self._stopped()
@@ -710,12 +1050,65 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             raise ValueError('Process checkpoint entry vectors changed')
         return current
 
-    @machine_operation
+    @process_save_operation
     def save_state(self, name='dos-process-checkpoint.qcow2', *, max_bytes=None):
+        if self._process.get('v86_context'):
+            raise ValueError('V86 has no live DOS source binding; use save_machine_state')
+        if getattr(self, '_owned_machine_restored', False):
+            raise ValueError('Owned-machine recovery retired the DOS source binding; use save_machine_state')
         from .qemu_dos_checkpoint import COMMAND, save_process_state
         if COMMAND in self.vm.qmp_commands:
             return save_process_state(self, name, max_bytes)
         return self._save_entry_state_v1(name, max_bytes=max_bytes)
+
+    @machine_operation
+    def save_machine_state(self, name='dos-owned-machine.qcow2', *, max_bytes=None):
+        """Capture this owned VM without asserting current DOS source ownership."""
+        from .qemu_owned_checkpoint import save_owned_machine_state
+        return save_owned_machine_state(self, name, max_bytes=max_bytes)
+
+    def load_machine_state(self, artifact, *, timeout_ms=60000, rebind_protected_source=False):
+        """Recover a machine; optionally admit a fresh stopped LE source view."""
+        from .qemu_owned_checkpoint import load_owned_machine_state
+        return load_owned_machine_state(self, artifact, timeout_ms=timeout_ms,
+                                        rebind_protected_source=rebind_protected_source)
+
+    @machine_operation
+    def save_le_source_state(self, name='dos-le-source.json', *, max_bytes=None, timeout_ms=60000):
+        """Persist a qualified LE descriptor joined to a complete machine state."""
+        if (getattr(self, '_le_source', None) or {}).get('tracking') == 'paged':
+            raise ValueError('Paged LE tracking requires save_machine_state and a fresh bind after restore')
+        from .qemu_dos_le_checkpoint import save_le_source_state
+        return save_le_source_state(self, name, max_bytes=max_bytes, timeout_ms=timeout_ms)
+
+    def load_le_source_state(self, artifact, *, timeout_ms=60000):
+        from .qemu_dos_le_checkpoint import load_le_source_state
+        return load_le_source_state(self, artifact, timeout_ms=timeout_ms)
+
+    def le_rewind_start(self, max_steps=16, max_bytes=536870912, *, history=None, timeout_ms=60000):
+        return self._le_history_call('rewind_start', timeout_ms, max_steps=max_steps,
+                                     max_bytes=max_bytes, history=history, timeout_ms=timeout_ms)
+
+    def le_rewind_status(self, *, history=None):
+        return self._le_history_call('rewind_status', 60000, history=history)
+
+    def le_rewind_record(self, count=1, timeout_ms=60000, *, advance='capture'):
+        return self._le_history_call('rewind_record', timeout_ms, count=count,
+                                     timeout_ms=timeout_ms, advance=advance)
+
+    def le_rewind(self, count=1, *, history=None, node=None, timeout_ms=60000):
+        return self._le_history_call('rewind', timeout_ms, count=count, history=history,
+                                     node=node, timeout_ms=timeout_ms)
+
+    def _le_history_call(self, operation, budget_ms, **parameters):
+        if (getattr(self, '_le_source', None) or {}).get('tracking') == 'paged':
+            raise ValueError('Paged LE tracking does not support LE source history; use machine state and fresh bind')
+        # Provider/guard installation is part of the same stable owner lock
+        # and deadline as the operation, including replacement on restore.
+        from .qemu_dos_le_history import get_provider
+        from .qemu_owned_checkpoint import _operation
+        with _operation(self, budget_ms):
+            return getattr(get_provider(self), operation)(**parameters)
 
     def _save_entry_state_v1(self, name='dos-process-checkpoint.qcow2', *, max_bytes=None):
         from .external_files import _file_name
@@ -736,7 +1129,7 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             metadata = dict(format='fdisbull-qemu-dos-entry-qcow2-v1', tag=tag, run=self.run_id,
                 source_sha256=self.metadata['source_sha256'], version_sha256=self.metadata['version_sha256'],
                 runtime_inputs=deepcopy(self.vm.inputs), machine_configuration=deepcopy(self.vm.machine_configuration),
-                guest_profile=deepcopy(self.guest_profile), registers=registers, process=deepcopy(self._process),
+                guest_profile=_checkpoint_guest_profile(self.guest_profile), registers=registers, process=deepcopy(self._process),
                 ready_sha256=_sha(self._ready_bytes), helper_sha256=_sha(self._helper),
                 nonce_sha256=_sha(self._nonce), vectors_sha256=_sha(self._vectors_before),
                 checkpoint_scope='same-session original COM/MZ entry; one private DOS disk',
@@ -749,7 +1142,17 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
     def load_state(self, artifact, *, timeout_ms=60000):
         from .qemu_dos_checkpoint import PROCESS_FORMATS, load_process_state
         row = self.project.db.execute('SELECT metadata FROM debug_artifacts WHERE id=?', (artifact,)).fetchone()
-        if row is not None and json.loads(row['metadata']).get('format') in PROCESS_FORMATS:
+        metadata = json.loads(row['metadata']) if row is not None else None
+        if metadata is not None and metadata.get('format') == 'dosbox-x-native':
+            raise ValueError('DOSBox native state cannot be loaded as a QEMU DOS process checkpoint; '
+                             'start an explicit dosbox fallback session')
+        if metadata is not None and metadata.get('format') == 'fdisbull-qemu-dos-le-checkpoint-1':
+            raise ValueError('LE source checkpoints require load_le_source_state; no MZ source authority is restored')
+        if metadata is not None and metadata.get('format') == 'fdisbull-qemu-owned-machine-qcow2-v1':
+            raise ValueError('Owned-machine artifacts require load_machine_state; no DOS source binding is restored')
+        if self._process.get('v86_context'):
+            raise ValueError('V86 has no live DOS source binding; use load_machine_state')
+        if metadata is not None and metadata.get('format') in PROCESS_FORMATS:
             return load_process_state(self, artifact, timeout_ms)
         return self._load_entry_state_v1(artifact, timeout_ms=timeout_ms)
 
@@ -776,10 +1179,13 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             if row is None or row['kind'] != 'state' or row['version'] != self.version['id'] or row['run'] != self.run_id:
                 raise ValueError('Process checkpoint must belong to this live session and version')
             data = bytes(row['data']); metadata = json.loads(row['metadata'])
+            from .qemu_image import ProducerMismatch, require_record, verify
+            require_record(metadata.get('runtime_inputs'))
+            metadata['guest_profile'] = _checkpoint_guest_profile(metadata.get('guest_profile'))
             expected = dict(format='fdisbull-qemu-dos-entry-qcow2-v1', run=self.run_id,
                 source_sha256=self.metadata['source_sha256'], version_sha256=self.metadata['version_sha256'],
                 runtime_inputs=self.vm.inputs, machine_configuration=self.vm.machine_configuration,
-                guest_profile=self.guest_profile, ready_sha256=_sha(self._ready_bytes),
+                guest_profile=_checkpoint_guest_profile(self.guest_profile), ready_sha256=_sha(self._ready_bytes),
                 helper_sha256=_sha(self._helper), nonce_sha256=_sha(self._nonce), vectors_sha256=_sha(self._vectors_before))
             if _sha(data) != row['sha256'] or any(metadata.get(k) != v for k,v in expected.items()):
                 raise ValueError('Process checkpoint identity or hash mismatch')
@@ -791,8 +1197,9 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                     image = Path(directory)/'state.qcow2'; image.write_bytes(data)
                     new = QemuMachine(**dict(self._checkpoint_launch, timeout_ms=remaining()), _checkpoint_image=image)
                 if new.inputs != owner.inputs or new.machine_configuration != owner.machine_configuration:
-                    raise DebuggerError('Fresh process checkpoint machine identity differs')
+                    raise ProducerMismatch('Fresh process checkpoint machine identity differs')
                 new.operation_deadline = deadline; new.qmp.operation_deadline = deadline
+                verify(new,deadline)
                 snapshot_job(new, 'load', tag=metadata['tag'], vmstate='disk0', devices=['disk0'], timeout_ms=remaining())
                 context = MachineContext(new); actual = context.registers()
                 for field in ('registers', 'instruction_pointer', 'cpu_mode', 'address_state'):
@@ -811,6 +1218,7 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                 self._checkpoint_entry_clean = True
                 self._set_deadline(deadline)
                 self._process_checkpoint_verify_entry()
+                self._owned_machine_restored = False
                 self._checkpoint_epoch += 1
                 self._persist_process()
                 result = dict(artifact=artifact, sha256=row['sha256'], checkpoint_epoch=self._checkpoint_epoch,
@@ -819,31 +1227,274 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                 self._event('load-state', result); remaining()
                 self._set_deadline(None)
                 return result
-            except BaseException:
-                if new is not None: new.close()
-                self.close()
+            except BaseException as error:
+                if new is not None:
+                    try:new.close()
+                    except BaseException as cleanup:error.new_machine_cleanup_error=type(cleanup).__name__
+                if not isinstance(error,ProducerMismatch):
+                    try:self.close()
+                    except BaseException as cleanup:error.machine_cleanup_error=type(cleanup).__name__
                 raise
         finally:
             owner.lock.release()
 
-    def resume(self):
-        result = MachineDebugSession.resume(self)
+    def _async_owner_current(self, context, *, check_deadline=True):
+        """Every composed observation stays on the captured process owner."""
+        vm = context['vm']
+        if (self.vm is not vm or vm.qmp is not context['qmp']
+                or vm.gdb is not context['remote']
+                or self.project is not context['project'] or self.run_id != context['run']
+                or self._process is not context['process']
+                or self._channel is not context['serial']
+                or self._ready != context['ready'] or self._ready_bytes != context['ready_bytes']
+                or self._nonce != context['nonce'] or self._helper != context['helper']):
+            raise DebuggerError('DOS asynchronous process owner or helper identity changed')
+        if context.get('execution_owner') is not None:
+            context['execution_owner'].check_owner(self)
+        if vm.process is not None and vm.process.poll() is not None:
+            raise DebuggerError('DOS asynchronous machine exited before stop observation')
+        if any(channel is None or (hasattr(channel, 'socket') and channel.socket is None)
+               for channel in (context['qmp'], context['remote'])):
+            raise DebuggerError('DOS asynchronous owner lost its original native channel')
+        bounds = [getattr(self, '_deadline', None), getattr(self, '_rpc_deadline', None),
+                  getattr(vm, 'operation_deadline', None),
+                  *[getattr(channel, 'operation_deadline', None)
+                    for channel in (context['qmp'], context['remote']) if channel is not None]]
+        if check_deadline and any(bound is not None and time.monotonic() >= bound for bound in bounds):
+            raise TimeoutError('DOS asynchronous operation deadline expired')
+
+    def _dos_async_operation_guard(self, name, args, kwargs):
+        reader = getattr(self, '_dos_control_reader', None)
+        if reader is not None and name != 'close':
+            reader.check()
+        context = getattr(self, '_dos_async_pending', None)
+        if context is None:
+            return
+        self._async_owner_current(context, check_deadline=name is not None)
+        if name is None or not context['dispatched']:
+            return
+        if context.get('enriching'):
+            if name in ('registers', 'memory', 'memory_snapshot', 'memory_translation', 'tracking_status'):
+                return
+            if getattr(self, '_automatic_tracking_callback_active', False):
+                if name == 'breakpoint':
+                    return
+                if (name == 'delete_breakpoint' and len(args) == 1 and not kwargs
+                        and self.breakpoints.get(args[0], {}).get('owner') == 'automatic-runtime-tracking'):
+                    return
+            raise ValueError('DOS asynchronous stop enrichment permits only passive reads and tracker-owned controls')
+        if name in ('status', 'pause', 'resume', 'close', 'dos_process_info', 'tracking_status'):
+            return
+        if context.get('reconciling') and (name == 'hooks' or (
+                name == 'delete_breakpoint' and args == (context['breakpoint'],) and not kwargs)):
+            return
+        raise ValueError('Pause or observe the pending DOS asynchronous run before other controls')
+
+    def _async_control_outer_expired(self, vm, result, error):
+        context = getattr(self, '_dos_async_pending', None)
+        if context is not None and context['dispatched'] and context['vm'] is vm:
+            self._close_async_failure(error, context, 'DOS asynchronous control exceeded its deadline', result=result)
+            self._dos_async_pending = None
+
+    def _stopped(self):
+        reader = getattr(self, '_dos_control_reader', None)
+        if reader is not None:
+            return reader.stopped()
+        context = getattr(self, '_dos_async_pending', None)
+        if context is None:
+            return MachineContext._stopped(self)
+        self._async_owner_current(context)
+        state = context['qmp'].call('query-status')
+        self._async_owner_current(context)
+        if type(state.get('running')) is not bool:
+            raise DebuggerError('DOS asynchronous control lacks native running state')
+        if state['running']:
+            raise ValueError('Pause the machine context before inspecting or changing CPU state')
+        context['vm'].machine_stopped = True
+        return context['remote']
+
+    def _resume_breakpoint_exemptions(self):
+        context = getattr(self, '_dos_async_pending', None)
+        if context is None:
+            if self._return_breakpoint is not None or self._process['state'] == 'active':
+                raise ValueError('DOS resume requires its verified private return control')
+            return frozenset()
+        self._async_owner_current(context)
+        ready = self._helper_module().parse_report(self._ready_bytes, self._nonce)
+        identifier = self._return_breakpoint
+        expected = dict(kind=1, access='x', length=1, owner='user',
+                        address=ready['helper_segment']*16+ready['exit_wait_ip'])
+        if (ready['type'] != 'ready' or ready != self._ready
+                or self._process['state'] != 'active'
+                or self._process['psp_segment'] != ready['child_psp']
+                or self._process['parent_psp_segment'] != ready['helper_psp']
+                or identifier != context['breakpoint']
+                or self.breakpoints.get(identifier) != expected):
+            raise ValueError('DOS resume private return control differs from the verified launch')
+        self._stopped()
+        offset = ready['exit_wait_ip'] - 0x100
+        expected_code = self._helper[offset:offset+4]
+        if len(expected_code) != 4 or self._read(expected['address'], 4) != expected_code:
+            raise ValueError('DOS resume helper return code differs from its staged identity')
+        return frozenset((identifier,))
+
+    def _resume_dispatch_started(self):
+        self._execution_rpc = None
+        context = getattr(self, '_dos_async_pending', None)
+        if context is not None:
+            self._async_owner_current(context)
+            context['dispatched'] = True
+        self._dos_async_stop = None
         self._checkpoint_entry_clean = False
+
+    @_async_process_operation
+    def resume(self, *, timeout_ms=30000):
+        """Bound the control request. The resumed guest runs asynchronously."""
+        previous = getattr(self, '_dos_async_pending', None)
+        if previous is not None:
+            observed = self.status()
+            if observed['state'] == 'running':
+                raise ValueError('Pause or observe the pending DOS asynchronous run before resume')
+            # Preserve an already arrived stop. This invocation did not send a
+            # second continue or step past the process's parent-return control.
+            return observed
+        if self._process['state'] != 'active':
+            return MachineDebugSession.resume(self)
+        owner = self.vm
+        context = dict(vm=owner, qmp=owner.qmp, remote=owner.gdb,
+            project=self.project, run=self.run_id, process=self._process,
+            serial=self._channel, ready=deepcopy(self._ready), ready_bytes=self._ready_bytes,
+            nonce=self._nonce, helper=self._helper, breakpoint=self._return_breakpoint,
+            dispatched=False, execution_owner=getattr(self, '_starting_execution_rpc', None))
+        if context['remote'] is None:
+            raise ValueError('DOS resume requires its retained private GDB control')
+        self._dos_async_pending = context
+        try:
+            self._stopped()
+            return MachineDebugSession.resume(self)
+        except BaseException as error:
+            if context['dispatched'] or self.vm is not owner:
+                self._close_async_failure(error, context, 'failed DOS asynchronous resume')
+            self._dos_async_pending = None
+            raise
+
+    def _close_async_failure(self, error, context, reason, *, result=None):
+        """Never close a replacement owner after a failed original operation."""
+        if getattr(error, 'result', None) is None and result is not None:
+            error.result = result
+        if context.get('cleanup_attempted'):
+            return
+        context['cleanup_attempted'] = True
+        owner = context['vm']
+        if not getattr(owner, '_fdisbull_control_quarantine', None):
+            owner._fdisbull_control_quarantine = reason
+        if self.vm is owner:
+            from .qemu_machine import _tracking
+            try:
+                _tracking(self, 'close', reason)
+            except BaseException as retirement:
+                error.dos_process_tracking_retirement_error = type(retirement).__name__
+        try:
+            owner.close()
+        except BaseException as cleanup:
+            error.dos_process_cleanup_error = type(cleanup).__name__
+
+    def _observe_async_stop(self, result, context):
+        from .qemu_machine import _machine_registers, _tracking
+        from .debug_semantics import normalize_stop
+        self._async_owner_current(context)
+        context['vm'].machine_stopped = True
+        registers = _machine_registers(context['vm'], context['remote'], qmp=context['qmp'])
+        self._async_owner_current(context)
+        expected_pc = context['ready']['helper_segment']*16+context['ready']['exit_wait_ip']
+        if (registers['linear_pc'] == hex(expected_pc)
+                and (registers['cpu_mode'] == 'real' or self._process.get('v86_context'))):
+            # QMP continue does not promise a GDB stop packet. Preserve the
+            # actual native state and unknown trigger, then qualify DOS return
+            # separately using the complete nonce-bound memory/serial reports.
+            reason = dict(kind='stopped', address=hex(expected_pc), breakpoint_ids=[],
+                          native_reply=None, classification_complete=False,
+                          native_state=deepcopy(result['native_state']))
+            stop = dict(context='machine', outcome='stopped', timed_out=False,
+                        session=dict(state='stopped', stop_reason=reason), registers=registers,
+                        breakpoints=[], stop=normalize_stop('qemu-machine', reason, outcome='stopped'))
+            result['process_stop'] = stop
+            self._resume_breakpoint_exemptions()
+            if (getattr(self, '_dos_scheduler', None) or {}).get('enabled'):
+                raise DebuggerError('Disable the native scheduler before returning to DOS')
+            context['reconciling'] = True
+            try:
+                returned = self._observe_return(stop)
+            finally:
+                context['reconciling'] = False
+            status_owner = pending_status_owner(self)
+            if status_owner is not None:
+                status_owner.complete_return(context, returned)
+            self._dos_async_stop = deepcopy(returned)
+            result['process_stop'] = returned
+            if returned['session']['state'] == 'closed':
+                result['state'] = 'closed'
+                self._dos_async_pending = None
+                return result
+            self._async_owner_current(context)
+        context['enriching'] = True
+        try:
+            _tracking(self, 'after_stop', 'DOS asynchronous stop')
+            self._async_owner_current(context)
+            tracker = getattr(self, '_automatic_runtime_tracker', None)
+            if tracker is not None:
+                result['automatic_runtime_tracking'] = tracker.status()
+            else:
+                result.pop('automatic_runtime_tracking', None)
+            self._async_owner_current(context)
+        finally:
+            context['enriching'] = False
+        if context.get('execution_owner') is None and not result.get('process_stop'):
+            native = result['native_state'].get('status')
+            reason = (dict(kind='pause') if context.get('pause_sent') and native == 'paused'
+                      else dict(kind='stopped', native_status=native))
+            qemu_execution_rpc.remember_stop(self, reason)
+        self._dos_async_pending = None
         return result
+
+    @_async_process_operation
+    def pause(self, *, timeout_ms=30000):
+        """Bound pause admission, dispatch and stopped-state observation together."""
+        context = getattr(self, '_dos_async_pending', None)
+        if context is None:
+            return MachineDebugSession.pause(self)
+        result = None
+        try:
+            result = self.status()
+            if result['state'] != 'running' or context.get('pause_sent'):
+                return result
+            self._async_owner_current(context)
+            # Acknowledgement is not a stopped-state observation. Only a
+            # subsequent verified status may set machine_stopped.
+            context['pause_sent'] = True
+            context['qmp'].call('stop')
+            self._async_owner_current(context)
+            return self.status()
+        except BaseException as error:
+            self._close_async_failure(error, context, 'failed DOS asynchronous pause', result=result)
+            self._dos_async_pending = None
+            raise
 
     def _close_failed_execution(self, error, reason, *, result=None):
         """Retain an arrived stop and primary failure through terminal cleanup."""
+        from .qemu_step_over import step_over_vm
+        vm = step_over_vm(self)
         if getattr(error, 'result', None) is None and result is not None:
             error.result = result
-        if not getattr(self.vm, '_fdisbull_control_quarantine', None):
-            self.vm._fdisbull_control_quarantine = reason
+        if not getattr(vm, '_fdisbull_control_quarantine', None):
+            vm._fdisbull_control_quarantine = reason
         from .qemu_machine import _tracking
         try:
             _tracking(self, 'close', reason)
         except BaseException as retirement_error:
             error.dos_process_tracking_retirement_error = type(retirement_error).__name__
         try:
-            self.vm.close()
+            vm.close()
         except BaseException as cleanup_error:
             error.dos_process_cleanup_error = type(cleanup_error).__name__
 
@@ -851,7 +1502,14 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
         # A rejected queued-input/transaction request has not executed the
         # guest. Preserve its live process and queue for an explicit run or
         # cancellation; only failures after dispatch enter terminal cleanup.
+        from .qemu_step_over import step_over_vm, guard_step_over_owner
+        if getattr(self, '_dos_async_pending', None) is not None:
+            raise ValueError('Pause or observe the pending DOS asynchronous run before bounded execution')
+        vm = step_over_vm(self)
+        guard_step_over_owner(self)
         self._execution_preflight(command, timeout_ms)
+        self._execution_rpc = None
+        self._last_dos_stop = None
         if not self._launching:
             self._checkpoint_entry_clean = False
         save_stop_before=None
@@ -864,6 +1522,7 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             if save_stop_before is not None:
                 from .qemu_save_stop import after_execute
                 result=after_execute(self,result,save_stop_before)
+            guard_step_over_owner(self, check_deadline=False, allow_exited=result['outcome']=='exited')
         except BaseException as error:
             # Native execution can finish before its event is persisted. A
             # logging failure must not preserve an unobserved live process.
@@ -872,7 +1531,7 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
             raise
         if not self._launching and result['outcome'] == 'exited':
             try:
-                self.vm.close()
+                vm.close()
             except BaseException as error:
                 self._close_failed_execution(error, 'failed DOS native-exit cleanup', result=result)
                 raise
@@ -884,9 +1543,9 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                     self._close_failed_execution(error, 'DOS return requires a disabled native scheduler', result=result)
                     raise error
                 previous_deadline = self._deadline
-                previous_vm = self.vm.operation_deadline
+                previous_vm = vm.operation_deadline
                 previous_channels = [(channel, channel.operation_deadline)
-                                     for channel in (self.vm.qmp, self.vm.gdb) if channel is not None]
+                                     for channel in (vm.qmp, vm.gdb) if channel is not None]
                 deadlines = [time.monotonic()+5, previous_deadline, previous_vm,
                              *[bound for _, bound in previous_channels]]
                 self._set_deadline(min(bound for bound in deadlines if bound is not None))
@@ -898,14 +1557,17 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
                     self._close_failed_execution(error, 'failed DOS process return observation', result=result)
                     raise
                 finally:
-                    self._set_deadline(previous_deadline)
-                    self.vm.operation_deadline = previous_vm
+                    self._deadline = previous_deadline
+                    vm.operation_deadline = previous_vm
                     for channel, bound in previous_channels:
                         channel.operation_deadline = bound
         if not self._launching:
             from .qemu_dos_scheduler import after_scheduler_stop
             result = after_scheduler_stop(self,result)
             result['process'] = deepcopy(self._process)
+            if result['outcome'] in ('step', 'breakpoint'):
+                from .qemu_step_rpc import stop_reason
+                qemu_execution_rpc.remember_stop(self, stop_reason(self, result))
         return result
 
     def delete_breakpoint(self, breakpoint_id):
@@ -919,19 +1581,67 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
         if getattr(self.vm,'_fdisbull_control_quarantine',None):
             # An ended owner's diagnostic must not repeat failed native cleanup.
             return deepcopy(self._process)
+        if getattr(self, '_dos_async_pending', None) is not None:
+            self.status()
         process = self.vm.process
         if process is not None and process.poll() is not None:
             self.vm.close()
         return deepcopy(self._process)
 
+    @qemu_execution_rpc.observe_status
+    @_pending_dos_status
     def status(self):
-        result = MachineDebugSession.status(self)
-        result['process'] = deepcopy(self._process)
-        return result
+        context = getattr(self, '_dos_async_pending', None)
+        owner = self.vm
+        revision = owner.session_revision
+
+        def require_original_revision():
+            pending_status_owner(self)
+            if self.vm is not owner or getattr(owner, 'session_revision', None) is not revision:
+                raise DebuggerError('DOS status owner or session revision changed')
+
+        result = None
+        try:
+            if context is not None:
+                self._async_owner_current(context)
+            result = MachineDebugSession.status(self)
+            require_original_revision()
+            if context is not None:
+                self._async_owner_current(context)
+                if type(result['native_state'].get('running')) is not bool:
+                    raise DebuggerError('DOS asynchronous control lacks native running state')
+                if context['dispatched'] and not result['native_state']['running']:
+                    result = self._observe_async_stop(result, context)
+            require_original_revision()
+            result['process'] = deepcopy(self._process)
+            stopped = getattr(self, '_dos_async_stop', None)
+            if (stopped is not None
+                    and stopped['process']['capture_epoch'] == self._process['capture_epoch']):
+                result['process_stop'] = deepcopy(stopped)
+            # DOS return/tracker callbacks can change the cooperative revision
+            # after the base machine reply. Publish the original owner's final
+            # snapshot, including valid return paths that closed its channels.
+            require_original_revision()
+            final_revision = revision.snapshot()
+            require_original_revision()
+            result.update(final_revision)
+            return result
+        except BaseException as error:
+            if context is not None and context['dispatched']:
+                self._close_async_failure(error, context, 'failed DOS asynchronous stop observation', result=result)
+                self._dos_async_pending = None
+            raise
 
     @property
     def script_operations(self):
-        return super().script_operations | {'trace-until', 'rewind-start', 'rewind-status', 'rewind-record', 'rewind',
+        from .qemu_scene_script import OPERATIONS as scene_operations
+        return super().script_operations | scene_operations | {'mouse.observe-int33', 'mouse.move-int33',
+            'screenshot-hooks', 'scene-check', 'scene-assert', 'scene-wait', 'scene-act', 'macro', 'move', 'proof-check', 'spatial-policy', 'bind-runtime-memory', 'runtime-memory', 'write-runtime-memory',
+            'save-state', 'load-state', 'save-anchor-stone', 'load-anchor-stone',
+            'save-machine-state', 'load-machine-state',
+            'save-le-source-state', 'load-le-source-state', 'le-rewind-start', 'le-rewind-status',
+            'le-rewind-record', 'le-rewind',
+            'trace-until', 'rewind-start', 'rewind-status', 'rewind-record', 'rewind',
             'delta-start','delta-status','delta-record','delta-rewind','delta-recover',
             'frame-advance', 'frame-inputs', 'timeline-start', 'timeline-status', 'timeline-advance',
             'timeline-rewind', 'timeline-stop', 'timeline-pin', 'timeline-image'}
@@ -939,7 +1649,11 @@ class QemuDOSProcessSession(QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, 
     def close(self):
         if self.closed:
             return
+        context = getattr(self, '_dos_async_pending', None)
+        if context is not None and context.get('enriching'):
+            self._dos_async_operation_guard('close', (), {})
         try:
+            self._revoke_preview(closing=True)
             if self._process is not None and getattr(self, 'project', None) is not None:
                 if not self._process.get('machine_closed'):
                     self._advance_epoch()

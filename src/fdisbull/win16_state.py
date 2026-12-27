@@ -12,6 +12,8 @@ import tempfile
 
 from .dosbox_rpc import DebuggerError
 from .external_files import _file_name
+from .qemu_image import compatible, verify
+from .wine_rpc import win16_cpu_count
 from .wine_state import FORMAT, file_hash, get_state, sidecar
 
 
@@ -195,6 +197,10 @@ def _program_inputs(session):
 
 
 def _verify_inputs(session, metadata):
+    cpus = win16_cpu_count(session.metadata.get('win16_cpus', 2), metadata)
+    if session.rpc.vm.machine_configuration['cpus'] != cpus:
+        raise ValueError('Win16 checkpoint CPU count differs from the running machine')
+    verify(session.rpc.vm)
     if (metadata.get('backend') != 'wine-ne-qemu' or metadata.get('runtime_profile') != 'wine11-ne-selector-1'
             or metadata.get('source_sha256') != session.project.meta['source_sha256']
             or metadata.get('version_sha256') != session.version['sha256']):
@@ -216,6 +222,7 @@ def save_state(session, name='checkpoint.sav', *, max_bytes=None):
         raise ValueError('Win16 native state max_bytes must be 1..2 GiB')
     with session.rpc.lock:
         _verify_inputs(session, session.metadata)
+        compatible(session.rpc.inputs, session.metadata.get('runtime_inputs'))
         if session.rpc.capabilities.get('keyboard'):
             keys = session.call('keyboard-state')
             if keys.get('pending') or keys.get('held'):
@@ -269,17 +276,33 @@ def load_state(session, artifact):
     with session.rpc.lock:
         row, document, path = get_state(session.project, artifact, session.version['id'])
         metadata = document['metadata']
+        cpus = win16_cpu_count(session.metadata.get('win16_cpus', 2), metadata)
         _verify_inputs(session, metadata)
         context = document['host'].get('win16_context')
         if not isinstance(context, dict): raise ValueError('Win16 checkpoint context missing')
-        options = [session.rpc.inputs[n]['path'] for n in ('qemu', 'kernel', 'initramfs')]
-        session.rpc.close()
+        old = session.rpc
+        expected = metadata.get('runtime_inputs')
+        compatible(old.inputs, expected)
+        options = [old.inputs[n]['path'] for n in ('qemu', 'kernel', 'initramfs')]
+        retired = False
+
+        def retire():
+            nonlocal retired
+            retired = True
+            old.close()
+
         try:
-            replacement = session.rpc_type(*options, restore=path, memory_mib=metadata.get('memory_mib',4096))
+            # Verify the replacement's executing image before retiring the
+            # stopped owner, then restore the private machine sidecar.
+            replacement = session.rpc_type(*options, restore=path, memory_mib=metadata.get('memory_mib',4096),
+                                           cpus=cpus, expected_runtime_inputs=expected,
+                                           _on_restore_admitted=retire)
+            if not retired:
+                replacement.close()
+                raise DebuggerError('Win16 replacement skipped producer admission')
             session.rpc = replacement
+            compatible(replacement.inputs, expected)
             _verify_inputs(session, metadata)
-            if any(replacement.inputs[n]['sha256'] != metadata['runtime_inputs'][n]['sha256'] for n in ('qemu','kernel','initramfs')):
-                raise ValueError('Win16 checkpoint restored backend identity mismatch')
             requalify(session, context)
             replacement.capabilities.update(backend=session.backend_name, architecture='x86', bits=16,
                 carrier_bits=32, source_bound_ne_selectors=True, save_states=True, code_layers=False,
@@ -300,6 +323,10 @@ def load_state(session, artifact):
                 session.project.db.execute('UPDATE debug_runs SET metadata=? WHERE id=?', (json.dumps(session.metadata),session.run_id))
             session._event('load-state', result)
             return result
-        except BaseException:
-            session.close()
+        except BaseException as error:
+            if retired:
+                try:
+                    session.close()
+                except BaseException as cleanup:
+                    error.machine_cleanup_error = type(cleanup).__name__
             raise

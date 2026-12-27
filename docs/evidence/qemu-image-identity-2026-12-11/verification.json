@@ -1,0 +1,75 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-11",
+  "test": "tests/test_qemu_image_native.py",
+  "base": "3aeeba58",
+  "runs": [
+    {
+      "launch": "direct",
+      "version": "10.0.13",
+      "old_image": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+      "new_image": "d41bece601da8127ed049b76c2e09a43fd04aab85299632d48942e1dcc551268",
+      "old_launcher": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+      "new_launcher": "d41bece601da8127ed049b76c2e09a43fd04aab85299632d48942e1dcc551268",
+      "differing_inputs": [
+        "qemu",
+        "qemu_image"
+      ],
+      "tool": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+      "firmware": "90a633a088a12dd744d1c3cba1b3e91e6652a90133a825fcb2a52c5cab0379ec",
+      "owners_reaped": 3,
+      "all_owners_reaped": true,
+      "fresh_destination_refusal": "Fresh process checkpoint machine producer identity differs",
+      "fresh_destination_refusal_preserved_old_owner": true,
+      "success": false
+    },
+    {
+      "launch": "matching exec wrappers",
+      "version": "10.0.13",
+      "old_image": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+      "new_image": "d41bece601da8127ed049b76c2e09a43fd04aab85299632d48942e1dcc551268",
+      "old_launcher": "3dc2b674e54e9a7f095109f47c4997902ace8d74135402d72779d32d6286b5f0",
+      "new_launcher": "3dc2b674e54e9a7f095109f47c4997902ace8d74135402d72779d32d6286b5f0",
+      "differing_inputs": [
+        "qemu_image"
+      ],
+      "tool": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+      "firmware": "90a633a088a12dd744d1c3cba1b3e91e6652a90133a825fcb2a52c5cab0379ec",
+      "owners_reaped": 3,
+      "all_owners_reaped": true,
+      "boot_unchanged": true,
+      "fresh_destination_refusal": "Fresh process checkpoint machine producer identity differs",
+      "fresh_destination_refusal_preserved_old_owner": true,
+      "only_executed_qemu_producer_identity_differs": true,
+      "refusal": "Process checkpoint sidecar or runtime identity differs",
+      "restore_constructor_calls": 0,
+      "source_unchanged": true,
+      "stopped_owner_cpu_clock_device_process_preserved": true,
+      "success": true
+    },
+    {
+      "launch": "matching exec wrappers",
+      "version": "10.0.13",
+      "old_image": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+      "new_image": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+      "old_launcher": "3dc2b674e54e9a7f095109f47c4997902ace8d74135402d72779d32d6286b5f0",
+      "new_launcher": "3dc2b674e54e9a7f095109f47c4997902ace8d74135402d72779d32d6286b5f0",
+      "differing_inputs": [
+        "qemu_image"
+      ],
+      "tool": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+      "firmware": "90a633a088a12dd744d1c3cba1b3e91e6652a90133a825fcb2a52c5cab0379ec",
+      "owners_reaped": 3,
+      "all_owners_reaped": true,
+      "boot_unchanged": true,
+      "fresh_destination_refusal": "Fresh process checkpoint machine producer identity differs",
+      "fresh_destination_refusal_preserved_old_owner": true,
+      "only_executed_qemu_producer_identity_differs": true,
+      "refusal": "Process checkpoint sidecar or runtime identity differs",
+      "restore_constructor_calls": 0,
+      "source_unchanged": true,
+      "stopped_owner_cpu_clock_device_process_preserved": true,
+      "success": true
+    }
+  ]
+}

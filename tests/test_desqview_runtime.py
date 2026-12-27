@@ -51,6 +51,20 @@ def test_qemm_combination_uses_existing_actual_config_and_driver_admission(tmp_p
     assert admit_profile(result, image)['profile_sha256'] == result['profile_sha256']
 
 
+def test_desqview_readmits_selected_edr_manager_without_a_config_mirror(tmp_path):
+    image = tmp_path / 'edr.img'
+    image.write_bytes(fat_image().replace(b'CONFIG  SYS', b'DCONFIG SYS'))
+    params = dict(program=r'\QEMM\QEMM386.SYS', qemm=True, qemm_config_name='DCONFIG.SYS')
+    selected = prepare_profile(image, **params)
+    assert selected['qemm_profile']['config_sys']['guest_path'] == r'A:\DCONFIG.SYS'
+    assert admit_profile(selected, image) == selected
+    with pytest.raises(ValueError, match='qemm=True'):
+        prepare_profile(image, qemm_config_name='DCONFIG.SYS')
+    del selected['selection']['qemm_config_name']
+    with pytest.raises(ValueError, match='CONFIG.SYS'):
+        admit_profile(selected, image)
+
+
 @pytest.mark.parametrize('options', [
     dict(program=r'\CONFIG.SYS'), dict(program=r'\..\DV.EXE'),
     dict(program=r'C:\QEMM\QEMM386.SYS'),

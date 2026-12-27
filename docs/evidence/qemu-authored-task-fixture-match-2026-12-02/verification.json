@@ -1,0 +1,61 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-02",
+  "status": "pass",
+  "scope": "Cascade task fixture repair and the authored-task/protected-source declared sets at b7b2625a; no product behavior changed",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "base_head": "b7b2625a",
+    "fixture_fix": "tests/support/qemu_dos_cascade_fixture.py",
+    "fixture_sha256": "60f28ae5",
+    "mode_source": "tests/test_qemu_dos_modes_checkpoint_native.py",
+    "mode_source_sha256": "13ccde13"
+  },
+  "runtime": {
+    "qemu": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate", "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c"},
+    "boot_image": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img", "sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"},
+    "mcopy": "85734a24",
+    "firmware": "/opt/homebrew/Cellar/qemu/11.1.3/share/qemu"
+  },
+  "failure": {
+    "command": "pytest -q tests/test_qemu_dos_scheduler_native.py tests/test_qemu_dos_scheduler_guards_native.py tests/test_qemu_dos_irq_preemption_native.py tests/test_qemu_dos_irq_preemption_guards_native.py tests/test_qemu_dos_irq1_preemption_native.py tests/test_qemu_dos_cascade_preemption_native.py tests/test_qemu_dos_cascade_guards_native.py",
+    "result": "4 failed, 14 passed in 142.18 s",
+    "error": "RuntimeError: DOS mode fixture changed; cascade fixture needs review (tests/support/qemu_dos_cascade_fixture.py:22, raised at line 117)",
+    "cause": "The mode source was rewritten at 7c094888 to use 'inc word [scratch]'; the cascade fixture still patched 'inc word [cs:scratch]'. Commit 0df1d46f repaired the alias, task and scheduler fixtures for the same change but missed the cascade fixture."
+  },
+  "runs": [
+    {
+      "set": "authored-task-native (after fix)",
+      "files": [
+        "tests/test_qemu_dos_scheduler_native.py",
+        "tests/test_qemu_dos_scheduler_guards_native.py",
+        "tests/test_qemu_dos_irq_preemption_native.py",
+        "tests/test_qemu_dos_irq_preemption_guards_native.py",
+        "tests/test_qemu_dos_irq1_preemption_native.py",
+        "tests/test_qemu_dos_cascade_preemption_native.py",
+        "tests/test_qemu_dos_cascade_guards_native.py"
+      ],
+      "result": "18 passed in 117.75 s"
+    },
+    {
+      "set": "protected-source-native (same wave)",
+      "files": [
+        "tests/test_qemu_dos_modes_checkpoint_native.py",
+        "tests/test_qemu_remapped_tasks_checkpoint_native.py",
+        "tests/test_qemu_dos_le_trace_native.py",
+        "tests/test_qemu_dos_le_checkpoint_native.py",
+        "tests/test_qemu_memory_rule_views_native.py"
+      ],
+      "result": "18 passed in 104.63 s"
+    }
+  ],
+  "fix": "One-line text match in the cascade fixture's authored replacement: 'inc word [cs:scratch]' -> 'inc word [scratch]', matching the current mode source. Emitted guest code is unchanged.",
+  "review_boundary": "Test-support only. No product behavior, pin, default or campaign qualification changed; the 143 formal surfaces and seven campaigns remain unqualified.",
+  "decision": "Repair the missed fourth fixture consumer so the declared authored-task-native set can pass at this head; same rationale and evidence shape as 0df1d46f.",
+  "limits": [
+    "these two declared sets only; no campaign qualification",
+    "the cascade fixture still asserts its own authored guest code (PIC/IDT/EOI sequence); the fix only restores the text match",
+    "no DOSBox-X default change"
+  ]
+}

@@ -18,7 +18,7 @@ def _digest(value):
     return hashlib.sha256(_encoded(value)).hexdigest()
 
 
-def resource_inventory(root, *, engine, profile, adapter):
+def resource_inventory(root, *, engine, profile, adapter, _guard=None):
     """Hash every regular file in a caller-supplied resource tree; never copy it."""
     for value in (engine, profile, adapter):
         if not isinstance(value, str) or not value.strip():
@@ -27,7 +27,8 @@ def resource_inventory(root, *, engine, profile, adapter):
     if root.is_symlink() or not root.is_dir():
         raise ValueError('Resource root must be a directory, not a symlink')
     files = []
-    for path in sorted(root.rglob('*')):
+    for path in root.rglob('*'):
+        if _guard: _guard()
         if path.is_symlink():
             raise ValueError('Resource inventory does not follow symlinks')
         if path.is_dir():
@@ -37,8 +38,10 @@ def resource_inventory(root, *, engine, profile, adapter):
         h = hashlib.sha256()
         with path.open('rb') as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                if _guard: _guard()
                 h.update(chunk)
         files.append({'path': path.relative_to(root).as_posix(), 'sha256': h.hexdigest()})
+    files.sort(key=lambda item: item['path'])
     if not files: raise ValueError('Resource inventory must contain at least one file')
     return {'format': 'fdisbull-resource-inventory-1', 'engine': engine,
             'profile': profile, 'adapter': adapter, 'files': files}
@@ -57,9 +60,22 @@ def _text(value, label):
     return value
 
 
+RUNTIME_WORKFLOW = 'fdisbull-progressive-workflow-2'
+
+
+def _require_scene(scene, runtime):
+    if runtime:
+        from .runtime_scene_actions import is_action_scene
+        if not is_action_scene(scene['definition']):
+            raise ValueError('Runtime workflow requires a scene-3 keyboard action profile')
+    else:
+        from .runtime_scenes import require_frame_scene
+        require_frame_scene(scene)
+
+
 def _validate(project, doc, version):
-    if not isinstance(doc, dict) or doc.get('format') != 'fdisbull-progressive-workflow-1':
-        raise ValueError('Expected fdisbull-progressive-workflow-1')
+    if not isinstance(doc, dict) or doc.get('format') not in ('fdisbull-progressive-workflow-1', RUNTIME_WORKFLOW):
+        raise ValueError('Expected fdisbull-progressive-workflow-1 or fdisbull-progressive-workflow-2')
     if set(doc) != {'format', 'inventory', 'source', 'research', 'actions'}:
         raise ValueError('Workflow fields must be format, inventory, source, research and actions')
     if doc['source'] != identity(project, version):
@@ -98,6 +114,10 @@ def _validate(project, doc, version):
         if action['kind'] not in ('scene','movement','assisted-travel','spatial'):
             raise ValueError('Unsupported action kind')
         scene = project.debug_scene_info(action['scene_revision'], version=version)
+        runtime = doc['format'] == RUNTIME_WORKFLOW
+        _require_scene(scene, runtime)
+        if runtime and action['kind'] != 'scene':
+            raise ValueError('Runtime workflow accepts only scene actions')
         if scene['id'] != action['scene_revision']:
             raise ValueError('Action must pin a scene revision')
         if (action['kind'] == 'scene' or action['object_id'] is not None) and not any(o['id'] == action['object_id'] for o in scene['definition']['objects']):
@@ -205,7 +225,8 @@ class WorkflowHandle:
             if not isinstance(layers,dict) or layers.get('active')!=[]:
                 raise ValueError('Active code layers are outside this original-byte workflow qualification')
         inv = self.info['definition']['inventory']
-        if resource_inventory(self.resource_root, engine=inv['engine'], profile=inv['profile'], adapter=inv['adapter']) != inv:
+        if resource_inventory(self.resource_root, engine=inv['engine'], profile=inv['profile'],
+                              adapter=inv['adapter'], _guard=getattr(self.session, '_workflow_guard', None)) != inv:
             raise ValueError('Resource inventory drift: action blocked')
 
     def observe(self, action=None, *, context=None):
@@ -268,7 +289,19 @@ class WorkflowHandle:
                 record.update(status='failed', error={'type':type(error).__name__, 'message':str(error)})
                 # A callback may have advanced the guest before failing. This record
                 # makes no rollback or no-input claim.
-                record.pop('result', None)
+                # Text replies intentionally hide debugger details. Keep any
+                # first stop or uncertain input prefix in the private ledger.
+                runtime = self.info['definition']['format'] == RUNTIME_WORKFLOW
+                field = 'scene_act_result' if runtime else 'scene_click_result'
+                expected = 'fdisbull-scene-action-1' if runtime else 'fdisbull-qemu-scene-click-1'
+                # Publication may fail after a completed guest action. Retain
+                # that result in the failed attempt even if the storage error
+                # has no partial input attached to it.
+                partial = record.pop('result', None)
+                if partial is None:
+                    partial = getattr(error, field, getattr(error, 'result', None))
+                if isinstance(partial, dict) and partial.get('format') == expected:
+                    record['scene_action'] = partial
                 self._receipt(record)
                 raise
             finally:

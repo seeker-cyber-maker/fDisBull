@@ -1,0 +1,35 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-02",
+  "status": "pass",
+  "scope": "Unblock and run the declared workspace-native group (6 files) after the Homebrew QEMU 11.1.3->11.1.4 upgrade and with the qualified component-04 FreeDOS image",
+  "base_head": "6fc8534b",
+  "inputs": {
+    "runtime": {"path": "/Volumes/CODEX/Codex_Projects/active/fDisBull-local-studies/QEMU-DOSBox-Parity-20261110/freedos-runtime/component-04", "format": "fdisbull-freedos-runtime-1", "version": "1.4-minimal-1", "system_img_sha256": "badc71221f90a0ae823b23ee45b9372d8f6e4b819fecd301fed0ee4b7d0dadf2", "qualification": "matches qemu_workspace_output.QUALIFIED_IMAGE_SHA256; component-02 (6e084db1) does not"},
+    "qemu": {"path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate", "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c", "save_witness_commands": true, "provenance_commands": true},
+    "checkpoint_tool": {"path": "/opt/homebrew/bin/qemu-img", "version": "11.1.4", "symlink_target": "/opt/homebrew/Cellar/qemu/11.1.4/bin/qemu-img"},
+    "firmware": "/opt/homebrew/Cellar/qemu/11.1.4/share/qemu",
+    "mcopy": "/opt/homebrew/bin/mcopy",
+    "nasm": "/opt/homebrew/bin/nasm"
+  },
+  "environment_causes": [
+    "tests/test_qemu_dos_workspace_native.py reads the checkpoint tool from FDISBULL_QEMU_IMG (not FDISBULL_QEMU_DOS_IMG); the session value pointed at /opt/homebrew/Cellar/qemu/11.1.3/bin/qemu-img, removed when Homebrew upgraded QEMU to 11.1.4 on 2026-12-03 08:57 local, so every launch raised DebuggerError with the vanished 11.1.3 path",
+    "a generic stale FDISBULL_QEMU_FIRMWARE=/opt/homebrew/Cellar/qemu/11.1.3/share/qemu also remained in the session alongside the correct DOS variable",
+    "the qualified image is component-04, not the component-02 used in the previous run; component-02 is rejected by qemu_workspace_output as 'Output capture runtime image has not been qualified'"
+  ],
+  "runs": [
+    {"files": ["tests/test_qemu_dos_workspace_native.py"], "result": "6 passed in 12.34 s"},
+    {"files": ["tests/test_qemu_workspace_refresh_native.py"], "result": "3 passed in 9.36 s"},
+    {"files": ["test_qemu_dos_workspace_native", "test_qemu_workspace_refresh_native", "test_qemu_workspace_output_native", "test_qemu_dos_provenance_native", "test_qemu_dos_save_operations_native", "test_qemu_dos_save_stop_native"], "result": "52 passed in 126.45 s (previously 10 passed, 42 failed with component-02 and no feature inputs)"}
+  ],
+  "notes": [
+    "The six-file group completed in 126.45 s; a stale tool-deadline notice reported it as killed at 900 s, contradicted by the pytest summary line. A single-test run with an external 120 s timeout and a per-file refresh run reproduced the pass independently.",
+    "The earlier 10 passed / 42 failed result used component-02 without feature inputs and is not a controlled before/after: the image, the feature inputs and the checkpoint-tool path all differ.",
+    "No leftover qemu-system-x86_64 or pytest processes remained after the group."
+  ],
+  "limits": [
+    "declared workspace files only; no campaign or surface qualification",
+    "private FreeDOS component and candidate runtime are external inputs, not committed",
+    "the three feature variables point at the same candidate binary here; each gate asserts its own command family"
+  ]
+}

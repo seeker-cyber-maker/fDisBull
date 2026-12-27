@@ -1,0 +1,114 @@
+{
+  "format": "fdisbull-common-uil-package-1",
+  "program": {
+    "format": "fdisbull-common-uil-1",
+    "capabilities": [
+      "core.scalar@1",
+      "host.effects@1"
+    ],
+    "imports": [],
+    "functions": [
+      {
+        "variables": [
+          {
+            "type": "u16"
+          },
+          {
+            "type": "u16"
+          }
+        ],
+        "inputs": [
+          0,
+          1
+        ],
+        "outputs": [
+          0
+        ],
+        "constants": [
+          {
+            "type": "resource"
+          },
+          {
+            "type": "resource"
+          }
+        ],
+        "max_steps": 128,
+        "body": [
+          {
+            "op": "set",
+            "dst": 0,
+            "value": {
+              "op": "mul",
+              "type": "u16",
+              "args": [
+                {
+                  "var": 0
+                },
+                {
+                  "var": 1
+                }
+              ]
+            }
+          },
+          {
+            "op": "effect",
+            "service": "text.show",
+            "inputs": [
+              {
+                "const": 0
+              }
+            ]
+          },
+          {
+            "op": "effect",
+            "service": "text.show",
+            "inputs": [
+              {
+                "const": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "entry": 0
+  },
+  "presentation": {
+    "format": "fdisbull-uil-presentation-1",
+    "program_sha256": "5491dd34b1d3a87263145303f73b395fe9c69d6a00576406a64ae715d2a9914e",
+    "functions": [
+      {
+        "initial": [
+          "0",
+          "0"
+        ],
+        "constants": [
+          0,
+          1
+        ]
+      }
+    ],
+    "resources": [
+      {
+        "kind": "text",
+        "text": "Score "
+      },
+      {
+        "kind": "text",
+        "text": "updated"
+      }
+    ]
+  },
+  "catalog": {
+    "format": "fdisbull-uil-catalog-1",
+    "groups": [],
+    "rejected": []
+  },
+  "orchestration": {
+    "format": "fdisbull-uil-orchestration-1",
+    "program_sha256": "5491dd34b1d3a87263145303f73b395fe9c69d6a00576406a64ae715d2a9914e",
+    "bindings": [],
+    "ownership": "copy-in-copy-out",
+    "max_call_depth": 8
+  }
+}

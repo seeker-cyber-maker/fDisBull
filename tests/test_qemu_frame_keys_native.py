@@ -1,7 +1,7 @@
 """Native owned frame-key edges, guest consumption and checkpoint identity.
 
-QEMU hardware typematic is explicitly unsupported; held keys are never assumed
-or tested to repeat. All target programs and expected scan codes are authored.
+The short observation windows isolate explicit edges. Native typematic timing
+has its own witness suite. All target programs and scan codes are authored.
 """
 import json
 import os
@@ -12,6 +12,7 @@ import sys
 import pytest
 
 from fdisbull.project import Project
+from fdisbull.qemu_frame_keys import REPEAT_QUERY
 from support.dos_process_fixture import BASELINE_CONFIG, digest, prepare_dos_baseline
 from support.qemu_io_fixture import bios_keyboard_display, raw_keyboard_mouse
 from test_qemu_dos_modes_checkpoint_native import _inputs, _launch
@@ -59,8 +60,19 @@ def _consume(debug, symbols, kind):
     return guest
 
 
-def _release(debug,symbols,kind):
-    receipt = debug.frame_inputs(BREAK,timeout_ms=5000)
+def _packet(debug, edges, rpc):
+    if not rpc:
+        return debug.frame_inputs(edges, timeout_ms=5000)
+    result = debug.call('input.keyboard.frame_edges', dict(session_id=debug.session_id, edges=edges))
+    assert result['accepted'] and result['delivery'] == 'hardware_edges_at_paused_boundary'
+    assert result['guest_consumed'] is None and result['keyboard']['owned_keys'] == 0
+    assert result['keyboard']['frame_keys'] == result['native_result']['held']
+    assert result['keyboard']['frame_edge_capacity'] == result['native_result']['native']['edge-capacity']
+    return result['native_result']
+
+
+def _release(debug, symbols, kind, rpc=False):
+    receipt = _packet(debug, BREAK, rpc)
     assert receipt['held'] == []
     assert debug.advance_frames(frames=3,timeout_ms=60000)['completed_frames'] == 3
     guest = _guest(debug,symbols,kind)
@@ -80,17 +92,37 @@ def _cold(control):
             assert fresh.poll() is not None and restored['source_binding_restored']
             native = debug.keyboard_state()['keyboard']['native']
             assert native['token'] != control['token'] and native['epoch'] != control['epoch']
-            assert native['active'] and native['valid'] and not native['repeat-supported']
+            assert native['active'] and native['valid']
+            assert native['repeat-supported'] == (REPEAT_QUERY in debug.vm.qmp_commands)
             assert _proof(native) == control['proof']
             assert sorted(debug.keyboard_state()['keyboard']['frame_keys']) == ['a','shift']
+            rpc = control.get('rpc', False)
+            if rpc:
+                assert debug.session_id != control['session_id']
+                with pytest.raises(ValueError, match='session'):
+                    debug.call('input.keyboard.frame_edges', dict(session_id=control['session_id'], edges=BREAK))
+                keyboard = debug.call('input.keyboard.state')['keyboard']
+                assert keyboard['frame_keys'] == ['a', 'shift']
+                assert _proof(keyboard['native']) == control['proof']
             symbols = control['symbols']
             assert _consume(debug,symbols,control['kind']) == control['consumed']
-            assert _release(debug,symbols,control['kind']) == control['released']
+            assert _release(debug, symbols, control['kind'], rpc) == control['released']
     return {'passed':True}
 
 
 @pytest.mark.parametrize('kind',['bios','raw'])
 def test_native_held_key_checkpoint_before_consumption_restores_without_reinject(tmp_path,kind):
+    _held_key_checkpoint(tmp_path, kind, rpc=False)
+
+
+@pytest.mark.parametrize('kind', ['bios', 'raw'])
+def test_native_rpc_held_keys_resume_once_in_a_fresh_interpreter(tmp_path, kind, record_property):
+    control = _held_key_checkpoint(tmp_path, kind, rpc=True)
+    record_property('frame_held_guest', json.dumps(control['consumed'], sort_keys=True))
+    record_property('frame_released_guest', json.dumps(control['released'], sort_keys=True))
+
+
+def _held_key_checkpoint(tmp_path, kind, *, rpc):
     runtime = _inputs()
     boot = Path(runtime['FDISBULL_QEMU_DOS_BOOT_IMAGE']); boot_hash = digest(boot)
     disk = prepare_dos_baseline(boot,tmp_path / 'baseline.img',runtime['FDISBULL_QEMU_DOS_MCOPY'],
@@ -108,18 +140,20 @@ def test_native_held_key_checkpoint_before_consumption_restores_without_reinject
             if kind == 'raw': assert _word(debug,symbols['setup_status_ip']) == 1
             debug.timeline_start(period_ns=20_000_000,timeout_ms=60000)
             before_regs = debug.registers()['registers']; before_clock = debug.clock_observe()['virtual_ns']
-            receipt = debug.frame_inputs(MAKE,timeout_ms=5000)
+            receipt = _packet(debug, MAKE, rpc)
             native = receipt['native']
             assert receipt['held'] == ['a','shift'] and receipt['guest_consumed'] is None
-            assert native['active'] and native['valid'] and not native['repeat-supported']
+            assert native['active'] and native['valid']
+            assert native['repeat-supported'] == (REPEAT_QUERY in debug.vm.qmp_commands)
             assert native['accepted-edges'] == 2 and native['generation'] == 1
             assert native['fifo-count'] > 0 or native['controller-status'] & 1
             assert debug.registers()['registers'] == before_regs and debug.clock_observe()['virtual_ns'] == before_clock
             saved = debug.save_state()
             control = dict(db=str(db),dir=str(tmp_path),disk=str(disk['image']),kind=kind,symbols=symbols,
+                rpc=rpc,session_id=debug.session_id,
                 checkpoint=saved['artifact'],token=native['token'],epoch=native['epoch'],proof=_proof(native))
             control['consumed'] = _consume(debug,symbols,kind)
-            control['released'] = _release(debug,symbols,kind)
+            control['released'] = _release(debug, symbols, kind, rpc)
         assert debug.vm.process.poll() is not None
     path = tmp_path / 'keys-control.json'; path.write_text(json.dumps(control))
     child = subprocess.run([sys.executable,str(Path(__file__).resolve()),str(path)],
@@ -127,6 +161,7 @@ def test_native_held_key_checkpoint_before_consumption_restores_without_reinject
     assert child.returncode == 0, child.stderr[-6000:]
     assert json.loads(child.stdout)['passed'] is True
     assert source.read_bytes() == data and digest(boot) == boot_hash
+    return control
 
 
 if __name__ == '__main__':
@@ -165,31 +200,43 @@ def test_native_timeline_frame_keys_schedule_branch_and_dirty_rewind(tmp_path):
 def test_native_frame_key_cas_capacity_and_external_input_guards(tmp_path):
     import uuid
     from fdisbull.dosbox_rpc import DebuggerError
+    from fdisbull.qemu_frame_key_batch import batch_capability
     from test_qemu_memory_rules_native import _case
     with _case(tmp_path) as (project,debug,_,_,_,_):
         debug.timeline_start(period_ns=20_000_000,timeout_ms=60000)
         before = debug.registers()['registers'],debug.clock_observe()['virtual_ns']
         native = debug.vm.qmp.call('x-fdisbull-query-frame-keys')
-        assert native['repeat-supported'] is False and native['edge-capacity'] == 2
+        assert native['repeat-supported'] == (REPEAT_QUERY in debug.vm.qmp_commands)
+        assert native['edge-capacity'] == 2
         with pytest.raises(DebuggerError):
             debug.vm.qmp.call('x-fdisbull-apply-frame-key-edges',{
                 'token':uuid.uuid4().hex,'expected-generation':native['generation'] + 1,
                 'edges':[dict(key='a',pressed=True)]})
         assert debug.vm.qmp.call('x-fdisbull-query-frame-keys') == native
-        with pytest.raises(ValueError,match='capacity'):
-            debug.frame_inputs([dict(key='shift',pressed=True),dict(key='a',pressed=True),
-                                dict(key='b',pressed=True)])
-        assert debug.vm.qmp.call('x-fdisbull-query-frame-keys') == native
-        debug.frame_inputs(MAKE)
+        chord = [dict(key='shift',pressed=True),dict(key='a',pressed=True),
+                 dict(key='b',pressed=True)]
+        batched = batch_capability(debug.vm)
+        if not batched:
+            with pytest.raises(ValueError,match='capacity'):
+                debug.frame_inputs(chord)
+            assert debug.vm.qmp.call('x-fdisbull-query-frame-keys') == native
+        accepted = debug.frame_inputs(chord if batched else MAKE)
+        if batched:
+            assert accepted['held'] == ['a','b','shift']
+            assert accepted['batch']['accepted_edges'] == 3
+            assert accepted['batch']['encoded_bytes'] == 3
         held = debug.keyboard_state()['keyboard']['native']
+        assert held == accepted['native']
+        assert held['generation'] == native['generation'] + 1
+        assert held['accepted-edges'] == native['accepted-edges'] + (3 if batched else 2)
         assert held['edge-capacity'] == 0
         with pytest.raises(ValueError): debug.frame_inputs([dict(key='a',pressed=True)])
         with pytest.raises(ValueError,match='frame|owned|keyboard'):
-            debug.keyboard_key_down('b')
+            debug.keyboard_key_down('c')
         with pytest.raises(DebuggerError):
             debug.vm.qmp.call('x-fdisbull-apply-frame-key-edges',{
                 'token':uuid.uuid4().hex,'expected-generation':held['generation'],
-                'edges':[dict(key='b',pressed=True)]})
+                'edges':[dict(key='c',pressed=True)]})
         assert debug.keyboard_state()['keyboard']['native'] == held
         assert (debug.registers()['registers'],debug.clock_observe()['virtual_ns']) == before
 

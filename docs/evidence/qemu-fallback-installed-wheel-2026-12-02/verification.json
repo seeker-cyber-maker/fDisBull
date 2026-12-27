@@ -1,0 +1,53 @@
+{
+  "format": "fdisbull-qemu-fallback-installed-wheel-evidence-1",
+  "date": "2026-12-02",
+  "status": "the opt-in fallback rehearsal passes from an installed wheel, not the source tree",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "head_at_run": "4d824187",
+    "code_head": "f95d6780 (src unchanged since; docs-only commits after)"
+  },
+  "consumer": {
+    "wheel": {
+      "filename": "fdisbull-0.33.0-py3-none-any.whl",
+      "sha256": "1b8f973a9a04233d47a17761cd1a65894ba084904fc09288d13c4a18c78669ae"
+    },
+    "venv": "/tmp/fdisbull-wheel-venv",
+    "python": "3.13.13",
+    "pytest": "9.2.0",
+    "fdisbull_import": "/tmp/fdisbull-wheel-venv/lib/python3.13/site-packages/fdisbull/__init__.py",
+    "harness": "copied tests/test_dos_fallback_rehearsal_native.py and tests/support/ to /tmp/fdisbull-installed-rehearsal; PYTHONPATH pointed only at the copied tests (no src)"
+  },
+  "runtimes": {
+    "qemu": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate",
+      "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c"
+    },
+    "dosbox_x": {
+      "path": "/Users/Shared/fDisBull/current/backend/native-macos-arm64/dosbox-x",
+      "sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e"
+    },
+    "boot_image": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-parity-recovery-20261122/source-raster-native-xw0esfq1/freedos.img",
+      "sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"
+    },
+    "firmware": "/opt/homebrew/share/qemu"
+  },
+  "run": {
+    "gate": "FDISBULL_REQUIRE_DOSBOX_FALLBACK_REHEARSAL=1 FDISBULL_REQUIRE_QEMU_DOS_OS=1",
+    "test": "tests/test_dos_fallback_rehearsal_native.py",
+    "result": "1 passed in 17.59 s",
+    "covers": "one QEMU DOS process checkpoint and one DOSBox-X native state on the same authored COM; each backend refuses the other format; the explicitly selected DOSBox fallback completes the program and exits 37; the retained uncertain-dispatch receipt is readable after the QEMU owner closes."
+  },
+  "decision": "The rehearsal behavior does not depend on the source tree layout: the installed wheel's own package code performs the same bounded rehearsal and the same receipt assertions.",
+  "limits": [
+    "The wheel is 0.33.0 from this branch, not the installed 0.34.1 release; the release still omits the native DOS modules and remains unqualified for the rehearsal.",
+    "The installed-wheel harness is a copied test plus the tests/support helper package; it is not a test of a packaged test suite.",
+    "pytest 9.2.0 and a separate interpreter were used; the 17.59 s runtime is not compared with the 12.03 s source run.",
+    "No system install, upload, default change or campaign qualification."
+  ],
+  "publication": {
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "note": "Committed as its own slice; hub and GitLab fast-forward only."
+  }
+}

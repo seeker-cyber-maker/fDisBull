@@ -51,6 +51,8 @@ class Harness:
         self.vm = SimpleNamespace(lock=threading.RLock(), operation_deadline=None, qmp=None, gdb=None,
             checkpoint_disk=checkpoint_disk, qmp_commands={COMMAND},
             process=SimpleNamespace(poll=lambda: None))
+        from support.qemu_image_fixture import attach_image
+        attach_image(self.vm)
         self._checkpoint_launch = {'checkpoint_tool':'fake-qemu-img'}
         self._process = {'state':'active','machine_closed':False}
         self.guest_profile = {'schema':1,'profile_sha256':'1'*64}
@@ -69,15 +71,16 @@ class Harness:
     def _event(self,name,value): self.events.append((name,deepcopy(value)))
     def close(self): self.closed = True
     def save_state(self,name,*,max_bytes=None):
-        from fdisbull.qemu_dos_checkpoint import FORMAT
+        from fdisbull.qemu_dos_checkpoint import checkpoint_format
         self.calls.append(('save',self.pc))
         if self.fault == 'save': raise TimeoutError('lost save reply')
         payload = json.dumps({'pc':self.pc}).encode()
         if max_bytes is not None and len(payload) > max_bytes: raise ValueError('size limit')
-        return self.project._debug_artifact(self.run_id,name,'state',payload,
-                                            {'format':FORMAT,'host_files_restored':False,
-                                             'source_sha256':self.metadata['source_sha256'],
-                                             'version_sha256':self.metadata['version_sha256']})
+        metadata = dict(format=checkpoint_format(self), host_files_restored=False,
+                        source_sha256=self.metadata['source_sha256'], version_sha256=self.metadata['version_sha256'])
+        if getattr(self, '_dos_workspace_enabled', False):
+            metadata.update(workspace_state_present=True, workspace=deepcopy(self._dos_workspace))
+        return self.project._debug_artifact(self.run_id, name, 'state', payload, metadata)
     def load_state(self,artifact,*,timeout_ms=60000):
         self.calls.append(('load',artifact))
         if self.fault == 'load': raise TimeoutError('lost restore reply')
@@ -135,6 +138,19 @@ def test_unrecorded_mutation_invalidates_live_cursor_but_capture_is_explicit(ses
     assert result['nodes'][-1]['edge']['kind'] == 'capture'
     assert result['nodes'][-1]['parent'] == initial['cursor']
     assert not any(call[0]=='step' for call in session.calls)
+
+
+@pytest.mark.parametrize('operation,args', [
+    ('video_frame_probe', ([[0, 0]],)),
+    ('vga_configuration_observe', ()),
+])
+def test_source_video_observation_preserves_the_live_history_cursor(session, operation, args):
+    initial = session.rewind_start(max_steps=4, max_bytes=65536)
+    session.vm.history_operation_guard(operation, args, {})
+    observed = session.rewind_status()
+    assert observed['valid'] and observed['cursor'] == initial['cursor']
+    session.vm.history_operation_guard('video_frame_stop', (), {})
+    assert not session.rewind_status()['valid']
 
 
 def test_saved_history_can_be_attached_and_restored_in_another_session(project,session):
@@ -544,3 +560,116 @@ def test_capture_count_greater_than_one_refused_without_effect(session):
     assert session.calls == before and not session.closed
     assert len(_artifact_rows(session.project,'rewind-history')) == count
     assert session.rewind_status()['cursor'] == root['cursor']
+
+def _workspace_owner(peer, profile, *, base='a' * 32):
+    # The native peer places the generation on its private FAT disk. Two
+    # launches can have different disk hashes with the same source lineage.
+    peer._dos_workspace_enabled = True
+    peer.guest_profile['profile_sha256'] = profile * 64
+    peer._dos_workspace = dict(base_generation=dict(artifact=base, sha256='b' * 64),
+                               mode='checkpointed')
+    peer._workspace_launch_identity = dict(layout='fixed', source_dospath='TEST.COM',
+                                           runtime={'kernel': 'pinned'})
+
+
+def _workspace_peers(project, session, monkeypatch):
+    from fdisbull import qemu_dos_checkpoint as checkpoint
+
+    def compatibility(owner):
+        return dict(guest_profile={'profile_sha256': 'd' * 64},
+                    workspace=deepcopy(owner._workspace_launch_identity))
+
+    monkeypatch.setattr(checkpoint, '_compatibility', compatibility)
+    _workspace_owner(session, '1')
+    other = Harness(project, 'same-root')
+    _workspace_owner(other, '2')
+    return other
+
+
+def test_full_workspace_history_accepts_sibling_generation_and_requires_explicit_restore(
+        project, session, monkeypatch):
+    other = _workspace_peers(project, session, monkeypatch)
+    saved = session.rewind_start(max_steps=4, max_bytes=65536)
+    attached = other.rewind_start(history=saved['history'])
+    assert not attached['valid'] and attached['cursor'] is None
+    assert not other.calls
+    restored = other.rewind(history=saved['history'], node=saved['cursor'])
+    assert restored['valid'] and restored['cursor'] == saved['cursor']
+    assert len(other.calls) == 1 and other.calls[0][0] == 'load'
+
+
+@pytest.mark.parametrize('change', ['base', 'base-hash', 'mode', 'layout', 'runtime',
+                                    'source-path', 'helper', 'command-tail', 'version'])
+def test_workspace_history_keeps_lineage_runtime_and_program_identity(
+        project, session, monkeypatch, change):
+    other = _workspace_peers(project, session, monkeypatch)
+    saved = session.rewind_start(max_steps=4, max_bytes=65536)
+    if change == 'base':
+        other._dos_workspace['base_generation']['artifact'] = '8' * 32
+    elif change == 'base-hash':
+        other._dos_workspace['base_generation']['sha256'] = 'e' * 64
+    elif change == 'mode':
+        other._dos_workspace['mode'] = 'live'
+    elif change == 'layout':
+        other._workspace_launch_identity['layout'] = 'other layout'
+    elif change == 'runtime':
+        other._workspace_launch_identity['runtime']['kernel'] = 'different'
+    elif change == 'source-path':
+        other._workspace_launch_identity['source_dospath'] = 'OTHER.COM'
+    elif change == 'helper':
+        other._helper = b'different'
+    elif change == 'command-tail':
+        other._tail = b' /different'
+    else:
+        other.metadata['version_sha256'] = 'c' * 64
+    with pytest.raises(ValueError, match='identity|workspace'):
+        other.rewind(history=saved['history'], node=saved['cursor'])
+    assert not other.calls and not other.closed
+
+
+def test_earlier_workspace_history_remains_bound_to_original_disk_hash(
+        project, session, monkeypatch):
+    other = _workspace_peers(project, session, monkeypatch)
+    # Write a manifest using the original identity, as in the prior format.
+    monkeypatch.setattr(session, '_checkpoint_history_identity', session._history_identity)
+    saved = session.rewind_start(max_steps=4, max_bytes=65536)
+    with pytest.raises(ValueError, match='identity'):
+        other.rewind_start(history=saved['history'])
+    assert not other.calls
+    other.guest_profile['profile_sha256'] = session.guest_profile['profile_sha256']
+    attached = other.rewind_start(history=saved['history'])
+    assert not attached['valid'] and not other.calls
+
+@pytest.mark.parametrize('field,value', [
+    ('artifact', ''), ('artifact', False), ('sha256', None), ('sha256', 'a' * 63),
+])
+def test_full_workspace_history_requires_the_complete_base_before_save(
+        project, session, monkeypatch, field, value):
+    peer = _workspace_peers(project, session, monkeypatch)
+    peer._dos_workspace['base_generation'][field] = value
+    with pytest.raises(ValueError, match='workspace history identity'):
+        peer.rewind_start(max_steps=2, max_bytes=65536)
+    assert not peer.calls
+    assert not _artifact_rows(project, 'rewind-history')
+
+
+def test_workspace_rewind_does_not_change_other_history_providers(project, session, monkeypatch):
+    other = _workspace_peers(project, session, monkeypatch)
+    assert session._history_identity() != other._history_identity()
+    assert session._checkpoint_history_identity() == other._checkpoint_history_identity()
+    # Specialized history providers retain their declared identity scheme.
+    other.HISTORY_FORMAT = 'separate-provider'
+    assert other._checkpoint_history_identity() == other._history_identity()
+
+def test_saved_trial_uses_full_workspace_identity_but_an_old_trial_keeps_its_disk(
+        project, session, monkeypatch):
+    from fdisbull.qemu_experiments import QemuExperimentMixin
+
+    other = _workspace_peers(project, session, monkeypatch)
+    current = QemuExperimentMixin._qemu_experiment_identity(session)
+    assert current == QemuExperimentMixin._qemu_experiment_identity(other)
+    assert current['workspace_lineage'] == dict(artifact='a' * 32, sha256='b' * 64, mode='checkpointed')
+    legacy = session._history_identity()
+    assert QemuExperimentMixin._qemu_experiment_identity(other, stored=legacy) != legacy
+    other._dos_workspace['base_generation']['artifact'] = 'c' * 32
+    assert QemuExperimentMixin._qemu_experiment_identity(other, stored=current) != current

@@ -1,5 +1,14 @@
 # DOSBox-X headless debugger
 
+The current candidate also hands a stopped agent session out of the normal
+loop immediately after the agent command pump, before PIC/timer work. This
+corrects the source path that allowed guest milliseconds to advance after an
+ordinary pause reply. Both patch variants retain the existing continue,
+runwatch and frame-step paths. See the [pause correction and qualification
+limits](../../docs/DOS_PAUSE_QUIESCENCE_FIX.md). Both patches retain the
+console and protected-mode shutdown fixes. A clean source replay verified the
+combined patches. Native qualification requires fresh builds.
+
 The current 0.19 development patch also fixes agent continuation from BIOS
 callbacks. Continue resumes through the normal emulator loop, rather than
 executing and discarding one decoder result inside the debugger's `RUN`
@@ -34,9 +43,17 @@ kernel cleanup, with separate resident-program and debugger-shutdown outcomes.
 See [DOS termination verification](../../docs/VERIFICATION-DOS-TERMINATION.md)
 for the tested source, cloud rerun, and compatibility limits. A rebuild is required.
 
+The selected-PSP cold identity candidate is qualified only for the bounded
+authored COM route. Identity metadata is trusted only inside a compatible
+fDisBull project artifact and is not cryptographically authenticated. If a
+parent PSP is selected while a child PSP is current at cold restore, guest-exit
+tracking fails closed on the selected/current PSP mismatch; that route remains
+unsupported. The [candidate evidence](../../docs/evidence/dosbox-cold-psp-candidate-2026-11-25/README.md)
+does not establish arbitrary child-process handling or DOSBox/QEMU parity.
+
 - `recovered-work.patch`: original unfinished archive checkpoint, preserved unchanged.
 - `headless-agent.patch`: complete current patch against the baseline, including recovered cloud changes and local fixes. Apply this patch alone to the clean baseline.
-- `source-manifest.json`: hashes for the complete patch and all 32 resulting source files; see [spectator verification](../../docs/VERIFICATION-SPECTATOR-CLOUD.md) for the earlier bounded build and test evidence.
+- `source-manifest.json`: hashes for the complete patch and all 38 resulting source files; see [spectator verification](../../docs/VERIFICATION-SPECTATOR-CLOUD.md) for the earlier bounded build and test evidence.
 - `evidence/2026-10-23/`: real guest acceptance JSON and screenshots, client/transport test log, and a separate command-line launcher result.
 
 The restored changes include the pipe client/tests, package exports, SDL header placement, launcher diagnostics, and guest acceptance runner. Earlier passing-test statements were independently rechecked locally.

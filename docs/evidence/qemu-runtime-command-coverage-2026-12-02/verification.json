@@ -1,0 +1,39 @@
+{
+  "format": "fdisbull-qemu-runtime-command-coverage-evidence-1",
+  "date": "2026-12-02",
+  "status": "static command-name inventory: candidate 54434b72 adds exactly x-fdisbull-invalidate-video-frame over the pin d31111a8",
+  "source": {
+    "worktree": "/Volumes/GitHub/GitHub/fDisBull-worktrees/qemu-atomic-batch-publication-20261124",
+    "head_at_run": "62570696",
+    "method": "collect x-fdisbull-* literals from src/fdisbull/*.py plus the PREFIX tuples in qemu_instrumented_checkpoint.py; intersect with strings(1) of each binary"
+  },
+  "runtimes": {
+    "pin": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-rights-20261125-candidate",
+      "sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+      "host_literals_present": 91
+    },
+    "candidate": {
+      "path": "/Volumes/GitHub/GitHub/fDisBull-private/qemu-segment-limit-20261124-fix-build/qemu-system-x86_64",
+      "sha256": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+      "host_literals_present": 92
+    }
+  },
+  "host_literals": 93,
+  "differences": {
+    "missing_on_pin": ["x-fdisbull-instrumented-", "x-fdisbull-invalidate-video-frame"],
+    "missing_on_candidate": ["x-fdisbull-instrumented-"],
+    "explanation": "x-fdisbull-instrumented- is the concatenation prefix, not a command; both binaries expose the five instrumented commands. The only real command difference is x-fdisbull-invalidate-video-frame, present only on the candidate."
+  },
+  "corroboration": "The candidate passes tests/test_qemu_video_frame_native.py (8/8, 17.67 s) while the pin fails the restore-video test with the declared missing-command error; see docs/evidence/qemu-restore-video-candidate-2026-12-02.",
+  "decision": "Adopting candidate 54434b72 would extend the QMP surface by exactly one command (the source-video invalidation), not by a set of unreviewed additions; the pin otherwise covers the same host literals.",
+  "limits": [
+    "Binary string presence is a static inventory signal, not proof of schema or runtime registration; the candidate's video test is the functional corroboration.",
+    "The host-literal set is derived from the current source tree; dynamically composed command names outside the PREFIX tuples would not appear.",
+    "No runtime was executed for this inventory and no pin, code or default changed."
+  ],
+  "publication": {
+    "branch": "codex/qemu-atomic-batch-20261124",
+    "note": "Committed as its own slice; hub and GitLab fast-forward only."
+  }
+}

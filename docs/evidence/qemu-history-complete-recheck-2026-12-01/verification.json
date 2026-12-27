@@ -1,0 +1,45 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-01",
+  "source_commit": "166b6881",
+  "test": {
+    "path": "tests/test_qemu_dos_history_native.py",
+    "collected": 5,
+    "result": "passed",
+    "passed": 5,
+    "failed": 0,
+    "duration_seconds": 105.49,
+    "admission": "FDISBULL_REQUIRE_QEMU_LAYERS=1; native layers executable passed as FDISBULL_QEMU_LAYERS"
+  },
+  "routes": [
+    "test_native_irq_checkpoint_history_rewinds_branches_and_cold_restores",
+    "test_native_history_default_single_step_and_rewind_routes[python]",
+    "test_native_history_default_single_step_and_rewind_routes[json]",
+    "test_native_history_default_single_step_and_rewind_routes[script]",
+    "test_native_history_input_refusals_preserve_owned_guest_and_history"
+  ],
+  "pinned_inputs": {
+    "qemu_executable": "<pinned-build>/qemu-system-x86_64",
+    "qemu_runtime_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "dos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "mcopy_sha256": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+    "nasm_sha256": "5d22db7ed80aee4eb0e1cb5ff8a87e40294012f6ddf943601556922d5128b725",
+    "qemu_img_sha256": "f04beba959b1576c2955924a4f7a5189292537a172301e05df61da8af994e3f2",
+    "qemu_firmware_manifest": {
+      "files": 8,
+      "sha256": "e4de00a7e22c9865f5b4e1b8665ee2e5c2b1d777904b063201389b78fbacd5f9",
+      "method": "sorted relative path + NUL + per-file SHA-256 + newline, hashed"
+    }
+  },
+  "observations": {
+    "branch_and_cold_restore": "the branch-expansion test passed, including cold restore into a child process that reported the restored state",
+    "default_routes": "Python method, JSON debug-rewind and the saved fdisbull-script-1 route passed together",
+    "input_refusals": "the mismatch/refusal test passed, preserving the owned guest and prior history",
+    "duration_note": "the cold-restore test dominates the 105 s; the three default routes alone were 6.87 s on 702f5dd5"
+  },
+  "limits": [
+    "One authored memory-rules guest; no vendor or DOSBox-X comparison in this run.",
+    "No campaign promotion, merge, default switch, full/delta retention or comparative trials.",
+    "Earlier environment pointed FDISBULL_QEMU_LAYERS at a missing layers path; the executable was resolved by matching the recorded runtime SHA-256 instead."
+  ]
+}

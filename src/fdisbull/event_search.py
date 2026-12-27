@@ -366,6 +366,124 @@ def _operation_receipt(project, run, operation, artifact, expected):
     return matches[0]
 
 
+def _le_owned_restore(project, row, metadata, original_process, *, epoch=None):
+    """Explain only the owned restore's recorded lifecycle fields.
+
+    This is historical manifest/receipt validation, not native checkpoint
+    admission. The LE capture independently retains its complete source proof.
+    In particular, cold queries do not reopen a potentially 128 MiB VM image.
+    """
+    marker = metadata.get('owned_machine_restore')
+    if marker is None:
+        return metadata, None
+    from .qemu_owned_checkpoint import FORMAT, KIND, MAX_STATE
+    if (type(marker) is not dict or set(marker) !=
+            {'artifact', 'sha256', 'origin_run', 'source_binding_restored', 'runtime_origin'}
+            or marker['source_binding_restored'] is not False
+            or type(marker['runtime_origin']) is not dict or not 1 <= len(marker['runtime_origin']) <= 32):
+        raise ValueError('LE owned restore lifecycle marker is malformed')
+    _identifier(marker['artifact']); _digest(marker['sha256']); _identifier(marker['origin_run'])
+    for item in marker['runtime_origin'].values():
+        if type(item) is not dict:
+            raise ValueError('LE owned restore runtime origin is malformed')
+        _digest(item.get('sha256'))
+    state = project.db.execute('''SELECT a.id,a.run,a.kind,a.sha256,a.metadata,
+        fdb_length(a.data) AS size,r.version FROM debug_artifacts a
+        JOIN debug_runs r ON r.id=a.run WHERE a.id=?''', (marker['artifact'],)).fetchone()
+    if (state is None or state['kind'] != KIND or state['version'] != row['version']
+            or state['run'] != marker['origin_run'] or state['sha256'] != marker['sha256']
+            or type(state['size']) is not int or not 0 < state['size'] <= MAX_STATE):
+        raise ValueError('LE owned restore differs from its retained machine-state artifact')
+    manifest = _document(state['metadata'])
+    expected = dict(format=FORMAT, origin_run=state['run'], source_binding_restored=False,
+        host_files_restored=False, source_sha256=metadata['source_sha256'],
+        version_sha256=row['version_sha256'])
+    if any(type(manifest.get(k)) is not type(v) or manifest.get(k) != v for k, v in expected.items()):
+        raise ValueError('LE owned restore manifest identity differs')
+    created = _capture_sequence(project, state)
+    rows = project.db.execute('''SELECT sequence,fdb_length(evidence) AS size FROM debug_events
+        WHERE run=? AND operation='load-machine-state' ORDER BY sequence LIMIT ?''',
+        (row['run'], MAX_CAPTURE_RECEIPTS + 1)).fetchall()
+    if (len(rows) > MAX_CAPTURE_RECEIPTS
+            or any(type(r['size']) is not int or not 0 < r['size'] <= MAX_BYTES for r in rows)
+            or sum(r['size'] for r in rows) > MAX_BYTES):
+        raise ValueError('LE owned restore receipts exceed their bounded evidence budget')
+    matches = []
+    for item in rows:
+        receipt = _document(project.db.execute('SELECT evidence FROM debug_events WHERE sequence=?',
+                                               (item['sequence'],)).fetchone()[0])
+        if receipt.get('artifact') != marker['artifact']:
+            continue
+        if epoch is not None and receipt.get('capture_epoch') != epoch:
+            continue
+        if (receipt.get('sha256') != marker['sha256'] or receipt.get('origin_run') != marker['origin_run']
+                or receipt.get('machine_state_restored') is not True
+                or receipt.get('source_binding_restored') is not False
+                or receipt.get('host_files_restored') is not False
+                or type(receipt.get('checkpoint_epoch')) is not int or receipt['checkpoint_epoch'] < 1
+                or type(receipt.get('capture_epoch')) is not str or not 1 <= len(receipt['capture_epoch']) <= 128
+                or type(receipt.get('process')) is not dict
+                or receipt['process'].get('capture_epoch') != receipt['capture_epoch']
+                or receipt['process'].get('state') != 'active' or receipt['process'].get('machine_closed')
+                or item['sequence'] <= created):
+            raise ValueError('LE owned restore success receipt differs')
+        matches.append((item['sequence'], receipt))
+    if not matches or epoch is not None and len(matches) != 1:
+        raise ValueError('LE owned restore requires its epoch-specific successful load receipt')
+    sequence, receipt = matches[-1]
+    normalized = deepcopy(metadata)
+    del normalized['owned_machine_restore']
+    for process in (normalized['process'], receipt['process']):
+        mapping = process.get('source_mapping')
+        if type(mapping) is not dict or mapping.get('current_bytes') != 'not source-qualified':
+            raise ValueError('LE owned restore current-byte lifecycle differs')
+        mapping['current_bytes'] = original_process['source_mapping'].get('current_bytes')
+    return normalized, (sequence, receipt['process'], receipt)
+
+
+def _le_restored_clock(captured, current, restored):
+    """Qualify one captured native admission by its epoch-specific load event."""
+    configuration = captured.get('machine_configuration', {})
+    if configuration.get('clock_profile', {}).get('profile') != 'virtual':
+        return None
+    from types import SimpleNamespace
+    from .dosbox_rpc import DebuggerError
+    from .execution_clock import MAX_COUNTER, MAX_NS, validate_clock_admission
+    from .qemu_clock import _native_clock
+    from .qemu_instrumented_checkpoint import RESTORE_RECEIPT_FORMATS
+    proof = restored[2].get('instrumentation')
+    if (type(proof) is not dict or type(proof.get('format')) is not str
+            or proof['format'] not in RESTORE_RECEIPT_FORMATS
+            or proof.get('host_clock_sync_restored') is not False
+            or type(proof.get('windows')) is not dict):
+        raise ValueError('LE restored source clock lacks its instrumentation receipt')
+    for field, minimum, maximum in (('source_epoch', 1, MAX_COUNTER),
+            ('native_epoch', 1, MAX_COUNTER), ('virtual_ns', 0, MAX_NS)):
+        _integer(proof.get(field), 'LE restored clock '+field, minimum, maximum)
+    admission = configuration.get('native_clock_admission')
+    if (type(admission) is not dict or proof['source_epoch'] == proof['native_epoch']
+            or admission.get('epoch') != proof['native_epoch']
+            or admission.get('virtual-ns') != proof['virtual_ns']
+            or admission.get('budget-state') in ('armed', 'fired', 'invalidated')):
+        raise ValueError('LE restored source clock differs from its load receipt')
+    validate_clock_admission(captured, backend='qemu-dos', native_epoch=proof['native_epoch'])
+    try:
+        # Reuse the native receipt grammar with an inert owner; no I/O or
+        # live monotone frontier is available or manufactured during a query.
+        _native_clock(SimpleNamespace(close=lambda: None), deepcopy(admission))
+    except DebuggerError as error:
+        raise ValueError('LE restored source clock admission is malformed') from error
+    original = current.get('machine_configuration', {}).get('native_clock_admission')
+    dynamic = {'epoch', 'virtual-ns', 'status', 'running', 'pending-stop', 'budget-state',
+        'budget-token', 'budget-start-ns', 'budget-deadline-ns', 'budget-fired-ns', 'budget-stopped-ns'}
+    if (type(original) is not dict
+            or _json({k:v for k,v in admission.items() if k not in dynamic})
+                != _json({k:v for k,v in original.items() if k not in dynamic})):
+        raise ValueError('LE restored source clock changed native capabilities')
+    configuration['native_clock_admission'] = deepcopy(original)
+    return dict(native_epoch=proof['native_epoch'], virtual_ns=proof['virtual_ns'])
+
+
 def _le_launch_binding(project, row, document, metadata):
     """Reconstruct the immutable launch while permitting a fresh restore epoch."""
     from .qemu_trace_identity import load_trace_binding
@@ -373,8 +491,6 @@ def _le_launch_binding(project, row, document, metadata):
              'protected_source_binding_material', 'checkpoint_restore'}
     captured_metadata = {key: value for key, value in document['mapping'].items() if key not in extra}
     current_metadata = {key: value for key, value in metadata.items() if key not in extra}
-    captured = load_trace_binding(project, row['version'], captured_metadata)
-    current = load_trace_binding(project, row['version'], current_metadata)
     process = captured_metadata['process']
     if process.get('state') != 'active' or process.get('machine_closed'):
         raise ValueError('LE trace must capture an active owned DOS process')
@@ -392,10 +508,28 @@ def _le_launch_binding(project, row, document, metadata):
             or original_process.get('source_mapping', {}).get('status') != 'initial-load-verified'
             or original_process['source_mapping'].get('live') is not True):
         raise ValueError('LE trace original process entry is not verified')
+    captured_metadata, captured_restore = _le_owned_restore(project, row, captured_metadata,
+        original_process, epoch=process['capture_epoch'])
+    current_metadata, current_restore = _le_owned_restore(project, row, current_metadata, original_process)
+    restored_clock = (_le_restored_clock(captured_metadata, current_metadata, captured_restore)
+                      if captured_restore is not None else None)
+    captured = load_trace_binding(project, row['version'], captured_metadata)
+    current = load_trace_binding(project, row['version'], current_metadata)
     original = load_trace_binding(project, row['version'], dict(current_metadata, process=original_process))
     if not (_json(original['identity']) == _json(current['identity']) == _json(captured['identity'])):
         raise ValueError('LE trace differs from its immutable DOS launch identity')
-    return entry['sequence']
+    trace_sequence = _capture_sequence(project, row)
+    if captured_restore is not None and not entry['sequence'] < captured_restore[0] < trace_sequence:
+        raise ValueError('LE owned restore does not precede its source capture')
+    if current_restore is not None and (captured_restore is None or current_restore[0] != captured_restore[0]):
+        if current_restore[0] <= trace_sequence:
+            raise ValueError('LE current owned restore does not follow the historical capture')
+    for restored in (captured_restore, current_restore):
+        if restored is not None:
+            proof = load_trace_binding(project, row['version'], dict(current_metadata, process=restored[1]))
+            if _json(proof['identity']) != _json(original['identity']):
+                raise ValueError('LE owned restore changed immutable process launch facts')
+    return entry['sequence'], restored_clock
 
 
 def _le_native_binding(project, row, document, metadata):
@@ -412,7 +546,7 @@ def _le_native_binding(project, row, document, metadata):
             or mapping.get('process', {}).get('capture_epoch') != recipe.get('capture_epoch')):
         raise ValueError('LE capture differs from its bound process epoch')
     _native_step_policy(capture.get('step_policy'))
-    entry_sequence = _le_launch_binding(project, row, document, metadata)
+    entry_sequence, restored_clock = _le_launch_binding(project, row, document, metadata)
     reference = mapping.get('protected_source_binding_artifact')
     if type(reference) is not dict:
         raise ValueError('LE capture lacks its owned source-binding artifact')
@@ -468,7 +602,8 @@ def _le_native_binding(project, row, document, metadata):
     if (len(gdt) != admission['gdt']['limit'] + 1
             or hashlib.sha256(gdt).hexdigest() != admission['gdt']['sha256']):
         raise ValueError('LE trace GDT differs from its initial admission')
-    return dict(image=image, recipe=recipe, gdt=gdt, ram_end=min(configuration['memory_mib'] << 20, 0xc0000000))
+    return dict(image=image, recipe=recipe, gdt=gdt, ram_end=min(configuration['memory_mib'] << 20, 0xc0000000),
+                restored_clock=restored_clock)
 
 
 def _le_native_events(document, compiled, binding):
@@ -642,12 +777,18 @@ def _trace(project, identifier, *, regions=None):
     if clock is not None:
         from .execution_clock import validate_clock_admission
 
-        validate_clock_admission(metadata, backend=expected['backend'], native_epoch=clock['native_epoch'])
-        fields = ('cpus', 'clock_profile', 'native_clock_admission')
+        restored_clock = le_binding.get('restored_clock') if le_binding is not None else None
+        admitted = mapping if restored_clock is not None else metadata
+        validate_clock_admission(admitted, backend=expected['backend'], native_epoch=clock['native_epoch'])
+        fields = ('cpus', 'clock_profile') if restored_clock is not None else (
+            'cpus', 'clock_profile', 'native_clock_admission')
         captured = mapping['machine_configuration']
         owned = metadata['machine_configuration']
         if _json({key: captured[key] for key in fields}) != _json({key: owned[key] for key in fields}):
             raise ValueError('Trace clock admission differs from its owning run')
+        if restored_clock is not None and (clock['native_epoch'] != restored_clock['native_epoch']
+                or clock['virtual_ns'] < restored_clock['virtual_ns']):
+            raise ValueError('LE source clock precedes its verified machine restore')
     if native_binding is not None:
         _native_events(document, compiled, native_binding)
     if le_binding is not None:

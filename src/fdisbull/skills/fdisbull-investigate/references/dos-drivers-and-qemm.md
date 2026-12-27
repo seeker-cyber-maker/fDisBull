@@ -91,6 +91,8 @@ not boot DOS `CONFIG.SYS` and cannot be made QEMM-enabled with this option.
 ```sh
 fdisbull qemm-config --config-file /private/CONFIG.SYS
 fdisbull qemm-profile /private/boot.img
+fdisbull qemm-profile /private/edr.img --config-name DCONFIG.SYS
+fdisbull desqview-profile /private/dv.img --qemm --qemm-config-name DCONFIG.SYS --startup '\DAUTO.BAT'
 ```
 
 `qemm-config` returns a text preview and hash. It does not write the source file
@@ -106,6 +108,13 @@ Launch rechecks the identity, makes a private image copy and uses a temporary
 QEMU disk snapshot. The profile selects one 486 CPU and 32 MiB RAM, with no
 network. QEMU 9.1 or later is required by the underlying machine backend.
 Configuration evidence starts with `memory_manager.observed = unknown`.
+
+Choose `qemm-edr` as the guest profile for an EDR-DOS installation using
+`DCONFIG.SYS`. The `qemm` selection reads `CONFIG.SYS` only. These selections
+are explicit even if the disk has both members. After a raw checkpoint load,
+collect a new QPI observation. The previous report remains historical evidence
+for its original run and checkpoint epoch. Reading a restored report cannot
+by itself establish that the guest called QPI again.
 
 Import the disk as an explicit raw project solely for machine/source identity:
 
@@ -145,6 +154,39 @@ identifies the selected physical page for the current run and VM epoch;
 `data_hex` is checked against QEMU's virtual read. A guest remap can select
 another layer without changing the first page's bytes. The command is read-only
 and does not control the guest mapping or infer the owning task or allocation.
+
+## FreeDOS with JemmEx
+
+For a COM or MZ project, select the `qemu-dos` backend.
+Build a separate private floppy from the original FreeDOS Floppy Edition
+image and `BIN/JEMMEX.EXE`. Set the three input paths and a new directory
+in private storage. The helper copies the image and verifies the result.
+
+```python
+import os
+from fdisbull.jemmex_runtime import build_jemmex_image
+
+profile = build_jemmex_image(
+    os.environ["FDISBULL_QEMU_DOS_BOOT_IMAGE"],
+    os.environ["FDISBULL_JEMMEX_EXE"],
+    os.environ["PRIVATE_JEMMEX_OUTPUT"],
+    mcopy=os.environ["FDISBULL_QEMU_DOS_MCOPY"],
+)
+print(profile["boot_image"]["path"], profile["profile_sha256"])
+```
+
+Use `system.img` in the new directory as `dos_boot_image`. Supply the
+returned dictionary as `guest_profile` to bind the original inputs on
+reopening. The CLI accepts `--guest-profile jemmex-freedos` and rebuilds
+the profile from the selected image. Check the digest against your receipt.
+The selected `FDCONFIG.SYS` loads JemmEx with `NORAM` and uses `FDAUTO.BAT`.
+This recipe retains the existing DOSBox and plain FreeDOS defaults.
+
+The driver label records configuration. Require a stopped `v86_context`
+and fresh program results for runtime evidence. The V86 launch checks
+the initial load. It gives no active source mapping and no QPI authority.
+Use owned machine recovery, then fetch a new capture epoch. Keep both the
+private floppy and its original inputs unchanged while using a checkpoint.
 
 ## Record QEMM's own observations
 

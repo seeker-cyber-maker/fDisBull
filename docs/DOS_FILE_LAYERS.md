@@ -127,6 +127,178 @@ JSON counterparts are `debug-workspace-status`, `debug-workspace-files`,
 JSON. Workspace snapshots and exports can contain private file bytes and belong
 in the private external store, not a source or review upload.
 
+## Inspect stopped file positions
+
+A sealed generation describes a disk. A running program can have a
+different view in its open files and buffers. At a verified stop on the
+qualified FreeDOS image, ask for the launched child process's file
+positions alongside the sealed generation.
+
+```python
+status = debug.workspace_status(include_guest_files=True)
+files = status["guest_files"]
+assert files["capture_epoch"] == debug.dos_process_info()["capture_epoch"]
+for cursor in files["cursors"]:
+    print(cursor["handles"], cursor["dos_name"], cursor["position"])
+```
+
+On a server use `debug-workspace-status` with the current `run` and
+`include_guest_files` set to JSON `true`. Omitting the option leaves the
+ordinary workspace reply unchanged. The optional read takes two matching
+observations of the stopped DOS tables and rechecks the process and CPU.
+It does not run the guest, create a checkpoint, flush buffers or export
+anything. Reobserve after any execution or restore.
+
+* Each row groups one system file table entry. A duplicated handle shares
+  its position. Two entries named `SLOT.DAT` can have different positions,
+  and can refer to files in different directories. The name is a DOS
+  basename. The path stays unknown. An entry index can be reused after close.
+* The rows omit devices and other processes. `system_open_file_entries`
+  and `system_dirty_buffers` are system totals. Even zero for both leaves
+  `flush_boundary`, sharing and locking unknown. Use an independent guest
+  close and flush witness before any output capture.
+* The optional read needs the qualified checkpointed FreeDOS 1.4 image
+  and an active, stopped, real-mode child. It refuses partial CPU undo,
+  active layers, task views and outstanding input or clock operations.
+  Sealed file reads remain available independently.
+
+## Reopen a full process history on another saved generation
+
+Each full DOS process checkpoint owns its private filesystem. A later
+launch of the same executable can start on a different saved generation
+of that workspace. That changes the launch disk digest. New rewind
+histories bind the base generation's artifact ID and digest, the pinned
+runtime component, the partition layout and the original DOS path.
+They also check the project version, executable bytes, loader, command
+tail and machine configuration. Another directory import is a separate
+workspace even when the executable is identical.
+
+Keep the history artifact, the selected node and a sealed generation
+from the same workspace. To select a branch after driving the program
+through its own input loop, capture an explicit stopped boundary.
+
+```python
+started = debug.rewind_start(max_steps=4, max_bytes=128 * 1024 * 1024)
+root = started["cursor"]
+
+# Execute the selected game action and verify the stop before capture.
+recorded = debug.rewind_record(advance="capture")
+history = recorded["history"]
+branch = recorded["cursor"]
+generation = debug.workspace_status()["generation"]["artifact"]
+```
+
+An unrecorded action invalidates the live cursor. Explicit capture
+records only the resulting stop. It does not describe intermediate
+operations. To revisit an earlier node from a fresh process, open the
+same project, select `backend="qemu-dos"` and the original FreeDOS
+runtime, checkpoint tool and launch options. Set
+`dos_generation=generation`. The original input directory need not
+be available.
+
+```python
+status = fresh.rewind_status(history=history)
+assert not status["valid"] and status["cursor"] is None
+restored = fresh.rewind(history=history, node=branch)
+assert restored["restore"]["source_binding_restored"]
+assert not restored["host_files_restored"]
+```
+
+Recheck the task, source, current generation and guest file position.
+Load a different branch with its node ID and the updated history
+artifact. Host exports remain in place. A branch cannot roll them back.
+
+The [native test](../tests/test_qemu_workspace_history_native.py) uses an
+authored COM and MZ with `BRANCH.BIN` initially containing `ABCD`.
+The program writes `Q:`, leaves the handle open at byte two and begins a
+directory search. Physical keys select the third byte. The original
+controller records `Q:aD` and `Q:bD`. A new interpreter starts with the
+second generation, restores both sibling checkpoints, then returns to
+the open handle and creates `Q:cD`. The test compares the guest's own
+file readback, sealed generation and continuation of the search. It also
+checks separate workspace refusal before replacing the running machine.
+
+### Resume a file experiment
+
+New full process experiments use the same base check. In the
+[staged-generation control](../tests/test_qemu_workspace_trial_native.py)
+the first guest reads `AB` from `ABCD`. Save the experiment with its
+open handle at position two and stage `WXYZ` for a later launch. The new
+interpreter reads `WXYZ` from that generation. Restoring the experiment
+must return the saved `AB` prefix, the open handle and its original disk.
+`compare_experiment(..., layers=[])` starts both arms at the checkpoint.
+Both must read `CD`, observe the same guest completion marker and agree
+on the selected observations. The final restore returns to the prefix
+and open handle. Only a separate continuation and seal make the guest's
+renamed file visible for inspection. The staged generation stays intact.
+
+An independent workspace containing the same program and visible file
+bytes must fail the lineage check before a restore or comparison runs.
+A matching control is a check on these observations and this workload.
+It does not establish deterministic execution or equal disk contents on
+unobserved paths.
+
+A second experiment in `workspace-history-native` opens `LEFT\SLOT.DAT`
+and `RIGHT\SLOT.DAT`. It duplicates the first handle and stops with both
+copies at byte 2 and the other file at byte 511. A one-byte instruction
+layer changes the selected record from `a` to `b`. Each trial writes
+through the original handle, closes it, reads through the duplicate and
+writes two bytes across a sector boundary on the other file. The guest
+then closes and reopens both files to check their contents. A second
+script rejects the candidate after the writes. Both comparisons must
+recover the pre-trial positions and program state. The ordinary
+continuation must still produce `L>adef` and the `RA!` marker.
+
+Run `workspace-handles-reference` separately on the layers-capable
+DOSBox-X build with NASM. Its disposable folders allow checking the
+output of each arm on disk against the DOS readback. The QEMU test
+uses the matching authored programs on private FAT. Only the QEMU
+case exercises cold experiment restore.
+
+Earlier experiments and histories still require their original launch
+images. CPU deltas, stopped LE capture histories and live host files retain
+separate contracts.
+
+### Reopen a file-aware frame timeline
+
+A new renderer or source-raster timeline on a checkpointed workspace
+records the base generation and runtime profile separately from the
+mutable guest disk. Keep the timeline artifact, point ID and a sealed
+generation from that base. In a fresh process launched with the selected
+`dos_generation`, verify the restored guest before sending more input.
+
+```python
+view = debug.timeline_status(timeline=history)
+assert not view["valid"]
+restored = debug.timeline_rewind(timeline=history, point=point)
+assert restored["valid"] and restored["point"] == point
+image = debug.timeline_image(point=point)
+files = debug.workspace_status(include_guest_files=True)["guest_files"]
+assert files["capture_epoch"] == debug.dos_process_info()["capture_epoch"]
+```
+
+A matching stopped input owner may remain attached after all frame keys
+have been released. The optional file query rechecks that owner and
+leaves it in place. Held keys, pending input and foreign ownership
+prevent a cursor observation. The separate caller-attested output
+operation still requires no frame owner.
+
+Both storage modes restore full process state. Delta reconstruction checks
+the base on each retained ancestor and the reconstructed checkpoint.
+`timeline_pin()` materializes a standalone full state. A later load can
+restore the open guest file even when another sealed child is selected.
+An independent workspace remains separate, including when its program
+and visible disk contents are identical.
+
+The authored `workspace-timeline-native` case starts with `ABCD`. The
+guest writes `Q:`, waits for a BIOS key and draws the selected intensity.
+The first key produces `Q:aD` after a guest close and reread. Restoring
+the original timeline root and entering the second key produces `Q:bD`.
+Loading the pinned first branch recovers the first result without changing
+the second sealed generation. Earlier full and delta timelines keep their
+original launch-image check. Selected CPU undo and stopped LE histories
+use separate identities.
+
 ## Capture a caller-attested output
 
 `workspace_save_output(path, new_destination, closed_and_flushed=True)` combines
@@ -186,8 +358,14 @@ retains the file and precise available effects on the exception. Do not replay
 an uncertain export. This caller-attested route does not itself grant guest-create proof or enable keep policies; the separate opt-in native route below supplies bounded evidence.
 
 Admission rejects symlinks and special entries rather than silently following
-them. Current host capture is bounded to 512 entries, 16 MiB total file bytes,
-and depth 16, subject also to FAT naming and capacity checks. The default D: FAT image is 32 MiB; the composite disk is bounded to 64 MiB. Unresolvable name mappings, unsupported paths, changes detected during
+them. Current host capture is bounded to 512 entries, 24 MiB total file bytes,
+and depth 16, subject also to FAT naming and capacity checks. The same file-byte
+cap applies to sealed generations, cold loading, refresh, writes and resizing;
+oversized capture refuses before VM startup, and oversized mutations refuse
+before publishing file chunks or a generation. The default D: FAT image stays
+32 MiB, leaving room for allocation rounding, directories and guest output;
+the composite disk remains bounded to 64 MiB. Older admitted generations keep
+their identities and geometry. Unresolvable name mappings, unsupported paths, changes detected during
 capture, and invalid generations are refused. Capture uses two stable no-follow
 passes; it is not an atomic host snapshot and cannot exclude undetected ABA
 changes by noncooperating writers. These bounds and the effective view do not imply live observation

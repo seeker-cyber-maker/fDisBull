@@ -1,0 +1,121 @@
+"""One synchronous DOS stepping request under the execution dispatcher's lock."""
+from copy import deepcopy
+
+from .dosbox_rpc import DebuggerError
+from .qemu_session_revision import session_revision
+from .qemu_register_rpc import projected_registers
+from .qemu_step_over import _native_stop
+
+
+def _user_breakpoint(session, native):
+    # A private return trap may share a PC with a public breakpoint. Never pick
+    # one ID from an ambiguous stop, or promote a hook's backing alias.
+    ids = native.get('breakpoints')
+    if type(ids) is not list or len(ids) != 1 or type(ids[0]) is not str:
+        return None
+    identifier = ids[0]
+    if (identifier == getattr(session, '_return_breakpoint', None)
+            or any(hook['breakpoint_id'] == identifier
+                   for hook in getattr(session, '_qemu_hooks', {}).values())
+            or not _native_stop(native, 'breakpoint', ids)):
+        return None
+    alias = session.breakpoints.get(identifier)
+    if (alias and alias.get('owner') == 'user' and alias.get('access') == 'x'
+            and native['registers'].get('linear_pc') == hex(alias['address'])):
+        return identifier
+    return None
+
+
+def stop_reason(session, native):
+    reason = dict(kind=native['outcome'])
+    stop = native['session']['stop_reason']
+    if stop.get('address') is not None:
+        reason['address'] = dict(space='linear', offset=stop['address'])
+    if reason['kind'] == 'breakpoint':
+        identifier = _user_breakpoint(session, native)
+        if identifier is not None:
+            reason['breakpoint_id'] = identifier
+    return reason
+
+
+def _verified_over(result, native):
+    if result['kind'] == 'native-step':
+        return _native_stop(native, 'step', [])
+    control = result.get('control')
+    return (result['kind'] == 'call' and isinstance(control, dict)
+            and control.get('released') is True and control.get('breakpoint_id')
+            and _native_stop(native, 'breakpoint', [control['breakpoint_id']]))
+
+
+def step_rpc(session, params):
+    """Project the first native stop without polling, rerunning or reading a later CPU."""
+    if (type(params) is not dict or set(params) != {'mode'}
+            or type(params['mode']) is not str or params['mode'] not in ('into', 'over')):
+        raise ValueError('execution.step requires only mode=into or mode=over')
+    mode = params['mode']
+    vm = session.vm
+    revision = session_revision(vm)
+    result = session.step(mode=mode)
+    try:
+        if session.vm is not vm or session_revision(vm) is not revision:
+            raise DebuggerError('QEMU step session owner changed')
+        native = result['native_result'] if mode == 'over' else result
+        state = native['session']
+        stop = state['stop_reason']
+        outcome = native['outcome']
+        registers = native['registers']
+        if (type(outcome) is not str or not outcome or result['outcome'] != outcome
+                or type(native['timed_out']) is not bool or result['timed_out'] is not native['timed_out']
+                or state['state'] not in ('stopped', 'closed', 'exited')
+                or not isinstance(stop, dict) or not stop.get('kind')
+                or registers is not None and not isinstance(registers, dict)):
+            raise DebuggerError('QEMU step lacks a consistent native observation')
+        if outcome == 'step' and (not _native_stop(native, 'step', [])
+                                  or not registers.get('registers')):
+            raise DebuggerError('QEMU step lacks a classified native step stop')
+        # Hooks, scheduler stops and guest returns can supersede a lower-level
+        # trap. Keep its original reason and all alias IDs in native_result.
+        reason = stop_reason(session, native)
+        guest_exit = outcome in ('guest_exit', 'guest_tsr')
+        if guest_exit:
+            process = native['process']
+            termination = stop.get('guest_exit')
+            resident = outcome == 'guest_tsr'
+            if (stop.get('kind') != outcome or not isinstance(termination, dict)
+                    or termination.get('resident') is not resident
+                    or process['state'] != ('resident' if resident else 'exited')
+                    or process['termination'] != termination
+                    or process['capture_epoch'] != session._runtime_epoch):
+                raise DebuggerError('QEMU step lacks DOS return evidence')
+            # The helper's current PC and registers belong to the parent.
+            reason = dict(kind=outcome, guest_exit=deepcopy(stop['guest_exit']))
+            registers = None
+        identity = revision.snapshot()
+        response = dict(context='machine', mode=mode, state='exited' if guest_exit else state['state'], **identity,
+                        outcome=outcome, timed_out=native['timed_out'], stop_reason=reason,
+                        registers=None if registers is None else dict(deepcopy(registers), **identity),
+                        native_result=result)
+        if registers is not None:
+            # A step has already executed. Never retry or fetch a later CPU
+            # merely to fill an unavailable legacy register projection.
+            try:
+                projection = projected_registers(registers, session=session)
+            except DebuggerError:
+                response['register_projection'] = 'native-only'
+            else:
+                projection.pop('native_result')
+                response['registers'].update(projection)
+                response['register_projection'] = 'real16'
+        if mode == 'over':
+            complete = result['step_over_completed']
+            if type(complete) is not bool or complete and not _verified_over(result, native):
+                raise DebuggerError('QEMU step-over has inconsistent completion evidence')
+            response['step_over_completed'] = complete
+        return response
+    except (KeyError, TypeError, AttributeError) as cause:
+        error = DebuggerError('QEMU step returned incomplete native evidence')
+        error.result = result
+        raise error from cause
+    except DebuggerError as error:
+        error.result = result
+        raise

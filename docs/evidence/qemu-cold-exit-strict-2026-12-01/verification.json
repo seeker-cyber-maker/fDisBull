@@ -1,0 +1,74 @@
+{
+  "format": "fdisbull-dosbox-cold-exit-strict-evidence-1",
+  "date": "2026-12-01",
+  "status": "reproduced limitation",
+  "test_source_hashes": {
+    "tests/test_paired_com_checkpoint_input_native.py": "5fad51c62b8db8e3de6cd60447140ded06e1f05e846c21068f98b77c9a080dc0",
+    "tests/test_dos_guest_exit.py": "8575ff6f6faf627e9fda5a1f895a0d110bf099c7d4dda2511c735372feeaa5f4"
+  },
+  "runtime_inputs": {
+    "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "dosbox_x_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "freedos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"
+  },
+  "attempts": [
+    {
+      "gate": "paired authored COM checkpoint input, strict DOSBox-X cold exit",
+      "result": {
+        "passed": 0,
+        "failed": 1,
+        "duration_seconds": 15.27
+      },
+      "observed": {
+        "failed_backend": "dosbox",
+        "stage": "fresh owner after restore",
+        "child_outcome": "timeout",
+        "host_elapsed_ms": 5253.79,
+        "guest_elapsed_ms": 319,
+        "pic_guest_ticks": 428,
+        "stop_reason": "pause",
+        "cs_ip": "F000:CA64",
+        "expected": "guest_exit with requested_exit_code 37"
+      }
+    },
+    {
+      "gate": "test_cold_session_restore_uses_only_saved_process_identity",
+      "result": {
+        "passed": 0,
+        "failed": 1,
+        "duration_seconds": 1.31
+      },
+      "observed": {
+        "assertion": "saved dos_process_identity is None",
+        "bridge": "dosbox-layers df2080bc"
+      }
+    },
+    {
+      "gate": "paired authored COM checkpoint input, default non-strict",
+      "result": {
+        "passed": 1,
+        "failed": 0,
+        "duration_seconds": 12.35
+      },
+      "note": "Regression check after adding the strict-mode capability preflight."
+    },
+    {
+      "gate": "paired authored COM checkpoint input, strict after preflight",
+      "result": {
+        "passed": 0,
+        "failed": 1,
+        "duration_seconds": 1.01
+      },
+      "observed": {
+        "assertion": "The strict DOSBox-X cold-exit gate requires the bridge to issue dos_process_identity from state.save; the selected bridge build issued none"
+      }
+    }
+  ],
+  "localization": "The pinned DOSBox-X layers bridge does not issue dos_process_identity from state.save. Host restore deliberately refuses to adopt the current PSP when that identity is absent, so a fresh owner cannot arm selected-process exit tracking. The authored guest does execute INT 21h/4Ch and returns to DOS, but the run ends in a BIOS pause timeout rather than guest_exit.",
+  "decision": "Keep the strict DOSBox-X cold guest-exit gate unqualified and opt-in. The default non-strict paired gate remains qualified. Closing this requires a bridge build that issues the saved selected-PSP identity; no host-side workaround is adopted because adopting a restored current PSP could report a foreign process exit.",
+  "qualification_limits": [
+    "Authored 66-byte COM only; no general DOS process-exit parity.",
+    "The bridge identity capability is absent, not inferred from a timeout alone on this build.",
+    "No native bridge rebuild, default-backend switch, CI run, merge, or release."
+  ]
+}

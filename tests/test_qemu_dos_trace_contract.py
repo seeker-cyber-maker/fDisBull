@@ -235,7 +235,8 @@ def test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process(
 
         def dispatch(command, deadline):
             send(command, deadline)
-            if command == 's':
+            # GDB execute encodes the step before dispatching it to _send.
+            if command == b's':
                 attempts.append(command)
                 lost[0] = True
 
@@ -249,8 +250,9 @@ def test_native_lost_step_reply_is_not_replayed_and_invalidates_live_process(
         monkeypatch.setattr(remote, '_packet', receive)
         result = debug.trace_until(AX_TWO, max_steps=4, timeout_ms=3000)
         assert result['outcome'] == 'error' and result['error']['type'] == 'OSError'
+        assert result['error']['message'] == 'authored loss of a dispatched step reply'
         assert result['attempted_steps'] == 1 and result['steps'] == 0
-        assert attempts == ['s']
+        assert attempts == [b's']
         assert not result['matched'] and not result['complete'] and not result['exact_stop']
         assert result['current_stop'] is None, 'The pre-step snapshot is not a verified current stop after reply loss'
         assert remote.socket is None and debug.vm.process.poll() is not None

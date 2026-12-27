@@ -1,0 +1,58 @@
+{
+  "format": "fdisbull-qemu-fallback-uncertain-input-receipt-evidence-1",
+  "date": "2026-12-02",
+  "status": "fixed: retained delivery_unknown receipt is readable after quarantine; execution and mutation stay refused",
+  "review_item": "MR !136 review note 4378792977 (2026-12-02T17:14:53Z): the opt-in fallback rehearsal failed at its qemu.input_state() readback after the deliberately lost input acknowledgement. The host had already quarantined and closed the machine; _machine_operation_guard refused every non-allowlisted operation, including the host-only retained input receipt.",
+  "change": {
+    "src/fdisbull/qemu_machine.py": {
+      "sha256": "4f594b04a65b907304554cb15a184102485c4627fc4170c626f11d927a5a51d8",
+      "detail": "_machine_operation_guard allowlists input_state alongside close, dos_process_info, tracking_status, dos_source_binding and dos_source_unbind. input_state copies retained host queue, lease and dispatch receipts through _input_storage/deepcopy; it issues no QMP, device or guest operation. The comment records that execution and mutation remain quarantined."
+    },
+    "tests/test_dos_fallback_rehearsal_native.py": {
+      "sha256": "23709e06554c8f38099e677471e75e713d21d8bd07d81fe4eb76a2d6b04ffe9d",
+      "detail": "Unchanged: the existing acceptance assertions now reach the retained receipt."
+    },
+    "src/fdisbull/qemu_input.py": {
+      "sha256": "fbbac496a0c6c12a3912717e890dcdbec2a648ec5f57fbd2d478c96a0007585b",
+      "detail": "Unchanged: delivery_unknown is recorded and persisted before the VM closes."
+    }
+  },
+  "runtime_inputs": {
+    "qemu_sha256": "d31111a8e5e501a19c859278774c9abac1f55223a0da1ee9b221d15446bf7a1c",
+    "dosbox_x_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "freedos_boot_image_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+    "mcopy": "/opt/homebrew/bin/mcopy",
+    "firmware": "/Users/Shared/fDisBull/releases/0.33.0-bdd096f/backend/native-macos-arm64/share/qemu",
+    "qemu_img": "/opt/homebrew/Cellar/qemu/11.1.3/bin/qemu-img"
+  },
+  "test_runs": [
+    {
+      "gate": "FDISBULL_REQUIRE_DOSBOX_FALLBACK_REHEARSAL=1 FDISBULL_REQUIRE_QEMU_DOS_OS=1 python3 -m pytest -q tests/test_dos_fallback_rehearsal_native.py -s",
+      "passed": 1,
+      "failed": 0,
+      "duration_seconds": 12.03,
+      "observed": {
+        "dosbox_state": {"format": "dosbox-x-native", "sha256": "762590801395a607a54d584d1e20b417c212c50972539d1d93389a3c0580446c"},
+        "qemu_state": {"format": "fdisbull-qemu-dos-process-qcow2-v2", "sha256": "fe0cebf0a2e8e554902c797b4afa033574e6f356b17719d50accd0f27a21f150"},
+        "qemu_refusal": {"owner_stayed": true},
+        "cancelled_before_dispatch": {"state": "cancelled", "dispatch_ns": null, "requires_resolution": true, "resolved_edges": 1},
+        "lost_acknowledgement": {"delivery": "delivery_unknown", "sends": 1, "owner_returncode": 0},
+        "dosbox_fallback": {"exit_code": 37},
+        "source_sha256": "c804e4c42917a142c116ac7ec0d0ca2447a9a286e28e3d7bb0dbba1223332be4"
+      }
+    },
+    {
+      "gate": "host regression selection",
+      "selection": ["tests/test_qemu_input.py", "tests/test_qemu_input_checkpoint_guard.py", "tests/test_qemu_input_schedule.py", "tests/test_qemu_machine.py", "tests/test_qemu_machine_ownership.py", "tests/test_qemu_wait.py", "tests/test_runtime_tracking_le_integration.py", "tests/test_late_tracking_stop.py", "tests/test_runtime_machine_boundaries.py"],
+      "passed": 220,
+      "failed": 0,
+      "duration_seconds": 21.11
+    }
+  ],
+  "decision": "Keep execution, input mutation, checkpoint, breakpoint and control operations quarantined after the uncertain dispatch. Expose only the retained host-side input receipt, which is the durable record of what the host sent and what it could not acknowledge. The rehearsal itself proves one input-send-event, no replay, no automatic DOSBox fallback, a closed QEMU owner, no new debug_runs and a receipt that does not claim guest consumption.",
+  "qualification_limits": [
+    "One authored COM workload; the two engines still use separate state formats and explicit refusal.",
+    "The retained receipt is host evidence only; it does not establish guest consumption, elapsed guest time or device acceptance.",
+    "No CI, merge, release, default change or campaign qualification."
+  ]
+}

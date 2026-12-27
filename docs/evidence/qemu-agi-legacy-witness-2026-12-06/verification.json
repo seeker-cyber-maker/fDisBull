@@ -1,0 +1,47 @@
+{
+  "format": "fdisbull-sanitized-verification-1",
+  "date": "2026-12-06",
+  "status": "pass",
+  "scope": "Close the last legacy selector: build the pre-checkpoint AGI native candidate from the pinned overlay and run the AGI witness; also run the full AGI checkpoint file with all four selectors",
+  "base_head": "2ad9e9b5",
+  "provenance": {
+    "qemu_archive": {"sha256": "4a59b74dac7ead8b162a7c4595dcbbeebe989b90c89cfe6bb4dec5447342f6fa", "version": "10.0.13"},
+    "agi_overlay": {
+      "commit": "63d233502b04e55355fda837c22d3b621b54b6a7",
+      "source": "git archive of native/qemu-agi from the local worktree history (no network)",
+      "apply_script": "native/qemu-agi/apply_overlay.py",
+      "applied_files": 36
+    },
+    "pre_checkpoint_identity": "target/agi/cpu.c = 02d9925682f8dca9… and target/agi/runtime.c = 4fb1028e95eb92eb… match the qemu-agi-checkpoint manifest before_sha256 for both files; the checkpoint patch was deliberately NOT applied",
+    "build": {"binary": "qemu-system-agi", "sha256_16": "ae9da691eca88e62", "size": 6391304, "configure": "--target-list=agi-softmmu --without-default-features --enable-system --enable-tcg --enable-pixman --disable-user --disable-tools --disable-docs --disable-guest-agent --disable-containers --disable-download --disable-install-blobs --disable-debug-info --disable-qom-cast-debug --disable-rust --audio-drv-list="},
+    "checkpoint_property_present": false
+  },
+  "witness": {
+    "test": "tests/test_qemu_agi_checkpoint_native.py::test_frozen_candidate_without_checkpoint_support_remains_usable",
+    "selectors": {"FDISBULL_QEMU_AGI_LEGACY": "rebuilt pre-checkpoint binary"},
+    "result": "1 passed in 0.95 s"
+  },
+  "full_file": {
+    "argv": "python -m pytest -q tests/test_qemu_agi_checkpoint_native.py",
+    "selectors": {
+      "FDISBULL_QEMU_AGI_CHECKPOINT": "qemu-agi-stops-20261124.s67Y3o/candidate-build/qemu-system-agi",
+      "FDISBULL_QEMU_AGI_CHECKPOINT_STOPS": "qemu-agi-stops-20261124.s67Y3o/candidate-build/qemu-system-agi",
+      "FDISBULL_QEMU_AGI_CHECKPOINT_V1": "qemu-agi-checkpoint-20261123.OYErrp/build/qemu-system-agi",
+      "FDISBULL_QEMU_AGI_LEGACY": "rebuilt pre-checkpoint binary"
+    },
+    "retained_binary_markers": {
+      "qemu-agi-checkpoint-20261123.OYErrp/build/qemu-system-agi": {"checkpoint_property": true, "stop_support": false},
+      "qemu-agi-stops-20261124.s67Y3o/candidate-build/qemu-system-agi": {"checkpoint_property": true, "stop_support": true}
+    },
+    "result": "24 passed in 57.16 s"
+  },
+  "notes": [
+    "The AGI pre-checkpoint candidate is a capability-equivalent rebuild of the pre-checkpoint base (overlay only, no checkpoint patch). Its identity evidence is the two matching before_sha256 values and the absent checkpoint property, not a historical image hash.",
+    "No declared QEMU test set references the AGI checkpoint file; this closes the optional legacy selector left open in the prior handoff.",
+    "The overlay was taken from local git history; nothing was fetched."
+  ],
+  "limits": [
+    "pre-checkpoint capability witness only; AGI checkpoint candidate identity remains the retained older builds",
+    "no product code, allowlist, or pin decision changed"
+  ]
+}

@@ -127,3 +127,31 @@ def test_selected_checkpoint_and_image_reserve_are_admitted_before_publication(s
     result=store(session,m,'child',root,next_state,reserve_bytes=reserve)
     assert result['storage']['kind']=='full' and stored_size(result)==next_state['size']+metadata_size
     assert session.project.db.execute('SELECT count(*) FROM debug_artifacts').fetchone()[0] == before+1
+
+
+def test_workspace_delta_checks_manifest_lineage_before_storage_and_reconstruction(state, monkeypatch):
+    from fdisbull.qemu_dos_checkpoint import WORKSPACE_FORMAT
+    from test_qemu_dos_history import _workspace_peers
+    session, manifest = state
+    _workspace_peers(session.project, session, monkeypatch)
+    manifest['identity'] = session._checkpoint_history_identity()
+    original = captured
+
+    def fixture(owner, data):
+        result = original(owner, data)
+        result['metadata'].update(format=WORKSPACE_FORMAT, workspace_state_present=True,
+                                  workspace=deepcopy(session._dos_workspace))
+        return result
+
+    monkeypatch.setitem(globals(), 'captured', fixture)
+    root = add(state, 'root', b'a' * 65536)
+    child = add(state, 'child', b'a' * 65535 + b'b', root)
+    assert child['checkpoint']['storage']['kind'] != 'full'
+    assert materialize(session, manifest, child)['data'] == b'a' * 65535 + b'b'
+    # Preserve the payload and metadata digests. A different timeline base
+    # still cannot authorize this otherwise well-formed chain.
+    manifest['identity']['workspace_lineage']['artifact'] = 'c' * 32
+    with pytest.raises(ValueError, match='workspace base'):
+        materialize(session, manifest, child)
+    with pytest.raises(ValueError, match='workspace base'):
+        add(state, 'second', b'a' * 65534 + b'bb', root)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from functools import wraps
 import hashlib
 import io
 import json
@@ -19,6 +20,113 @@ from .qemu_cpu_undo_guard import full_load
 FORMAT = 'fdisbull-qemu-dos-process-qcow2-v2'
 WORKSPACE_FORMAT = 'fdisbull-qemu-dos-workspace-qcow2-v1'
 PROCESS_FORMATS = frozenset((FORMAT, WORKSPACE_FORMAT))
+
+
+def _checkpoint_remaining(session, maximum=30000):
+    owner = session.vm
+    values = [getattr(session, '_rpc_deadline', None), getattr(session, '_deadline', None),
+              getattr(owner, 'operation_deadline', None),
+              *(getattr(channel, 'operation_deadline', None) for channel in
+                (getattr(owner, 'qmp', None), getattr(owner, 'gdb', None)) if channel is not None)]
+    bounds = [value for value in values if value is not None]
+    if not bounds:
+        return maximum
+    remaining = int((min(bounds) - time.monotonic()) * 1000)
+    if remaining < 1:
+        raise TimeoutError('DOS checkpoint inherited deadline expired')
+    return min(maximum, remaining)
+
+
+def _retain_result(error, result):
+    if result is not None:
+        if getattr(error, 'result', None) is None:
+            error.result = result
+        elif error.result is not result:
+            error.checkpoint_result = result
+
+
+def _close_failed(session, error, owner=None):
+    owner = session.vm if owner is None else owner
+    try:
+        if session.vm is owner:
+            session.close()
+        else:
+            owner.close()
+    except BaseException as cleanup:
+        error.machine_cleanup_error = type(cleanup).__name__
+
+
+def process_save_operation(function):
+    """Carry a composed save's deadline without replacing the owned machine.
+
+    Direct calls with no parent retain their existing checkpoint contract.
+    A script/history parent must also bound lock admission and every native
+    transport, and must never leak its temporary limits into the next call.
+    """
+    @wraps(function)
+    def invoke(session, *args, **kwargs):
+        from .qemu_machine import machine_operation, _machine_operation_guard
+        incoming = getattr(session, '_rpc_deadline', None)
+        if incoming is None or COMMAND not in getattr(session.vm, 'qmp_commands', ()):
+            return machine_operation(function)(session, *args, **kwargs)
+        owner, lock = session.vm, session.vm.lock
+        bounds = [incoming, getattr(session, '_deadline', None), owner.operation_deadline,
+                  *(getattr(channel, 'operation_deadline', None)
+                    for channel in (owner.qmp, owner.gdb) if channel is not None)]
+        deadline = min(value for value in bounds if value is not None)
+        wait = min(10., deadline - time.monotonic())
+        if wait <= 0 or not lock.acquire(timeout=wait):
+            raise TimeoutError('DOS checkpoint deadline expired waiting for the machine')
+        previous_session = getattr(session, '_deadline', None)
+        previous_owner = owner.operation_deadline
+        channels = [(channel, getattr(channel, 'operation_deadline', None))
+                    for channel in (owner.qmp, owner.gdb) if channel is not None]
+        try:
+            if session.vm is not owner or owner.lock is not lock:
+                raise ValueError('Machine owner changed before checkpoint save admission')
+            deadline = min(value for value in [deadline, previous_session, previous_owner,
+                           *[old for _, old in channels]] if value is not None)
+            if time.monotonic() >= deadline:
+                raise TimeoutError('DOS checkpoint deadline expired before save admission')
+            session._set_deadline(deadline)
+            _machine_operation_guard(owner, function.__name__, args, kwargs)
+            result = function(session, *args, **kwargs)
+            if session.vm is not owner:
+                error = ValueError('Checkpoint save changed its machine owner')
+                _retain_result(error, result)
+                _close_failed(session, error, owner)
+                raise error
+            try:
+                _checkpoint_remaining(session)
+            except TimeoutError as error:
+                _retain_result(error, result)
+                _close_failed(session, error, owner)
+                raise
+            return result
+        except BaseException as error:
+            if any(channel is not None and hasattr(channel, 'socket') and channel.socket is None
+                   for channel, _ in channels):
+                _close_failed(session, error, owner)
+            raise
+        finally:
+            if session.vm is owner:
+                session._deadline = previous_session
+            owner.operation_deadline = previous_owner
+            for channel, previous in channels:
+                channel.operation_deadline = previous
+            if owner.gdb is not None and not any(owner.gdb is channel for channel, _ in channels):
+                owner.gdb.operation_deadline = previous_owner
+            lock.release()
+    return invoke
+
+
+def check_derivation(bundle, metadata):
+    # Ordinary archives have neither entry. A fork's public provenance must
+    # be the same JSON value as the one bound into the archive digest.
+    if 'derivation' in bundle or 'derivation' in metadata:
+        if (not isinstance(bundle.get('derivation'), dict)
+                or _json(metadata.get('derivation')) != _json(bundle['derivation'])):
+            raise ValueError('DOS process checkpoint derivation differs from its archive')
 
 
 def checkpoint_format(session):
@@ -44,6 +152,31 @@ def _source(session):
     if len(data) > 64 * 1024 * 1024 or _sha(data) != session.metadata['source_sha256']:
         raise ValueError('Process checkpoint source identity changed')
     return data
+
+
+def disk_read_hint(machine, metadata=None):
+    """Project only the admitted non-default mode. Older listings lack it."""
+    if type(machine) is not dict:
+        raise ValueError('Invalid checkpoint machine configuration')
+    hint = {}
+    if 'disk_read_profile' in machine:
+        clock = machine.get('clock_profile')
+        if (machine['disk_read_profile'] != 'sync-pio'
+                or type(clock) is not dict or clock.get('profile') != 'virtual'
+                or type(clock.get('shift')) is not int or clock['shift'] != 7
+                or clock.get('tcg_thread') != 'single'
+                or clock.get('align') is not False or clock.get('sleep') is not False
+                or type(clock.get('vcpus')) is not int or clock['vcpus'] != 1
+                or type(machine.get('cpus')) is not int or machine['cpus'] != 1
+                or machine.get('boot_device') != 'ide'
+                or machine.get('disk') != 'private-standalone-qcow2'
+                or machine.get('firmware') != 'explicit-directory'):
+            raise ValueError('Invalid checkpoint disk read profile or machine configuration')
+        hint['disk_read_profile'] = 'sync-pio'
+    if metadata is not None and 'disk_read_profile' in metadata:
+        if hint != {'disk_read_profile': metadata['disk_read_profile']}:
+            raise ValueError('Checkpoint disk read profile differs from machine configuration')
+    return hint
 
 
 def _compatibility(session):
@@ -76,11 +209,17 @@ def _compatibility(session):
 
 
 def _preflight(session):
+    from .qemu_video_control import require_no_video_frame_fence
+    require_no_video_frame_fence(session.vm, 'DOS checkpointing')
+    from .qemu_step_over import require_no_step_over
+    require_no_step_over(session.vm, 'DOS checkpointing')
     from .qemu_input import require_released_machine_input
     from .qemu_instrumented_checkpoint import preflight
     if (session.closed or session.vm.checkpoint_disk is None
             or session._checkpoint_launch['checkpoint_tool'] is None):
         raise ValueError('DOS process checkpoints are not enabled')
+    from .qemu_image import verify
+    verify(session.vm)
     if session.project.db.in_transaction:
         raise ValueError('Checkpoint requires a project outside a caller-owned transaction')
     if COMMAND not in session.vm.qmp_commands:
@@ -93,6 +232,9 @@ def _preflight(session):
     frame_keys = getattr(session, '_frame_keys_checkpoint_preflight', None)
     if frame_keys is not None:
         frame_keys()
+    hint = disk_read_hint(session.vm.machine_configuration)
+    if hint.get('disk_read_profile') != session._checkpoint_launch.get('disk_read_profile'):
+        raise ValueError('Checkpoint disk read profile differs from launch configuration')
 
 
 def _serial_idle(session, vm=None, channel=None):
@@ -157,6 +299,74 @@ def _decode_origin(session, origin):
     return nonce, ready_bytes, tail, vectors, helper, ready
 
 
+def _mcb_snapshot_valid(block):
+    if not isinstance(block, dict):
+        return False
+    integer_fields = ('mcb_segment', 'segment', 'owner_psp', 'paragraphs', 'start', 'end')
+    if any(type(block.get(key)) is not int for key in integer_fields):
+        return False
+    if type(block.get('terminal')) is not bool:
+        return False
+    mcb = block['mcb_segment']
+    paragraphs = block['paragraphs']
+    return (1 <= mcb < 0xffff and 0 <= block['owner_psp'] <= 0xffff
+            and paragraphs >= 0 and block['segment'] == mcb + 1
+            and block['start'] == (mcb + 1) * 16
+            and block['end'] == (mcb + paragraphs + 1) * 16
+            and block['end'] <= 0x100000)
+
+
+def _verify_process_allocation(allocation, blocks, process_psp, mapping, psp, cpu_mode):
+    """Validate stable primary MCB identity and live source/stack containment."""
+    if not _mcb_snapshot_valid(allocation):
+        raise ValueError('Recorded DOS process allocation is malformed')
+    if (not isinstance(blocks, list) or not blocks
+            or any(not _mcb_snapshot_valid(block) for block in blocks)
+            or not blocks[-1]['terminal']
+            or any(block['terminal'] for block in blocks[:-1])
+            or any(left['mcb_segment'] + left['paragraphs'] + 1 != right['mcb_segment']
+                   for left, right in zip(blocks, blocks[1:]))):
+        raise ValueError('Observed DOS MCB chain is malformed')
+    matches = [block for block in blocks if block['mcb_segment'] == allocation['mcb_segment']]
+    if len(matches) != 1:
+        raise ValueError('DOS process primary MCB is missing or duplicated in the observed chain')
+    current = matches[0]
+    if (current['segment'] != allocation['segment']
+            or current['start'] != allocation['start']
+            or current['owner_psp'] != process_psp
+            or allocation['owner_psp'] != process_psp):
+        raise ValueError('DOS process primary MCB identity or owner changed')
+
+    changed = current != allocation
+    if changed:
+        # DOS AH=4Ah may split an owned allocation in place. Accept only a
+        # real-mode monotonic shrink; observe_mcbs has already verified the
+        # resulting M/Z chain, including any successor allocation.
+        if (cpu_mode != 'real'
+                or current['paragraphs'] >= allocation['paragraphs']
+                or current['end'] >= allocation['end']):
+            raise ValueError('DOS process allocation changed outside an in-place real-mode shrink')
+    else:
+        startup_stack = mapping.get('stack_linear')
+        if type(startup_stack) is not int or not current['start'] <= startup_stack <= current['end']:
+            raise ValueError('Recorded startup stack is outside the process allocation')
+
+    start = mapping.get('runtime_base')
+    module_size = mapping.get('module_size')
+    if (type(start) is not int or type(module_size) is not int or module_size <= 0
+            or not current['start'] <= start < start + module_size <= current['end']):
+        raise ValueError('Checkpoint source extent is outside the current process allocation')
+    if changed:
+        if not isinstance(psp, bytes) or len(psp) < 0x32 or psp[:2] != b'\xcd\x20':
+            raise ValueError('DOS process PSP is invalid for saved-stack validation')
+        stack_offset = int.from_bytes(psp[0x2e:0x30], 'little')
+        stack_segment = int.from_bytes(psp[0x30:0x32], 'little')
+        stack_linear = stack_segment * 16 + stack_offset
+        if not current['start'] <= stack_linear <= stack_linear + 18 <= current['end']:
+            raise ValueError('Saved DOS return stack frame is outside the current process allocation')
+    return current
+
+
 def _verify_process(session, process, origin, vm=None, memory=None, task_binding=_CURRENT_TASK,
                     private_views=_CURRENT_TASK):
     from .qemu_dos_process import observe_mcbs, relocated_source
@@ -199,9 +409,6 @@ def _verify_process(session, process, origin, vm=None, memory=None, task_binding
     read = ((lambda address, length: _read(vm, address, length)) if private_read is None else private_read) if space is None else space.read
     blocks = observe_mcbs(read, ready['first_mcb_segment'])
     allocation = process['allocation']
-    current = next((block for block in blocks if block['mcb_segment'] == allocation['mcb_segment']), None)
-    if current != allocation or current['owner_psp'] != process['psp_segment']:
-        raise ValueError('DOS process allocation ownership changed')
     helper_block = next((block for block in blocks if block['segment'] == ready['helper_psp']
                          and block['owner_psp'] == ready['helper_psp']), None)
     if helper_block is None:
@@ -211,6 +418,8 @@ def _verify_process(session, process, origin, vm=None, memory=None, task_binding
             or psp[0x80:0x82 + len(tail)] != bytes([len(tail)]) + tail + b'\r'):
         raise ValueError('DOS process PSP, parent or command tail changed')
     original, mapping = relocated_source(_source(session), session.dos, session.project.meta['format'], ready)
+    _verify_process_allocation(allocation, blocks, process['psp_segment'],
+                               mapping, psp, registers['cpu_mode'])
     recorded = process['source_mapping']
     if (any(recorded.get(key) != value for key, value in mapping.items())
             or recorded.get('source_sha256') != session.metadata['source_sha256']
@@ -218,8 +427,6 @@ def _verify_process(session, process, origin, vm=None, memory=None, task_binding
             or not recorded.get('live')):
         raise ValueError('Checkpoint source mapping differs from its DOS relocation identity')
     start = mapping['runtime_base']
-    if not allocation['start'] <= start < start + len(original) <= allocation['end']:
-        raise ValueError('Checkpoint source extent is outside its allocation')
     if space is not None:
         pc = registers.get('linear_pc')
         if pc is None or not start <= int(pc, 16) < start + len(original):
@@ -261,7 +468,7 @@ def _archive(machine, bundle):
     return output.getvalue()
 
 
-def _unarchive(data):
+def _unarchive(data, *, metadata_only=False):
     if len(data) > MAX_STATE:
         raise ValueError('Process checkpoint exceeds its byte budget')
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -271,14 +478,14 @@ def _unarchive(data):
             raise ValueError('Invalid private DOS checkpoint components')
         if archive.getinfo('process.json').file_size > MAX_SIDECAR:
             raise ValueError('Process checkpoint sidecar exceeds its byte budget')
-        machine = archive.read('machine.qcow2')
+        machine = None if metadata_only else archive.read('machine.qcow2')
         bundle = json.loads(archive.read('process.json'))
     if not isinstance(bundle, dict) or bundle.get('format') not in PROCESS_FORMATS:
         raise ValueError('Unknown DOS process checkpoint format')
     return machine, bundle
 
 
-def capture_process_state(session, name='dos-process-checkpoint.qcow2', max_bytes=None):
+def capture_process_state(session, name='dos-process-checkpoint.qcow2', max_bytes=None, *, derivation=None):
     """Capture a complete native process checkpoint without persisting it.
 
     The returned bytes are the exact ordinary checkpoint archive consumed by
@@ -316,6 +523,7 @@ def capture_process_state(session, name='dos-process-checkpoint.qcow2', max_byte
         task_views=task_views,native_scheduler=scheduler, dos_save_witness=save_witness)
     try:
         snapshot_job(session.vm, 'save', tag=tag, vmstate='disk0', devices=['disk0'],
+                     timeout_ms=_checkpoint_remaining(session),
                      instrumented=instrumentation is not None, export_token=export_token)
         if _serial_idle(session) != serial:
             raise DebuggerError('Native COM2 state changed while saving the checkpoint')
@@ -336,13 +544,17 @@ def capture_process_state(session, name='dos-process-checkpoint.qcow2', max_byte
         if getattr(session, '_dos_workspace_enabled', False):
             from .qemu_workspace import checkpoint_workspace
             bundle['workspace'] = checkpoint_workspace(session, machine)
+        if derivation is not None:
+            bundle['derivation'] = deepcopy(derivation)
         data = _archive(machine, bundle)
         if len(data) > limit:
             raise ValueError('Checkpoint exceeds its byte budget')
         metadata = dict(format=bundle['format'], source_sha256=bundle['source_sha256'],
             version_sha256=bundle['version_sha256'], origin_run=session.run_id,
             sidecar_sha256=_sha(_json(bundle)), checkpoint_scope='stopped DOS process with private disk and debugger controls',
-            host_files_restored=False)
+            host_files_restored=False, **disk_read_hint(bundle['runtime'].get('machine', {})))
+        if 'derivation' in bundle:
+            metadata['derivation'] = deepcopy(bundle['derivation'])
         if 'workspace' in bundle:
             metadata['workspace'] = deepcopy(bundle['workspace'])
             metadata['workspace_state_present'] = True
@@ -350,21 +562,30 @@ def capture_process_state(session, name='dos-process-checkpoint.qcow2', max_byte
             metadata['instrumentation'] = dict(sha256=instrumentation['sha256'],
                 clock_profile='virtual', audio_profile=session._checkpoint_launch['audio_profile'],
                 retrace_profile=session._checkpoint_launch['retrace_profile'])
+            from .qemu_source_timeline import source_raster_record
+            info = json.loads(instrumentation['state']).get('video-frame', {}).get('info', {})
+            if info.get('state') == 'observing' and info.get('frame'):
+                metadata['source_raster'] = source_raster_record(info)
         return dict(name=name, kind='state', data=data, metadata=metadata,
                     sha256=_sha(data), size=len(data))
-    except BaseException:
-        session.close()
+    except BaseException as error:
+        _close_failed(session, error)
         raise
 
 
 def save_process_state(session, name, max_bytes):
     """Capture and persist a full process checkpoint (public behavior)."""
     checkpoint = capture_process_state(session, name=name, max_bytes=max_bytes)
+    result = None
     try:
-        return session._artifact(checkpoint['name'], checkpoint['kind'],
-                                 checkpoint['data'], checkpoint['metadata'])
-    except BaseException:
-        session.close()
+        _checkpoint_remaining(session)
+        result = session._artifact(checkpoint['name'], checkpoint['kind'],
+                                   checkpoint['data'], checkpoint['metadata'])
+        _checkpoint_remaining(session)
+        return result
+    except BaseException as error:
+        _retain_result(error, result)
+        _close_failed(session, error)
         raise
 
 
@@ -375,7 +596,8 @@ def load_process_state(session, artifact, timeout_ms):
 
 
 @full_load
-def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60000):
+def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60000,
+                            expected_sha256=None):
     """Restore full checkpoint bytes without persisting a reconstructed copy.
 
     ``source_id`` identifies either the ordinary full ``state`` artifact or a
@@ -411,10 +633,11 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
         raise TimeoutError('DOS process restore lock timed out')
     previous_session_deadline = session._deadline
     previous_vm_deadline = owner.operation_deadline
-    previous_channels = [(channel, channel.operation_deadline) for channel in
-                         (owner.qmp, owner.gdb) if channel is not None]
+    previous_channels = [(name, channel, channel.operation_deadline) for name in ('qmp','gdb')
+                         if (channel := getattr(owner,name,None)) is not None]
+    previous_serial_deadline = getattr(getattr(session,'_channel',None),'operation_deadline',None)
     bounds = [deadline, previous_session_deadline, previous_vm_deadline,
-              *[bound for _, bound in previous_channels]]
+              *[bound for _, _, bound in previous_channels]]
     deadline = min(bound for bound in bounds if bound is not None)
     session._set_deadline(deadline)
     try:
@@ -432,7 +655,13 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
             raise ValueError('Process checkpoint source must belong to the selected project version')
         stored_data = bytes(row['data'])
         stored_sha = row['sha256']
+        # Check the identity requested by the local client on the very
+        # bytes this loader will consume, before constructing another VM.
+        if expected_sha256 is not None and stored_sha != expected_sha256:
+            raise ValueError('DOS process checkpoint differs from the requested SHA-256')
         stored_metadata = json.loads(row['metadata'])
+        if not isinstance(stored_metadata, dict):
+            raise ValueError('Invalid process checkpoint source metadata')
         if _sha(stored_data) != stored_sha:
             raise ValueError('Stored process checkpoint source artifact hash mismatch')
         reconstructed = data is not None or metadata is not None
@@ -479,12 +708,18 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
         remaining()
         machine, bundle = _unarchive(data)
         remaining()
+        from .qemu_image import ProducerMismatch, require_record, verify
+        if type(bundle.get('runtime')) is not dict:
+            raise ValueError('Invalid process checkpoint runtime identity')
+        require_record(bundle['runtime'].get('inputs'))
         expected = dict(format=checkpoint_format(session), source_sha256=session.metadata['source_sha256'],
                         version_sha256=session.metadata['version_sha256'], version=session.version['id'],
                         runtime=_compatibility(session))
         if (metadata.get('sidecar_sha256') != _sha(_json(bundle))
                 or any(bundle.get(key) != value for key, value in expected.items())):
             raise ValueError('Process checkpoint sidecar or runtime identity differs')
+        check_derivation(bundle, metadata)
+        hint = disk_read_hint(bundle['runtime'].get('machine', {}), metadata)
         if bundle['format'] == WORKSPACE_FORMAT:
             from .qemu_workspace import validate_workspace, verify_workspace_checkpoint
             if metadata.get('workspace') != bundle.get('workspace') or metadata.get('workspace_state_present') is not True:
@@ -523,10 +758,16 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
                     'fdisbull-qemu-controls-task-4','fdisbull-qemu-controls-task-5','fdisbull-qemu-controls-task-6')):
             raise ValueError('Native scheduler checkpoint requires its matching versioned control fence')
         instrumentation = bundle.get('instrumentation')
-        validate(session.vm, instrumentation)
+        state = validate(session.vm, instrumentation)
+        if 'source_raster' in metadata:
+            from .qemu_source_timeline import source_raster_record
+            if (state is None or source_raster_record(state.get('video-frame', {}).get('info'))
+                    != metadata['source_raster']):
+                raise ValueError('Process checkpoint source raster differs from its sidecar')
         validate_qcow_header(machine[:104], session.vm.checkpoint_virtual_size)
         remaining()
         new = None
+        verified_result = None
         try:
             with tempfile.TemporaryDirectory(prefix='fdisbull-process-checkpoint-') as directory:
                 image = Path(directory) / 'state.qcow2'
@@ -535,6 +776,12 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
                                   _checkpoint_image=image)
             new.operation_deadline = deadline
             new.qmp.operation_deadline = deadline
+            from types import SimpleNamespace
+            fresh = SimpleNamespace(vm=new, guest_profile=session.guest_profile,
+                _workspace_launch_identity=getattr(session, '_workspace_launch_identity', None))
+            if _compatibility(fresh) != bundle['runtime']:
+                raise ProducerMismatch('Fresh process checkpoint machine producer identity differs')
+            verify(new,deadline)
             channel = new.serial(deadline)
             # Register the native scalar VMState on this fresh owner before
             # the incoming snapshot is parsed. No guest instruction executes.
@@ -593,6 +840,7 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
             session._dos_task_binding = deepcopy(task_binding)
             session.metadata['dos_task_binding'] = deepcopy(task_binding)
             session._process = deepcopy(bundle['process'])
+            session._owned_machine_restored = False
             session._advance_epoch()
             session._set_deadline(deadline)
             private_layer_ids = restore_task_views(session, task_views, restored_views)
@@ -614,7 +862,7 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
                           checkpoint_epoch=session._checkpoint_epoch, origin_run=origin_run,
                           capture_epoch=session._runtime_epoch, source_binding_restored=True,
                           host_files_restored=False, process=deepcopy(session._process),
-                          controls=restored_controls)
+                          controls=restored_controls, **hint)
             if reconstructed:
                 result['reconstructed_checkpoint'] = True
             if restored_instrumentation is not None:
@@ -635,28 +883,44 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
             adopt_save_witness(session,save_witness,restored_save_witness)
             if save_witness is not None:
                 result['guest_create_observer_restored'] = True
+            verified_result = result
             session._event('load-state', result)
             remaining()
-            session._set_deadline(previous_session_deadline)
+            # Restore each independent parent's bound on the verified new
+            # owner. A broader session limit must not erase a tighter native
+            # channel limit, nor may this finished load leak its own deadline.
+            session._deadline = previous_session_deadline
+            new.operation_deadline = previous_vm_deadline
+            old_channel_bounds = {name:bound for name,_,bound in previous_channels}
+            for name in ('qmp','gdb'):
+                current = getattr(new,name,None)
+                if current is not None:
+                    current.operation_deadline = old_channel_bounds.get(name,previous_vm_deadline)
+            if hasattr(channel,'operation_deadline'):
+                channel.operation_deadline = previous_serial_deadline
             return result
-        except BaseException:
+        except BaseException as error:
+            _retain_result(error, verified_result)
             if new is not None:
-                new.close()
-            session.close()
+                try:new.close()
+                except BaseException as cleanup:error.new_machine_cleanup_error=type(cleanup).__name__
+            if not isinstance(error,ProducerMismatch):
+                try:session.close()
+                except BaseException as cleanup:error.machine_cleanup_error=type(cleanup).__name__
             raise
-    except BaseException:
+    except BaseException as error:
         channels = (owner.qmp, owner.gdb)
         if any(channel is not None and hasattr(channel, 'socket') and channel.socket is None
                for channel in channels):
-            session.close()
+            _close_failed(session, error, owner)
         raise
     finally:
         owner.operation_deadline = previous_vm_deadline
-        for channel, bound in previous_channels:
+        for _, channel, bound in previous_channels:
             channel.operation_deadline = bound
         if session.vm is owner:
             session._deadline = previous_session_deadline
             current = owner.gdb
-            if current is not None and not any(current is channel for channel, _ in previous_channels):
+            if current is not None and not any(current is channel for _, channel, _ in previous_channels):
                 current.operation_deadline = previous_vm_deadline
         owner.lock.release()

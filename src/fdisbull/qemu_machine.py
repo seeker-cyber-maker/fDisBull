@@ -1,23 +1,27 @@
 """One owned offline machine, shared by DOS, PE and boot-debugging profiles."""
 from __future__ import annotations
+from .qemu_ram import low_ram_end
 
 import hashlib
 import json
 from copy import deepcopy
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
+import uuid
 from functools import wraps
 
 from .dosbox_rpc import DebuggerError
 from .qemu_control import QemuControl
+from .qemu_diagnostics import QemuInspectionMixin
 from .qemu_transport import PipeChannel, create_fifo_pair, open_fifo_pair
 from .memory_search_runtime import MemorySearchSessionMixin
 from .memory_rules import MemoryRuleSessionMixin
@@ -34,14 +38,39 @@ from .qemu_mapped_mouse import MAPPED_MOUSE_COMMANDS, validate_mapped_mouse_para
 from .qemu_layers import LAYER_COMMANDS, QemuLayerSessionMixin
 from .qemu_hooks import QemuHookSessionMixin
 from .qemu_surface import QemuSurfaceMixin
-from .qemu_audio import QemuAudioMixin, machine_audio_configuration, admit_audio
+from .qemu_audio import (QemuAudioMixin, machine_audio_configuration, machine_audio_arguments,
+                         admit_audio, AUDIO_FORMAT_COMMAND)
+from .qemu_mixer import QemuMixerMixin, MIXER_COMMAND
 from .qemu_display import (QemuDisplayMixin, DISPLAY_COMMANDS, DISPLAY_PROBE_COMMANDS,
                            validate_display_probe_parameters)
+from .qemu_video_frame import (QemuVideoFrameMixin, VIDEO_FRAME_COMMANDS,
+                               validate_video_frame_parameters, validate_live_video_frame_probe,
+                               validate_video_frame_capture)
+from .qemu_video_frame_state import (QemuVideoFrameStateMixin, VIDEO_FRAME_STATE_COMMANDS,
+                                    validate_video_frame_state_parameters,
+                                    frozen_video_frame_state_parameters)
+from .qemu_observation_authority import ObservationAuthority
+from .qemu_session_revision import session_revision
+from .qemu_frame_contract import (QemuFrameContractMixin, configure_frame_contract,
+                                   validate_frame_rgba_parameters)
+from .qemu_frame_step import (QemuFrameStepMixin, validate_frame_step,
+                              validate_source_frame_advance)
+from .qemu_frame_read import capture_frame_read, close_frame_read_owner
+from .qemu_stopped_control import (QemuStoppedControlMixin, STOPPED_CONTROL_COMMANDS,
+                                   validate_stopped_control_parameters,
+                                   preflight_stopped_control_binding)
+from .qemu_video_control import (QemuVideoControlMixin, VIDEO_FRAME_CONTROL_COMMANDS,
+                                 validate_video_frame_advance, require_no_video_frame_fence)
 from .qemu_retrace import (QemuRetraceMixin, RETRACE_COMMANDS, machine_retrace_configuration,
                            machine_retrace_arguments, admit_retrace)
 from .qemu_vga_configuration import (QemuVgaConfigurationMixin, VGA_CONFIGURATION_COMMANDS,
                                     validate_vga_configuration_parameters)
 from .qemu_wait import QemuWaitMixin, validate_qemu_wait_parameters
+from .qemu_steps import (admit_step_sequence_input, step_sequence,
+                         validate_step_count, validate_step_parameters)
+from .qemu_step_over import (execute_step_over, validate_step_mode,
+                             admit_step_over, require_no_step_over,
+                             guard_step_over_owner, step_over_vm, step_over_stopped)
 
 
 def file_hash(path):
@@ -61,12 +90,77 @@ def firmware_identity(directory):
                 scope='top-level firmware file identities at admission; not guest OS qualification')
 
 
+def _video_source_launch_arguments(profile, firmware, root):
+    from .qemu_video_checkpoint import (VGA480_COMPAT_PROFILE, VGA480_FLIP_PROFILE, VGA480_LFB_PROFILE,
+                                        VGA480_PALETTE_PROFILE,
+                                        VGA480_PAN_PROFILE, VGA480_PMI_PROFILE, VGA480_STATE_PROFILE,
+                                        VGA480_XY_PROFILE,
+                                        VBE101_COMPAT_ROM, VBE101_FLIP_ROM, VBE101_LFB_ROM,
+                                        VBE101_PALETTE_ROM, VBE101_PMI_ROM,
+                                        VBE101_STATE_ROM, VBE101_XY_ROM, VIDEO_SOURCE_PROFILES)
+
+    if profile is None:
+        return []
+    arguments = ['-global', VIDEO_SOURCE_PROFILES[profile][1]]
+    rom_name = {
+        VGA480_FLIP_PROFILE: VBE101_FLIP_ROM,
+        VGA480_PAN_PROFILE: VBE101_FLIP_ROM,
+        VGA480_XY_PROFILE: VBE101_XY_ROM,
+        VGA480_PALETTE_PROFILE: VBE101_PALETTE_ROM,
+        VGA480_PMI_PROFILE: VBE101_PMI_ROM,
+        VGA480_LFB_PROFILE: VBE101_LFB_ROM,
+        VGA480_STATE_PROFILE: VBE101_STATE_ROM,
+        VGA480_COMPAT_PROFILE: VBE101_COMPAT_ROM,
+    }.get(profile)
+    if rom_name is not None:
+        files = firmware['files'] if firmware else ()
+        rom = next((item for item in files if item['name'] == rom_name), None)
+        if not rom or not rom['size']:
+            raise ValueError(f'VBE 101h profile {profile} requires {rom_name} in an explicit QEMU firmware directory')
+        path = root / rom_name
+        shutil.copyfile(Path(firmware['path']) / rom_name, path)
+        if path.stat().st_size != rom['size'] or file_hash(path) != rom['sha256']:
+            raise ValueError('QEMU VBE 101h VGA ROM changed while creating its private runtime copy')
+        arguments += ['-global', f'VGA.romfile={path}']
+    return arguments
+
+
+def _checkpoint_guest_profile(profile):
+    """Compare boot inputs independently of the last stopped QPI report."""
+    saved = deepcopy(profile)
+    manager = saved.get('memory_manager') if isinstance(saved, dict) else None
+    if isinstance(manager, dict) and manager.get('configured') == 'qemm':
+        manager['observed'] = 'unknown'
+        for key in ('report_sha256', 'report_complete', 'observation_scope'):
+            manager.pop(key, None)
+    return saved
+
+
+def _retire_stale_qpi(session):
+    """Commit the reset with the owner's next metadata write after a VM swap."""
+    observation = session.metadata.get('qemm_observation')
+    if observation is None:
+        return False
+    identity = observation.get('identity', {})
+    if (identity.get('run') == session.run_id
+            and identity.get('checkpoint_epoch') == session._checkpoint_epoch):
+        return False
+    session.guest_profile = _checkpoint_guest_profile(session.guest_profile)
+    session.metadata['guest_profile'] = session.guest_profile
+    del session.metadata['qemm_observation']
+    return True
+
+
 def _tracking(session, operation, reason):
     from .debugger import _tracking_callback
+    guard_step_over_owner(session, check_deadline=False, allow_exited=operation=='close')
     source = getattr(session, '_le_source_lifecycle', None)
     if source is not None:
         source(operation, reason)
-    return _tracking_callback(session, operation, reason)
+        guard_step_over_owner(session, check_deadline=False, allow_exited=operation=='close')
+    result = _tracking_callback(session, operation, reason)
+    guard_step_over_owner(session, check_deadline=False, allow_exited=operation=='close')
+    return result
 
 
 def _before_machine_execution(session, reason):
@@ -115,6 +209,129 @@ def _source_execution_operation(function):
 
 _MAX_INTERNAL_STOPS = 256
 _CONTROL_REPAIR_GRACE_MS = 1000
+# Avoid disabling a stopped tracking breakpoint in the last few milliseconds
+# of a run. Local replies can take several milliseconds even on pipes. Short
+# explicit operations reserve at most half their own original allowance.
+_CONTROL_ADMISSION_MS = 10
+
+
+def _close_observation_owner(vm, owner):
+    """Close the captured owner without borrowing replacements during failure.
+
+    A failed observation retains this snapshot for repeated cleanup calls.
+    The public VM object and even a protocol client's socket may have changed;
+    each cleanup target therefore comes from the admitted lifetime.
+    """
+    if owner.get('closed'):
+        return
+    owner['closed']=True
+    failures=[]
+    def cleanup(action):
+        try:action()
+        except BaseException as error:failures.append(error)
+    context=owner.get('context')
+    frame_read=owner.get('frame_read')
+    # This invalidates only the captured VM's host bookkeeping; no input is
+    # injected and no context callback can follow a replacement owner.
+    from .qemu_input import _input_owner_closed
+    cleanup(lambda:_input_owner_closed(vm))
+    for name in ('gdb','qmp'):
+        client=owner.get(name)
+        channel=owner.get(name+'_socket')
+        original_socket=(getattr(client,'socket',None) is channel)
+        if frame_read is not None:
+            cleanup(lambda name=name:frame_read.close_channel(name))
+        elif client is not None and original_socket:
+            cleanup(client.close)
+        elif channel is not None:
+            cleanup(channel.close)
+        # Closing a captured stream may itself invoke a callback. Recheck the
+        # current attribute immediately before clearing it.
+        current_socket=getattr(client,'socket',None)
+        if getattr(vm,name,None) is client and (current_socket is channel or current_socket is None):
+            setattr(vm,name,None)
+    channels=owner.get('channels',())
+    for channel in channels:
+        if frame_read is not None:cleanup(lambda channel=channel:frame_read.close_resource(channel))
+        else:cleanup(channel.close)
+    vm._channels=[channel for channel in getattr(vm,'_channels',())
+                  if not any(channel is captured for captured in channels)]
+    process=owner.get('process')
+    if process is not None:
+        for stream in (owner.get('stdin'),owner.get('stdout')):
+            if stream is not None:
+                if frame_read is not None:cleanup(lambda stream=stream:frame_read.close_resource(stream))
+                else:cleanup(stream.close)
+        try:running=process.poll() is None
+        except BaseException as error:failures.append(error);running=True
+        if running:
+            cleanup(process.terminate)
+            try:process.wait(timeout=3)
+            except BaseException as error:
+                if not isinstance(error,subprocess.TimeoutExpired):failures.append(error)
+                cleanup(process.kill)
+                cleanup(lambda:process.wait(timeout=3))
+    for attribute,key,method in (('temporary','temporary','cleanup'),
+                                ('_qemu_image_proof','qemu_image_proof','close')):
+        resource=owner.get(key)
+        if getattr(vm,attribute,None) is resource:setattr(vm,attribute,None)
+        if resource is not None:
+            if frame_read is not None:cleanup(lambda resource=resource,method=method:frame_read.close_resource(resource,method))
+            else:cleanup(getattr(resource,method))
+    handle=owner.get('admission_guest_pidfd')
+    if getattr(vm,'_admission_guest_pidfd',None)==handle:vm._admission_guest_pidfd=None
+    if handle is not None:cleanup(lambda:os.close(handle))
+    observer=owner.get('close_observer')
+    if getattr(vm,'close_observer',None) is observer:vm.close_observer=None
+    current_context=(getattr(context,'vm',vm) is vm
+        and getattr(vm,'process',None) is owner.get('process')
+        and getattr(context,'_process',None) is owner.get('context_process'))
+    for name in ('qmp','gdb'):
+        current=getattr(vm,name,None)
+        if current is not None and (current is not owner.get(name)
+                or (getattr(current,'socket',None) is not None
+                    and getattr(current,'socket',None) is not owner.get(name+'_socket'))):
+            current_context=False
+    if frame_read is not None:
+        try:current_context=current_context and frame_read.can_notify()
+        except BaseException as error:failures.append(error);current_context=False
+    if observer is not None and current_context:
+        try:observer()
+        except Exception as error:vm.close_observer_error=type(error).__name__
+    if failures:
+        owner['cleanup_errors']=[type(error).__name__ for error in failures]
+        failures[0].machine_cleanup_errors=owner['cleanup_errors']
+        raise failures[0]
+
+
+class _MachineFiles:
+    """One cleanup owner for bulk VM files and optional short socket paths."""
+
+    def __init__(self):
+        self._directories = ExitStack()
+        self.name = self._directories.enter_context(tempfile.TemporaryDirectory(prefix='fdisbull-vm-'))
+
+    def unix_endpoints(self):
+        root = Path(self.name)
+        names = ('rpc.sock', 'qmp.sock', 'gdb.sock')
+        # sun_path is 104 bytes on macOS, including the trailing NUL.
+        # Leave the bulk directory intact when only the socket names overflow.
+        if os.name == 'posix' and any(len(os.fsencode(root / name)) >= 104 for name in names):
+            root = Path(self._directories.enter_context(
+                tempfile.TemporaryDirectory(dir='/tmp', prefix='fdb-io-')))
+        return tuple(root / name for name in names)
+
+    def cleanup(self):
+        self._directories.close()
+
+
+def validate_disk_read_profile(profile, clock_profile, checkpoint_tool, firmware):
+    if profile is None:
+        return
+    if type(profile) is not str or profile != 'sync-pio':
+        raise ValueError('qemu_disk_read_profile must be sync-pio')
+    if clock_profile != 'virtual' or checkpoint_tool is None or firmware is None:
+        raise ValueError('sync-pio requires a virtual clock, checkpoint tool and pinned firmware')
 
 
 class QemuMachine:
@@ -122,13 +339,19 @@ class QemuMachine:
                  paused=False, restore=False, memory_mib=4096, cpus=2, timeout_ms=240000,on_spawn=None,
                  cpu_model='max', boot_image_sha256=None, boot_device='ide', transport='unix', firmware=None,
                  clock_profile='standard', audio_profile='off', retrace_profile='standard',
-                 checkpoint_tool=None, _checkpoint_image=None):
+                 checkpoint_tool=None, _checkpoint_image=None, frame_key_repeat_profile=None,
+                 video_source_profile=None, max_ram_below_4g_mib=None, disk_read_profile=None):
         self.process=None;self.qmp=None;self.gdb=None;self.machine_stopped=bool(paused)
+        self.inspection_target='x86_64'
+        self._qemu_image_proof=None;self._admission_guest=None
+        self._admission_guest_pidfd=None
         self.operation_deadline=None;self.close_observer=None
         self.transport=transport;self._channels=[];self._serial_channel=None
         self.lock=threading.RLock()
-        self.temporary=tempfile.TemporaryDirectory(prefix='fdisbull-vm-')
-        root=Path(self.temporary.name);self.log_path=root/'boot.log';self.gdb_path=root/'gdb.sock';self.rpc_path=root/'rpc.sock'
+        self._diagnostic_id=uuid.uuid4().hex
+        self.observation_authority=ObservationAuthority(self)
+        self.temporary=_MachineFiles()
+        root=Path(self.temporary.name);self.log_path=root/'boot.log';self.qemu_log_path=root/'qemu.log'
         try:
             if on_spawn is not None and not callable(on_spawn):raise ValueError('Expected an internal process ownership callback')
             if transport not in ('unix','pipe'):raise ValueError('QEMU transport must be unix or pipe')
@@ -141,11 +364,21 @@ class QemuMachine:
                 return value
             if type(memory_mib) is not int or not 16<=memory_mib<=8192 or type(cpus) is not int or not 1<=cpus<=8:
                 raise ValueError('Machine memory must be 16..8192 MiB and CPUs 1..8')
+            if max_ram_below_4g_mib is not None and (type(max_ram_below_4g_mib) is not int or
+                    max_ram_below_4g_mib != 32 or memory_mib != 64 or cpu_model != 'max' or boot_image is None):
+                raise ValueError('Split high RAM requires a PC boot image, max CPU, 64 MiB RAM and 32 MiB below 4 GiB')
             selected_clock=machine_clock_configuration(clock_profile,cpus)
             selected_audio=machine_audio_configuration(audio_profile,clock_profile)
             selected_retrace=machine_retrace_configuration(retrace_profile,clock_profile)
+            from .qemu_video_checkpoint import validate_video_source_profile
+            validate_video_source_profile(video_source_profile, clock_profile, retrace_profile)
             if retrace_profile!='standard' and (boot_image is None or not paused or restore):
                 raise ValueError('Precise retrace observation requires a paused fresh PC boot machine')
+            if frame_key_repeat_profile is not None:
+                from .qemu_frame_keys import DOSBOX_REPEAT_PROFILE
+                if (frame_key_repeat_profile != DOSBOX_REPEAT_PROFILE or clock_profile != 'virtual'
+                        or boot_image is None or not paused or restore):
+                    raise ValueError('DOSBox repeat pacing requires a fresh stopped PC boot machine with a virtual clock')
             if audio_profile!='off' and (boot_image is None or not paused or restore):
                 raise ValueError('Audio capture requires a paused fresh PC boot machine')
             if clock_profile=='virtual' and (not paused or restore):
@@ -159,6 +392,9 @@ class QemuMachine:
                 raise ValueError('A pinned boot image requires its SHA-256 identity')
             if (boot_image is None)==(kernel is None) or (kernel is None)!=(initramfs is None):
                 raise ValueError('Choose a boot image or a kernel/initramfs pair')
+            validate_disk_read_profile(disk_read_profile, clock_profile, checkpoint_tool, firmware)
+            if disk_read_profile is not None and boot_device != 'ide':
+                raise ValueError('sync-pio requires an IDE checkpoint disk')
             if checkpoint_tool is not None and (boot_image is None or not paused or restore or firmware is None
                     or clock_profile not in ('standard', 'virtual')):
                 raise ValueError('Checkpoint mode requires a stopped boot image, pinned firmware and standard or virtual clock')
@@ -170,13 +406,18 @@ class QemuMachine:
                 if not os.access(paths['checkpoint_tool'],os.X_OK):raise ValueError('Checkpoint tool must be executable')
             paths.update({name:Path(path).expanduser().resolve(strict=True) for name,path in [('kernel',kernel),('initramfs',initramfs),('boot_image',boot_image)] if path is not None})
             if any(not p.is_file() for p in paths.values()) or not os.access(paths['qemu'],os.X_OK):raise ValueError('Expected regular QEMU and machine input files')
+            from . import qemu_image
+            qemu_image.require_platform()
+            launcher_sha256=qemu_image.launcher_hash(paths['qemu'],deadline)
             # Cold executable startup can be slow under native/translated CI.
             version=subprocess.check_output([str(paths['qemu']),'--version'],text=True,stderr=subprocess.STDOUT,timeout=min(30,remaining())).splitlines()[0]
             match=re.search(r'QEMU emulator version (\d+)\.(\d+)',version)
             if not match or tuple(map(int,match.groups()))<(9,1):raise DebuggerError('Machine debugging requires QEMU >= 9.1')
-            self.inputs={name:dict(path=str(path),sha256=file_hash(path)) for name,path in paths.items()}
+            self.inputs={name:dict(path=str(path),sha256=launcher_sha256 if name=='qemu' else file_hash(path)) for name,path in paths.items()}
             self.inputs['qemu']['version']=version
             if firmware is not None:self.inputs['firmware']=firmware_identity(firmware)
+            source_arguments = _video_source_launch_arguments(
+                video_source_profile, self.inputs.get('firmware'), root)
             self.machine_configuration=dict(cpu=cpu_model,memory_mib=memory_mib,cpus=cpus,network='none',accelerator='tcg',
                                             disk='private-verified-copy-and-snapshot' if boot_image else None,
                                             boot_device=boot_device if boot_image else None,control_transport=transport,
@@ -185,6 +426,10 @@ class QemuMachine:
                                             retrace_profile=selected_retrace,
                                             firmware='explicit-directory' if firmware is not None else 'QEMU default search path; not pinned',
                                             hostcalls='not configured; experimental FDB_HOSTCALL_/FDB_LAYER_ selectors removed')
+            if max_ram_below_4g_mib is not None:
+                self.machine_configuration['max_ram_below_4g_mib'] = max_ram_below_4g_mib
+            if video_source_profile is not None:
+                self.machine_configuration['video_source_profile'] = video_source_profile
             selected_boot=paths.get('boot_image')
             if boot_image_sha256 is not None:
                 if self.inputs['boot_image']['sha256']!=boot_image_sha256:
@@ -218,28 +463,37 @@ class QemuMachine:
                     raise ValueError('Checkpoint disk must be standalone qcow2')
                 self.machine_configuration['disk']='private-standalone-qcow2'
             machine='pc' if boot_image else 'q35'
+            if max_ram_below_4g_mib is not None:machine+=',max-ram-below-4g=32M'
             if audio_profile=='pc-speaker':machine+=',pcspk-audiodev=fdisbull-pc'
             command=[str(paths['qemu']),*machine_clock_arguments(clock_profile),'-machine',machine,'-cpu',cpu_model,
                      '-smp',str(cpus),'-m',str(memory_mib)+'M','-nic','none','-display','none','-monitor','none','-no-reboot',
                      '-serial',f'file:{self.log_path}']
             command+=machine_retrace_arguments(retrace_profile)
-            if audio_profile=='pc-speaker':
-                command+=['-audiodev','none,id=fdisbull-pc,timer-period=10000,out.frequency=32000,out.channels=1,out.format=u8']
+            command+=machine_audio_arguments(audio_profile)
+            if frame_key_repeat_profile is not None:
+                command += ['-global', 'ps2-kbd.fdisbull-dosbox-typematic=on']
+            command += source_arguments
             if transport=='pipe':
                 self.gdb_path=root/'gdb';self.rpc_path=root/'rpc'
                 create_fifo_pair(self.gdb_path);create_fifo_pair(self.rpc_path)
                 command+=['-serial',f'pipe:{self.rpc_path}','-qmp','stdio',
                           '-chardev',f'pipe,path={self.gdb_path},id=fdisbullgdb','-gdb','chardev:fdisbullgdb']
             else:
+                self.rpc_path,qmp_path,self.gdb_path=self.temporary.unix_endpoints()
                 command+=['-serial',f'unix:{self.rpc_path},server=on,wait=off',
-                          '-qmp',f'unix:{root/"qmp.sock"},server=on,wait=off',
+                          '-qmp',f'unix:{qmp_path},server=on,wait=off',
                           '-chardev',f'socket,path={self.gdb_path},server=on,wait=off,id=fdisbullgdb','-gdb','chardev:fdisbullgdb']
             if firmware is not None:command+=['-L',self.inputs['firmware']['path']]
             if self.checkpoint_disk is not None:
                 if ',' in str(self.checkpoint_disk):raise ValueError('Checkpoint image paths cannot contain commas')
+                device = ('floppy' if boot_device == 'floppy' else 'ide-hd') + ',drive=disk0'
+                if disk_read_profile is not None:
+                    device += ',x-fdisbull-sync-pio-read=on'
+                    # Omit the default from the exact machine identity of existing saves.
+                    self.machine_configuration['disk_read_profile'] = disk_read_profile
                 command+=['-blockdev',f'driver=file,filename={self.checkpoint_disk},node-name=fdbfile',
                           '-blockdev','driver=qcow2,file=fdbfile,node-name=disk0,lazy-refcounts=off',
-                          '-device',('floppy' if boot_device=='floppy' else 'ide-hd')+',drive=disk0',
+                          '-device',device,
                           '-boot','order=a' if boot_device=='floppy' else 'order=c']
             elif boot_image:
                 if ',' in str(selected_boot):raise ValueError('Boot image paths cannot contain commas')
@@ -259,7 +513,7 @@ class QemuMachine:
             environment={key:value for key,value in os.environ.items()
                          if not key.startswith(('FDB_HOSTCALL_','FDB_LAYER_'))}
             remaining()
-            with (root/'qemu.log').open('wb') as log:
+            with self.qemu_log_path.open('wb') as log:
                 self.process=subprocess.Popen(command,cwd=root,stdin=subprocess.PIPE if transport=='pipe' else subprocess.DEVNULL,
                                               stdout=subprocess.PIPE if transport=='pipe' else log,stderr=log,bufsize=0,env=environment)
             if on_spawn is not None:on_spawn(self.process)
@@ -267,27 +521,67 @@ class QemuMachine:
                 channel=PipeChannel(self.process.stdout,self.process.stdin,process=self.process);self._channels.append(channel)
                 self.qmp=QemuControl(None,self.process,deadline,channel=channel)
             else:
-                self.qmp=QemuControl(root/'qmp.sock',self.process,deadline)
+                self.qmp=QemuControl(qmp_path,self.process,deadline)
+            self.observation_authority.bind(qmp=self.qmp)
             self.qmp.operation_deadline=deadline
+            self._qemu_image_proof=qemu_image.admit(self,deadline)
+            self.inputs['qemu_image']=dict(self._qemu_image_proof.identity)
             self.qmp_commands=frozenset(item['name'] for item in self.qmp.call('query-commands',timeout_ms=max(1,int(remaining()*1000))))
+            if max_ram_below_4g_mib is not None:
+                mtree = self.qmp.call('human-monitor-command', {'command-line':'info mtree'})
+                if not isinstance(mtree, str) or not re.search(
+                        r'(?m)^\s*0000000000000000-0000000001ffffff \(prio 0, ram\): alias ram-below-4g @pc\.ram 0000000000000000-0000000001ffffff\s*$', mtree) or not re.search(
+                        r'(?m)^\s*0000000100000000-0000000101ffffff \(prio 0, ram\): alias ram-above-4g @pc\.ram 0000000002000000-0000000003ffffff\s*$', mtree):
+                    raise DebuggerError('QEMU split high RAM map differs from the admitted topology')
             if checkpoint_tool is not None and clock_profile == 'virtual':
                 from .qemu_instrumented_checkpoint import require_commands
                 require_commands(self)
             if clock_profile=='virtual':
                 self.machine_configuration['native_clock_admission']=admit_virtual_clock(self)
-            if audio_profile=='pc-speaker':
+            if frame_key_repeat_profile is not None:
+                from .qemu_frame_keys import REPEAT_QUERY, validate_frame_key_repeat
+                if REPEAT_QUERY not in self.qmp_commands:
+                    raise ValueError('Selected native QEMU has no repeat-profile proof')
+                repeat = validate_frame_key_repeat(self.qmp.call(REPEAT_QUERY), held=[])
+                if repeat.get('profile') != frame_key_repeat_profile:
+                    raise DebuggerError('Selected native QEMU did not admit the DOSBox repeat profile')
+                self.machine_configuration['frame_key_repeat_profile'] = frame_key_repeat_profile
+            if audio_profile in ('pc-speaker', 'sb16', 'sb16-opl'):
                 self.machine_configuration['native_audio_admission']=admit_audio(self)
+                if audio_profile in ('sb16','sb16-opl'):
+                    self.machine_configuration['native_sb16_admission']=self.native_sb16_admission
+                if audio_profile=='sb16-opl':
+                    self.machine_configuration['native_opl_admission']=self.native_opl_admission
             if retrace_profile=='precise':
                 self.machine_configuration['native_retrace_admission']=admit_retrace(self)
+            if video_source_profile is not None:
+                from .qemu_frame_keys import REPEAT_QUERY
+                from .qemu_instrumented_checkpoint import require_commands
+                from .qemu_video_frame import VIDEO_FRAME_COMMANDS, _native_video
+                require_commands(self)
+                if not VIDEO_FRAME_COMMANDS | {REPEAT_QUERY} <= self.qmp_commands:
+                    raise ValueError('Selected native QEMU cannot prove the requested source video timing')
+                clock = self.machine_configuration['native_clock_admission']
+                _native_video(self, self.qmp.call('x-fdisbull-query-video-frame'),
+                    dict(virtual_ns=clock['virtual-ns'], virtual_clock=dict(native=clock)), token=None)
             self.qmp.operation_deadline=None
             self.context=MachineContext(self)
         except BaseException as error:
             log=root/'qemu.log';diagnostic=log.read_text(errors='replace')[-4096:] if log.exists() else ''
-            self.close()
+            from .qemu_image import admission_quit
+            try:admission_quit(self)
+            except BaseException as cleanup:error.guest_cleanup_error=type(cleanup).__name__
+            if self.process is not None and self._admission_guest is None:
+                error.guest_cleanup_unqualified=True
+            try:self.close()
+            except BaseException as cleanup:error.machine_cleanup_error=type(cleanup).__name__
             if isinstance(error,Exception):raise DebuggerError(str(error)+'\n'+diagnostic) from error
             raise
 
     def serial(self,deadline):
+        authority=getattr(self,'observation_authority',None)
+        if authority is not None:authority.public_operation('serial')
+        session_revision(self).effect()
         if self.transport=='pipe':
             if time.monotonic()>=deadline:raise TimeoutError('QEMU serial deadline expired')
             if self._serial_channel is None:
@@ -305,6 +599,9 @@ class QemuMachine:
 
     def debugger(self):
         if self.gdb is None:
+            authority=getattr(self,'observation_authority',None)
+            if authority is not None:authority.public_operation('debugger-reconnect')
+            session_revision(self).effect()
             from .gdb_rpc import GDBRemote
             deadline=time.monotonic()+10
             if self.operation_deadline is not None:deadline=min(deadline,self.operation_deadline)
@@ -314,66 +611,226 @@ class QemuMachine:
                 self.gdb=GDBRemote(None,self.process,deadline,channel=channel)
             else:self.gdb=GDBRemote(self.gdb_path,self.process,deadline)
             self.gdb.operation_deadline=self.operation_deadline
+            if authority is not None:authority.bind(gdb=self.gdb)
         return self.gdb
 
     def close(self):
-        try:
-            context=getattr(self,'context',None)
-            invalidate=getattr(context,'_input_on_close',None)
-            if invalidate is not None:invalidate()
-            if self.gdb is not None:self.gdb.close();self.gdb=None
-            if self.qmp is not None:self.qmp.close();self.qmp=None
-            for channel in self._channels:channel.close()
-            self._channels.clear()
-            if self.process is not None:
-                for stream in (self.process.stdin,self.process.stdout):
-                    if stream is not None:stream.close()
-            if self.process is not None and self.process.poll() is None:
-                self.process.terminate()
-                try:self.process.wait(timeout=3)
-                except subprocess.TimeoutExpired:self.process.kill();self.process.wait(timeout=3)
-            if self.temporary is not None:self.temporary.cleanup();self.temporary=None
-        finally:
-            observer=self.close_observer
-            self.close_observer=None
-            if observer is not None:
-                try:observer()
-                except Exception as error:self.close_observer_error=type(error).__name__
+        if close_frame_read_owner(self):return
+        authority=getattr(self,'observation_authority',None)
+        if authority is not None:authority.invalidate('machine-close')
+        session_revision(self).effect()
+        captured=getattr(authority,'_cleanup_owner',None)
+        if captured is not None:
+            return _close_observation_owner(self,captured)
+        # Every independent resource gets a cleanup attempt. A failed input or
+        # transport callback must never skip termination/wait of the known owner.
+        failures=[]
+        def cleanup(action):
+            try:action()
+            except BaseException as error:failures.append(error)
+        context=getattr(self,'context',None)
+        current_context=getattr(context,'vm',self) is self
+        invalidate=getattr(context,'_input_on_close',None)
+        if current_context:
+            if invalidate is not None:cleanup(invalidate)
+        else:
+            # A callback can replace the session's owner before cleanup of a
+            # captured failed VM. Never invalidate the replacement's leases.
+            from .qemu_input import _input_owner_closed
+            cleanup(lambda:_input_owner_closed(self))
+        for name in ('gdb','qmp'):
+            channel=getattr(self,name,None)
+            setattr(self,name,None)
+            if channel is not None:cleanup(channel.close)
+        for channel in getattr(self,'_channels',()):cleanup(channel.close)
+        self._channels=[]
+        process=getattr(self,'process',None)
+        if process is not None:
+            for stream in (process.stdin,process.stdout):
+                if stream is not None:cleanup(stream.close)
+            try:running=process.poll() is None
+            except BaseException as error:failures.append(error);running=True
+            if running:
+                cleanup(process.terminate)
+                try:process.wait(timeout=3)
+                except BaseException as error:
+                    if not isinstance(error,subprocess.TimeoutExpired):failures.append(error)
+                    cleanup(process.kill)
+                    cleanup(lambda:process.wait(timeout=3))
+        temporary=getattr(self,'temporary',None)
+        self.temporary=None
+        if temporary is not None:cleanup(temporary.cleanup)
+        proof=getattr(self,'_qemu_image_proof',None)
+        self._qemu_image_proof=None
+        if proof is not None:cleanup(proof.close)
+        handle=getattr(self,'_admission_guest_pidfd',None)
+        self._admission_guest_pidfd=None
+        if handle is not None:cleanup(lambda:os.close(handle))
+        observer=getattr(self,'close_observer',None)
+        self.close_observer=None
+        if observer is not None and (current_context or getattr(observer,'__self__',None) is not context):
+            try:observer()
+            except Exception as error:self.close_observer_error=type(error).__name__
+        if failures:
+            failures[0].machine_cleanup_errors=[type(error).__name__ for error in failures]
+            raise failures[0]
 
 
 def _machine_operation_guard(vm, name, args=(), kwargs=None):
     """Keep legacy guards and parameter-aware history fences independent."""
-    if name not in ('close','dos_process_info','tracking_status','dos_source_binding','dos_source_unbind') and getattr(vm,'_fdisbull_control_quarantine',None):
+    frame_read=getattr(vm,'_frame_read_owner',None)
+    def check_read_owner():
+        if frame_read is not None:frame_read.check_owner()
+    # A nested public operation can arrive after a transport callback replaced
+    # an authority or context. Check the retained owner before selecting any
+    # guard, and after each callback before selecting or invoking the next one.
+    check_read_owner()
+    authority=frame_read.authority if frame_read is not None else getattr(vm,'observation_authority',None)
+    if authority is not None:
+        check_read_owner()
+        authority.public_operation(name)
+        check_read_owner()
+    if name in ('step', 'run', 'resume', 'pause', 'trace', 'trace_until', 'execute_step_over'):
+        require_no_step_over(vm, 'another execution operation')
+        check_read_owner()
+    if name not in ('close','dos_process_info','tracking_status','dos_source_binding','dos_source_unbind',
+                    'input_state') and getattr(vm,'_fdisbull_control_quarantine',None):
+        # input_state copies retained host queue/lease/dispatch receipts only
+        # (no QMP, device or guest write). After an uncertain input dispatch the
+        # VM is closed and quarantined, but its delivery_unknown receipt must
+        # remain readable for diagnosis; execution and mutation stay refused.
         raise DebuggerError('Machine controls are quarantined after '+vm._fdisbull_control_quarantine)
-    source = getattr(getattr(vm, 'context', None), '_le_source_operation_guard', None)
+    context=frame_read.context if frame_read is not None else getattr(vm,'context',None)
+    asynchronous = getattr(context, '_dos_async_operation_guard', None)
+    if asynchronous is not None:
+        check_read_owner()
+        asynchronous(name, args, kwargs or {})
+        check_read_owner()
+    context=frame_read.context if frame_read is not None else getattr(vm,'context',None)
+    source = getattr(context, '_le_source_operation_guard', None)
     if source is not None:
+        check_read_owner()
         source(name, args, kwargs or {})
+        check_read_owner()
     guard = getattr(vm, 'operation_guard', None)
     if guard is not None:
+        check_read_owner()
         guard(name)
+        check_read_owner()
     history = getattr(vm, 'history_operation_guard', None)
     if history is not None:
+        check_read_owner()
         history(name, args, kwargs or {})
+        check_read_owner()
+    if frame_read is not None:
+        frame_read.check_owner()
+        frame_read.revision.public_operation(name,args,kwargs)
+        frame_read.check_owner()
+    else:
+        session_revision(vm).public_operation(name, args, kwargs)
 
 
-def machine_operation(function,*,script_budget=False):
+def _machine_async_guard(session, name=None, args=(), kwargs=None):
+    """Check a retained process owner before selecting any replacement VM.
+
+    A named check also admits the nested operation; an unnamed check only
+    verifies its original owner, leaving deadline cleanup to the outer call.
+    """
+    from .qemu_frame_read import check_frame_read_session
+    check_frame_read_session(session)
+    guard = getattr(session, '_dos_async_operation_guard', None)
+    if guard is not None:
+        guard(name, args, kwargs or {})
+        check_frame_read_session(session)
+
+
+def _machine_registers(vm, remote, *, qmp=None):
+    """Observe one explicitly captured VM/transport pair without changing it."""
+    qmp = vm.qmp if qmp is None else qmp
+    values = remote.registers()
+    text = qmp.call('human-monitor-command', {'command-line': 'info registers'})
+    from .dos_memory import machine_address_state
+    observed = machine_address_state(values, text)
+    observed['address_state']['machine_vcpus'] = getattr(vm, 'machine_configuration', {}).get('cpus')
+    return dict(context='machine', architecture=remote.architecture, registers=values, **observed,
+                address_context='selected QEMU vCPU; virtual memory uses its page tables')
+
+
+def _execution_limit(session, vm, requested):
+    """Include admission and earlier nested execution in the dispatch budget."""
+    limits = [requested, getattr(session, '_dispatch_deadline', None),
+              getattr(session, '_deadline', None), getattr(session, '_rpc_deadline', None),
+              getattr(vm, 'operation_deadline', None)]
+    limits.extend(getattr(channel, 'operation_deadline', None)
+                  for channel in (getattr(vm, 'qmp', None), getattr(vm, 'gdb', None)))
+    return min(limit for limit in limits if limit is not None)
+
+
+def _ordinary_execution(session, vm, bound, function, **kwargs):
+    # Only dispatch is bounded here. Preserve the existing interrupt recovery
+    # and classification of a native stop that arrives after the deadline.
+    if step_over_vm(session) is not vm:
+        raise DebuggerError('Machine owner changed during execution admission')
+    bound = _execution_limit(session, vm, bound)
+    if time.monotonic() >= bound:
+        pending = getattr(session, '_automatic_internal_pending', None)
+        if function.__name__ == 'step' and pending:
+            # This stop already arrived. Keep the pending breakpoint armed
+            # without reading registers, suspending controls or stepping.
+            return session._tracking_budget_stop(pending['result'], 'deadline')
+        raise TimeoutError('Machine execution deadline expired before dispatch')
+    previous = getattr(session, '_dispatch_deadline', None)
+    session._dispatch_deadline = bound
+    try:
+        return function(session, **kwargs)
+    finally:
+        session._dispatch_deadline = previous
+
+
+def machine_operation(function,*,script_budget=False,step_budget=False):
     @wraps(function)
     def invoke(self,*args,**kwargs):
+        _machine_async_guard(self, function.__name__, args, kwargs)
+        vm=step_over_vm(self)
+        guard_step_over_owner(self)
         limit=getattr(self,'_rpc_deadline',None) if script_budget else None
+        if step_budget:
+            from .operation_budget import request_deadline
+            limit = _execution_limit(self, vm, request_deadline(self, kwargs['timeout_ms']))
         wait=10 if limit is None else min(10,limit-time.monotonic())
-        if wait<=0:raise TimeoutError('Native machine I/O script deadline expired before admission')
-        if not self.vm.lock.acquire(timeout=wait):raise TimeoutError('Machine context is busy')
+        if wait <= 0:
+            if not step_budget:
+                raise TimeoutError('Native machine I/O script deadline expired before admission')
+            if not getattr(self, '_automatic_internal_pending', None):
+                raise TimeoutError('Machine step deadline expired before admission')
+            wait = 0  # Only an immediately available prior stop may be reported.
+        if not vm.lock.acquire(timeout=wait):raise TimeoutError('Machine context is busy')
         try:
-            _machine_operation_guard(self.vm, function.__name__, args, kwargs)
-            return function(self,*args,**kwargs)
+            guard_step_over_owner(self)
+            if (step_budget and time.monotonic() >= limit
+                    and not getattr(self, '_automatic_internal_pending', None)):
+                raise TimeoutError('Machine step deadline expired during admission')
+            _machine_operation_guard(vm, function.__name__, args, kwargs)
+            guard_step_over_owner(self)
+            _machine_async_guard(self)
+            result = (_ordinary_execution(self, vm, limit, function, **kwargs)
+                      if step_budget else function(self, *args, **kwargs))
+            _machine_async_guard(self)
+            guard_step_over_owner(self)
+            return result
         except BaseException:
-            gdb_failed=self.vm.gdb is not None and self.vm.gdb.socket is None
-            qmp=getattr(self.vm,'qmp',None)
+            gdb_failed=vm.gdb is not None and vm.gdb.socket is None
+            qmp=getattr(vm,'qmp',None)
             qmp_failed=qmp is not None and hasattr(qmp,'socket') and qmp.socket is None
-            if not getattr(self.vm,'_fdisbull_control_quarantine',None) and (gdb_failed or qmp_failed):self.vm.close()
+            if not getattr(vm,'_fdisbull_control_quarantine',None) and (gdb_failed or qmp_failed):vm.close()
             raise
-        finally:self.vm.lock.release()
+        finally:vm.lock.release()
     return invoke
+
+
+def machine_status_operation(function):
+    from .qemu_pending_events import pending_status_operation
+    return pending_status_operation(machine_operation(function))
 
 
 def machine_io_operation(function, *, close_on_timeout=False):
@@ -424,6 +881,7 @@ def machine_clock_operation(function):
     """
     @wraps(function)
     def invoke(self,delta_ns,*,timeout_ms=1000):
+        _machine_async_guard(self, function.__name__, (delta_ns,), {'timeout_ms': timeout_ms})
         validate_clock_budget(delta_ns,timeout_ms)
         from .operation_budget import request_deadline
         bound=request_deadline(self,timeout_ms)
@@ -439,6 +897,7 @@ def machine_clock_operation(function):
         previous_channels=[]
         try:
             _machine_operation_guard(vm, function.__name__, (delta_ns,), {'timeout_ms': timeout_ms})
+            _machine_async_guard(self)
             for channel in (getattr(vm,'qmp',None),getattr(vm,'gdb',None)):
                 if channel is not None:
                     previous_channels.append((channel,getattr(channel,'operation_deadline',None)))
@@ -449,6 +908,7 @@ def machine_clock_operation(function):
             vm.operation_deadline=bound
             for channel,_ in previous_channels:channel.operation_deadline=bound
             result=function(self,delta_ns,timeout_ms=timeout_ms)
+            _machine_async_guard(self)
             if time.monotonic()>=bound:
                 vm.close()
                 error=TimeoutError('Native clock execution exceeded its host deadline')
@@ -479,13 +939,12 @@ def machine_run_operation(function):
     """
     @wraps(function)
     def invoke(self, *, timeout_ms=10000, stop_on_hook=False):
+        _machine_async_guard(self, function.__name__, (),
+                             {'timeout_ms': timeout_ms, 'stop_on_hook': stop_on_hook})
         from .operation_budget import request_deadline
         bound=request_deadline(self,timeout_ms)
         vm=self.vm
-        limits=[bound,getattr(vm,'operation_deadline',None),
-                *[getattr(channel,'operation_deadline',None) for channel in
-                  (getattr(vm,'qmp',None),getattr(vm,'gdb',None)) if channel is not None]]
-        bound=min(value for value in limits if value is not None)
+        bound = _execution_limit(self, vm, bound)
         wait=min(10,bound-time.monotonic())
         if wait<=0:raise TimeoutError('Native run host deadline expired before admission')
         if not vm.lock.acquire(timeout=wait):raise TimeoutError('Machine context is busy')
@@ -493,14 +952,20 @@ def machine_run_operation(function):
         previous_channels=[]
         installed=False
         try:
+            if time.monotonic() >= bound:
+                raise TimeoutError('Native run host deadline expired during admission')
             _machine_operation_guard(vm, function.__name__, (),
                                      {'timeout_ms': timeout_ms, 'stop_on_hook': stop_on_hook})
+            _machine_async_guard(self)
             # Read ownership under the lock: another caller may have armed a
             # schedule while this request waited for admission.
             from .qemu_save_stop import safe_stop_enabled
             save_stop = safe_stop_enabled(self)
             if not self._input_schedule_bound() and not getattr(self, '_qemu_hooks', None) and not save_stop:
-                return function(self,timeout_ms=timeout_ms,stop_on_hook=stop_on_hook)
+                result = _ordinary_execution(self, vm, bound, function,
+                                             timeout_ms=timeout_ms, stop_on_hook=stop_on_hook)
+                _machine_async_guard(self)
+                return result
             for channel in (getattr(vm,'qmp',None),getattr(vm,'gdb',None)):
                 if channel is not None:
                     previous_channels.append((channel,getattr(channel,'operation_deadline',None)))
@@ -524,6 +989,7 @@ def machine_run_operation(function):
                     raise
             else:
                 result=function(self,timeout_ms=timeout_ms,stop_on_hook=stop_on_hook)
+            _machine_async_guard(self)
             if time.monotonic()>=bound:
                 vm.close()
                 error=TimeoutError('Scheduled or hooked native run exceeded its host deadline')
@@ -547,7 +1013,8 @@ def machine_run_operation(function):
 
 
 def machine_trace_operation(function, *, label='Source trace', default_timeout_ms=None,
-                            parameter_validator=None):
+                            parameter_validator=None, parameter_freezer=None,
+                            required_capability=None, validate_with_session=False):
     """Bound traces and composed timing operations from lock admission.
 
     Save each incoming bound separately. The DOS loader's ``_set_deadline``
@@ -559,40 +1026,103 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
 
     @wraps(function)
     def invoke(self,*args,**kwargs):
+        if (required_capability is not None
+                and not getattr(self, 'capabilities', {}).get(required_capability)):
+            raise ValueError(label+' requires the '+required_capability+' capability')
+        _machine_async_guard(self, function.__name__, args, kwargs)
         from .operation_budget import request_deadline
         arguments=signature.bind(self,*args,**kwargs)
         arguments.apply_defaults()
         if parameter_validator is not None:
-            parameter_validator(**{key:value for key,value in arguments.arguments.items() if key!='self'})
+            params = {key:value for key,value in arguments.arguments.items() if key!='self'}
+            if validate_with_session:
+                parameter_validator(self, **params)
+            else:
+                parameter_validator(**params)
+        if parameter_freezer is not None:
+            # Own declarative projections before lock admission. A caller may
+            # mutate its original container while this operation is waiting.
+            owned=parameter_freezer(**{key:value for key,value in arguments.arguments.items() if key!='self'})
+            arguments.arguments.update(owned)
+            args=arguments.args[1:]
+            kwargs=arguments.kwargs
         bound=request_deadline(self,arguments.arguments.get('timeout_ms',default_timeout_ms))
         vm=self.vm
+        native_token=(arguments.arguments.get('native_control_token')
+                      if function.__name__=='video_frame_state_observe' else None)
+        if native_token is not None:
+            preflight_stopped_control_binding(self,native_token)
+        def native_cleanup(error):
+            if frame_read is not None:
+                frame_read.close()
+                frame_read.attach(error)
+                return True
+            binding=getattr(self,'_native_stopped_control_binding',None)
+            if binding is None or (native_token is None and function.__name__!='stopped_control_arm'):
+                return False
+            try:binding.close_original()
+            except BaseException as cleanup:
+                error.native_stopped_control_cleanup_error=type(cleanup).__name__
+            return True
         def limits():
             return [bound,getattr(self,'_deadline',None),getattr(vm,'operation_deadline',None),
                     *[getattr(channel,'operation_deadline',None) for channel in
                       (getattr(vm,'qmp',None),getattr(vm,'gdb',None)) if channel is not None]]
         bound=min(value for value in limits() if value is not None)
+        captured_status=getattr(self,'_frame_read_session_owner',None)
+        borrowed_status=(function.__name__=='status'
+                         and getattr(captured_status,'status_scope',False))
+        frame_read=captured_status if borrowed_status else capture_frame_read(self,vm,function.__name__,bound)
         wait=min(10,bound-time.monotonic())
         if wait<=0:raise TimeoutError(label+' host deadline expired before admission')
-        if not vm.lock.acquire(timeout=wait):raise TimeoutError('Machine context is busy')
+        lock=vm.lock
+        if not lock.acquire(timeout=wait):raise TimeoutError('Machine context is busy')
         previous_session=getattr(self,'_deadline',None)
         previous_vm=getattr(vm,'operation_deadline',None)
         previous_channels=[]
         installed=False
+        result=None
         try:
+            if frame_read is not None and not borrowed_status and not frame_read.install():
+                frame_read=None
+            if native_token is not None:
+                preflight_stopped_control_binding(self,native_token)
+            if self.vm is not vm:
+                raise DebuggerError('Machine owner changed while waiting for operation admission')
             _machine_operation_guard(vm, function.__name__, args, kwargs)
+            _machine_async_guard(self)
+            if native_token is not None:
+                preflight_stopped_control_binding(self,native_token)
+            if self.vm is not vm:
+                raise DebuggerError('Machine owner changed during operation admission')
             bound=min(value for value in limits() if value is not None)
+            if frame_read is not None:
+                frame_read.deadline=min(frame_read.deadline,bound)
+                frame_read.check_owner()
             if time.monotonic()>=bound:
                 raise TimeoutError(label+' host deadline expired before dispatch')
             for channel in (getattr(vm,'qmp',None),getattr(vm,'gdb',None)):
                 if channel is not None:
                     previous_channels.append((channel,getattr(channel,'operation_deadline',None)))
-                    channel.operation_deadline=bound
+            # Snapshot both prior values before tightening either channel.
+            # An in-process transport may serve both interfaces.
+            for channel,_ in previous_channels:
+                channel.operation_deadline=bound
             self._deadline=bound
             vm.operation_deadline=bound
             installed=True
             result=function(self,*args,**kwargs)
+            _machine_async_guard(self)
             if time.monotonic()>=bound:
                 error=TimeoutError(label+' exceeded its host deadline')
+                if function.__name__ in ('video_frame_state_observe','stopped_control_arm') and isinstance(result,dict):
+                    result=deepcopy(result)
+                    result['complete']=False
+                    result['stage']='outer-deadline'
+                    result.setdefault('issues',[]).append(dict(code='outer_deadline',
+                        stage='outer-deadline',message=str(error)))
+                    if result.get('native_control') is not None:
+                        result['native_control']['complete']=False
                 error.result=result
                 if function.__name__.startswith('clock_sync_'):
                     # The final check can expire after the method's own check.
@@ -602,31 +1132,161 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
                 elif function.__name__ in ('input_schedule_retrace','keyboard_press','keyboard_type','mouse_button_click','mouse_move_mapped'):
                     # The passive arm may already be accepted and journaled.
                     # An expired return must not leave a usable live timer.
-                    self._input_invalidate(label+' arm exceeded its host deadline; input must not be replayed')
-                    vm.close()
-                elif function.__name__ in ('display_probe', 'vga_configuration_observe'):
-                    vm.close()
+                    from .qemu_input import _close_input_failure
+                    _close_input_failure(self,error,
+                        label+' arm exceeded its host deadline; input must not be replayed',vm=vm)
+                elif function.__name__ in ('display_probe', 'vga_configuration_observe',
+                        'video_frame_start', 'video_frame_observe', 'video_frame_stop',
+                        'video_frame_probe', 'video_frame_rgba', 'capture_video_frame', 'video_frame_advance',
+                        'frame_probe', 'frame_rgba', '_frame_screenshot', 'frame_step', 'advance_frames',
+                        'video_frame_state_observe', 'stopped_control_arm',
+                        'execute_step_over'):
+                    if not native_cleanup(error):vm.close()
+                elif function.__name__ in ('resume', 'pause', 'status'):
+                    expire = getattr(self, '_async_control_outer_expired', None)
+                    if expire is not None:
+                        expire(vm, result, error)
                 raise error
             return result
-        except BaseException:
-            channels=(getattr(vm,'qmp',None),getattr(vm,'gdb',None))
+        except BaseException as error:
+            if (native_token is not None and not installed
+                    and getattr(error,'native_stopped_control_binding_failure',False) is not True):
+                # Admission callbacks can fail after replacing the owner.
+                # Keep the captured binding ahead of any replacement cleanup.
+                preflight_stopped_control_binding(self,native_token)
+            channels=(tuple(client for _,client,_ in frame_read.clients) if frame_read is not None
+                      else (getattr(vm,'qmp',None),getattr(vm,'gdb',None)))
             if not getattr(vm,'_fdisbull_control_quarantine',None) and any(channel is not None and hasattr(channel,'socket') and channel.socket is None
-                   for channel in channels):vm.close()
+                   for channel in channels):
+                if not native_cleanup(error):vm.close()
+            raise
+        finally:
+            if frame_read is None:
+                if installed:
+                    self._deadline=previous_session
+                    vm.operation_deadline=previous_vm
+                    for channel,previous in previous_channels:channel.operation_deadline=previous
+                    current=getattr(vm,'gdb',None)
+                    if function.__name__ not in ('video_frame_state_observe','stopped_control_arm') and current is not None and not any(current is channel for channel,_ in previous_channels):
+                        current.operation_deadline=previous_vm
+                lock.release()
+            else:
+                primary=sys.exc_info()[1]
+                completion=None
+                if installed:
+                    restores=[(self,'_deadline',previous_session),(vm,'operation_deadline',previous_vm)]
+                    restores.extend((channel,'operation_deadline',previous) for channel,previous in previous_channels)
+                    for target,attribute,previous in restores:
+                        try:
+                            if target is self or target is vm or frame_read.restore_channel(target):
+                                setattr(target,attribute,previous)
+                        except BaseException as error:
+                            active=primary if primary is not None else completion
+                            if active is None:completion=error
+                            else:
+                                errors=getattr(active,'frame_read_restore_errors',[])
+                                errors.append(type(error).__name__)
+                                active.frame_read_restore_errors=errors
+                try:
+                    lock.release()
+                except BaseException as error:
+                    active=primary if primary is not None else completion
+                    if active is None:completion=error
+                    else:active.frame_read_release_error=type(error).__name__
+                if borrowed_status:
+                    if primary is None and completion is None:
+                        frame_read.check_owner()
+                else:
+                    frame_read.finish(primary if primary is not None else completion,result)
+                if primary is None and completion is not None:raise completion
+    return invoke
+
+
+def machine_control_operation(function):
+    return machine_trace_operation(function, label='Machine asynchronous control')
+
+
+def machine_step_operation(function):
+    """Keep one-step compatibility; opt-in sequences own one complete budget."""
+    single = machine_operation(function, step_budget=True)
+    over = machine_trace_operation(execute_step_over, label='CALL step-over')
+
+    @wraps(function)
+    def invoke(self, *, count=1, timeout_ms=10000, mode='into'):
+        _machine_async_guard(self, function.__name__, (),
+                             {'count': count, 'timeout_ms': timeout_ms, 'mode': mode})
+        validate_step_count(count)
+        validate_step_mode(mode, count)
+        if mode == 'over':
+            validate_step_parameters(count=count, timeout_ms=timeout_ms)
+            admit_step_over(self)
+            return over(self, timeout_ms=timeout_ms)
+        if count == 1:
+            return single(self, timeout_ms=timeout_ms)
+        validate_step_parameters(count=count, timeout_ms=timeout_ms)
+        from .operation_budget import request_deadline
+        bound = request_deadline(self, timeout_ms)
+        vm = self.vm
+        def limits():
+            return [bound, getattr(self, '_deadline', None), getattr(self, '_rpc_deadline', None),
+                    getattr(vm, 'operation_deadline', None),
+                    *[getattr(channel, 'operation_deadline', None) for channel in
+                      (getattr(vm, 'qmp', None), getattr(vm, 'gdb', None)) if channel is not None]]
+        bound = min(value for value in limits() if value is not None)
+        admit_step_sequence_input(self)
+        wait = min(10, bound-time.monotonic())
+        if wait <= 0:raise TimeoutError('Machine step sequence deadline expired before admission')
+        if not vm.lock.acquire(timeout=wait):raise TimeoutError('Machine context is busy')
+        previous_session = getattr(self, '_deadline', None)
+        previous_vm = getattr(vm, 'operation_deadline', None)
+        previous_channels = []
+        installed = False
+        try:
+            bound = min(value for value in limits() if value is not None)
+            if time.monotonic() >= bound:
+                raise TimeoutError('Machine step sequence deadline expired before dispatch')
+            for channel in (getattr(vm, 'qmp', None), getattr(vm, 'gdb', None)):
+                if channel is not None:
+                    previous_channels.append((channel, getattr(channel, 'operation_deadline', None)))
+                    channel.operation_deadline = bound
+            self._deadline = vm.operation_deadline = bound
+            installed = True
+            # Recheck under the lock, before a source/history guard can perform
+            # native I/O. Guard observations share the same channel deadline.
+            admit_step_sequence_input(self)
+            _machine_operation_guard(vm, function.__name__, (), dict(count=count, timeout_ms=timeout_ms))
+            _machine_async_guard(self)
+            if time.monotonic() >= bound:
+                raise TimeoutError('Machine step sequence deadline expired during admission')
+            result = function(self, count=count, timeout_ms=timeout_ms)
+            _machine_async_guard(self)
+            if time.monotonic() >= bound:
+                error = TimeoutError('Machine step sequence exceeded its host deadline')
+                error.result = result
+                raise error
+            return result
+        except BaseException as error:
+            channels = (getattr(vm, 'qmp', None), getattr(vm, 'gdb', None))
+            if (not getattr(vm, '_fdisbull_control_quarantine', None)
+                    and any(channel is not None and hasattr(channel, 'socket') and channel.socket is None
+                            for channel in channels)):
+                try:vm.close()
+                except BaseException as cleanup:error.machine_cleanup_error = type(cleanup).__name__
             raise
         finally:
             if installed:
-                self._deadline=previous_session
-                vm.operation_deadline=previous_vm
-                for channel,previous in previous_channels:channel.operation_deadline=previous
-                current=getattr(vm,'gdb',None)
-                if current is not None and not any(current is channel for channel,_ in previous_channels):
-                    current.operation_deadline=previous_vm
+                self._deadline = previous_session
+                vm.operation_deadline = previous_vm
+                for channel, previous in previous_channels:channel.operation_deadline = previous
+                current = getattr(vm, 'gdb', None)
+                if current is not None and not any(current is channel for channel, _ in previous_channels):
+                    current.operation_deadline = previous_vm
             vm.lock.release()
     return invoke
 
 
-class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClockMixin, QemuClockSyncMixin,
-                     QemuSurfaceMixin, QemuAudioMixin, QemuDisplayMixin, QemuRetraceMixin, QemuVgaConfigurationMixin,
+class MachineContext(QemuInspectionMixin, QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClockMixin, QemuClockSyncMixin,
+                     QemuSurfaceMixin, QemuAudioMixin, QemuMixerMixin, QemuDisplayMixin, QemuVideoControlMixin, QemuFrameStepMixin, QemuFrameContractMixin, QemuVideoFrameMixin, QemuVideoFrameStateMixin, QemuRetraceMixin, QemuVgaConfigurationMixin,
                      QemuWaitMixin, DesqviewSessionMixin, MemoryRuleSessionMixin, MemorySearchSessionMixin):
     """A machine CPU context, never confused with a process or DOSBox CPU."""
     context_id='machine'
@@ -639,8 +1299,10 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
     wait=machine_trace_operation(QemuWaitMixin.wait,label='Observation wait',
         parameter_validator=validate_qemu_wait_parameters)
     capture_surface=machine_io_operation(QemuSurfaceMixin.capture_surface)
+    _window_surface=machine_io_operation(QemuSurfaceMixin._window_surface)
     audio_start=machine_io_operation(QemuAudioMixin.audio_start,close_on_timeout=True)
     audio_observe=machine_io_operation(QemuAudioMixin.audio_observe)
+    mixer_observe=machine_io_operation(QemuMixerMixin.mixer_observe)
     audio_stop=machine_io_operation(QemuAudioMixin.audio_stop,close_on_timeout=True)
     capture_audio=machine_io_operation(QemuAudioMixin.capture_audio)
     display_start=machine_io_operation(QemuDisplayMixin.display_start,close_on_timeout=True)
@@ -653,6 +1315,42 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         parameter_validator=validate_vga_configuration_parameters)
     display_stop=machine_io_operation(QemuDisplayMixin.display_stop,close_on_timeout=True)
     capture_display=machine_io_operation(QemuDisplayMixin.capture_display)
+    video_frame_start=machine_trace_operation(QemuVideoFrameMixin.video_frame_start,
+        label='Video frame stream start',parameter_validator=validate_video_frame_parameters)
+    video_frame_observe=machine_trace_operation(QemuVideoFrameMixin.video_frame_observe,
+        label='Video frame observation',parameter_validator=validate_video_frame_parameters)
+    video_frame_stop=machine_trace_operation(QemuVideoFrameMixin.video_frame_stop,
+        label='Video frame stream stop',parameter_validator=validate_video_frame_parameters)
+    video_frame_probe=machine_trace_operation(QemuVideoFrameMixin.video_frame_probe,
+        label='Video frame pixel probe',parameter_validator=validate_live_video_frame_probe,
+        validate_with_session=True)
+    video_frame_rgba=machine_trace_operation(QemuVideoFrameMixin.video_frame_rgba,
+        label='Video frame RGBA',parameter_validator=validate_video_frame_parameters)
+    frame_probe=machine_trace_operation(QemuFrameContractMixin.frame_probe,
+        label='Retained frame pixel probe',parameter_validator=validate_live_video_frame_probe,
+        required_capability='frame_contract',validate_with_session=True)
+    frame_rgba=machine_trace_operation(QemuFrameContractMixin.frame_rgba,
+        label='Retained frame RGBA',parameter_validator=validate_frame_rgba_parameters,
+        required_capability='frame_contract')
+    _frame_screenshot=machine_trace_operation(QemuFrameContractMixin._frame_screenshot,
+        label='Retained frame codec',parameter_validator=validate_frame_rgba_parameters,
+        required_capability='frame_contract')
+    frame_step=machine_trace_operation(QemuFrameStepMixin.frame_step,
+        label='Source frame step',parameter_validator=validate_frame_step,
+        required_capability='frame_step')
+    advance_frames=machine_trace_operation(QemuFrameStepMixin.advance_frames,
+        label='Source frame advance',parameter_validator=validate_source_frame_advance,
+        required_capability='frame_step')
+    _advance_source_frames=advance_frames
+    video_frame_state_observe=machine_trace_operation(QemuVideoFrameStateMixin.video_frame_state_observe,
+        label='Source raster state observation',parameter_validator=validate_video_frame_state_parameters,
+        parameter_freezer=frozen_video_frame_state_parameters)
+    stopped_control_arm=machine_trace_operation(QemuStoppedControlMixin.stopped_control_arm,
+        label='Native stopped-control arm',parameter_validator=validate_stopped_control_parameters)
+    capture_video_frame=machine_trace_operation(QemuVideoFrameMixin.capture_video_frame,
+        label='Video frame capture',parameter_validator=validate_video_frame_capture)
+    video_frame_advance=machine_trace_operation(QemuVideoControlMixin.video_frame_advance,
+        label='Video frame advance',parameter_validator=validate_video_frame_advance)
     retrace_observe=machine_trace_operation(QemuRetraceMixin.retrace_observe,label='Retrace observation')
     retrace_wait=machine_trace_operation(QemuRetraceMixin.retrace_wait,label='Retrace wait')
     clock_sync_start=machine_trace_operation(QemuClockSyncMixin.clock_sync_start,label='Host clock synchronization')
@@ -683,16 +1381,41 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
 
     def __init__(self,vm):
         self.vm=vm;self.breakpoints={};self.next_bp=1;self.project=None;self.run_id=None
+        session_revision(vm)
         virtual=getattr(vm,'machine_configuration',{}).get('clock_profile',{}).get('profile')=='virtual'
         self.capabilities=dict(context='machine',address_spaces=['physical','virtual'],
+            qemu_diagnostics=True,
+            native_cpu_inventory=None,
             execution_breakpoints=True,data_watchpoints=True,register_edit=True,save_states=False,
+            call_step_over=True,call_step_over_scope='real16-direct-near-call-v1; mode=over,count=1',
             code_layers=(isinstance(self,QemuLayerSessionMixin)
                          and getattr(vm,'machine_configuration',{}).get('cpus')==1
                          and LAYER_COMMANDS <= getattr(vm,'qmp_commands',frozenset())),
             screenshot='screendump' in getattr(vm,'qmp_commands',()),
             surface_capture='screendump' in getattr(vm,'qmp_commands',()),
             completed_guest_frames=False,guest_time_control=False,
-            audio_capture=getattr(vm,'machine_configuration',{}).get('audio_profile',{}).get('profile')=='pc-speaker',
+            video_frame_capture=(virtual and getattr(vm,'machine_configuration',{}).get('retrace_profile',{}).get('profile')=='precise'
+                and VIDEO_FRAME_COMMANDS | VIRTUAL_CLOCK_COMMANDS <= getattr(vm,'qmp_commands',frozenset())),
+            video_frame_state_observe=(virtual and getattr(vm,'machine_configuration',{}).get('cpus')==1
+                and getattr(vm,'machine_configuration',{}).get('retrace_profile',{}).get('profile')=='precise'
+                and VIDEO_FRAME_STATE_COMMANDS <= getattr(vm,'qmp_commands',frozenset())
+                and isinstance(getattr(vm,'observation_authority',None),ObservationAuthority)),
+            video_frame_state_scope='selected stopped CPU/RAM and retained source raster; cooperative owner control; keyboard/scheduler only',
+            native_stopped_control=(virtual and getattr(vm,'machine_configuration',{}).get('cpus')==1
+                and getattr(vm,'machine_configuration',{}).get('accelerator')=='tcg'
+                and getattr(vm,'machine_configuration',{}).get('network')=='none'
+                and getattr(vm,'machine_configuration',{}).get('retrace_profile',{}).get('profile')=='precise'
+                and VIDEO_FRAME_STATE_COMMANDS | STOPPED_CONTROL_COMMANDS <= getattr(vm,'qmp_commands',frozenset())
+                and isinstance(getattr(vm,'observation_authority',None),ObservationAuthority)),
+            native_stopped_control_scope='stopped-native-control-admission-v1; explicit one-shot arm and cached source raster',
+            video_frame_control=(virtual and getattr(vm,'machine_configuration',{}).get('retrace_profile',{}).get('profile')=='precise'
+                and VIDEO_FRAME_COMMANDS | VIDEO_FRAME_CONTROL_COMMANDS | VIRTUAL_CLOCK_COMMANDS
+                <= getattr(vm,'qmp_commands',frozenset())),
+            audio_capture=getattr(vm,'machine_configuration',{}).get('audio_profile',{}).get('profile') in ('pc-speaker','sb16','sb16-opl'),
+            audio_stereo_capture=(virtual and AUDIO_FORMAT_COMMAND in getattr(vm,'qmp_commands',())
+                and getattr(vm,'machine_configuration',{}).get('audio_profile',{}).get('profile')=='sb16-opl'),
+            mixer_gain_readback=(virtual and MIXER_COMMAND in getattr(vm,'qmp_commands',())
+                and getattr(vm,'machine_configuration',{}).get('audio_profile',{}).get('profile') in ('pc-speaker','sb16','sb16-opl')),
             renderer_capture=virtual and DISPLAY_COMMANDS <= getattr(vm,'qmp_commands',frozenset()),
             renderer_probe=(virtual and DISPLAY_COMMANDS | DISPLAY_PROBE_COMMANDS | VIRTUAL_CLOCK_COMMANDS
                             <= getattr(vm,'qmp_commands',frozenset())),
@@ -732,18 +1455,33 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             breakpoint_hooks=isinstance(self, QemuHookSessionMixin),
             qemm_observation=False,
             stop_scope='all machine vCPUs',threads='machine vCPUs; not operating-system threads')
+        configure_frame_contract(self)
 
     def bind(self,project,run_id):
         self.project=project;self.run_id=run_id;return self
 
-    @machine_operation
+    @property
+    def session_id(self):
+        return session_revision(self.vm).session_id
+
+    @machine_status_operation
     def status(self):
         from .debug_semantics import contract
-        state=self.vm.qmp.call('query-status')
+        self._refresh_inspection_capability()
+        retained=getattr(self,'_frame_read_session_owner',None)
+        if retained is not None:retained.check_owner()
+        vm=retained.vm if retained is not None else self.vm
+        revision=retained.revision if retained is not None else session_revision(vm)
+        state=vm.qmp.call('query-status')
+        if retained is not None:
+            retained.check_owner()
+            if getattr(retained,'status_scope',False):retained.observe_native(state)
         result=dict(context='machine',state='running' if state['running'] else 'stopped',native_state=state,capabilities=self.capabilities,
-                    semantics=contract('qemu-machine'))
+                    semantics=contract('qemu-machine'),**revision.snapshot())
+        if retained is not None:retained.check_owner()
         tracker=getattr(self,'_automatic_runtime_tracker',None)
         if tracker is not None:result['automatic_runtime_tracking']=tracker.status()
+        if retained is not None:retained.check_owner()
         return result
 
     @machine_operation
@@ -751,31 +1489,66 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         tracker=getattr(self,'_automatic_runtime_tracker',None)
         return tracker.status() if tracker is not None else dict(enabled=False,state='not-attached')
 
-    @machine_operation
-    def pause(self):
+    @machine_control_operation
+    def pause(self, *, timeout_ms=30000):
         self.vm.qmp.call('stop');self.vm.machine_stopped=True
         self.vm.debugger()
         _tracking(self,'after_stop','machine-pause')
         return self.status()
 
-    @machine_operation
-    def resume(self):
+    def _resume_breakpoint_exemptions(self):
+        """Ordinary machine contexts admit no asynchronous breakpoint owner."""
+        return frozenset()
+
+    def _resume_dispatch_started(self):
+        """A process context may retain its owner before uncertain dispatch."""
+
+    @machine_control_operation
+    def resume(self, *, timeout_ms=30000):
+        vm, qmp = self.vm, self.vm.qmp
+        def current():
+            if self.vm is not vm or vm.qmp is not qmp:
+                raise DebuggerError('Machine owner changed during asynchronous resume')
+        def controls():
+            if (getattr(self, '_automatic_internal_pending', None) is not None
+                    or getattr(self, '_qemu_hook_pending', None) is not None):
+                raise ValueError('Resolve the pending native stop with bounded execution before resume')
+            exemptions = self._resume_breakpoint_exemptions()
+            current()
+            if set(self.breakpoints) - exemptions or getattr(self, '_qemu_hooks', None):
+                raise ValueError('Remove machine breakpoints before resuming guest services; use bounded machine run while they are active')
+            return exemptions
         if self._input_pending():raise ValueError('Queued physical input requires a bounded run, not resume')
+        if (getattr(self, '_automatic_internal_pending', None) is not None
+                or getattr(self, '_qemu_hook_pending', None) is not None):
+            raise ValueError('Resolve the pending native stop with bounded execution before resume')
         # Asynchronous execution cannot retain passive lifecycle coverage.
         # Retire only the tracker-owned controls before the existing user guard.
         _before_machine_execution(self,'machine-resume')
-        if self.breakpoints:raise ValueError('Remove machine breakpoints before resuming guest services; use bounded machine run while they are active')
+        current()
+        exemptions = controls()
         if getattr(self, '_layer_exec', None) or getattr(self, '_dos_task_monitor', None):self._layer_before_execution()
+        current()
+        if controls() != exemptions:
+            raise DebuggerError('Private asynchronous controls changed during resume admission')
         # FIFOs do not produce a new GDB connection event when a client opens
         # them again. Keep the completed protocol session alive across QMP
-        # continue/stop; there is no outstanding GDB execution request here.
-        if self.vm.gdb is not None and getattr(self.vm,'transport','unix')!='pipe':
-            self.vm.gdb.close();self.vm.gdb=None
+        # continue/stop. A verified process return breakpoint also requires its
+        # existing native GDB connection, on either transport.
+        if not exemptions and vm.gdb is not None and getattr(vm,'transport','unix')!='pipe':
+            vm.gdb.close();vm.gdb=None
+        current()
+        self._resume_dispatch_started()
+        current()
         self._automatic_internal_pending=None
-        self.vm.qmp.call('cont');self.vm.machine_stopped=False
+        qmp.call('cont')
+        current()
+        vm.machine_stopped=False
         return self.status()
 
     def _stopped(self):
+        if getattr(self, '_step_over_context', None) is not None:
+            return step_over_stopped(self)
         if getattr(self.vm,'_fdisbull_control_quarantine',None):
             raise DebuggerError('Machine controls are quarantined after '+self.vm._fdisbull_control_quarantine)
         if self.vm.qmp.call('query-status')['running']:
@@ -785,13 +1558,8 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
 
     @machine_operation
     def registers(self):
-        remote=self._stopped();values=remote.registers()
-        text=self.vm.qmp.call('human-monitor-command',{'command-line':'info registers'})
-        from .dos_memory import machine_address_state
-        observed=machine_address_state(values,text)
-        observed['address_state']['machine_vcpus']=getattr(self.vm,'machine_configuration',{}).get('cpus')
-        return dict(context='machine',architecture=remote.architecture,registers=values,**observed,
-                    address_context='selected QEMU vCPU; virtual memory uses its page tables')
+        remote = self._stopped()
+        return _machine_registers(self.vm, remote)
 
     @machine_operation
     def memory_translation(self,address,*,length=None):
@@ -802,7 +1570,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         remote=self._stopped()
         registers=self.registers()
         if length is not None:
-            ram_end=min(self.vm.machine_configuration['memory_mib']<<20,0xc0000000)
+            ram_end=low_ram_end(self.vm.machine_configuration)
         def read_table(location,count):
             if length is not None and not (location+count<=0xa0000 or 0x100000<=location<=ram_end-count):
                 raise ValueError('Page table is outside the qualified RAM range')
@@ -866,9 +1634,11 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         report=parse_qpi_report(data)
         active=report['qemm']['active']
         observed='guest-reported-active' if active is True else 'guest-reported-inactive' if active is False else 'unknown'
-        identity=dict(run=self.run_id,boot_image_sha256=profile['boot_image']['sha256'],
+        identity=dict(run=self.run_id,checkpoint_epoch=getattr(self, '_checkpoint_epoch', 0),
+                      boot_image_sha256=profile['boot_image']['sha256'],
                       profile_sha256=profile['profile_sha256'],
-                      emulator_sha256=self.vm.inputs['qemu']['sha256'])
+                      emulator_sha256=self.vm.inputs['qemu_image']['sha256'],
+                      launcher_sha256=self.vm.inputs['qemu']['sha256'])
         observation=dict(observed=observed,captured_at=stamp(),report_sha256=report['sha256'],
                          complete=report['probe_status']['complete'],probe_status=report['probe_status'],
                          active=active,version=report['qemm']['version'],
@@ -933,24 +1703,32 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             for name,value in edits.items():remote.set_register(name,value)
             after=remote.registers()
             if any(int(after[name],16)!=value for name,value in edits.items()):raise DebuggerError('Machine register readback differs')
-        except BaseException:self.vm.close();raise
+        except BaseException:step_over_vm(self).close();raise
         result=self.registers()
         _tracking(self,'after_stop','machine-write-registers')
         return result
 
     @machine_operation
     def breakpoint(self,address,*,access='x',length=1):
+        owner='automatic-runtime-tracking' if getattr(self,'_automatic_tracking_callback_active',False) else 'user'
+        return self._create_machine_breakpoint(address, access=access, length=length, owner=owner)
+
+    def _create_machine_breakpoint(self, address, *, access, length, owner, identifier=None):
+        """Install one host-owned alias; the caller already holds its VM lock."""
         value=int(address,0) if isinstance(address,str) else address
         if access not in ('x','r','w','rw') or type(length) is not int or not 1<=length<=65536 or type(value) is not int or not 0<=value<2**64:
             raise ValueError('Invalid machine breakpoint')
         if access=='x' and length!=1:raise ValueError('Machine execution breakpoint length must be one')
+        if identifier is not None and (type(identifier) is not str or not identifier or identifier in self.breakpoints):
+            raise ValueError('Invalid or duplicate private machine breakpoint identity')
         remote=self._stopped();kind={'x':1,'w':2,'r':3,'rw':4}[access]
-        owner='automatic-runtime-tracking' if getattr(self,'_automatic_tracking_callback_active',False) else 'user'
         aliases=[r for r in self.breakpoints.values() if (r['kind'],r['address'],r['length'])==(kind,value,length)]
         if len(self.breakpoints)>=256 or any(r.get('owner','user')==owner for r in aliases):
             raise ValueError('Duplicate machine breakpoint or breakpoint budget exceeded')
         if not aliases and remote.request(f'Z{kind},{value:x},{length:x}')!=b'OK':raise DebuggerError('Machine breakpoint rejected')
-        identifier='machine-bp-'+str(self.next_bp);self.next_bp+=1
+        guard_step_over_owner(self)
+        if identifier is None:
+            identifier='machine-bp-'+str(self.next_bp);self.next_bp+=1
         self.breakpoints[identifier]=dict(address=value,kind=kind,length=length,access=access,owner=owner)
         return dict(context='machine',breakpoint_id=identifier,address=hex(value),access=access,length=length,
                     address_space='selected-vCPU virtual address',guest_code_modified=False,mechanism='QEMU TCG breakpoint/watchpoint')
@@ -963,6 +1741,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         aliases=[r for key,r in self.breakpoints.items() if key!=breakpoint_id and
                  (r['kind'],r['address'],r['length'])==(record['kind'],record['address'],record['length'])]
         if not aliases and remote.request(f'z{record["kind"]},{record["address"]:x},{record["length"]:x}')!=b'OK':raise DebuggerError('Machine breakpoint removal failed')
+        guard_step_over_owner(self)
         del self.breakpoints[breakpoint_id]
         return dict(deleted=True,context='machine')
 
@@ -983,20 +1762,30 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         if getattr(self, '_layer_exec', None) or getattr(self, '_dos_task_monitor', None):self._layer_before_execution()
 
     def _execute_once(self,command,timeout_ms,*,_internal_owned_step=False):
+        vm=step_over_vm(self)
+        guard_step_over_owner(self)
         self._execution_preflight(command,timeout_ms,_internal_owned_step=_internal_owned_step)
         remote=self._stopped();delivery=None
+        guard_step_over_owner(self)
         scheduled=self._input_schedule_bound()
+        if getattr(self, '_dispatch_deadline', None) is not None:
+            # A last stopped-state query or input check can consume the
+            # remaining time between tracking invalidation and execution.
+            bound = _execution_limit(self, vm, self._dispatch_deadline)
+            timeout_ms = min(timeout_ms, int((bound - time.monotonic()) * 1000))
+            if timeout_ms < 1:
+                raise _TrackingDeadline('Machine deadline reached during execution preflight')
         if scheduled:
             try:reply,timed_out=remote.execute(command,timeout_ms)
-            except BaseException:self.vm.close();raise
+            except BaseException:vm.close();raise
         elif not _internal_owned_step and self._input_pending():
             def dispatch(deadline):
                 nonlocal delivery
                 delivery=self._input_after_continue(deadline)
             reply,timed_out=remote.execute(command,timeout_ms,after_send=dispatch)
         else:reply,timed_out=remote.execute(command,timeout_ms)
-        if reply[:1] not in (b'T',b'S',b'W',b'X'):self.vm.close();raise DebuggerError('Invalid machine stop reply')
-        self.vm.machine_stopped=True;native=reply.decode('ascii')
+        if reply[:1] not in (b'T',b'S',b'W',b'X'):vm.close();raise DebuggerError('Invalid machine stop reply')
+        vm.machine_stopped=True;native=reply.decode('ascii')
         # Preserve the original stop even if register observation or native
         # input reconciliation fails. Classification becomes richer only when
         # the corresponding reads complete successfully.
@@ -1004,6 +1793,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         result=dict(context='machine',outcome=kind,timed_out=timed_out,session=dict(state='exited' if kind=='exited' else 'stopped',stop_reason=dict(kind=kind,
                     address=None,breakpoint_ids=[],native_reply=native,classification_complete=False)),registers=None)
         try:
+            guard_step_over_owner(self, check_deadline=False, allow_exited=kind=='exited')
             regs=self.registers() if reply[:1] in (b'T',b'S') else None
             pc=int(regs['linear_pc'],16) if regs and regs['linear_pc'] else None
             watch=re.search(r'(?:^|;)(watch|rwatch|awatch):([0-9a-fA-F]+)',native)
@@ -1039,7 +1829,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
                 result['input_schedule_motion_before']=deepcopy(error.input_schedule_motion_before)
             if getattr(error,'result',None) is None:error.result=result
             if scheduled or delivery is not None:
-                self.vm.close()
+                vm.close()
             raise
         result['breakpoints']=list(result['session']['stop_reason']['breakpoint_ids'])
         return result
@@ -1053,15 +1843,21 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
         return result
 
     def _native_execute(self,remote,command,deadline,*,_internal_owned_step=False):
+        vm=step_over_vm(self)
+        guard_step_over_owner(self)
         remaining=int((deadline-time.monotonic())*1000)
         if remaining<1:raise _TrackingDeadline('Machine execution deadline reached before dispatch')
         _before_machine_execution(self,'machine-gdb-'+('step' if command=='s' else 'run'))
+        guard_step_over_owner(self)
         remaining=int((deadline-time.monotonic())*1000)
         if remaining<1:raise _TrackingDeadline('Machine execution deadline reached during tracking invalidation')
         try:
             if _internal_owned_step:
                 return self._execute_once(command,remaining,_internal_owned_step=True)
             return self._execute_once(command,remaining)
+        except _TrackingDeadline:
+            # No command reached the transport during final preflight.
+            raise
         except BaseException as error:
             # An arrived native stop may have escaped classification (for
             # example a register-read failure at a lifecycle hook). Preserve
@@ -1070,18 +1866,20 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             try:_before_machine_execution(self,'machine-restore-unobserved-stop')
             except BaseException as retirement_error:
                 error.tracking_retirement_error=type(retirement_error).__name__
-                self.vm.close()
+                vm.close()
             raise
 
-    def _step_over_internal(self,remote,identifiers,deadline):
+    def _step_over_internal(self,remote,identifiers,deadline,admission_ms):
         # Refuse unsupported input compositions before removing any controls.
         # Ordinary edges remain owned in Python until the outer public c;
         # this one displaced instruction must never inject them via after_send.
         self._execution_input_preflight('s',_internal_owned_step=True)
+        vm=step_over_vm(self)
         suspended=[];attempted=False;result=None;failure=None
         def remaining():
+            guard_step_over_owner(self)
             bounds=[deadline,getattr(self,'_deadline',None),getattr(self,'_rpc_deadline',None),
-                    getattr(self.vm,'operation_deadline',None),getattr(remote,'operation_deadline',None)]
+                    getattr(vm,'operation_deadline',None),getattr(remote,'operation_deadline',None)]
             amount=int((min(v for v in bounds if v is not None)-time.monotonic())*1000)
             if amount<1:raise _TrackingDeadline('Internal breakpoint control deadline expired')
             return amount
@@ -1091,7 +1889,10 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
                 if bp is None:continue
                 key=(bp['kind'],bp['address'],bp['length'])
                 if key in suspended:continue
-                timeout=remaining();attempted=True
+                timeout=remaining()
+                if timeout < admission_ms:
+                    raise _TrackingDeadline('Insufficient time to suspend a tracking breakpoint')
+                attempted=True
                 if remote.request(f'z{bp["kind"]},{bp["address"]:x},{bp["length"]:x}',timeout_ms=timeout)!=b'OK':
                     raise DebuggerError('Internal breakpoint suspension failed')
                 suspended.append(key)
@@ -1104,7 +1905,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
                        and observed.get('session',{}).get('state')=='stopped'
                        and observed.get('registers') is not None
                        and re.match(r'^[TS][0-9a-fA-F]{2}',reason.get('native_reply',''))
-                       and getattr(self.vm,'machine_stopped',False))
+                       and getattr(vm,'machine_stopped',False))
         repair_error=None;repair_deadline=None;restored=[]
         prior_remote_deadline=getattr(remote,'operation_deadline',None)
         had_remote_deadline=hasattr(remote,'operation_deadline')
@@ -1113,9 +1914,14 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             for kind,address,length in suspended:
                 if not any((r['kind'],r['address'],r['length'])==(kind,address,length) for r in self.breakpoints.values()):continue
                 if repair_deadline is None:
-                    try:timeout=remaining()
+                    repair_allowed = known_stop and getattr(self, '_step_over_context', None) is None
+                    try:
+                        timeout=remaining()
                     except _TrackingDeadline:
-                        if not known_stop:raise
+                        if not repair_allowed:
+                            raise
+                        timeout=0
+                    if repair_allowed and timeout < admission_ms:
                         # Repair only the controls removed from this known
                         # stopped interval. One grace covers every Z reply;
                         # it never permits another guest instruction or a
@@ -1154,12 +1960,12 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
                 if observed is not None:error.result=observed
             if repair_error is not None:error.tracking_control_repair_error=type(repair_error).__name__
             if attempted:
-                self.vm._fdisbull_control_quarantine='uncertain internal breakpoint controls'
+                vm._fdisbull_control_quarantine='uncertain internal breakpoint controls'
                 self._automatic_internal_pending=None
                 try:_tracking(self,'close','machine-breakpoint-control-failed')
                 except BaseException as retirement_error:
                     error.tracking_retirement_error=type(retirement_error).__name__
-                try:self.vm.close()
+                try:vm.close()
                 except BaseException as cleanup_error:
                     error.machine_cleanup_error=type(cleanup_error).__name__
             raise error
@@ -1167,14 +1973,17 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
 
     @_source_execution_operation
     def _execute(self,command,timeout_ms):
+        vm=step_over_vm(self)
+        guard_step_over_owner(self)
         if type(timeout_ms) is not int or not 1<=timeout_ms<=600000:
             raise ValueError('Machine timeout must be1..600000ms')
         self._execution_input_preflight(command)
         remote=self._stopped()
         bounds=[time.monotonic()+timeout_ms/1000,getattr(self,'_deadline',None),
-                getattr(self,'_rpc_deadline',None),getattr(self.vm,'operation_deadline',None),
-                getattr(remote,'operation_deadline',None)]
+                getattr(self,'_rpc_deadline',None),getattr(vm,'operation_deadline',None),
+                getattr(remote,'operation_deadline',None),getattr(self,'_dispatch_deadline',None)]
         deadline=min(v for v in bounds if v is not None)
+        admission_ms = min(_CONTROL_ADMISSION_MS, max(1, timeout_ms // 2))
         count=0;result=None
         # A previous budget may have expired after observing the internal event
         # but before executing its native instruction. Never count it twice.
@@ -1184,7 +1993,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             if now['registers']==pending['registers'] and now['linear_pc']==pending['pc']:
                 at_pc=[key for key,bp in self.breakpoints.items() if bp['access']=='x' and
                        bp['address']==int(now['linear_pc'],16)]
-                try:result=self._step_over_internal(remote,at_pc,deadline)
+                try:result=self._step_over_internal(remote,at_pc,deadline,admission_ms)
                 except _TrackingDeadline:result=self._tracking_budget_stop(pending['result'],'deadline')
                 else:self._automatic_internal_pending=None
             else:self._automatic_internal_pending=None
@@ -1196,7 +2005,8 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
                     if result is None:
                         result=dict(context='machine',outcome='timeout',timed_out=True,
                             session=dict(state='stopped',stop_reason=dict(kind='timeout',
-                                origin='deadline-before-dispatch')),registers=self.registers(),breakpoints=[])
+                                origin='deadline-before-dispatch',breakpoint_ids=[])),
+                            registers=self.registers(),breakpoints=[])
                     else:result=self._tracking_budget_stop(result,'deadline')
                     break
                 need_dispatch=False
@@ -1204,6 +2014,15 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             # stepping the prior pending instruction or an internal step-over.
             # Public timeout precedence is unchanged. PC-derived IDs alone
             # (for example after S02) do not prove a delayed native hook trap.
+            try:
+                source_frame_terminal = (result['outcome'] != 'exited'
+                    and (getattr(self.vm, '_active_video_frame_fence', None) is not None
+                         or getattr(self, '_video_frame_fence_context', None) is not None)
+                    and self._video_frame_control_terminal())
+            except BaseException as error:
+                if getattr(error, 'result', None) is None:
+                    error.result = result
+                raise
             arrived=(result['outcome']=='breakpoint' or
                      result['outcome']=='timeout' and
                      result['session']['stop_reason'].get('native_reply','')[:3] in ('T05','S05'))
@@ -1212,7 +2031,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             matched=set(result['breakpoints'])
             owned=matched&internal if arrived else set()
             if not owned:
-                if command=='c' and result['outcome']=='step':
+                if command=='c' and result['outcome']=='step' and not source_frame_terminal:
                     need_dispatch=True;continue
                 break
             # Bounded stop cleanup records this already-arrived event before
@@ -1230,23 +2049,23 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
                 error.result=result
                 self._automatic_runtime_stop=result
                 self._automatic_internal_pending=None
-                self.vm._fdisbull_control_quarantine='failed internal stop publication'
+                vm._fdisbull_control_quarantine='failed internal stop publication'
                 try:_tracking(self,'close','machine-internal-stop-publication-failed')
                 except BaseException as retirement_error:
                     error.tracking_retirement_error=type(retirement_error).__name__
-                try:self.vm.close()
+                try:vm.close()
                 except BaseException as cleanup_error:
                     error.machine_cleanup_error=type(cleanup_error).__name__
                 raise
             count+=1
+            result['automatic_breakpoints']=sorted(owned)
             self._automatic_internal_pending=dict(ids=sorted(matched),
                 registers=deepcopy(result['registers']['registers']),
                 pc=result['registers']['linear_pc'],result=deepcopy(result))
-            result['automatic_breakpoints']=sorted(owned)
             if result['timed_out']:
                 result['session']['stop_reason']['automatic_tracking_budget']='deadline'
             user=matched-internal
-            if user or not hide:
+            if user or not hide or source_frame_terminal:
                 if user:
                     result['breakpoints']=sorted(user)
                     result['session']['stop_reason']['breakpoint_ids']=sorted(user)
@@ -1261,7 +2080,7 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             # One explicit step already reached this stop. Do not execute the
             # newly arrived hook's instruction merely to hide its breakpoint.
             if command=='s':break
-            try:result=self._step_over_internal(remote,sorted(matched),deadline)
+            try:result=self._step_over_internal(remote,sorted(matched),deadline,admission_ms)
             except _TrackingDeadline:
                 result=self._tracking_budget_stop(self._automatic_internal_pending['result'],'deadline');break
             self._automatic_internal_pending=None
@@ -1271,24 +2090,27 @@ class MachineContext(QemuPhysicalInputMixin, QemuScheduledInputMixin, MachineClo
             if result['outcome']=='exited':_tracking(self,'close','native-machine-exit')
             else:_tracking(self,'after_stop','machine-'+result['outcome'])
             if self.project:self._event('machine-'+('step' if command=='s' else 'run'),result)
+            guard_step_over_owner(self, check_deadline=False, allow_exited=result['outcome']=='exited')
         except BaseException as error:
             # The native interval already ended. Preserve that observation if
             # tracking or journal publication fails, and retire its uncertain
             # lifetime before closing the owner; never execute it again.
             if getattr(error,'result',None) is None:error.result=result
             self._automatic_internal_pending=None
-            self.vm._fdisbull_control_quarantine='failed native stop publication'
+            vm._fdisbull_control_quarantine='failed native stop publication'
             try:_tracking(self,'close','machine-post-stop-publication-failed')
             except BaseException as retirement_error:
                 error.tracking_retirement_error=type(retirement_error).__name__
-            try:self.vm.close()
+            try:vm.close()
             except BaseException as cleanup_error:
                 error.machine_cleanup_error=type(cleanup_error).__name__
             raise
         return result
 
-    @machine_operation
-    def step(self,*,timeout_ms=10000):return self._execute('s',timeout_ms)
+    @machine_step_operation
+    def step(self,*,count=1,timeout_ms=10000,mode='into'):
+        if count == 1:return self._execute('s',timeout_ms)
+        return step_sequence(self,count,self._deadline)
     @machine_run_operation
     def run(self,*,timeout_ms=10000,stop_on_hook=False):
         if type(stop_on_hook) is not bool:raise ValueError('stop_on_hook must be boolean')
@@ -1398,6 +2220,8 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
             self.guest_profile = self._admit_guest_profile(guest_profile,image)
             if self.guest_profile['boot_image']['sha256']!=source_hash:
                 raise ValueError('Guest profile boot image differs from the admitted project source')
+            if 'max_ram_below_4g_mib' in self.guest_profile['machine']:
+                options['max_ram_below_4g_mib'] = self.guest_profile['machine']['max_ram_below_4g_mib']
             options.update(cpu_model=self.guest_profile['machine']['cpu'],
                            boot_device=self.guest_profile['machine']['boot_device'])
         memory_mib=self.guest_profile['machine']['memory_mib'] if self.guest_profile else 128
@@ -1440,15 +2264,21 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
         # DOS process owners retain their separate _on_machine_closed observer.
         with self.vm.lock:
             _tracking(self,'close','native-machine-owner-closed')
-    def contexts(self):return dict(run=self.run_id,selected='machine',contexts=[dict(id='machine',kind='machine',capabilities=self.capabilities)])
+    def contexts(self):
+        self._refresh_inspection_capability()
+        return dict(run=self.run_id,selected='machine',contexts=[dict(id='machine',kind='machine',capabilities=self.capabilities)])
     def context(self,name):
         if name!='machine':raise ValueError('This session owns only the machine context')
         return self
 
     def _checkpoint_preflight(self):
         from .qemu_input import require_released_machine_input
+        require_no_video_frame_fence(self.vm, 'machine checkpointing')
+        require_no_step_over(self.vm, 'machine checkpointing')
         if self.closed or self.vm.checkpoint_disk is None or self._checkpoint_launch['checkpoint_tool'] is None:
             raise ValueError('Restricted native machine checkpoints are not enabled')
+        from .qemu_image import verify
+        verify(self.vm)
         if self.project.meta['format'] != 'raw' or hasattr(self, '_process'):
             raise ValueError('Source-bound DOS processes are not eligible for machine checkpoints')
         if self.vm.machine_configuration.get('clock_profile', {}).get('profile') != 'standard':
@@ -1581,7 +2411,7 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
             metadata=dict(format='fdisbull-qemu-raw-qcow2-v1',tag=tag,source_sha256=self.metadata['source_sha256'],
                 version_sha256=self.metadata['version_sha256'],backend=self.backend_id,
                 runtime_inputs=deepcopy(self.vm.inputs),machine_configuration=deepcopy(self.vm.machine_configuration),
-                guest_profile=deepcopy(self.guest_profile),registers=registers,
+                guest_profile=_checkpoint_guest_profile(self.guest_profile),registers=registers,
                 checkpoint_scope='restricted raw machine; one standalone writable qcow2 disk',
                 host_files_restored=False,source_binding_restored=False,
                 runtime_tracking_controls_serialized=False)
@@ -1623,25 +2453,32 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
         if row is None or row['kind']!='state' or row['version']!=self.version['id']:
             raise ValueError('State must belong to the selected project version')
         metadata=json.loads(row['metadata']);data=bytes(row['data'])
+        from .qemu_image import ProducerMismatch, require_record, verify
+        require_record(metadata.get('runtime_inputs'))
         if hashlib.sha256(data).hexdigest()!=row['sha256']:
             raise ValueError('Stored checkpoint hash mismatch')
+        # Earlier raw checkpoints also serialized the last QPI observation.
+        # It belongs to the old VM and cannot become present-tense evidence.
+        metadata['guest_profile'] = _checkpoint_guest_profile(metadata.get('guest_profile'))
+        launch_profile = _checkpoint_guest_profile(self.guest_profile)
         expected=dict(format='fdisbull-qemu-raw-qcow2-v1',source_sha256=self.metadata['source_sha256'],
                       version_sha256=self.metadata['version_sha256'],backend=self.backend_id,
                       runtime_inputs=self.vm.inputs,machine_configuration=self.vm.machine_configuration,
-                      guest_profile=self.guest_profile)
+                      guest_profile=launch_profile)
         if any(metadata.get(key)!=value for key,value in expected.items()):
             raise ValueError('Checkpoint source or machine compatibility mismatch')
         remaining()
         old=self.vm;new=None
         try:
+            with tempfile.TemporaryDirectory(prefix='fdisbull-checkpoint-') as directory:
+                image=Path(directory)/'state.qcow2';image.write_bytes(data)
+                launch=dict(self._checkpoint_launch,timeout_ms=remaining())
+                new=QemuMachine(**launch,_checkpoint_image=image)
+            remaining()
+            if new.inputs != old.inputs or new.machine_configuration != old.machine_configuration:
+                raise ProducerMismatch('Fresh checkpoint machine differs from saved identity')
+            verify(new,deadline)
             with self._checkpoint_tracking_controls(points,deadline,repair=False):
-                with tempfile.TemporaryDirectory(prefix='fdisbull-checkpoint-') as directory:
-                    image=Path(directory)/'state.qcow2';image.write_bytes(data)
-                    launch=dict(self._checkpoint_launch,timeout_ms=remaining())
-                    new=QemuMachine(**launch,_checkpoint_image=image)
-                remaining()
-                if new.inputs != old.inputs or new.machine_configuration != old.machine_configuration:
-                    raise DebuggerError('Fresh checkpoint machine differs from saved identity')
                 new.operation_deadline=deadline
                 new.qmp.operation_deadline=deadline
                 if new.gdb is not None:new.gdb.operation_deadline=deadline
@@ -1665,6 +2502,11 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
             # identity; retained artifacts remain readable historical evidence.
             import uuid
             self._runtime_epoch=uuid.uuid4().hex
+            if _retire_stale_qpi(self):
+                # The prior event and its original artifact stay in the run.
+                with self.project.transaction(True):
+                    self.project.db.execute('UPDATE debug_runs SET metadata=? WHERE id=?',
+                                            (json.dumps(self.metadata), self.run_id))
             self._reset_native_layers()
             self._automatic_internal_pending=None
             if had_tracker:
@@ -1684,8 +2526,9 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
             if new is not None:
                 try:new.close()
                 except BaseException as cleanup_error:error.new_machine_cleanup_error=type(cleanup_error).__name__
-            try:self.close()
-            except BaseException as cleanup_error:error.machine_cleanup_error=type(cleanup_error).__name__
+            if not isinstance(error,ProducerMismatch):
+                try:self.close()
+                except BaseException as cleanup_error:error.machine_cleanup_error=type(cleanup_error).__name__
             raise
 
     def save_anchor_stone(self,name='anchor-stone.qcow2',*,max_bytes=None):
@@ -1701,8 +2544,10 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
         return {'step','run','wait','registers','memory','memory-translation','qemm-observe','desqview-observe',
                 'memory-snapshot','memory-apply','memory-rule-tick','memory-rule-run','breakpoint','delete-breakpoint','trace','screenshot',
                 'clock-observe','clock-advance','capture-surface','keyboard.key-down','keyboard.key-up','keyboard.state','keyboard.press','keyboard.type',
-                'audio-start','audio-observe','audio-stop','capture-audio',
+                'audio-start','audio-observe','audio-stop','capture-audio','mixer-observe',
                 'display-start','display-observe','display-stop','capture-display','display-probe','vga-configuration',
+                'video-frame-start','video-frame-observe','video-frame-stop','video-frame-probe','frame-probe','frame-advance',
+                'capture-video-frame','video-frame-advance','video-frame-state-observe','stopped-control-arm',
                 'retrace-observe',
                 'retrace-wait','clock-sync-start','clock-sync-observe','clock-sync-step','clock-sync-stop',
                 'mouse.move-relative','mouse.move-mapped','mouse.button-down','mouse.button-up','mouse.button-click','input-state','input-cancel-pending',
@@ -1710,9 +2555,11 @@ class MachineDebugSession(QemuHookSessionMixin, QemuLayerSessionMixin, MachineCo
                 'assert','status','write-memory','write-registers','hook','hooks','delete-hook'} | (
                     {'layer-stack','layer-enable','layer-patch','code','capture-code','branch','cave'}
                     if self.capabilities['code_layers'] else set())
-    def script(self,*args,**kwargs):
+    def script(self,script=None,*,script_id=None,timeout_ms=60000):
         from .debugger import DebugSession
-        return DebugSession.script(self,*args,**kwargs)
+        from .qemu_checkpoint_script import script_admission
+        with script_admission(self,timeout_ms):
+            return DebugSession.script(self,script,script_id=script_id,timeout_ms=timeout_ms)
     def status(self):return dict(super().status(),run=self.run_id,version=self.version['id'],mapping=self.metadata)
     def close(self):
         if self.closed:return

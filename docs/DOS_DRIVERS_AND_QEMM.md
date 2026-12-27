@@ -7,6 +7,12 @@ while the program still uses ordinary 16-bit DOS instructions. This feature
 adds bounded static driver analysis and an explicit QEMM guest profile to the
 existing machine backend.
 
+Select `qemm-profile --config-name DCONFIG.SYS` for an EDR-DOS disk that
+uses that root file. The default remains `CONFIG.SYS`. The two selections
+have distinct profile identities even when both files contain identical bytes.
+The [private QEMM and DESQview tests](DOS_QEMU_VENDOR_GUESTS.md) cover selected
+V86 DOS EXEC boundaries, driver services and cold task recovery.
+
 The installed workflow is available with:
 
 ```sh
@@ -26,7 +32,7 @@ probe only.
 | `--image sys` and structural auto-recognition | Flat and MZ device headers, bounded chains, character/block metadata, independent Strategy/Interrupt roots | Unknown caller/request state; no invented PSP or process startup |
 | Existing static analysis, restart, render and child versions | SYS participates in segmented DOS views with stable source/CS identity | Bounded traversal; explicit mode transitions stop real-mode interpretation |
 | `le-driver-inspect` / `le-driver-disasm` | Mixed 16/32-bit object views, page/file fragments, symbolic fixups, optional VxD service ABI | No generic linking, module execution or whole-module CFG |
-| `qemm-config` / `qemm-profile` | Read-only CONFIG.SYS preview and actual FAT12/16 image-member admission | Configuration is not boot or installation proof |
+| `qemm-config` / `qemm-profile` | Read-only configuration preview and selected FAT12/16 member admission | Startup and driver activity require live observations |
 | `debug --backend qemu-machine --guest-profile qemm` | Pinned private DOS image, fixed 486/32 MiB/one-CPU policy, snapshot disk | Experimental native QEMM compatibility requires separate qualification |
 | `debug-registers` / `debug-memory-translation` | Observed v86/segment-cache context, code width, bounded 386 PDE/PTE walk | Current stopped mapping; no persistent ownership/binding inference |
 | `qpi-probe` / `qpi-report` / `debug-qemm-observe` | Reproducible DOS helper, version/status/Stealth/PTE reports, private run provenance | Guest-reported evidence; freshness and native execution remain separate |

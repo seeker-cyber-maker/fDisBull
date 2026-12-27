@@ -162,6 +162,15 @@ operations, plus `debug-contexts`, `debug-pause` and `debug-resume`. The
 Screenshots and traces use the same persistent project artifact/export API;
 reopening the database does not require a live emulator or a GUI.
 
+Long POSIX temporary paths use short private Unix socket names. The machine
+owns both the endpoint directory and its ordinary working directory, so
+disk images and logs stay on the requested volume. The pipe transport keeps
+its FIFOs in the ordinary directory. The raw boot tests in
+`tests/test_qemu_machine.py` accept `FDISBULL_MACHINE_FIRMWARE` for a QEMU
+build whose firmware is outside its default search path. The corresponding
+Python and JSON options are `firmware` on `project.machine` and
+`qemu_firmware` on `debug-launch`.
+
 ## Trace semantics and remaining limits
 
 DOS traces record pre-execution instruction fetches. Their final requested
@@ -194,5 +203,11 @@ pause correction and package checks have a separate receipt under
 `experimental/remote-debugger/evidence/2026-10-25-unified-final/`. Required native
 checks use `FDISBULL_MACHINE_QEMU`, `FDISBULL_DOS_KERNEL` and
 `FDISBULL_DOS_INITRAMFS`; `FDISBULL_REQUIRE_DOS_QEMU=1` prevents a missing DOS
-runtime from becoming a skip. Keep all emulator binaries, runtimes, original
+runtime from becoming a skip. Set `FDISBULL_DOS_QEMU_MEMORY_MIB` for the
+explicit-memory COM save and restore check. The migration plan sets
+`FDISBULL_REQUIRE_DOS_QEMU_MEMORY=1` so an unset selection fails that case.
+Use an image prepared from the same fDisBull package. The guest broker
+reports hashes for its staged resources on startup. The isolated import
+test checks the builder, guest and CI lists before a VM is needed.
+Keep all emulator binaries, runtimes, original
 games, native states and project databases outside public source/packages.

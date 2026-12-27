@@ -23,10 +23,47 @@ def _event(project, operation, checkpoint, detail):
                            (uuid.uuid4().hex, operation, checkpoint, json.dumps(detail, sort_keys=True)))
 
 
+_SLOT = re.compile(r'[A-Za-z][A-Za-z0-9_-]{0,63}')
+
+
 def _slot(value):
-    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', value):
+    if not isinstance(value, str) or not _SLOT.fullmatch(value):
         raise ValueError('Invalid checkpoint slot')
     return value
+
+
+def _store(project, checkpoint, slot, document):
+    raw = _encoded(document)
+    with project.transaction(True):
+        project.db.execute('INSERT INTO player_checkpoints VALUES (?,?,?)',
+                           (checkpoint, raw.decode(), hashlib.sha256(raw).hexdigest()))
+        project.db.execute('INSERT INTO player_checkpoint_slots VALUES (?,?) '
+                           'ON CONFLICT(slot) DO UPDATE SET checkpoint=excluded.checkpoint', (slot, checkpoint))
+
+
+def _resolve(project, selector, *, prefix=''):
+    if isinstance(selector, str) and re.fullmatch(r'id:[0-9a-f]{32}', selector):
+        return selector[3:]
+    if isinstance(selector, str) and _SLOT.fullmatch(selector):
+        row = project.db.execute('SELECT checkpoint FROM player_checkpoint_slots WHERE slot=?',
+                                 (prefix + selector,)).fetchone()
+        if row is not None:
+            return row['checkpoint']
+    # A hex slot takes precedence over the old unprefixed ID spelling.
+    if isinstance(selector, str) and re.fullmatch(r'[0-9a-f]{32}', selector):
+        return selector
+    _slot(selector)
+    return None
+
+
+def _document(project, selected):
+    row = project.db.execute('SELECT document,sha256 FROM player_checkpoints WHERE id=?', (selected,)).fetchone()
+    if row is None:
+        raise ValueError('Checkpoint record missing')
+    raw = row['document'].encode()
+    if hashlib.sha256(raw).hexdigest() != row['sha256']:
+        raise ValueError('Checkpoint hash mismatch')
+    return json.loads(raw)
 
 
 def _failed(handle, value):
@@ -98,10 +135,7 @@ def save(handle, slot='live'):
             checkpoint=uuid.uuid4().hex
             document={'format':'fdisbull-player-checkpoint-1','compatibility':compatibility,
                       'experiment':experiment['artifact'],'bindings':recipes}
-            raw=_encoded(document); digest=hashlib.sha256(raw).hexdigest()
-            with project.transaction(True):
-                project.db.execute('INSERT INTO player_checkpoints VALUES (?,?,?)',(checkpoint,raw.decode(),digest))
-                project.db.execute('INSERT INTO player_checkpoint_slots VALUES (?,?) ON CONFLICT(slot) DO UPDATE SET checkpoint=excluded.checkpoint',(slot,checkpoint))
+            _store(project, checkpoint, slot, document)
             _event(project,'save',checkpoint,{'status':'saved','slot':slot})
             return {'status':'saved','complete':True,'checkpoint':checkpoint,'slot':slot}
         except Exception as error:
@@ -115,31 +149,11 @@ def load(handle, checkpoint='live', *, prepare_guest_ms=100, timeout_ms=10000):
     with handle.lock:
         try:
             _init(project)
-            slot_row=None
-            explicit_id=isinstance(checkpoint,str) and re.fullmatch(r'id:[0-9a-f]{32}',checkpoint)
-            if explicit_id:
-                selected=checkpoint[3:]
-            elif isinstance(checkpoint,str):
-                try:
-                    _slot(checkpoint)
-                except ValueError:
-                    pass
-                else:
-                    slot_row=project.db.execute('SELECT checkpoint FROM player_checkpoint_slots WHERE slot=?',(checkpoint,)).fetchone()
-            if not explicit_id:
-                if slot_row is not None:
-                    selected=slot_row['checkpoint']
-                elif isinstance(checkpoint,str) and re.fullmatch(r'[0-9a-f]{32}', checkpoint):
-                    selected=checkpoint
-                else:
-                    _slot(checkpoint)
-                    if getattr(handle.session,'_player_checkpoint_failed',False): raise ValueError('Prior restore incomplete')
-                    return {'status':'missing','complete':True}
-            row=project.db.execute('SELECT document,sha256 FROM player_checkpoints WHERE id=?',(selected,)).fetchone()
-            if row is None: raise ValueError('Checkpoint record missing')
-            raw=row['document'].encode()
-            if hashlib.sha256(raw).hexdigest()!=row['sha256']: raise ValueError('Checkpoint hash mismatch')
-            doc=json.loads(raw)
+            selected = _resolve(project, checkpoint)
+            if selected is None:
+                if getattr(handle.session,'_player_checkpoint_failed',False): raise ValueError('Prior restore incomplete')
+                return {'status':'missing','complete':True}
+            doc = _document(project, selected)
             if set(doc)!={'format','compatibility','experiment','bindings'} or doc['format']!='fdisbull-player-checkpoint-1': raise ValueError('Invalid checkpoint')
             if _compatibility(handle)!=doc['compatibility']: raise ValueError('Checkpoint compatibility mismatch')
             if type(prepare_guest_ms) is not int or not 1<=prepare_guest_ms<=10000: raise ValueError('Invalid restore preparation')

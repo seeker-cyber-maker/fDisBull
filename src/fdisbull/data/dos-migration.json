@@ -46,14 +46,36 @@
         "tests/test_qemu_pipe.py",
         "tests/test_runtime_code.py",
         "tests/test_qemu_operation_deadlines.py",
-        "tests/test_qemu_dosbox_parity_native.py"
+        "tests/test_qemu_dosbox_parity_native.py",
+        "tests/test_dosbox_rpc_census.py",
+        "tests/test_runtime_source_matching.py",
+        "tests/test_qemu_dos_control_rpc.py",
+        "tests/test_qemu_dos_control_cpu.py",
+        "tests/test_qemu_register_rpc.py",
+        "tests/test_qemu_memory_rpc.py",
+        "tests/test_qemu_breakpoint_rpc.py",
+        "tests/test_qemu_dos_breakpoints_host.py",
+        "tests/test_qemu_dos_control_rpc_native.py",
+        "tests/test_qemu_register_rpc_native.py",
+        "tests/test_qemu_memory_rpc_native.py",
+        "tests/test_qemu_breakpoint_rpc_native.py",
+        "tests/test_qemu_execution_rpc.py",
+        "tests/test_qemu_execution_rpc_native.py",
+        "tests/test_qemu_step_rpc.py",
+        "tests/test_dos_step.py",
+        "tests/test_dos_guest_exit.py",
+        "tests/test_paired_dos_steps_native.py",
+        "tests/test_dos_execute_breakpoint_boundary.py",
+        "tests/test_qemu_step_count.py",
+        "tests/test_qemu_step_count_native.py"
       ],
       "scope_limits": [
         "Machine context is available; this does not establish DOS source-address mapping, legacy reply schema, guest process lifecycle or drop-in parity.",
         "Raw MachineContext.run is host-time bounded and returns machine stops. The COM/MZ process session separately verifies parent return for guest_exit/guest_tsr; neither path supplies guest_ms/fast_forward/stop_on_hook semantics.",
         "Raw native QEMU exposes one machine context. dosbox-qemu exposes a DOS CPU plus its surrounding Linux machine; those are different CPUs and cannot be renamed into one native DOS context.",
         "The legacy public DOS route intentionally refuses direct writes (use RAM layers, runtime bindings or edited checkpoints); machine context already permits explicit guarded edits. Preserve legacy refusal and expose new context semantics explicitly.",
-        "qemu-machine has its own explicit bounded script grammar and operation set. The full legacy DOS script vocabulary is not supported merely because script() exists."
+        "qemu-machine has its own explicit bounded script grammar and operation set. The full legacy DOS script vocabulary is not supported merely because script() exists.",
+        "QEMU exposes an owner-bound process-log byte cursor; DOSBox diagnostic record cursors and HELP/CPU/PIC replies remain unqualified. Native CPU inventory and CPU/GDT source matching are partial alternatives, not removal acceptance."
       ]
     },
     {
@@ -81,9 +103,12 @@
         "tests/test_qemu_machine.py",
         "tests/test_dos_process_helper.py",
         "tests/test_dos_process_image.py",
+        "tests/test_qemu_mz_process_paired_native.py",
+        "tests/test_paired_dos_completion_boundary_native.py",
         "tests/test_qemu_dos_process.py",
         "tests/test_qemu_dos_process_native.py",
         "tests/test_qemu_dos_process_lifecycle.py",
+        "tests/test_qemu_le_translation_paired_native.py",
         "tests/test_qemu_dos_tasks.py",
         "tests/test_qemu_remapped_tasks_checkpoint_native.py",
         "tests/test_qemu_dos_task_views.py",
@@ -96,17 +121,21 @@
         "tests/test_qemu_dos_irq_preemption_quantum_native.py",
         "tests/test_qemu_dos_irq1_preemption_native.py",
         "tests/test_qemu_dos_cascade_preemption_native.py",
-        "tests/test_qemu_dos_cascade_guards_native.py"
+        "tests/test_qemu_dos_cascade_guards_native.py",
+        "tests/test_jemmex_runtime.py",
+        "tests/test_qemu_jemmex_native.py",
+        "tests/test_qemu_jemmex_paired.py"
       ],
       "scope_limits": [
         "Original COM/MZ projects launch through real DOS EXEC with a separate private boot disk. Observed PSP/MCB, ordered MZ relocations, exact loader stack writes and native entry establish the initial source map; controls retain machine addresses.",
         "Nonce-bound parent return and DOS AH=4Dh distinguish selected process exit/residency. Resident mappings intersect observed retained allocations; machine close and uncertain observations invalidate live ownership and capture epochs.",
         "Entry requires observed real mode. Stopped protected/V86 ownership can include bounded remapped RAM under the native architectural-context extension. An explicit FDBTASK1 cooperating monitor supplies task lifetime through UUID, cookie, incarnation and DOS process nonce; this is not an inferred QEMM/DESQview task. Arbitrary DPMI and vendor scheduler/driver combinations remain unqualified.",
+        "The local capture and offline-analysis comparison passed for paged GDT, unpaged LDT and paged LDT code on an authored LE carrier. Both engines followed the cross-page offset32 operand before and after cold restore. Driver compatibility and whole-game qualification remain open. The tracking workflow below covers additional paging modes.",
         "Device-header registration and an authored SYS initialization marker qualify only those observations, not arbitrary device I/O. Game assets/drivers must already be present in the image; existing startup/configuration bytes are preserved.",
         "A cooperating monitor commits an even FDBTASK1 anchor with OUTW port 0xf1db value 0x4446; guest retains CPU/frame scheduling. Local authored same-page A-to-B-to-A-to-B-to-A, invalid-commit, reset and checkpoint witnesses passed on the native x86 TCG build; vendor task scheduling remains unqualified.",
         "Opt-in native cooperative scheduler has a local authored V86 witness for INT60 yield, INT62 block, separate task contexts and CPU-created protected interrupt frames. Same-source/allocation forks only; no vendor scheduler or timer/IRQ preemption qualification.",
         "Separate opt-in native PIC preemption observes real master PIC acknowledgement and matching guest EOI before switching; bounded authored IRQ0 PIT and IRQ1 i8042 witnesses passed, including IF/PIC-mask deferral. Isolated MOV SS interrupt-shadow behavior with a pending IRQ and general vendor/IRQ timing parity remain unqualified.",
-        "API 3 admits slave PIC IRQs 8\u201315 and direct master IRQs other than cascade IRQ2, with ordered nested IRQ/frame ownership and slave-before-master EOI; eligible quanta coalesce into one pending handoff until all outstanding EOIs complete. Authored RTC IRQ8/nested keyboard IRQ1 and invalid-order/IRET guards passed locally; extra real empty IRQ1 entries are serviced and accounted for. API 1/2 remain recognized; unsupported PIC modes fail closed."
+        "API 3 admits slave PIC IRQs 8–15 and direct master IRQs other than cascade IRQ2, with ordered nested IRQ/frame ownership and slave-before-master EOI; eligible quanta coalesce into one pending handoff until all outstanding EOIs complete. Authored RTC IRQ8/nested keyboard IRQ1 and invalid-order/IRET guards passed locally; extra real empty IRQ1 entries are serviced and accounted for. API 1/2 remain recognized; unsupported PIC modes fail closed."
       ]
     },
     {
@@ -130,13 +159,19 @@
         "tests/test_qemu_trace_semantics_native.py",
         "tests/test_qemu_step_policy.py",
         "tests/test_gdb_standard_replies.py",
-        "tests/test_qemu_trace_identity.py"
+        "tests/test_qemu_trace_identity.py",
+        "tests/test_qemu_dos_le_trace.py",
+        "tests/test_qemu_dos_le_trace_native.py",
+        "tests/test_qemu_dos_le_events.py",
+        "tests/test_qemu_le_remap_tracking_native.py"
       ],
       "scope_limits": [
         "QEMU records stopped native intervals with the observed read-only IRQ/timer stepping policy. Faults and partial REP can return normal debug stops; architectural retirement remains unknown.",
         "Original real-mode COM/MZ captures verify instruction bytes, PSP/MCB ownership and the initial epoch. Canonical source sites account for ordered MZ relocations and exact loader writes; persistent event searches rederive identity from original source and ordered entry/artifact receipts.",
         "Unsupported source bytes, module departures, allocation/epoch or mode changes stop the source binding. An unbound final observation cannot close a source window or narrow absence. Live overlay rebinding, protected/V86 tasks, input-to-source-trace causality and whole-program timing remain unqualified.",
-        "Raw machine traces remain separately available and do not acquire a DOS process source map. Streaming fetch capture/cursors are not supplied by bounded stopped observations."
+        "Opt-in paged LE tracking revalidates selectors and corroborates walked instruction bytes at each observed stop, including 4 MiB PSE pages and 4 KiB or 2 MiB PAE pages in observed low RAM. Counted traces retain independently replayable source matches, leave unmatched stops unbound and can reacquire the source. Full machine restore requires fresh binding in the current epoch.",
+        "Raw machine traces remain separately available and do not acquire a DOS process source map. Streaming fetch capture/cursors are not supplied by bounded stopped observations.",
+        "Explicit source_view=embedded-le now uses stopped LE source revalidation for trace and trace-until, with retained source/event identity. This is a code relation, not DOS allocation/task lifetime, streaming before-fetch capture or whole-program parity."
       ]
     },
     {
@@ -221,7 +256,14 @@
         "tests/test_qemu_frame_keys_public.py",
         "tests/test_qemu_frame_keys_native.py",
         "tests/test_qemu_wait.py",
-        "tests/test_qemu_wait_native.py"
+        "tests/test_qemu_wait_native.py",
+        "tests/test_qemu_audio_formats.py",
+        "tests/test_qemu_mixer.py",
+        "tests/test_qemu_paired_tone_fixture.py",
+        "tests/test_qemu_paired_tone_native.py",
+        "tests/test_qemu_frame_step.py",
+        "tests/test_qemu_frame_contract.py",
+        "tests/test_qemu_frame_routes_native.py"
       ],
       "scope_limits": [
         "Explicit standard and instruction profiles preserve stock QEMU behavior. The opt-in virtual profile requires the fDisBull API1 extension on QEMU10.0.13 and observes QEMU_CLOCK_VIRTUAL directly, separately from query-replay.icount and host time.",
@@ -252,7 +294,7 @@
         "Explicit retrace_wait(edge=enter|exit), debug-retrace-wait and script retrace-wait plan one strictly next transition from the admitted precise model and execute at most one native clock budget. Success requires the same run/epochs/device/model/timing generation, an ordinary owned timer stop and the exact absolute target interval. Unsupported or full-period timing does not execute; timing changes, missed windows and earlier/coincident stops retain their evidence without retry.",
         "clock_sync_start/observe/step/stop, retained debug-clock-sync-* JSON routes and clock-sync-* script operations expose a separate opt-in fixed 1:1 host/native mapping. Persistent anchors count all monotonic host elapsed time since start and subtract actual native progress including prior overshoot. One step freezes one target, makes at most one bounded guest catch-up or stopped host sleep, and retains actual residual drift.",
         "host_clock_sync requires the explicit virtual profile and native clock commands. It is inactive by default. Excess lag/lead, nonordinary stops, timeout or uncertain persistence latch a mapping until explicit stop/start; stop is passive between calls, not asynchronous cancellation. Script capability/signature/literal/transaction preflight and a single intersected host deadline cover admission, observations, correction, cleanup and persistence; error.result retains known execution evidence.",
-        "There is no background pacing, implicit rebase, repeated correction loop, icount-rate change, media resampling or completed-frame claim. VGA timing changes do not rebase host anchors; clock epoch/profile loss invalidates live ownership. Reopened event history does not restore a VM or mapping. All 127 default-promotion qualifications remain open.",
+        "There is no background pacing, implicit rebase, repeated correction loop, icount-rate change, media resampling or completed-frame claim. VGA timing changes do not rebase host anchors; clock epoch/profile loss invalidates live ownership. Reopened event history does not restore a VM or mapping. All 145 default-promotion qualifications remain open.",
         "The optional fifth input-retrace patch adds input_schedule_retrace(edge=enter|exit), debug-input-schedule-retrace and input-schedule-retrace under retrace_input_schedule. It pins the exact stopped epoch/device/model/generation, computes the strictly next target/window, then freezes the native callback check. Changed timing including ABA or a missed occurrence cancels without dispatch; stop/equal-budget precedence remains. This is modeled retrace input, not full VBlank, guest-frame or consumption parity.",
         "The optional sixth keyboard-press patch adds virtual_keyboard_press to the existing keyboard_press/GuestKeyboard.press, debug-keyboard-press and keyboard.press script routes. One stopped empty-queue/no-held-lease admission passively arms a 2..8-edge chord: caller-order modifier makes, main make/break, reverse modifier breaks. Every make and modifier break waits 2 ms; main break waits hold_ms from the actual main make. All next deadlines derive from actual preceding callbacks. Strict hold_ms/gap_ms are 1..1000; gap_ms is retained without effect for a single press, matching retained DOSBox.",
         "Timed press receipts preserve the immutable plan, assigned deadlines and actual delivered prefix. Every edge honors pending stops and reached/equal clock budgets. First-stop cancellation latches the suffix and keeps dispatched holds; input_cancel_pending discards only unsent steps and callers explicitly release retained leases. Another run or ordinary/retrace reschedule cannot replay a bound partial chord. Malformed, uncertain or expired native/evidence outcomes close without replay. Arm has one 1000 ms host bound and honors tighter incoming bounds. Coordinate click helpers and general timed_input, guest_time_control, completed_guest_frames remain unavailable; native callback evidence is not generic guest consumption.",
@@ -260,17 +302,19 @@
         "Text plans retain at most 256 edges and 128 unique future key lifetimes separately from the existing 64-active-lease bound. Only validated delivered makes enter the active ledger; matching breaks consume them. Native typing receipts retain text, immutable steps, per-character public indices, delivered prefixes and per-edge lateness. First-stop cancellation blocks replay/rescheduling; input_cancel_pending discards suffix/reservations and preserves dispatched holds for explicit release. Complete text, native capability, transactions, strict timing and resolved script options validate before arm; one 1000 ms host allowance includes lock admission and evidence persistence. Long valid text may outlast one 60-second clock budget; no hidden subdivision or resume occurs. Guest layout, lock state, arbitrary text consumption and completed frames remain unknown.",
         "The optional eighth mouse-click patch follows the exact seven earlier patches and adds virtual_mouse_click through QEMU-only mouse_button_click(button='left', *, hold_ms=80), debug-mouse-button-click and mouse.button-click. It requires explicit virtual clock, native clock/input commands, input-send-event and x-fdisbull-arm-mouse-click, without precise retrace. Seven-patch binaries refuse this helper and retain their existing operations. Exact left/middle/right names and strict int holds of 1..1000 validate before admission. One stopped empty-queue/no-held-lease/no-bound-schedule arm prepares two separate one-button batches with one sync per edge: down after 2 ms, up hold_ms after the actual down callback. Caller-selected run, clock advance or one explicit clock_sync_step supplies execution; there is no trailing timer, hidden run/sleep/resume, rebase or replay.",
         "Timed click receipts retain fdisbull-qemu-scheduled-input-1 with a mutually exclusive click descriptor in fdisbull-mouse-click-1. The exact two-step plan retains the shared lease, delivered prefix, assigned deadlines, actual callbacks and per-edge lateness; top-level lateness is None and dispatch appears only after full completion. Pending stops and equal/reached budgets win before each edge. First-stop cancellation can retain one owned down and blocks further execution or new/converted schedules until input_cancel_pending discards the suffix; the caller explicitly mouse_button_up(lease) and chooses release execution. Terminal evidence freezes. Refused arms preserve old evidence/token, and reopened journals do not restore live ownership. One 1000 ms arm bound covers lock admission, I/O and persistence with tighter incoming bounds; accepted/uncertain late arms, malformed/native evidence failures and persistence failures close with available evidence and no replay.",
-        "The mouse click requests no movement, but prior native accumulators or external button state can affect packets. Disabled/remote device state and FIFO capacity are not normalized; callbacks do not establish packet delivery, arbitrary guest consumption, cursor position or INT33 behavior. Controlled IRQ12 packet witnesses remain distinct from generic guest qualification. No GuestMouse facade or legacy DebugSession stub is added. Coordinate click(x,y), debug-click, click/click-frame and input.mouse.click keep their existing contracts and native refusal. This is only a narrow extension of the physical input.mouse.button route; all 127 promotion qualifications remain open. General timed_input, absolute_mouse, guest_time_control and completed_guest_frames remain false, with DOSBox still the default.",
+        "The mouse click requests no movement, but prior native accumulators or external button state can affect packets. Disabled/remote device state and FIFO capacity are not normalized; callbacks do not establish packet delivery, arbitrary guest consumption, cursor position or INT33 behavior. Controlled IRQ12 packet witnesses remain distinct from generic guest qualification. No GuestMouse facade or legacy DebugSession stub is added. Coordinate click(x,y), debug-click, click/click-frame and input.mouse.click keep their existing contracts and native refusal. This is only a narrow extension of the physical input.mouse.button route; all 145 promotion qualifications remain open. General timed_input, absolute_mouse, guest_time_control and completed_guest_frames remain false, with DOSBox still the default.",
         "The optional ninth display-probe patch follows all eight exact prerequisite patches and adds renderer_probe through display_probe(points, *, window=None, update_id=None, timeout_ms=1000), debug-display-probe and script display-probe. It requires the explicit virtual profile and native clock/display/probe commands. Zero through 256 ordered two-coordinate points use strict ints in 0..8191 and retained dimensions; duplicates are preserved and even an empty list needs a publication. Optional expected window and positive uint64 update_id must be supplied together and match exactly. Native sampling always receives the current owned token and exact update ID. Old eight-layer executables retain renderer_capture and existing input but refuse this helper.",
         "Sparse reads access the existing immutable native RGB copy without refresh, file/image export, artifact creation, execution, input, wait or auto-sync. Results use fdisbull-renderer-probe-1, ordered pixels with x/y/rgb, retained publication metadata and unchanged stopped clock brackets; the full native response and machine-display-probe journal survive as evidence, not live ownership. The host caches at most the immediately previous probe samples for overlap contradictions. No full-raster hash is invented. VRAM, palette or mode changes can affect a current surface while the probe still reads older retained pixels and dimensions.",
-        "Direct values/signatures validate before lock admission; scripts validate capability, every visible literal and transactions before earlier effects, then resolved values before sampling and timeout clamping. One default 1000 ms host allowance (1..600000 ms) intersects tighter bounds through admission, native queries and persistence. Missing publication, stale identity and outside coordinates refuse before native sampling while preserving a valid stopped owner. Malformed native evidence, persistence failures and late results close with available evidence and no retry. The separate legacy video.probe/debug-frame-probe, coordinate clicks and scenes still lack mode/frame/state and guest mouse mapping semantics. Broad timed_input, absolute_mouse, guest_time_control and completed_guest_frames stay false; all 127 promotion qualifications remain open with DOSBox default.",
+        "Direct values/signatures validate before lock admission; scripts validate capability, every visible literal and transactions before earlier effects, then resolved values before sampling and timeout clamping. One default 1000 ms host allowance (1..600000 ms) intersects tighter bounds through admission, native queries and persistence. Missing publication, stale identity and outside coordinates refuse before native sampling while preserving a valid stopped owner. Malformed native evidence, persistence failures and late results close with available evidence and no retry. The separate legacy video.probe/debug-frame-probe, coordinate clicks and scenes still lack mode/frame/state and guest mouse mapping semantics. Broad timed_input, absolute_mouse, guest_time_control and completed_guest_frames stay false; all 145 promotion qualifications remain open with DOSBox default.",
         "The optional tenth VGA-configuration patch follows all nine exact prerequisites and adds vga_configuration through vga_configuration_observe(*, timeout_ms=1000), debug-vga-configuration and script vga-configuration. It requires the existing explicit virtual/precise profiles and all native clock/display/retrace/configuration commands. Nine-layer executables retain their existing operations and refuse this helper. The bounded raw vector tracks conservative legacy/VBE registers and derived origin/pitch/bank/size, attribute interpretation/display enable, DAC width and framebuffer byte order; palette contents, VRAM/fonts, ordinary selectors, renderer caches and dimensions are excluded.",
         "Configuration generation is positive device/process-local uint64, independent of windows, and commits after complete effective legacy/VBE/QEXT/QOM writes. A-to-B-to-A advances twice even without intervening queries; no-op and ignored writes do not advance. Reset always advances, overflow never wraps and unsupported post-load invalidates. A query detects uncommitted raw change and cannot repair missing history. Native publication captures the pinned selected VGA alongside retained RGB without depending on prior public configuration admission. Stopping preserves the frozen stamp; a new empty window has no published stamp. The host keeps one current frontier and the last actual publication frontier across empty windows, validates raw identity at equal generation, and permits distinct generations at equal virtual time.",
-        "Results use fdisbull-vga-configuration-1 with current/published snapshots, retained display metadata, configuration_matches, unchanged stopped clock brackets and full native evidence. Canonical raw SHA256 identifies values only, not generation or pixels. Publication semantics are configuration_observed_at_publication: transient invalid rendering can leave an older surface, so raster_coherence, completed_guest_frame, guest_frame_id and cursor_mapping remain unknown. No current dimensions, BIOS mode, guest frame or INT33 mapping are inferred. No execution, render, guest I/O/memory read, sleep, wait, input, export or auto-sync occurs. Direct parameters validate before lock/I/O; script capability/literal/transaction preflight precedes earlier effects and resolved validation precedes clamping. One 1000 ms default host deadline (1..600000) includes persistence and final return. Malformed, contradictory, control, persistence or late-result failures close with available evidence and no retry. Successful machine-vga-configuration-observe history survives reopening without live ownership; all 127 promotion gates remain open with DOSBox default.",
+        "Results use fdisbull-vga-configuration-1 with current/published snapshots, retained display metadata, configuration_matches, unchanged stopped clock brackets and full native evidence. Canonical raw SHA256 identifies values only, not generation or pixels. Publication semantics are configuration_observed_at_publication: transient invalid rendering can leave an older surface, so raster_coherence, completed_guest_frame, guest_frame_id and cursor_mapping remain unknown. No current dimensions, BIOS mode, guest frame or INT33 mapping are inferred. No execution, render, guest I/O/memory read, sleep, wait, input, export or auto-sync occurs. Direct parameters validate before lock/I/O; script capability/literal/transaction preflight precedes earlier effects and resolved validation precedes clamping. One 1000 ms default host deadline (1..600000) includes persistence and final return. Malformed, contradictory, control, persistence or late-result failures close with available evidence and no retry. Successful machine-vga-configuration-observe history survives reopening without live ownership; all 145 promotion gates remain open with DOSBox default.",
         "The optional eleventh display-motion patch follows all ten exact prerequisites and adds mapped_mouse_motion through mouse_move_mapped(dx_pixels, dy_pixels, *, counts_per_pixel, window, update_id, configuration_generation, timeout_ms=1000), debug-mouse-move-mapped and script mouse.move-mapped. It requires explicit virtual/precise profiles and all native input/clock/display/retrace/configuration/motion commands; ten-layer executables retain old routes. A caller-declared axis rational scale converts retained-image pixel displacements to QEMU REL input-event units, not PS/2 wire y counts. Pixel components are strict ints -8191..8191, ratio numerators are nonzero signed ints with magnitude at most 32767, denominators are 1..32767, and each exact derived axis must fit -127..127. No rounding, clamp, splitting, origin, absolute destination or implicit input execution is provided.",
         "Mapped motion requires an owned explicitly stopped nonempty renderer window, matching window/update/generation, matching current and published configuration, empty pending input and no owned held leases or bound schedule. One passive native batch schedules nonzero x then nonzero y and one sync after 2 ms. Native arm and callback recheck the exact admitted display/configuration binding; configuration increases including A-to-B-to-A cancel first, otherwise publication/window changes cancel. Pending stops and reached/equal budgets win before sampling. The existing explicit run, clock advance or cooperative clock-sync controller owns execution. Cancelled records remain protected until input_cancel_pending; neither ordinary nor retrace scheduling can strip the guard. Frozen motion receipts retain declaration, derived units, source observation and native arm/check evidence. Uncertain or late arms, malformed evidence and persistence failures close with available evidence and no replay; journal reopening does not restore authority.",
-        "The mapping is declared, not a verified driver calibration. Publication/configuration binding is not image freshness: palette, VRAM/fonts and application state are excluded, and retained publications have no implicit age limit. No button event is requested; external buttons and native accumulators remain unknown. Device queue acceptance, guest consumption, actual pixel displacement/position, mapping validity, raster coherence and target reached remain unknown. Controlled authored packet/application/draw witnesses and a wrong-scale counterexample do not qualify arbitrary INT33 or games. Legacy coordinate/frame clicks and frame probes remain open. All 127 promotion qualifications remain open; DOSBox default and broad timed_input/absolute_mouse/guest_time_control/completed_guest_frames flags are unchanged.",
-        "Native observation-driven wait requires the explicit virtual clock extension, one owned CPU and a project outside a caller transaction. guest_ms and slice_ms are milliseconds in QEMU_CLOCK_VIRTUAL; fast_forward=True and CS-based memory descriptors refuse. Machine physical/virtual addresses remain explicit. Stops take precedence over another predicate poll, measured native intervals supply progress, and source/epoch/address-context changes cannot turn later bytes into readiness. A native exit that closes the clock channel retains its arrived outcome and incomplete-clock evidence; it does not establish DOSBox timing parity."
+        "The mapping is declared, not a verified driver calibration. Publication/configuration binding is not image freshness: palette, VRAM/fonts and application state are excluded, and retained publications have no implicit age limit. No button event is requested; external buttons and native accumulators remain unknown. Device queue acceptance, guest consumption, actual pixel displacement/position, mapping validity, raster coherence and target reached remain unknown. Controlled authored packet/application/draw witnesses and a wrong-scale counterexample do not qualify arbitrary INT33 or games. Legacy coordinate/frame clicks and frame probes remain open. All 145 promotion qualifications remain open; DOSBox default and broad timed_input/absolute_mouse/guest_time_control/completed_guest_frames flags are unchanged.",
+        "Native observation-driven wait requires the explicit virtual clock extension, one owned CPU and a project outside a caller transaction. guest_ms and slice_ms are milliseconds in QEMU_CLOCK_VIRTUAL; fast_forward=True and CS-based memory descriptors refuse. Machine physical/virtual addresses remain explicit. Stops take precedence over another predicate poll, measured native intervals supply progress, and source/epoch/address-context changes cannot turn later bytes into readiness. A native exit that closes the clock channel retains its arrived outcome and incomplete-clock evidence; it does not establish DOSBox timing parity.",
+        "Explicit audio_start(capture_format=s16-stereo) requests 32000 Hz signed little-endian stereo only with sb16-opl and the optional native format command; u8-mono remains default and uses the historical start command. Host receipt/WAV/checkpoint geometry checks do not qualify native audio production or device fidelity; see the parity work plan for remaining native and paired gates.",
+        "The local frame.step and video.probe SDK methods and Python frame_rgba use the same retained native source raster in the authored VGA witness. The test checks every RGBA byte and a first competing breakpoint. This leaves sampling phase and application-draw equivalence open."
       ]
     },
     {
@@ -308,7 +352,14 @@
         "tests/test_qemu_dos_irq_preemption_quantum_native.py",
         "tests/test_qemu_dos_irq1_preemption_native.py",
         "tests/test_qemu_dos_cascade_preemption_native.py",
-        "tests/test_qemu_dos_cascade_guards_native.py"
+        "tests/test_qemu_dos_cascade_guards_native.py",
+        "tests/test_qemu_checkpoint_script.py",
+        "tests/test_qemu_checkpoint_script_native.py",
+        "tests/test_qemu_v86_cold_cli_native.py",
+        "tests/test_qemu_image_native.py",
+        "tests/test_qemu_dos_fork.py",
+        "tests/test_qemu_dos_fork_native.py",
+        "tests/test_qemu_dos_fork_workspace_native.py"
       ],
       "scope_limits": [
         "MachineContext advertises save_states=False. DOSBox native sav files are not QEMU VM states; exact backend/profile, disk effects, input, layers, epochs and cold-session restore require a new qualified adapter.",
@@ -317,7 +368,10 @@
         "Authored native cooperative scheduler cold restore passed in a separate Python process with a dormant protected INT61 frame, distinct CPU/x87 state and task-private RAM/fetch/hooks. Per-task x87 rounding of 1.5 to 1 and 2 and guest watchpoints with identical DR7 controls and different DR0 addresses survived switching and cold restore; an instrumented profile preserves virtual clock, precise retrace, VGA configuration and an audio observer with zero frames and zero drops, providing no PCM or audible playback evidence. General parity remains unqualified.",
         "Authored IRQ0 checkpoints passed before EOI with PIC in service and after EOI with the interrupted hardware frame dormant, including separate-process restore and quantum-three phase. A combined virtual-clock, precise-retrace, VGA configuration, x87 and audio-observer IRQ checkpoint witness passed across pre- and post-EOI cold restore; both audio windows contained zero frames and zero drops, providing no PCM or audible playback evidence.",
         "API 3 permits a consistent nested IRQ stack or partially acknowledged cascade (slave EOI completed, master cascade EOI pending) in the native task checkpoint. Authored nested and partial-EOI cold restores passed locally for IRQ8 and IRQ1 policy targets; IRQ1 retains a pending handoff until outer EOI. The guest stops after A resumes, without a DOS-cleanup claim; no general hardware IRQ or vendor qualification follows.",
-        "The restricted standard raw-machine profile admits only the exact live automatic DESQview lifecycle breakpoint during save/load. Saving suspends and restores its remote control while paused; user/hook breakpoints, active layers, pending lifecycle stops and unreleased input still refuse. Cold restore retires the old observer, replaces the owner and creates a fresh capture epoch; prior source bindings, snapshots and physical certificates are historical and require fresh stopped observation. This does not extend protected LE checkpoint binding, allocation lifetime or whole-task RAM authority. Native evidence is recorded separately in the handoff log; a test reference alone is not a qualification."
+        "The restricted standard raw-machine profile admits only the exact live automatic DESQview lifecycle breakpoint during save/load. Saving suspends and restores its remote control while paused; user/hook breakpoints, active layers, pending lifecycle stops and unreleased input still refuse. Cold restore retires the old observer, replaces the owner and creates a fresh capture epoch; prior source bindings, snapshots and physical certificates are historical and require fresh stopped observation. This does not extend protected LE checkpoint binding, allocation lifetime or whole-task RAM authority. Native evidence is recorded separately in the handoff log; a test reference alone is not a qualification.",
+        "Full native qemu-dos process checkpoints expose save-state/load-state and exact Anchor Stone aliases through saved scripts, with strict literal/resolved admission, inherited lock/transport/publication deadlines, verified owner replacement and retained failed-script prefixes. The focused 72-case host suite is included in the overlapping 573-case affected host selection. At 74866e9 on 2026-11-20, separately admitted native attempt 02 passed both authored COM script cases with four reaped VM owners/eight complete logs, exact CPU/RAM rewind, an ordinary post-restore INC, cold persistence and full public JSON/export verification. Attempt 01 remains failed and preserved. Raw/entry-v1 scripts, workspace/profile combinations, graphical continuation and broad checkpoint parity remain unqualified; see docs/QEMU_CHECKPOINT_SCRIPT_GATE.md.",
+        "The dedicated native image test requires two independently pinned same-version producers, a shared launcher and an active audio state. Refusal of a different producer gives no checkpoint portability or pin promotion.",
+        "The project-level debug-fork-state route accepts an explicit qemu-dos profile for a stopped, original real-mode COM/MZ process. A private new owner checks every original-module memory and general register expectation, captures a derivative with verified parent identity and closes before publication. Directory saves require the original file profile. Active save tracking, tasks, debugger controls, raw and protected checkpoints remain outside this route. See docs/DEBUGGER_SCRIPTS.md."
       ]
     },
     {
@@ -340,6 +394,9 @@
         "tests/test_udc_layers.py",
         "tests/test_qemu_layers_native.py",
         "tests/test_qemu_hooks_native.py",
+        "tests/test_qemu_task_commit_hook.py",
+        "tests/test_qemu_task_commit_hook_native.py",
+        "tests/test_qemu_task_lifetime.py",
         "tests/test_qemu_dos_modes_checkpoint_native.py",
         "tests/test_qemu_remapped_tasks_checkpoint_native.py",
         "tests/test_qemu_dos_task_views.py",
@@ -352,13 +409,22 @@
         "tests/test_qemu_dos_irq_preemption_quantum_native.py",
         "tests/test_qemu_dos_irq1_preemption_native.py",
         "tests/test_qemu_dos_cascade_preemption_native.py",
-        "tests/test_qemu_dos_cascade_guards_native.py"
+        "tests/test_qemu_dos_cascade_guards_native.py",
+        "tests/test_qemu_screenshot_hooks.py",
+        "tests/test_qemu_screenshot_hooks_review.py",
+        "tests/test_qemu_screenshot_hooks_native.py",
+        "tests/test_qemu_dos_block_services.py",
+        "tests/test_qemu_dos_block_services_native.py",
+        "tests/test_qemu_workspace_output.py",
+        "tests/test_qemu_workspace_handles_native.py",
+        "tests/test_qemu_workspace_handles_reference.py"
       ],
       "scope_limits": [
         "Optional native QEMU extension supplies one stopped TCG vCPU with guarded RAM and fetch views. Runtime definitions pin physical backing within their run and epoch; aliases of one physical page share layer effects. Source definitions require the verified DOS module and observed protected/V86 ownership, including bounded remapped RAM with the native task-context extension.",
-        "Instruction bytes are selected during TCG translation. Active layers and hooks restore through the native DOS process checkpoint adapter, including bounded remapped protected/V86 ownership and explicitly bound cooperating-monitor task identity. Architectural CR3/TR alone does not identify a software task. Arbitrary protected-mode source mappings, mixed-device memory, runtime code promotion and screenshot hooks remain open.",
+        "Instruction bytes are selected during TCG translation. Active layers and hooks restore through the native DOS process checkpoint adapter, including bounded remapped protected/V86 ownership and explicitly bound cooperating-monitor task identity. Architectural CR3/TR alone does not identify a software task. Arbitrary protected-mode source mappings, mixed-device memory, runtime code promotion and general screenshot hooks remain open.",
         "Explicit task-private views support up to 16 cooperating task lifetimes and 16 physical pages per task. CPU RAM and fetch use the selected task view; ordinary debugger and device accesses retain base RAM. Retired lifetimes remain tombstones; private anchor/paging-structure pages and unsupported paging are rejected. Authored native same-page and shared-hook checkpoint witnesses passed; arbitrary schedulers and vendor compatibility remain unqualified.",
-        "The authored native cooperative scheduler witness passed same-site task-scoped hooks over private RAM/fetch views, including restored hit counts. This is bounded shared-allocation evidence, not arbitrary DOS multitasker parity."
+        "The authored native cooperative scheduler witness passed same-site task-scoped hooks over private RAM/fetch views, including restored hit counts. This is bounded shared-allocation evidence, not arbitrary DOS multitasker parity.",
+        "Stopped-surface screenshot hooks now admit bounded passive/assert/layer plans with require_fresh_frame=false and native restoration evidence. Run/wait hooks and fresh completed-renderer capture remain open."
       ]
     },
     {
@@ -377,6 +443,11 @@
         "tests/test_qemu_dos_history.py",
         "tests/test_qemu_dos_history_public.py",
         "tests/test_qemu_dos_history_native.py",
+        "tests/test_qemu_workspace_history_native.py",
+        "tests/test_qemu_workspace_trial_native.py",
+        "tests/test_qemu_workspace_timeline_native.py",
+        "tests/test_qemu_workspace_handles_native.py",
+        "tests/test_qemu_workspace_handles_reference.py",
         "tests/test_qemu_dos_frames.py",
         "tests/test_qemu_dos_frames_public.py",
         "tests/test_qemu_dos_frames_native.py",
@@ -413,10 +484,12 @@
       ],
       "scope_limits": [
         "Native renderer histories retain complete checkpoint/PNG DAG points with default full or opt-in lossless checkpoint delta retention, bounded parent chains, full keyframes/fallback, exact pin reconstruction, retained branches and cold restore. PNGs stay full. The unit is a synchronous renderer publication; completed_guest_frames remains false.",
-        "N21 adds atomic stopped frame-key ownership, input journals, scheduled edges and full held-key/device restore under fresh native identities without reinjection. Typematic repeat is unsupported. Ordinary physical input remains a separate lease model; actual capacity and owner guards bind.",
+        "N21 adds atomic stopped frame-key ownership, input journals, scheduled edges and full held-key/device restore under fresh native identities without reinjection. The optional native typematic extension restores the programmed delay, rate and timer phase with format 4. Ordinary physical input remains a separate lease model; actual capacity and owner guards bind.",
         "Selected native CPU/RAM projections support bounded source ranges, exposed GPRs/RIP/arithmetic flags and observed single-step stops under stable task, layer, hook, frame-key and IRQ ownership. Selected undo freezes before mutation; unselected state stays current and a verified full checkpoint or frame-point restore is required before execution. Native retirement, hidden CPU/device rollback and partial continuation are not claimed. Projection artifacts persist, but the live undo cursor does not reattach after restart.",
         "General completed-frame/input parity and directory/file-aware restore remain unqualified. Frame checkpoint delta mode changes retention only, with encoded payload/canonical metadata budgets distinct from reconstructed bytes and live disk growth. DOSBox stays retained pending formal local parity.",
-        "Bounded native comparative trials restore the same full checkpoint before each arm, apply one explicit global or saved-selected-task layer stack, compare validated captured observations and require final full baseline recovery within the overall deadline. Incomplete observations cannot prove equality. Source RAM uses the native selected-task view; fresh epochs/control IDs are retained as provenance. General replay, full equivalence, host file rollback and parity remain unqualified."
+        "Bounded native comparative trials restore the same full checkpoint before each arm, apply one explicit global or saved-selected-task layer stack, compare validated captured observations and require final full baseline recovery within the overall deadline. Incomplete observations cannot prove equality. Source RAM uses the native selected-task view; fresh epochs/control IDs are retained as provenance. General replay, full equivalence, host file rollback and parity remain unqualified.",
+        "New full DOS process histories and experiments bind the base workspace generation, selected source and normalized runtime. Reopening on a sealed sibling requires explicit restore to establish a live cursor. Earlier trials and histories retain the original image check. Real FreeDOS COM/MZ branches cover one open file and directory cursor. A two-arm control reopens from staged file contents. No host file rollback, deterministic replay or blanket file parity.",
+        "File-aware frame histories bind the captured workspace base for full or lossless delta storage. The Mode 13h test checks both source pixels and independently published renderer pixels, file cursor, a new key branch and pinned restore. Unrelated bases, general replay and host rollback remain outside the contract."
       ]
     },
     {
@@ -429,7 +502,7 @@
         "layers-hooks"
       ],
       "gate": "Coherent observation bundles, named actions, exact input ownership, scripts/budgets, frame/domain/readiness guards, spatial/fair-play policy and actual scene progression.",
-      "status": "pending",
+      "status": "in_progress",
       "witness_tests": [
         "tests/test_capabilities.py",
         "tests/test_ida_dosbox.py",
@@ -441,10 +514,49 @@
         "tests/test_scene_readiness.py",
         "tests/test_scenes.py",
         "tests/test_spatial_modes.py",
-        "tests/test_spatial_native.py"
+        "tests/test_spatial_native.py",
+        "tests/test_qemu_scenes.py",
+        "tests/test_qemu_scenes_review.py",
+        "tests/test_qemu_scenes_native.py",
+        "tests/test_qemu_scene_wait.py",
+        "tests/test_qemu_scene_wait_native.py",
+        "tests/test_runtime_scene_actions.py",
+        "tests/test_qemu_scene_act.py",
+        "tests/test_qemu_scene_act_native.py",
+        "tests/test_qemu_scene_interaction.py",
+        "tests/test_qemu_spatial_actions.py",
+        "tests/test_qemu_text.py",
+        "tests/test_qemu_scene_interaction_native.py",
+        "tests/test_qemu_spatial_actions_native.py",
+        "tests/test_qemu_text_native.py",
+        "tests/test_qemu_text_game_native.py",
+        "tests/test_qemu_scene_position.py",
+        "tests/test_qemu_scene_popup.py",
+        "tests/test_qemu_scene_script.py",
+        "tests/test_qemu_scene_script_position.py",
+        "tests/test_qemu_scene_position_native.py",
+        "tests/test_qemu_scene_popup_native.py",
+        "tests/test_qemu_scene_script_native.py",
+        "tests/test_qemu_scene_script_game_native.py",
+        "tests/test_qemu_scene_script_checkpoint_game_native.py",
+        "tests/test_qemu_spectator.py",
+        "tests/test_qemu_spectator_native.py",
+        "tests/test_qemu_dos_offline.py",
+        "tests/test_qemu_dos_offline_native.py",
+        "tests/test_text_host.py",
+        "tests/test_player_checkpoints.py",
+        "tests/test_qemu_text_host.py",
+        "tests/test_qemu_text_host_native.py",
+        "tests/test_qemu_text_host_cli_native.py",
+        "tests/test_qemu_text_host_mz_native.py"
       ],
       "scope_limits": [
-        "Host algorithms can be reused after their input/frame/state/control dependencies are qualified. Registering a method or importing a mixin does not supply those dependencies."
+        "Host algorithms can be reused after their input/frame/state/control dependencies are qualified. Registering a method or importing a mixin does not supply those dependencies.",
+        "Explicit scene-2 runtime-memory check/assert is implemented and scoped native witnesses pass; observations are passive and complete only for declared predicates. Scene-3 shares passive observation and adds a separately admitted named keyboard action; frame-backed scene-1, pointer actions, text and workflows remain open.",
+        "Scene-2 runtime-memory scene_wait adds bounded measured virtual-clock polling under one inherited deadline, original-owner/source/restore guards, fixed-input-arm admission and first-native-stop precedence. At c1e5e208 on 2026-11-20, 85 final host cases and all 10 exact authored DOS native cases passed; the latter used 11 owned VMs and 22 complete logs. This scoped RAM result leaves scene-1 behavior, actions/navigation and all retirement qualifications open; see docs/QEMU_SCENE_WAIT_GATE.md for runtime/media identities and earlier failed attempts.",
+        "Explicit scene-3 named keyboard actions add fresh stopped readiness, one finite physical press, separate delivery/effect evidence and first-stop preservation through Python/JSON/saved scripts. Final affected host selection: 1,090 passed with 10 explicit optional native skips, including 62 focused action cases. Separately admitted native attempt 02 passed two authored DOS cases at 3cb9628 with two reaped owners and four complete logs; attempt 01 remains failed after a controller bookkeeping error. The authored guest proves one complete make/break with a RAM position effect, refusal without injection and an interrupted held make with pending release. No actual-game, frame, pointer, navigation, paired-DOSBox or retirement qualification; see docs/QEMU_SCENE_ACT_GATE.md.",
+        "The eight scene, spatial, workflow and text routes support pinned saved scripts. Scene-1 clicks can request bounded observed CuteMouse positioning and one explicit pixel popup with a fresh target check. See docs/QEMU_WORKFLOW_GATES.md and docs/QEMU_SCENE_SCRIPTS.md. The separate view-only preview requires explicit capture and has no input path.",
+        "The separate Player can use a physical QEMU DOS text host with an original COM/MZ program and a pinned version 2 keyboard projection. Stopped checkpoints are private to this channel. They do not transfer between DOSBox-X and QEMU. See docs/TEXT_PROJECTION.md."
       ]
     },
     {
@@ -469,10 +581,43 @@
         "tests/test_qemu_dosbox_parity_native.py",
         "tests/test_qemm_runtime.py",
         "tests/test_win16_native.py",
-        "tests/test_windows_native.py"
+        "tests/test_windows_native.py",
+        "tests/test_qemu_dos_workloads_native.py",
+        "tests/test_qemu_independent_games_native.py",
+        "tests/test_doom_native_inputs.py",
+        "tests/test_doom_qemu_only_native.py",
+        "tests/test_doom_qemu_save_compat_native.py",
+        "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py",
+        "tests/test_doom_qemu_pistol_guest_exit_native.py",
+        "tests/test_qemu_dos_memory_services_fixture.py",
+        "tests/test_qemu_dos_memory_services_native.py",
+        "tests/test_qemu_a20_fixture.py",
+        "tests/test_qemu_a20_native.py",
+        "tests/test_qemu_a20_xms_native.py",
+        "tests/test_qemu_qemm_native.py",
+        "tests/test_qemu_qemm_game_parity_native.py",
+        "tests/test_qemu_desqview_native.py",
+        "tests/test_qemu_desqview_pressure_native.py",
+        "tests/test_qemu_desqview_game_native.py",
+        "tests/test_qemu_mouse_rpc_native.py",
+        "tests/test_qemu_snake_mouse_cli_native.py",
+        "tests/test_qemu_snake_mouse_native.py",
+        "tests/test_dos_guest_resources.py",
+        "tests/test_dos_fallback_rehearsal_native.py",
+        "tests/test_dos_game_fallback_native.py",
+        "tests/test_dos_workload_fallback_native.py",
+        "tests/test_dos_qemu.py",
+        "tests/test_qemu_qemm_ledger_native.py",
+        "tests/test_qemu_qemm_ledger_reference.py",
+        "tests/test_qemu_qemm_ledger_paired.py",
+        "tests/test_jemmex_runtime.py",
+        "tests/test_qemu_jemmex_native.py",
+        "tests/test_qemu_jemmex_paired.py",
+        "tests/test_qemu_v86_cold_cli_native.py"
       ],
       "scope_limits": [
-        "The paired freeware Tic-Tac-Toe witness compares an original COM and one physical key with the same loaded-image result; rendering, later play, real driver/task compatibility and release qualification remain open."
+        "The paired original Tic-Tac-Toe tests include full rounds, cold recovery/replay, reset and guest exit. Original Five Dice and Snake add source-assisted complete-game/RNG and keyboard/growth/clock/exit cases. These assetless fixtures do not qualify completed-frame timing, protected games, vendor QEMM/DESQview, full mouse/audio fidelity or release/default promotion. Historical private evidence is separate from a fresh declared campaign.",
+        "Authored HimemX and JemmEx clients cover XMS, high memory non-aliasing with A20 already enabled, and EMS remaps before and after cold restore. See docs/DOS_QEMU_MEMORY_SERVICES.md. A20 switching, other memory managers and general hardware qualification remain open."
       ]
     }
   ],
@@ -482,7 +627,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.capabilities / status()",
+      "native_route": "QemuDOSProcessSession.call('agent.capabilities') reports local profile capabilities, project checkpoints and source layers, owned-machine shutdown and stopped timing and diagnostics plus profile-specific video, keyboard and mouse calls for an active process. No remote protocol negotiation.",
       "qualification": "unqualified"
     },
     {
@@ -490,7 +635,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.breakpoint()",
+      "native_route": "QemuDOSProcessSession.call('breakpoints.create') admits persistent segmented execution breakpoints in the active real-mode source image.",
       "qualification": "unqualified"
     },
     {
@@ -498,7 +643,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.delete_breakpoint()",
+      "native_route": "QemuDOSProcessSession.call('breakpoints.delete') removes exclusive RPC-created aliases only in their original VM and DOS process lifetime.",
       "qualification": "unqualified"
     },
     {
@@ -506,15 +651,69 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.breakpoints (no matching RPC wrapper)",
+      "native_route": "QemuDOSProcessSession.call('breakpoints.list') lists stopped native aliases with rpc_address for owned segmented requests. Native watchpoints have different semantics.",
       "qualification": "unqualified"
+    },
+    {
+      "method": "debug.output.read",
+      "slice": "core",
+      "legacy_profile": "stable_and_layers",
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.call('debug.output.read') pages the last 1024 ordered diagnostic records of one stopped VM with out-N cursors and CURSOR_EXPIRED. The independent debug-diagnostics route pages QEMU process-log bytes.",
+      "qualification": "unqualified",
+      "consumers": [
+        "DOSBoxRPC.call",
+        "DebugSession.call"
+      ],
+      "legacy_contract": {
+        "cursor": "null or out-N",
+        "limit": "positive unsigned integer",
+        "result": "session identity/revision, ordered diagnostic records and next_cursor",
+        "cursor_expiry": "CURSOR_EXPIRED"
+      },
+      "disposition": {
+        "status": "open",
+        "required": [
+          "Qualify cursor ordering, retention/expiry and output identity through the intended consumer, or obtain a separately reviewed compatibility disposition.",
+          "Do not treat QEMU process logs or event artifacts as a drop-in native RPC replacement."
+        ]
+      }
+    },
+    {
+      "method": "debugger.execute_command",
+      "slice": "core",
+      "legacy_profile": "stable_and_layers",
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.call('debugger.execute_command') accepts only stopped HELP, CPU and PIC. It returns engine-specific raw and unparsed text, retains an ordered record and includes the observed CPU GDT line. The native runtime_source_matching._descriptors path reads QEMU directly.",
+      "qualification": "unqualified",
+      "consumers": [
+        "DOSBoxRPC.call",
+        "DebugSession.call",
+        "runtime_source_matching._descriptors"
+      ],
+      "legacy_contract": {
+        "requires_stopped": true,
+        "allowed_commands": [
+          "HELP",
+          "CPU",
+          "PIC"
+        ],
+        "result": "accepted, captured raw_output, parse_status and parsed_registers or unparsed_output; output also appended to the session diagnostic stream"
+      },
+      "disposition": {
+        "status": "open",
+        "required": [
+          "Qualify protected source-matching CPU/GDT observations on the declared DOSBox and QEMU tuple; keep compared source relation separate from task/allocation lifetime.",
+          "Review explicit HELP/PIC/raw-output/rejection equivalents or a deliberate compatibility disposition; no arbitrary monitor-command passthrough is implied."
+        ]
+      }
     },
     {
       "method": "execution.continue",
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.run() / resume()",
+      "native_route": "QemuDOSProcessSession.call('execution.continue') for a stopped active COM/MZ child. One local operation pair with private DOS return control only. Use bounded run with user breakpoints.",
       "qualification": "unqualified"
     },
     {
@@ -522,7 +721,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.pause()",
+      "native_route": "QemuDOSProcessSession.call('execution.pause') for the pending continue. Acknowledgement yields a second ID. Wait observes the original stop or an earlier verified DOS return.",
       "qualification": "unqualified"
     },
     {
@@ -530,7 +729,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.step()",
+      "native_route": "QemuDOSProcessSession.call('execution.step') projects one native into or bounded over stop with the full native result. MachineContext.step(count=2..10000) separately composes observed stops under one deadline. Register and stop schemas differ. Selected QEMM step-into projects the same stopped CPU when available.",
       "qualification": "unqualified"
     },
     {
@@ -538,7 +737,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.clock_observe(); stock instruction counter or opt-in API1 native QEMU_CLOCK_VIRTUAL; clock_advance(delta_ns) preserves actual requested/fired/stopped times and early stops; no legacy guest_ms or exact-cutoff parity; explicit precise retrace_observe() and bounded retrace_wait() retain native VGA model/generation; separate fixed1:1 clock_sync_* maps host/native time without completed-frame or hardware-cycle parity",
+      "native_route": "QemuDOSProcessSession.call('execution.timing') reads stopped QEMU_CLOCK_VIRTUAL nanoseconds, epoch and whole milliseconds with the virtual profile. Speed and cycle setters are unavailable. MachineContext.clock_observe(); stock instruction counter or opt-in API1 native QEMU_CLOCK_VIRTUAL; clock_advance(delta_ns) preserves actual requested/fired/stopped times and early stops; no legacy guest_ms or exact-cutoff parity; explicit precise retrace_observe() and bounded retrace_wait() retain native VGA model/generation; separate fixed1:1 clock_sync_* maps host/native time without completed-frame or hardware-cycle parity",
       "qualification": "unqualified"
     },
     {
@@ -546,15 +745,15 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.run(timeout_ms=...) / GDBRemote.execute()",
+      "native_route": "QemuDOSProcessSession.call('execution.wait') polls the latest pair. Pending timeouts leave execution running. Verified return reports the parent AH=4Dh result and cooperative revision. A scoped session.stop has its own terminal operation receipt on the closed session.",
       "qualification": "unqualified"
     },
     {
       "method": "frame.step",
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.call('frame.step') advances an already active native source stream by one accepted raster and retains the first actual stop. No legacy phase, atomic snapshot or application-frame completion claim.",
       "qualification": "unqualified"
     },
     {
@@ -562,7 +761,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.keyboard_key_down(); owned queue dispatched once during bounded run, immediately by default or explicitly armed with input_schedule(delta_ns)",
+      "native_route": "QemuDOSProcessSession.call('input.keyboard.down') on a stopped active DOS guest. MachineContext.keyboard_key_down(); owned queue dispatched once during bounded run, immediately by default or explicitly armed with input_schedule(delta_ns)",
       "qualification": "unqualified"
     },
     {
@@ -570,7 +769,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.frame_inputs; optional N21 token/epoch/generation-owned stopped PS/2 QCode edges and full checkpoint restore; actual quiescent FIFO capacity binds; no typematic repeat or full legacy RPC parity",
+      "native_route": "QemuDOSProcessSession.call('input.keyboard.frame_edges') uses the stopped frame_inputs owner, capacity and checkpoint journal on supported virtual clock profiles. Compare held frame keys separately from queued leases. Legacy layouts, repeat and rendering-phase compatibility remain open.",
       "qualification": "unqualified"
     },
     {
@@ -578,7 +777,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.keyboard_press(); optional virtual_keyboard_press native chord with callback-relative timing, delivered-prefix receipts and explicit held-lease recovery; no generic guest-consumption claim",
+      "native_route": "QemuDOSProcessSession.call('input.keyboard.press') on a stopped active DOS guest. MachineContext.keyboard_press(); optional virtual_keyboard_press native chord with callback-relative timing, delivered-prefix receipts and explicit held-lease recovery; no generic guest-consumption claim",
       "qualification": "unqualified"
     },
     {
@@ -586,7 +785,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.keyboard_state()/input_state()/input_schedule_observe(); owned queue, leases and retained dispatch receipts, no native guest state",
+      "native_route": "QemuDOSProcessSession.call('input.keyboard.state') on a stopped active DOS guest. MachineContext.keyboard_state()/input_state()/input_schedule_observe(); owned queue, leases and retained dispatch receipts, no native guest state",
       "qualification": "unqualified"
     },
     {
@@ -594,7 +793,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.keyboard_type()/GuestKeyboard.type(); optional virtual_keyboard_type passively arms 1..64 US-layout ASCII characters with callback-relative holds/gaps, unique per-character leases, delivered-prefix receipts and explicit held-key recovery; guest layout and text consumption remain unqualified",
+      "native_route": "QemuDOSProcessSession.call('input.keyboard.type') on a stopped active DOS guest. MachineContext.keyboard_type()/GuestKeyboard.type(); optional virtual_keyboard_type passively arms 1..64 US-layout ASCII characters with callback-relative holds/gaps, unique per-character leases, delivered-prefix receipts and explicit held-key recovery; guest layout and text consumption remain unqualified",
       "qualification": "unqualified"
     },
     {
@@ -602,7 +801,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.keyboard_key_up(); matching lease and explicit immediate or scheduled release dispatch, with guest consumption unknown",
+      "native_route": "QemuDOSProcessSession.call('input.keyboard.up') on a stopped active DOS guest. MachineContext.keyboard_key_up(); matching lease and explicit immediate or scheduled release dispatch, with guest consumption unknown",
       "qualification": "unqualified"
     },
     {
@@ -610,15 +809,15 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.mouse_button_down/up(); owned physical PS/2 leases with immediate or scheduled dispatch; optional virtual_mouse_click adds mouse_button_click() as one passive down/up pair with separate syncs, an actual-down-relative hold and explicit retained-lease recovery; no coordinate, INT33 or guest-consumption claim",
+      "native_route": "QemuDOSProcessSession.call('input.mouse.button') with a current session, frame and mode on the stopped CuteMouse 2.1b4 mode 13h route. MachineContext.mouse_button_down/up(); owned physical PS/2 leases with immediate or scheduled dispatch; optional virtual_mouse_click adds mouse_button_click() as one passive down/up pair with separate syncs, an actual-down-relative hold and explicit retained-lease recovery; no coordinate, INT33 or guest-consumption claim",
       "qualification": "unqualified"
     },
     {
       "method": "input.mouse.click",
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.call('input.mouse.click') -> click(); explicit delivery=observed-int33 coordinates use retained source-raster/session/mode/frame guards, verified target motion and observed press/hold/release. Other legacy coordinate/INT33 behavior remains unqualified.",
       "qualification": "unqualified"
     },
     {
@@ -626,7 +825,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.mouse_move_relative(); relative controller deltas with immediate or scheduled dispatch; optional mapped_mouse_motion converts caller-declared pixel displacements by exact axis scales and binds callbacks to a stopped publication/VGA generation. No absolute pointer, verified driver mapping, packet acceptance or actual pixel-travel claim",
+      "native_route": "QemuDOSProcessSession.call('input.mouse.move') with a current session, frame and mode on the stopped CuteMouse 2.1b4 mode 13h route. MachineContext.mouse_move_relative(); relative controller deltas with immediate or scheduled dispatch; optional mapped_mouse_motion converts caller-declared pixel displacements by exact axis scales and binds callbacks to a stopped publication/VGA generation. No absolute pointer, verified driver mapping, packet acceptance or actual pixel-travel claim On the pinned driver, optional step_toward queues one limited packet per stopped observation, also available through debug-mouse-move-int33 and mouse.move-int33. Execution, driver readback and game consumption require separate checks.",
       "qualification": "unqualified"
     },
     {
@@ -634,7 +833,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.input_state(); owned queue/leases only, no guest cursor state",
+      "native_route": "QemuDOSProcessSession.call('input.mouse.state') reads a stopped CuteMouse 2.1b4 mode 13h driver and reports host-owned buttons separately. MachineContext.input_state() reports the owned queue and leases only. The JSON debug-mouse-observe-int33 and script mouse.observe-int33 calls expose stopped driver position, buttons and edge history beside the retained source raster.",
       "qualification": "unqualified"
     },
     {
@@ -642,7 +841,7 @@
       "slice": "layers-hooks",
       "legacy_profile": "layers",
       "current_status": "partial",
-      "native_route": "Native QMP x-fdisbull-layer-configure; guarded direct RAM and TCG fetch map",
+      "native_route": "QemuDOSProcessSession.call('layers.configure') selects up to 64 ordered project source layers with the current session_id and expected_generation. QEMU checks the stopped RAM and fetch transition. Runtime and task-private definitions stay on their native APIs.",
       "qualification": "unqualified"
     },
     {
@@ -650,7 +849,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.memory(space=physical|virtual)",
+      "native_route": "QemuDOSProcessSession.call('memory.read') reads conventional RAM in unpaged real mode and selected QEMM V86 or flat protected stops. Virtual QEMM reads verify ordinary RAM and 4 KiB page entries twice. Protected stops require linear or physical addresses.",
       "qualification": "unqualified"
     },
     {
@@ -658,7 +857,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.write_memory(space=physical|virtual, expected_hex=...)",
+      "native_route": "QemuDOSProcessSession.call('memory.write') compares a stopped conventional RAM SHA-256, writes through MachineContext.write_memory(expected_hex=...), verifies readback, and closes the machine after an uncertain write.",
       "qualification": "unqualified"
     },
     {
@@ -666,7 +865,7 @@
       "slice": "dos-process",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "Project.debugger(backend=qemu-dos, dos_boot_image=...) -> QemuDOSProcessSession; original real-mode COM/MZ only",
+      "native_route": "Project.debugger(backend=qemu-dos, dos_boot_image=...) -> QemuDOSProcessSession. Real-mode COM/MZ and selected QEMM V86 DOS EXEC initial load. V86 source mapping remains inactive.",
       "qualification": "unqualified"
     },
     {
@@ -674,7 +873,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.status()",
+      "native_route": "QemuDOSProcessSession.call('session.status') retains the last observed stop for the current lifetime. Selected DOS exit and machine state are separate.",
       "qualification": "unqualified"
     },
     {
@@ -682,7 +881,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuMachine.close(); not selected DOS process termination",
+      "native_route": "QemuDOSProcessSession.call('session.stop') with the current session_id and scope=owned-machine closes a stopped DOS VM. It distinguishes an early session close from a verified guest return. No selected-program-only termination.",
       "qualification": "unqualified"
     },
     {
@@ -690,7 +889,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.registers()",
+      "native_route": "QemuDOSProcessSession.call('state.get_registers') projects one observed register bank, selectors, flags, widths and address context. Real mode and selected paged QEMM V86 and flat protected stops retain native evidence.",
       "qualification": "unqualified"
     },
     {
@@ -698,7 +897,7 @@
       "slice": "checkpoints",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "Standard raw-machine checkpoints and native DOS process envelopes with same-project cross-session control rebinding, optional instrumented state and bounded protected/V86 ownership",
+      "native_route": "QemuDOSProcessSession.call('state.load') restores a full DOS process or private workspace from a same-version project artifact, with optional SHA-256. Fresh session_id and rebound controls. The optional sync-pio disk_read_profile must match before replacement. Host files stay unchanged. Raw, owned-machine and LE state use separate APIs.",
       "qualification": "unqualified"
     },
     {
@@ -706,7 +905,7 @@
       "slice": "checkpoints",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "Standard raw-machine checkpoints and native DOS process envelopes with same-project cross-session control rebinding, optional instrumented state and bounded protected/V86 ownership",
+      "native_route": "QemuDOSProcessSession.call('state.save') saves a full stopped DOS process or private workspace to a project artifact with the current session_id. Opt-in sync-pio saves report disk_read_profile for relaunch. Raw, owned-machine and LE state use separate APIs.",
       "qualification": "unqualified"
     },
     {
@@ -714,7 +913,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.write_registers()",
+      "native_route": "QemuDOSProcessSession.call('state.set_register') sets one full EAX/EBX/ECX/EDX/ESI/EDI/EBP/ESP register on a stopped real-mode child through guarded MachineContext.write_registers(), then verifies receipt and readback.",
       "qualification": "unqualified"
     },
     {
@@ -722,7 +921,7 @@
       "slice": "trace-events",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "Stored machine trace artifact (no streaming cursor equivalent)",
+      "native_route": "QemuDOSProcessSession.call('trace.read') pages v2 native before-execution events through epoch-bound opaque cursors; TCG events may carry translation-bound bytes and valid x86 code context, while breakpoint-pre-dispatch bytes are explicitly unavailable; source identity, completion, and retirement remain unknown",
       "qualification": "unqualified"
     },
     {
@@ -730,7 +929,7 @@
       "slice": "trace-events",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.trace() or QemuDOSProcessSession.trace() (bounded stopped observations; not streaming fetch capture)",
+      "native_route": "QemuDOSProcessSession.call('trace.start') arms the bounded v2 native QMP ring for one owned DOS process epoch; MachineContext.trace() remains the separate stopped-step artifact API",
       "qualification": "unqualified"
     },
     {
@@ -738,15 +937,15 @@
       "slice": "trace-events",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "Machine trace call ends at count, stop, or deadline (no persistent trace control)",
+      "native_route": "QemuDOSProcessSession.call('trace.stop') stops and drains the v2 native QMP ring under the same producer epoch; qualification and full DOSBox parity remain open",
       "qualification": "unqualified"
     },
     {
       "method": "video.probe",
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.call('video.probe') samples ordered RGB points from one retained source raster under explicit owner, stream, mode and revision checks. No legacy rendering-phase claim.",
       "qualification": "unqualified"
     },
     {
@@ -754,7 +953,7 @@
       "slice": "clock-media-input",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "MachineContext.capture_surface()/screenshot(); stopped CPU/clock bracket and PNG, not a completed guest frame",
+      "native_route": "QemuDOSProcessSession.call('video.screenshot') reads one retained source raster through an advertised host codec. MachineContext.capture_surface()/screenshot() use a separate stopped display surface. Neither implies a completed guest frame.",
       "qualification": "unqualified"
     }
   ],
@@ -764,8 +963,8 @@
       "operation": "assisted_travel",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.assisted_travel() Assisted policy only. One unsigned within-room placement in a witnessed binding, verified readback and guest execution. No portal, input, cleanup or room edit.",
       "qualification": "unqualified"
     },
     {
@@ -773,8 +972,8 @@
       "operation": "bind_runtime_memory",
       "slice": "dos-process",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.bind_runtime_memory(): explicit masked RAM witness bound to the owned VM/process/project/version and runtime/checkpoint epochs; ordinary physical or observed unpaged linear RAM only.",
       "qualification": "unqualified"
     },
     {
@@ -801,7 +1000,7 @@
       "slice": "layers-hooks",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuLayerSessionMixin.capture_code; native capture without static promotion",
+      "native_route": "QemuLayerSessionMixin.capture_code supports temporal children for verified real-mode COM/MZ source captures. With a fresh protected LE binding, debug-analyze-le-code decodes a linear capture offline and normalizes verified internal offset32 operands in LE object coordinates.",
       "qualification": "unqualified"
     },
     {
@@ -818,8 +1017,8 @@
       "operation": "click",
       "slice": "clock-media-input",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.click(); explicit delivery=observed-int33 and retained raster identity, verified small motion packets, observed target landing and press/hold/release. Qualification is limited to this opt-in profile.",
       "qualification": "unqualified"
     },
     {
@@ -827,8 +1026,8 @@
       "operation": "click_frame",
       "slice": "clock-media-input",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.click_frame(); captures/marks the retained source raster, then uses the guarded observed-int33 coordinate-click path. Qualification is limited to this opt-in profile.",
       "qualification": "unqualified"
     },
     {
@@ -837,7 +1036,7 @@
       "slice": "layers-hooks",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuLayerSessionMixin.code; verified native RAM and fetch views",
+      "native_route": "QemuLayerSessionMixin.code; verified native RAM and fetch views with real-mode source and runtime CS:IP.",
       "qualification": "unqualified"
     },
     {
@@ -962,8 +1161,8 @@
       "operation": "frame_probe",
       "slice": "clock-media-input",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuMachine.frame_probe via QemuFrameContractMixin; samples an explicitly retained QEMU source raster with session/mode/frame identity and host-projected RGB samples. Application-frame completion and DOSBox phase/state equivalence remain unqualified.",
       "qualification": "unqualified"
     },
     {
@@ -1079,8 +1278,8 @@
       "operation": "macro",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.macro(); immutable typed expansion, literal whole-route admission, native lease ownership, one inherited deadline, first-stop/no-replay boundaries and persistent evidence. Two authored ATTT native cases pass, including public large-result retrieval and interrupted-chord cleanup; broader movement/scene qualification remains separate.",
       "qualification": "unqualified"
     },
     {
@@ -1133,8 +1332,8 @@
       "operation": "move",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.move() uses literal held-key macros, typed leases and witnessed RAM under one virtual clock and host deadline. Measure stalls by unchanged samples or a separate nondecreasing guest update counter. It preserves the first stop and closes on uncertain input. Renderer frames, maps and timed controls remain outside this route.",
       "qualification": "unqualified"
     },
     {
@@ -1142,8 +1341,8 @@
       "operation": "proof_check",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.proof_check(): existing finite-width host model engine with exact project/source/version/run provenance, shared result schema and persistence; inherited solver/host deadline and literal script preflight. No guest observation, native control, source mapping or model-fidelity inference.",
       "qualification": "unqualified"
     },
     {
@@ -1214,8 +1413,8 @@
       "operation": "runtime_memory",
       "slice": "dos-process",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.runtime_memory(): recheck witness and owner/context under one stopped lock/deadline; stale IDs/names refuse after restore. Fresh physical witness does not revive retired source authority.",
       "qualification": "unqualified"
     },
     {
@@ -1250,8 +1449,8 @@
       "operation": "scene_act",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.scene_act(): explicit scene-3 runtime-memory readiness and one immutable named physical keyboard press under one owner/deadline; measured native virtual-clock destination polling, first-stop preservation, consumed invocation identity and canonical persistence through Python, JSON and saved scripts. Two exact authored DOS cases passed at 3cb9628 on 2026-11-20. Positioned scene-1 clicks and navigation have separate methods. Typing and popup handlers remain unsupported. See docs/QEMU_SCENE_ACT_GATE.md; retirement qualification remains open.",
       "qualification": "unqualified"
     },
     {
@@ -1259,8 +1458,8 @@
       "operation": "scene_assert",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.scene_assert(): passive explicit scene-2/scene-3 runtime-memory predicates, bounded stopped owner/epoch/clock bracket, compact/shared result persistence and restore-invalidated RAM witnesses. These observations grant no action authority. Frame-backed scene-1 requires separate frame consumers.",
       "qualification": "unqualified"
     },
     {
@@ -1268,8 +1467,8 @@
       "operation": "scene_check",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.scene_check(): passive explicit scene-2/scene-3 runtime-memory predicates, bounded stopped owner/epoch/clock bracket, compact/shared result persistence and restore-invalidated RAM witnesses. These observations grant no action authority. Frame-backed scene-1 requires separate frame consumers.",
       "qualification": "unqualified"
     },
     {
@@ -1277,8 +1476,8 @@
       "operation": "scene_click",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.scene_click() Scene-1 observed-int33 click with exact frame identity and either a positioned cursor or explicit calibrated position_cursor movement. Recheck the landing and scene after motion. With position_cursor and handle_popups enabled, dismiss at most one declared pixel popup, confirm its disappearance and recheck the object. Both journeys share time and packet limits.",
       "qualification": "unqualified"
     },
     {
@@ -1286,8 +1485,8 @@
       "operation": "scene_navigation",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.scene_navigation() Scene-1 pixel recognition and game-space footprint checks on an owned retained raster. No movement.",
       "qualification": "unqualified"
     },
     {
@@ -1295,8 +1494,8 @@
       "operation": "scene_wait",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.scene_wait(): explicit scene-2 runtime-memory predicates, bounded measured native virtual-clock polling, one inherited deadline, original-owner/source/restore guards, first-stop-before-predicate precedence, existing fixed-input-arm admission and complete observation persistence. Ten exact-source authored DOS cases passed on 2026-11-20 at c1e5e208; the separate scene-1 path requires an owned retained raster and supplies no action or navigation authority; retirement qualification remains open. See docs/QEMU_SCENE_WAIT_GATE.md.",
       "qualification": "unqualified"
     },
     {
@@ -1305,7 +1504,7 @@
       "slice": "clock-media-input",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineContext.screenshot()/capture_surface(); stopped display observation, no completed-frame identity",
+      "native_route": "QEMU stores the stopped display by default. With an observing VGA stream, debug-screenshot accepts advance_source_frames=2..128 to execute explicitly and save a completed source raster. Earlier stops interrupt the request. Application drawing completion remains unknown.",
       "qualification": "unqualified"
     },
     {
@@ -1313,8 +1512,8 @@
       "operation": "screenshot_hooks",
       "slice": "layers-hooks",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.screenshot_hooks() stores passive reads, assertions and literal layer controls with require_fresh_frame=false. Only an explicit advance_source_frames request on screenshot can step the source stream after preparation. Stored run, wait, frame and input actions remain refused.",
       "qualification": "unqualified"
     },
     {
@@ -1323,7 +1522,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.script",
+      "native_route": "MachineDebugSession.script; full native DOS process save/load-state and exact Anchor Stone script aliases with bounded admission and retained failure evidence (host verified; finite native gate prepared)",
       "qualification": "unqualified"
     },
     {
@@ -1331,8 +1530,8 @@
       "operation": "spatial_action",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.spatial_action() Physical policy only. One exact scene-3 keyboard press pinned to a map, with room, proximity, footprint and outcome predicates. No story guard or placement.",
       "qualification": "unqualified"
     },
     {
@@ -1340,8 +1539,8 @@
       "operation": "spatial_policy",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.spatial_policy(): shared voluntary host mode and irreversible same-session fair-play latch, dedicated bounded lock, exact project/run provenance and literal script transition admission. Native owner restoration cannot rewind host policy; no movement/assistance/frame/RAM authority granted.",
       "qualification": "unqualified"
     },
     {
@@ -1359,7 +1558,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.step",
+      "native_route": "MachineContext.step on QemuDOSProcessSession counts observed native stops for into. A single over accepts bounded real16 near CALL or ordinary NEXT. Instruction retirement and DOSBox-X reply parity remain unqualified.",
       "qualification": "unqualified"
     },
     {
@@ -1367,8 +1566,8 @@
       "operation": "text_act",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.text_act() rechecks resources, policy, readiness and the opaque context token. Version 1 accepts one scene-1 physical click and can position the cursor with matching explicit opt-in. Version 2 accepts one scene-3 keyboard press with workflow_slice_ms defaulting to 10 guest ms. No popup handling or assistance.",
       "qualification": "unqualified"
     },
     {
@@ -1376,8 +1575,8 @@
       "operation": "text_observe",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.text_observe() projects a stopped context with opaque IDs. Version 1 exposes eligible clicks on retained source frames. It validates any requested position_cursor plan without moving. Version 2 uses explicit scene-3 RAM. Unresolved verbs are withheld.",
       "qualification": "unqualified"
     },
     {
@@ -1413,7 +1612,7 @@
       "slice": "histories",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.timeline_rewind",
+      "native_route": "QemuDOSProcessSession.timeline_rewind. The full state or reconstructed lossless chain must match its saved workspace base. Source raster and renderer observations remain separate.",
       "qualification": "unqualified"
     },
     {
@@ -1422,7 +1621,7 @@
       "slice": "histories",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.timeline_start",
+      "native_route": "QemuDOSProcessSession.timeline_start. New full and delta timeline manifests on the same checkpointed workspace accept a sealed sibling. Attaching does not establish a live point.",
       "qualification": "unqualified"
     },
     {
@@ -1458,7 +1657,7 @@
       "slice": "trace-events",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.trace (raw) / QemuDOSProcessSession.trace (verified original DOS module)",
+      "native_route": "MachineDebugSession.trace (raw) / QemuDOSProcessSession.trace (verified COM/MZ or explicit source_view=embedded-le with stopped LE revalidation); bounded observations, not streaming before-fetch capture.",
       "qualification": "unqualified"
     },
     {
@@ -1467,7 +1666,7 @@
       "slice": "trace-events",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.trace_until; initial real-mode COM/MZ module, no queued action input",
+      "native_route": "QemuDOSProcessSession.trace_until; verified COM/MZ or explicit source_view=embedded-le, guarded source/epoch and bounded predicates; no general queued action input or task/allocation authority from LE binding.",
       "qualification": "unqualified"
     },
     {
@@ -1484,8 +1683,8 @@
       "operation": "workflow_act",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.workflow_act() checks the immutable resource inventory and action dependencies, then records the attempt and its result. Workflow-1 admits one scene-1 INT33 click. Explicit position_cursor permits bounded, observed motion. Workflow-2 admits one scene-3 keyboard press with workflow_slice_ms defaulting to 10 guest ms. Both support pinned saved scripts.",
       "qualification": "unqualified"
     },
     {
@@ -1493,8 +1692,8 @@
       "operation": "workflow_observe",
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.workflow_observe() checks pinned resources and dependencies, workflow-1 retained rasters or workflow-2 scene-3 RAM. A specific eligible frame action reports scene-1-positioned-click or scene-1-motion-click.",
       "qualification": "unqualified"
     },
     {
@@ -1520,8 +1719,8 @@
       "operation": "write_runtime_memory",
       "slice": "dos-process",
       "legacy_status": "available_with_profile_guards",
-      "current_status": "pending",
-      "native_route": null,
+      "current_status": "partial",
+      "native_route": "QemuDOSProcessSession.write_runtime_memory(): expected-byte guarded live write, readback/identity verification, witness consumption and uncertain-write closure; no save/load or automatic replay.",
       "qualification": "unqualified"
     }
   ],
@@ -1530,11 +1729,14 @@
       "id": "python-frame-rgba",
       "slice": "clock-media-input",
       "surface": "DebugSession.frame_rgba / RGBAFrame buffer",
-      "status": "pending",
+      "status": "partial",
       "tests": [
         "tests/test_frames.py",
-        "tests/test_screenshot_codecs.py"
-      ]
+        "tests/test_screenshot_codecs.py",
+        "tests/test_qemu_frame_contract.py",
+        "tests/test_qemu_frame_routes_native.py"
+      ],
+      "native_route": "QemuFrameContractMixin.frame_rgba reads one retained source raster through an admitted codec. The native PNG check compares every decoded pixel to the guest fixture."
     },
     {
       "id": "private-target-and-entry",
@@ -1575,9 +1777,23 @@
         "tests/test_qemu_dos_irq_preemption_quantum_native.py",
         "tests/test_qemu_dos_irq1_preemption_native.py",
         "tests/test_qemu_dos_cascade_preemption_native.py",
-        "tests/test_qemu_dos_cascade_guards_native.py"
+        "tests/test_qemu_dos_cascade_guards_native.py",
+        "tests/test_qemu_dos_v86.py",
+        "tests/test_qemu_qemm_native.py",
+        "tests/test_qemu_desqview_native.py",
+        "tests/test_qemu_dos_v86_rpc.py",
+        "tests/test_qemu_qemm_game_parity_native.py",
+        "tests/test_qemu_qemm_ledger_native.py",
+        "tests/test_qemu_qemm_ledger_reference.py",
+        "tests/test_qemu_qemm_ledger_paired.py",
+        "tests/test_jemmex_runtime.py",
+        "tests/test_qemu_jemmex_native.py",
+        "tests/test_qemu_jemmex_paired.py",
+        "tests/test_qemu_v86_cold_cli_native.py",
+        "tests/test_qemu_desqview_pressure_native.py",
+        "tests/test_qemu_desqview_game_native.py"
       ],
-      "native_route": "debug-memory-translation; debug-dos-task-bind and debug-dos-task-observe for explicit FDBTASK1 cooperating monitor lifetime; native task-private routes debug-dos-task-switching, debug-dos-task-register, debug-dos-task-layer-patch, debug-dos-task-layers, debug-dos-task-memory and debug-dos-task-retire; QemuDOSProcessSession and native extensions; local authored same-page task-private and cold-restore witnesses passed; experimental native CPU scheduling routes debug-dos-task-scheduler, debug-dos-task-fork, debug-dos-task-context, debug-dos-task-runnable, debug-dos-task-scheduler-observe and debug-dos-task-scheduler-disable include locally passed authored cooperative V86 scheduler/frame and separate-process cold-restore witnesses; broader scheduler qualification remains open; not parity qualified; debug-dos-task-preemption: bounded authored PIT IRQ0/i8042 IRQ1, EOI/frame and checkpoint witnesses passed; combined instrumented IRQ cold restore passed with zero-frame audio observer continuity only; API 3 adds ordered nested/cascaded PIC ownership and partial-EOI checkpoints; authored RTC IRQ8/nested IRQ1 witnesses and EOI guards passed locally for both policy targets"
+      "native_route": "debug-memory-translation; debug-dos-task-bind and debug-dos-task-observe for explicit FDBTASK1 cooperating monitor lifetime; native task-private routes debug-dos-task-switching, debug-dos-task-register, debug-dos-task-layer-patch, debug-dos-task-layers, debug-dos-task-memory and debug-dos-task-retire; QemuDOSProcessSession and native extensions; local authored same-page task-private and cold-restore witnesses passed; experimental native CPU scheduling routes debug-dos-task-scheduler, debug-dos-task-fork, debug-dos-task-context, debug-dos-task-runnable, debug-dos-task-scheduler-observe and debug-dos-task-scheduler-disable include locally passed authored cooperative V86 scheduler/frame and separate-process cold-restore witnesses; broader scheduler qualification remains open; not parity qualified; debug-dos-task-preemption: bounded authored PIT IRQ0/i8042 IRQ1, EOI/frame and checkpoint witnesses passed; combined instrumented IRQ cold restore passed with zero-frame audio observer continuity only; API 3 adds ordered nested/cascaded PIC ownership and partial-EOI checkpoints; authored RTC IRQ8/nested IRQ1 witnesses and EOI guards passed locally for both policy targets. Selected QEMM V86 load, memory services and DESQview MS.COM task observations are bounded to the declared private cases. The QEMM ledger checks the same stopped file cursor, live EMS and XMS, held key and restarted VGA streams across a fresh interpreter. Writable-file close time is recorded separately. The explicit jemmex-freedos profile binds one FreeDOS and JemmEx NORAM configuration for V86 application launch, resident returns, read-only stopped inspection and owned machine recovery. No active source binding or QPI is inferred. Two cold JSON server cases check cross-manager refusal and fresh ownership. The separate PC speaker ledger uses two guest PIT settings. A separate DESQview window exercises ATTT.COM and DOS file readback across two restores. MS.COM and ATTT.COM each require distinct stopped task, process and physical source evidence. The game board remains mutable data."
     },
     {
       "id": "process-and-resident-completion",
@@ -1587,29 +1803,56 @@
       "tests": [
         "tests/test_debug_semantics.py",
         "tests/test_qemu_dos_process_native.py",
-        "tests/test_qemu_dos_process_lifecycle.py"
+        "tests/test_qemu_mz_process_paired_native.py",
+        "tests/test_paired_dos_completion_boundary_native.py",
+        "tests/test_qemu_execution_rpc_native.py",
+        "tests/test_qemu_dos_process_lifecycle.py",
+        "tests/test_jemmex_runtime.py",
+        "tests/test_qemu_jemmex_native.py",
+        "tests/test_qemu_jemmex_paired.py"
       ],
-      "native_route": "debug-dos-process / QemuDOSProcessSession.dos_process_info; verified parent return and observed retained MCB/IVT state"
+      "native_route": "debug-dos-process / QemuDOSProcessSession.dos_process_info; verified parent return and observed retained MCB/IVT state The explicit jemmex-freedos profile binds one FreeDOS and JemmEx NORAM configuration for V86 application launch, resident returns, read-only stopped inspection and owned machine recovery. No active source binding or QPI is inferred."
     },
     {
       "id": "remote-tool-consumers",
       "slice": "workflows",
       "surface": "JSON serve/debug, IDA endpoint, runtime doctor, capabilities report, replay examples, packaged skill and offline runtime setup",
-      "status": "pending",
+      "status": "partial",
       "tests": [
         "tests/test_ida_dosbox.py",
-        "tests/test_capabilities.py"
-      ]
+        "tests/test_capabilities.py",
+        "tests/test_ida_qemu_dos_endpoint.py",
+        "tests/test_ida_qemu_dos_native.py",
+        "tests/test_qemu_text_game_native.py",
+        "tests/test_qemu_game_cli_delivery.py",
+        "tests/test_qemu_game_cli_native.py",
+        "tests/test_qemu_guest_doctor.py",
+        "tests/test_qemu_guest_doctor_native.py",
+        "tests/test_qemu_dos_offline.py",
+        "tests/test_qemu_dos_offline_native.py",
+        "tests/test_text_host.py",
+        "tests/test_player_checkpoints.py",
+        "tests/test_qemu_text_host.py",
+        "tests/test_qemu_text_host_native.py",
+        "tests/test_qemu_text_host_cli_native.py",
+        "tests/test_qemu_text_host_mz_native.py"
+      ],
+      "native_route": "Native QEMU DOS CLI and JSON, full game checkpoint across server restart, bounded output retrieval and the opt-in IDA DOS endpoint. Wider desktop and offline delivery qualification remains open. The optional FreeDOS doctor verifies a private file handle through project reopen and restore with explicit runtime, staging and checkpoint inputs. The offline zipapp verifies a private Python install, Player and solver, FreeDOS file continuation, MZ keyboard, VGA and checkpoint replay on a matching host. Native dependencies stay external. The explicit qemu_dos text host serves one loopback Player, verifies live physical module bindings and restores a stopped process across fresh hosts. Keyboard workflows only."
     },
     {
       "id": "native-display-window",
       "slice": "clock-media-input",
       "surface": "Explicit dot-mode spectator request and host-input filtering; no silent headless substitution",
-      "status": "pending",
+      "status": "partial",
       "tests": [
         "tests/test_dosbox_window.py",
-        "tests/test_dosbox_window_native_contract.py"
-      ]
+        "tests/test_dosbox_window_native_contract.py",
+        "tests/test_qemu_spectator.py",
+        "tests/test_qemu_spectator_native.py",
+        "tests/test_qemu_native_window.py",
+        "tests/test_qemu_native_window_native.py"
+      ],
+      "native_route": "Explicit macOS COM/MZ window or private loopback preview of a stopped display surface or retained source raster. Refresh manually. The surface route requires screendump and makes no guest frame completion claim. Live cadence and other desktops remain unqualified."
     },
     {
       "id": "static-analysis-and-artifacts",
@@ -1625,35 +1868,63 @@
       "id": "hardware-and-driver-compatibility",
       "slice": "qualification",
       "surface": "Real DOS BIOS/devices, QEMM/EMM386 EMS/XMS/A20/paging, DESQview task scheduling and I/O, actual games; Windows separate",
-      "status": "pending",
+      "status": "partial",
       "tests": [
         "tests/test_qemm_runtime.py",
         "tests/test_desqview_memory_native.py",
         "tests/test_windows_native.py",
-        "tests/test_win16_native.py"
-      ]
+        "tests/test_win16_native.py",
+        "tests/test_qemu_dos_memory_services_fixture.py",
+        "tests/test_qemu_dos_memory_services_native.py",
+        "tests/test_qemu_a20_fixture.py",
+        "tests/test_qemu_a20_native.py",
+        "tests/test_qemu_a20_xms_native.py",
+        "tests/test_qemu_dos_v86.py",
+        "tests/test_qemu_qemm_native.py",
+        "tests/test_qemu_desqview_native.py",
+        "tests/test_qemu_dos_v86_rpc.py",
+        "tests/test_qemu_qemm_game_parity_native.py",
+        "tests/test_qemu_qemm_ledger_native.py",
+        "tests/test_qemu_qemm_ledger_reference.py",
+        "tests/test_qemu_qemm_ledger_paired.py",
+        "tests/test_jemmex_runtime.py",
+        "tests/test_qemu_jemmex_native.py",
+        "tests/test_qemu_jemmex_paired.py",
+        "tests/test_qemu_v86_cold_cli_native.py",
+        "tests/test_qemu_desqview_pressure_native.py",
+        "tests/test_qemu_desqview_game_native.py"
+      ],
+      "native_route": "Native chipset, BIOS and HimemX local A20 gate changes across cold restores. Pinned HimemX and JemmEx memory services. Larger driver, device and game campaigns remain open. Selected QEMM V86 load, memory services and DESQview MS.COM task observations are bounded to the declared private cases. The QEMM ledger checks the same stopped file cursor, live EMS and XMS, held key and restarted VGA streams across a fresh interpreter. Writable-file close time is recorded separately. The explicit jemmex-freedos profile binds one FreeDOS and JemmEx NORAM configuration for V86 application launch, resident returns, read-only stopped inspection and owned machine recovery. No active source binding or QPI is inferred. Two cold JSON server cases check cross-manager refusal and fresh ownership. The separate PC speaker ledger uses two guest PIT settings. A separate DESQview window exercises ATTT.COM and DOS file readback across two restores. MS.COM and ATTT.COM each require distinct stopped task, process and physical source evidence. The game board remains mutable data."
     },
     {
       "id": "udl-uil-block-services",
       "slice": "layers-hooks",
-      "surface": "Planned region implementations, mask/priority/epoch, optional original execution, pending Python services, joins and effect authority; existing lab evidence is not production qualification",
-      "status": "planned_addition_not_legacy_capability",
+      "surface": "Additional DOS region selection, priority, masks, epochs, pending Python text services, joins, cancellation and guest effect ownership",
+      "status": "partial",
       "tests": [
         "tests/test_udc_layers.py",
-        "tests/test_common_uil.py"
-      ]
+        "tests/test_common_uil.py",
+        "tests/test_qemu_dos_block_services.py",
+        "tests/test_qemu_dos_block_services_native.py"
+      ],
+      "native_route": "QemuDOSProcessSession.block_service() and debug-block-service. Cooperative COM requests select an original action or an immutable scalar UIL package. The guest consumes a typed score and CP437 reply. Host tickets expire on restore. Other programs, effects and arbitrary region replacement remain unqualified.",
+      "qualification": "unqualified"
     },
     {
       "id": "debug-workspace-status",
       "slice": "layers-hooks",
       "surface": "Native-only workspace status",
       "status": "partial",
-      "native_route": "QemuDOSWorkspaceMixin.workspace_status; bounded checkpointed workspace, bounded local witnesses exist; broad qualification pending",
+      "native_route": "QemuDOSWorkspaceMixin.workspace_status describes the last sealed generation. Optional include_guest_files groups stopped child file handles by their FreeDOS system file table entry. No path attribution, live file data, flush or export authority.",
       "qualification": "unqualified",
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
-        "tests/test_qemu_dos_workspace_native.py"
+        "tests/test_qemu_dos_workspace_native.py",
+        "tests/test_qemu_workspace_output.py",
+        "tests/test_qemu_workspace_handles_native.py",
+        "tests/test_qemu_workspace_handles_reference.py",
+        "tests/test_qemu_workspace_timeline_native.py"
       ]
     },
     {
@@ -1893,5 +2164,22 @@
       "id": "dosbox-fallback-rehearsal",
       "qualification": "unqualified"
     }
-  ]
+  ],
+  "source_reconciliation": {
+    "base_commit": "1b3c11736fff947b5b34b6d7014cfe425bd6d074",
+    "date": "2026-12-11",
+    "work_plan": "docs/DOS_QEMU_PARITY_WORK.json",
+    "qualification_changed": false,
+    "combined_public_route_review": "2026-12-27 includes DebugSession.step in addition to the two upstream diagnostic RPCs. Public debug-step and wire execution.step have distinct contracts.",
+    "note": "Current source availability and executable remaining work are separate from historical inventory_base and runtime qualification. All 145 rows and seven campaigns remain open.",
+    "timezone": "America/New_York",
+    "integration_commit": "62144822743868fc8fb29bb70db599f594bb6bcf",
+    "rpc_census": {
+      "date": "2026-11-19",
+      "source_base": "40342352985b73323eed141c93d6e7173dd0d40c",
+      "tool": "scripts/dosbox_rpc_census.py",
+      "upstream": "experimental/dosbox-x/census/upstream.json",
+      "scope": "Complete pinned native server declaration/dispatch census, including unchanged upstream diagnostics; no native execution or new qualification."
+    }
+  }
 }
