@@ -340,3 +340,63 @@ def test_win16_unknown_failure_fields_cannot_turn_into_a_public_claim(invalid):
         other = {}
         _record_scene_failure(other, error)
         assert not other
+
+
+@pytest.mark.parametrize(('poll_fails', 'mark_fails'), [(True, False), (False, True), (True, True)])
+def test_win16_reporting_errors_keep_the_original_stop(tmp_path, monkeypatch, poll_fails, mark_fails):
+    from contextlib import nullcontext
+    import test_win16_native as native
+    from fdisbull.scenes import SceneError
+
+    failure = SceneError(dict(status='stopped', complete=False, stop=dict(outcome='exception',
+                              session=dict(stop_reason=dict(kind='exception', first_chance=True)))))
+    events = []
+
+    def poll():
+        events.append('poll')
+        if poll_fails:
+            raise OSError('private cleanup detail')
+        return 0
+
+    def fail_on_entry():
+        events.append('entry')
+        raise failure
+
+    session = SimpleNamespace(
+        metadata=dict(win16_cpus=1, runtime_inputs={}, guest_runtime={}), registers=fail_on_entry,
+        rpc=SimpleNamespace(command=['guest', '-smp', '1'], process=SimpleNamespace(poll=poll)))
+    project = SimpleNamespace(analyze=lambda **kw: None, meta=dict(entry=1),
+                              debugger=lambda *a, **kw: nullcontext(session))
+    monkeypatch.setattr(native, 'Project', SimpleNamespace(create=lambda *a, **kw: nullcontext(project)))
+    image = tmp_path / 'test-ne'
+    initial = tmp_path / 'test-initial'
+    image.write_bytes(b'host test program')
+    initial.write_bytes(b'host test state')
+    monkeypatch.setattr(native, 'SNAKE_EXE_SHA256', hashlib.sha256(image.read_bytes()).hexdigest())
+    monkeypatch.setattr(native, 'SNAKE_INITIAL_SHA256', hashlib.sha256(initial.read_bytes()).hexdigest())
+    write = Path.write_text
+    captured = {}
+
+    def output(path, text, *args, **kwargs):
+        if path.name == 'qualification.json':
+            captured.update(json.loads(text))
+            if captured.get('status') == 'failed':
+                events.append('mark')
+                if mark_fails:
+                    raise PermissionError('private report detail')
+        return write(path, text, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'write_text', output)
+    with pytest.raises(SceneError) as retained:
+        native.qualify_win16_snake(tmp_path / 'report', qemu='unused', kernel='unused',
+                                   runtime='unused', fixture=image, initial=initial)
+    assert retained.value is failure and events == ['entry', 'poll', 'mark']
+    assert captured['status'] == 'failed' and captured['scene_failure']['kind'] == 'exception'
+    assert captured['owned_process_reaped'] is (None if poll_fails else True)
+    notes = getattr(failure, '__notes__', [])
+    if poll_fails:
+        assert captured['reporting_errors'] == {'poll': 'OSError'}
+        assert 'Win16 failure poll raised OSError' in notes
+    if mark_fails:
+        assert 'Win16 failure mark raised PermissionError' in notes
+    assert all('private' not in note for note in notes)

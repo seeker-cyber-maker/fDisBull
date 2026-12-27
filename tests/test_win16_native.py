@@ -84,6 +84,31 @@ def _record_scene_failure(receipt, error):
     receipt['scene_failure'] = detail
 
 
+def _record_qualification_failure(receipt, error, session, mark):
+    """Secondary reporting failures must not replace the original guest stop."""
+    def secondary(stage, problem):
+        kind = type(problem).__name__[:64]
+        receipt.setdefault('reporting_errors', {})[stage] = kind
+        error.add_note(f'Win16 failure {stage} raised {kind}')
+
+    receipt.update(status='failed', error=type(error).__name__)
+    try:
+        receipt.update(error=str(error), traceback=traceback.format_exc())
+        _record_scene_failure(receipt, error)
+    except Exception as problem:
+        secondary('details', problem)
+    if session is not None:
+        receipt['owned_process_reaped'] = None
+        try:
+            receipt['owned_process_reaped'] = session.rpc.process.poll() is not None
+        except Exception as problem:
+            secondary('poll', problem)
+    try:
+        mark('failure')
+    except Exception as problem:
+        secondary('mark', problem)
+
+
 def _fault_number(value):
     if type(value) is int:return value
     if isinstance(value,str):return int(value,0)
@@ -431,10 +456,8 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
      assert hashlib.sha256((GAME/'PROGRAM.EXE').read_bytes()).hexdigest()==receipt['source_sha256']
      receipt['status']='passed';mark('owned-native-vm-closed-original-unchanged')
     except Exception as error:
-     receipt.update(status='failed',error=str(error),traceback=traceback.format_exc())
-     _record_scene_failure(receipt, error)
-     if session is not None:receipt['owned_process_reaped']=session.rpc.process.poll() is not None
-     mark('failure');raise
+     _record_qualification_failure(receipt, error, session, mark)
+     raise
 
     return receipt
 
