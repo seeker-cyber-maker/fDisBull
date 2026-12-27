@@ -1,0 +1,194 @@
+"""QEMU-specific Z admission without starting a virtual machine."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from fdisbull.z_qemu import launch_options
+from test_z_controller import make_controller
+from test_z_portable_session import request, success
+from test_z_session_exchange import op
+
+
+@pytest.fixture
+def owner(tmp_path):
+    ctl, _, _, session = make_controller(tmp_path, 'ACTIONS = {}')
+    session.vm = SimpleNamespace(qmp_commands=set())
+    session.session_id = 'machine-owner'
+    session.metadata = dict(backend='qemu-dos')
+    session.capabilities = dict(screenshot=True, virtual_keyboard_press=True, physical_input=True,
+                                virtual_clock_budget=True, save_states=False)
+    session._input_schedule_bound = lambda: False
+    session.input_state = lambda: dict(run=session.run_id, session_id='queue-owner', valid=True)
+    return ctl, session
+
+
+@pytest.mark.parametrize('options', [
+    {'dos_mcopy': 'mcopy'}, {'dos_arguments': 'x'}, {'qemu_transport': 'pipe'},
+    {'qemu_firmware': 'firmware'}, {'qemu_clock': 'virtual'}, {'qemu_checkpoint_tool': 'img'},
+    {'freedos_runtime': 'dos'}, {'boot_timeout_ms': 5000},
+])
+def test_qemu_options_do_not_leak_to_default_or_rust_session(options):
+    for backend in (None, 'dosbox', 'rust-dos'):
+        with pytest.raises(ValueError, match='requires --backend qemu-dos'):
+            launch_options(dict(backend=backend, **options))
+    with pytest.raises(ValueError, match='dos-boot-image'):
+        launch_options(dict(backend='qemu-dos'))
+
+
+@pytest.mark.parametrize('suffix', [
+    op('run', guest_ms=60001), op('run', guest_ms=True), op('run', guest_ms=42),
+    op('run', guest_ms=500, timeout_ms=0), op('run', guest_ms=500, fast_forward=0),
+    op('session-press', key='b'), op('session-press', key='not-a-key'),
+    op('session-save', slot='A'), op('session-click', x=0, y=0),
+    op('frame', grid=1), op('frame', invalid=True), op('frame', output=23),
+    op('frame', grid=16, boxes=[{'label': 'invalid', 'rect': [-1, 0, 1, 2]}]),
+    op('sample-contexts'), op('capture-native-call'), op('invoke-native'),
+    op('call', method='execution.continue'), op('call', method='memory.read', params={'length': 1}),
+    op('call', method='session.status', params={'session_id': 'other'}),
+])
+def test_invalid_suffix_cannot_arm_a_prefix(owner, suffix):
+    ctl, session = owner
+    steps = [op('session-press', key='q'), suffix]
+    response = request(ctl, 'capture-action', name='invalid', steps=steps, execute=True)
+    assert not response['ok'] and not session.calls and not ctl.recipes_path.exists()
+
+
+def test_queued_clock_stop_does_not_complete_work_or_arm_a_recipe_suffix(owner):
+    ctl, session = owner
+
+    def advance(ns, *, timeout_ms):
+        session.calls.append(('advance', ns))
+        return dict(outcome='breakpoint', timed_out=False, breakpoints=['stop-here'],
+                    clock_budget=dict(deadline_reached=False, elapsed_ns=22,
+                                      clock_domain='QEMU_CLOCK_VIRTUAL'))
+
+    session.clock_advance = advance
+    ctl.ctx.work_queue('add', id='tick', operation=op('run', guest_ms=500))
+    steps = [op('run-work', id='tick'), op('session-press', key='a')]
+    success(ctl, 'capture-action', name='queued', steps=steps)
+    reply = request(ctl, 'queued')
+    assert not reply['ok'] and session.calls == [('advance', 500000000)]
+    assert reply['interrupted_run']['breakpoints'] == ['stop-here']
+    assert ctl.ctx._work_queue().snapshot()['tasks']['tick']['status'] == 'failed'
+    assert success(ctl, 'run-work')['status'] == 'no_ready_work'
+
+
+def test_controller_release_is_explicit_and_not_a_recipe_step(owner):
+    ctl, session = owner
+    listing = success(ctl, 'list')
+    assert 'session-release' in listing['builtins']
+    assert listing['builtin_parameters']['session-release']['required'] == ['key']
+    steps = [op('session-press', key='a'), op('session-release', key='a')]
+    assert not request(ctl, 'capture-action', name='drop', steps=steps, execute=True)['ok']
+    assert not session.calls and not ctl.recipes_path.exists()
+
+
+def test_controller_plan_keeps_game_and_reference_selection_separate():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    plan = json.loads((root / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    native = plan['test_sets']['z-controller-native']
+    paired = plan['test_sets']['z-controller-paired']
+    profiles = plan['environment_profiles']
+    assert profiles[native['environment_profile']]['extends'] == ['independent-games']
+    assert profiles[native['environment_profile']]['require'] == {'FDISBULL_REQUIRE_QEMU_Z': '1'}
+    assert profiles[paired['environment_profile']]['extends'] == ['paired-dos']
+    assert profiles[paired['environment_profile']]['require'] == {'FDISBULL_REQUIRE_PAIRED_Z': '1'}
+    assert '--require-native' not in native['argv'] and '--require-qemu-games' in native['argv']
+    assert '--require-native' in paired['argv'] and '--require-qemu-games' not in paired['argv']
+    assert '--maxfail=1' in native['argv'] and '--maxfail=1' in paired['argv']
+    assert native['argv'][-1] == 'tests/test_qemu_z_controller_native.py'
+    assert paired['argv'][-1] == 'tests/test_qemu_z_recipe_paired_native.py'
+    group = next(row for row in plan['work_groups'] if row['id'] == 'remote-consumers')
+    assert {'z-controller-host', 'z-controller-native', 'z-controller-paired'} <= set(group['existing_test_sets'])
+    assert group['qualification'] == 'unqualified'
+
+
+def test_stored_actions_hide_an_unavailable_dependency_before_execution(owner):
+    ctl, session = owner
+    success(ctl, 'capture-action', name='key', steps=[op('session-press', key='q')])
+    success(ctl, 'capture-action', name='outer', steps=[op('session-press', key='a'), op('key')])
+    assert not request(ctl, 'outer')['ok'] and not session.calls
+    session.capabilities['virtual_keyboard_press'] = False
+    listing = success(ctl, 'list')
+    assert 'session-press' in listing['unavailable_builtins']
+    assert set(listing['unavailable_actions']) == {'key', 'outer'}
+    assert 'session-save' in listing['unavailable_builtins']
+    assert 'session-status' in listing['builtins']
+    assert not request(ctl, 'outer')['ok'] and not session.calls
+
+
+@pytest.mark.parametrize('fault', [None, 'queue', 'machine', 'run', 'replaced', 'uncertain'])
+def test_queued_chord_has_a_distinct_input_owner_and_no_retry(owner, fault):
+    ctl, session = owner
+
+    def call(method, params):
+        session.calls.append((method, params))
+        if fault == 'uncertain':
+            raise TimeoutError('arm unconfirmed')
+        if fault == 'replaced':
+            session.vm = SimpleNamespace(qmp_commands=set())
+        edge = dict(run='other' if fault == 'run' else session.run_id, context='machine',
+                    session_id='other' if fault == 'queue' else 'queue-owner', state='armed',
+                    edge_count=4, press=dict(key='q', modifiers=['shift'], dispatched_count=0,
+                                             undispatched_count=4))
+        return dict(session_id='other' if fault == 'machine' else 'machine-owner',
+                    accepted=True, state_revision=2, delivery='queued',
+                    native_result=edge, keyboard=dict(pending_events=4, owned_keys=0))
+
+    session.call = call
+    result = request(ctl, 'session-press', key='q', modifiers=['shift'])
+    assert result['ok'] is (fault is None), result
+    assert session.calls == [('input.keyboard.press',
+                              dict(session_id='machine-owner', key='q', modifiers='shift'))]
+    if fault is None:
+        receipt = result['result']
+        assert receipt['guest_consumed'] is None and receipt['schedule']['dispatched_count'] == 0
+        assert receipt['delivery'] == 'queued' and 'queue-owner' not in json.dumps(receipt)
+
+
+def test_short_run_after_armed_key_leaves_the_original_queue_untouched(owner):
+    ctl, session = owner
+    session.input_state = lambda: dict(run=session.run_id, session_id='queue-owner', valid=True,
+        schedule=dict(state='armed', press=dict(steps=[dict(delay_ns=2_000_000), dict(delay_ns=40_000_000)])))
+    session.clock_advance = lambda *a, **k: pytest.fail('must not advance')
+    reply = request(ctl, 'run', guest_ms=40)
+    assert not reply['ok'] and 'too short' in reply['error']['message'] and not session.calls
+
+
+@pytest.mark.parametrize('interruption', ['breakpoint', 'timeout', 'overlap', 'cancelled', 'hook'])
+def test_competing_stop_or_unfinished_delivery_does_not_dispatch_recipe_tail(owner, interruption):
+    ctl, session = owner
+
+    def advance(ns, *, timeout_ms):
+        session.calls.append((ns, timeout_ms))
+        why = 'breakpoint' if interruption == 'breakpoint' else 'stopped'
+        result = dict(outcome=why, timed_out=interruption == 'timeout',
+                      session=dict(state='stopped', stop_reason=dict(
+                          kind=why, breakpoint_ids=[], native_reply='T02thread:01;')),
+                      clock_budget=dict(deadline_reached=True, elapsed_ns=ns,
+                                        clock_domain='QEMU_CLOCK_VIRTUAL'))
+        if interruption == 'overlap':
+            result['session']['stop_reason']['breakpoint_ids'] = ['competing']
+        if interruption == 'cancelled':
+            result['input_delivery'] = dict(run=session.run_id, session_id='queue-owner',
+                context='machine', state='cancelled', requires_resolution=True)
+        if interruption == 'hook':
+            result['hook_hits'] = ['hook']
+        return result
+
+    session._clock_advance_with_hooks = advance
+    steps = [op('run', guest_ms=500, stop_on_hook=True), op('session-press', key='z')]
+    success(ctl, 'capture-action', name='stop', steps=steps)
+    result = request(ctl, 'stop')
+    assert not result['ok'] and session.calls == [(500_000_000, 10000)]
+    progress = result['recipe_progress'][0]
+    assert progress['active_step'] == 0
+    row, = progress['completed_steps']
+    assert row['deadline_reached']
+    if interruption == 'cancelled':
+        assert row['input_delivery']['requires_resolution']
+    else:
+        assert row['outcome'] == row['native_outcome'] != 'guest_time'

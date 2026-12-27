@@ -2200,9 +2200,11 @@ def parser():
         help="Retain one native guest and reload explicitly trusted local Z actions",
     )
     c.add_argument("project", help="Existing private fDisBull project")
-    c.add_argument("--backend", choices=["dosbox", "rust-dos"],
+    c.add_argument("--backend", choices=["dosbox", "rust-dos", "qemu-dos"],
                    help="Select a DOS debugger. Omit to keep project defaults.")
     _rust_dos_options(c)
+    from .z_qemu import add_options as add_z_qemu_options
+    add_z_qemu_options(c)
     c.add_argument(
         "--executable", required=True, help="Prepared native debugger backend"
     )
@@ -4476,6 +4478,9 @@ def _dispatch(args):
                     if args["backend"] != "rust-dos":
                         raise ValueError(f"--{field.replace('_', '-')} requires --backend rust-dos")
                     options[field] = args[field]
+            from .z_qemu import launch_options as z_qemu_options
+
+            options.update(z_qemu_options(args))
             return serve_z_controller(
                 args["project"],
                 args["executable"],

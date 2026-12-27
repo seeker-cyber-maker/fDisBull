@@ -134,6 +134,77 @@ Inspect `game_state_count`, `game_states_sha256`, `game_exit_code` and
 Keep timing, audio, wider game compatibility and any default switch under
 their existing review gates.
 
+## Keep a game open across Z actions
+
+Use `z-controller --backend qemu-dos` to launch an original COM or MZ
+once and reload a trusted local Python action file between requests. Set
+`ACTIONS = {}` in that file to use only the built-in verbs. For a prepared
+FreeDOS floppy with a working FDAUTO.BAT, run
+
+```sh
+fdisbull z-controller /private/work/analysis.fdb \
+  --backend qemu-dos --game-dir /private/work/game \
+  --actions /private/work/actions.py \
+  --executable "$FDISBULL_QEMU_DOS" \
+  --dos-boot-image "$FDISBULL_QEMU_DOS_BOOT_IMAGE" \
+  --dos-mcopy "$FDISBULL_QEMU_DOS_MCOPY" \
+  --qemu-firmware "$FDISBULL_QEMU_DOS_FIRMWARE" \
+  --qemu-checkpoint-tool "$FDISBULL_QEMU_IMG"
+```
+
+The game directory must contain the exact executable selected by the
+project. For a private directory launch, replace `--dos-boot-image` and
+its value with `--dos-directory /private/work/tree` and
+`--freedos-runtime "$FDISBULL_FREEDOS_RUNTIME"`. Point `--game-dir`
+at the program's directory in that tree. Use an explicit QEMU build with
+the virtual clock and physical input extensions. A matching `qemu-img`
+and full DOS checkpoint support enable save slots.
+
+After the ready message, send one JSON object per line. Check each reply
+before continuing. The following example places one mark in ATTT, then
+restores the initial board.
+
+```jsonl
+{"verb":"list"}
+{"verb":"run","params":{"guest_ms":750}}
+{"verb":"session-save","params":{"slot":"blank"}}
+{"verb":"session-press","params":{"key":"q"}}
+{"verb":"session-keyboard"}
+{"verb":"run","params":{"guest_ms":750}}
+{"verb":"session-keyboard"}
+{"verb":"frame","params":{"output":"first.png"}}
+{"verb":"session-restore","params":{"slot":"blank"}}
+{"verb":"close"}
+```
+
+- `session-press` arms one physical chord. A later `run` reports
+  `input_delivery` and the elapsed virtual time. A dispatched chord
+  still needs an observation from the guest, such as a changed board.
+- Each run requests 1–60,000 virtual milliseconds. The host timeout is a
+  separate limit. The controller records the portable `fast_forward`
+  preference. The QEMU virtual clock governs execution and does not
+  promise wall-clock pacing.
+- Inspect `interrupted_run` and `session-keyboard` after a competing stop.
+  If a cancelled press has `requires_resolution`, request
+  `{"verb":"session-release","params":{"key":"q"}}` with the observed
+  key and any original `modifiers`. This direct command drops unsent
+  edges and queues releases only for keys still held by that chord.
+  Continue separately when ready. Never resend the make automatically.
+- A slot belongs to this controller. A successful restore verifies the
+  artifact and replaces the guest with its own private disk, giving it
+  a new session ID. The project run stays the same. Host files and
+  Python action state are left alone. Reacquire live observations.
+- `list` describes the supported read calls and unavailable verbs.
+  Coordinate clicks, native calls and serializer operations require
+  separate support. A local action module runs as trusted Python.
+
+The `z-controller-native` selection checks a reloaded ATTT action, the
+Snake MZ in a nested directory, interruption during a queued task, and
+a DOS exit. The `z-controller-paired` selection shares the same BANDS
+recipe between DOSBox-X and QEMU. Each engine produces and restores its
+own checkpoint. The test compares both saved 320×200 frames in six-bit
+RGB and checks the guest's stored character and input count.
+
 ## Restart the installed client
 
 Select `consumer-qemu-native` from the same plan for the core doctor, two

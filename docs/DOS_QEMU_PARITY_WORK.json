@@ -208,6 +208,18 @@
       },
       "note": "Use the selected native virtual-clock build for the COM workflow. No DOSBox selector required. Separate package checks must prove the imported distribution and runtime inputs."
     },
+    "qemu-z-controller": {
+      "extends": ["independent-games"],
+      "inputs": [],
+      "require": {"FDISBULL_REQUIRE_QEMU_Z": "1"},
+      "note": "Use the original ATTT and Snake inputs. The virtual clock, physical keyboard and private disk are supplied by the explicitly selected QEMU build."
+    },
+    "paired-z-controller": {
+      "extends": ["paired-dos"],
+      "inputs": [],
+      "require": {"FDISBULL_REQUIRE_PAIRED_Z": "1"},
+      "note": "Use a DOSBox-X build with native save and restore. Compare the same authored recipe and graphics on the QEMU guest. Neither backend reads the other backend's saved state."
+    },
     "independent-games": {
       "inputs": [
         "FDISBULL_QEMU_DOS",
@@ -2002,6 +2014,21 @@
         "tests/test_output_cli.py"
       ],
       "scope": "Read a paged response once, verify offsets, hashes and request identity, preserve incomplete results, and check host-side endpoint behavior."
+    },
+    "z-controller-host": {
+      "environment_profile": "host",
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_z_controller.py", "tests/test_z_controller.py", "tests/test_z_controller_cli.py", "tests/test_z_portable_session.py", "tests/test_z_capture.py", "tests/test_z_queue.py"],
+      "scope": "Preflight captured and queued steps, prevent unconfirmed input replay and preserve other controller profiles."
+    },
+    "z-controller-native": {
+      "environment_profile": "qemu-z-controller",
+      "argv": ["python", "-m", "pytest", "-q", "--require-qemu-games", "--maxfail=1", "tests/test_qemu_z_controller_native.py"],
+      "scope": "Run the local CLI against ATTT, restore a nested Snake MZ, preserve breakpoint and exit observations and resolve only interrupted keyboard edges without DOSBox-X."
+    },
+    "z-controller-paired": {
+      "environment_profile": "paired-z-controller",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_qemu_z_recipe_paired_native.py"],
+      "scope": "Run the DOSBox-X BANDS keyboard and save recipe unchanged on QEMU. Check the two retained VGA frames and the guest byte after each backend restores its own saved state."
     },
     "consumer-qemu-native": {
       "environment_profile": "independent-clients",
@@ -3842,9 +3869,12 @@
         "remote-tool-consumers"
       ],
       "qualification": "unqualified",
-      "implementation": "CLI and JSON processes, QEMU DOS endpoint, installed clients and an offline Python client for a matching POSIX target. Wider desktop and bundle qualification remains open.",
+      "implementation": "CLI and JSON processes, a retained QEMU DOS Z-controller with keyboard, frame and private checkpoint actions, QEMU DOS endpoint, installed clients and an offline Python client for a matching POSIX target. Wider desktop and bundle qualification remains open.",
       "source_paths": [
         "src/fdisbull/cli.py",
+        "src/fdisbull/z_controller.py",
+        "src/fdisbull/z_qemu.py",
+        "src/fdisbull/z_capture.py",
         "src/fdisbull/ida_dosbox.py",
         "src/fdisbull/text_host.py",
         "src/fdisbull/qemu_text_host.py",
@@ -3872,6 +3902,9 @@
         "fallback-paired",
         "consumer-delivery-host",
         "consumer-qemu-native",
+        "z-controller-host",
+        "z-controller-native",
+        "z-controller-paired",
         "guest-doctor-host",
         "guest-doctor-native",
         "screenshot-source-cold",
@@ -4162,6 +4195,7 @@
       "existing_test_sets": [
         "real-game-qemu-only",
         "real-game-paired",
+        "z-controller-native",
         "direct-restore-legacy",
         "audio-paired",
         "doom-gameplay-paired",
@@ -4241,6 +4275,8 @@
         "desqview-game-native",
         "qemm-game-paired",
         "consumer-qemu-native",
+        "z-controller-native",
+        "z-controller-paired",
         "checkpoint-client-paired",
         "video-client-paired",
         "guest-doctor-native",
@@ -4287,6 +4323,7 @@
         "window-legacy",
         "trace-stable",
         "trace-fetch-paired",
+        "z-controller-paired",
         "fallback-host",
         "fallback-paired",
         "paged-identity-legacy",

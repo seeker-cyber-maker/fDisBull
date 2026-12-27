@@ -9,14 +9,29 @@ import json
 from pathlib import Path
 
 
+def validate_grid(spacing, boxes, *, width=None, height=None):
+    if type(spacing) is not int or not 10 <= spacing <= 512:
+        raise ValueError('grid spacing must be 10..512 pixels')
+    if not isinstance(boxes, (list, tuple)):
+        raise ValueError('grid boxes must be a list')
+    for box in boxes:
+        rect = box.get('rect') if isinstance(box, dict) else None
+        if (not isinstance(rect, (list, tuple)) or len(rect) != 4
+                or any(type(v) is not int for v in rect)
+                or not 0 <= rect[0] < rect[2] or not 0 <= rect[1] < rect[3]
+                or width is not None and rect[2] >= width
+                or height is not None and rect[3] >= height
+                or not isinstance(box.get('label'), str)):
+            raise ValueError('boxes need a label and in-frame integer [left,top,right,bottom] rect')
+
+
 def coordinate_grid(source, output, *, spacing=20, boxes=()):
     """Annotate a stored frame in its own pixel coordinates; never touch guest state."""
     from PIL import Image, ImageDraw
-    if type(spacing) is not int or not 10 <= spacing <= 512:
-        raise ValueError('grid spacing must be 10..512 pixels')
     with Image.open(source) as original:
         annotated = original.convert('RGB')
     width, height = annotated.size
+    validate_grid(spacing, boxes, width=width, height=height)
     draw = ImageDraw.Draw(annotated)
     for x in range(0, width, spacing):
         draw.line((x, 0, x, height - 1), fill=(60, 120, 130))
@@ -26,10 +41,6 @@ def coordinate_grid(source, output, *, spacing=20, boxes=()):
         draw.text((0, y + 1), str(y), fill='white', stroke_width=1, stroke_fill='black')
     for box in boxes:
         rect, label = box['rect'], box['label']
-        if (len(rect) != 4 or any(type(v) is not int for v in rect)
-                or not 0 <= rect[0] < rect[2] < width or not 0 <= rect[1] < rect[3] < height
-                or not isinstance(label, str)):
-            raise ValueError('boxes need a label and in-frame integer [left,top,right,bottom] rect')
         draw.rectangle(rect, outline='yellow', width=1)
         draw.text((rect[0], max(0, rect[1] - 10)), label, fill='yellow', stroke_width=1, stroke_fill='black')
     annotated.save(output)
@@ -108,6 +119,7 @@ def recipe_handler(name, recipe):
             # response and close an otherwise recoverable retained session.
             json.dumps(result, allow_nan=False)
             results.append(result)
+            ctx._check_run_result(step['verb'], result)
         progress['active_step'] = None
         return {'action': name, 'steps': results,
                 'expected_next_state': recipe.get('next_state', ''),

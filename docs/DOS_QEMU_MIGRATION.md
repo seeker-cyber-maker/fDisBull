@@ -300,6 +300,14 @@ scene-2 only. Source presence and these authored passes do not establish
 contract parity. All surface obligations and seven campaigns remain open,
 with DOSBox retained as the default and fallback.
 
+### Retain a DOS game across Z actions
+
+The [QEMU Z-controller guide](QEMU_INDEPENDENT_GAMES.md#keep-a-game-open-across-z-actions)
+covers the optional `--backend qemu-dos` profile, keyboard delivery, virtual
+time, physical key release after an early stop and private checkpoint slots.
+Start with `list` when transferring a recipe. A controller can share the
+requests across emulators. Machine checkpoints remain local to their owner.
+
 ## Native CPU inspection across targets
 
 `MachineContext`, `Chip8DebugSession` and `AGIQemuSession` share `QemuInspectionMixin` in

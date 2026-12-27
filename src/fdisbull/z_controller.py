@@ -122,6 +122,12 @@ class FrameExpectationError(ValueError):
                          f"frame={frame.get('path') or frame.get('artifact')}")
 
 
+class RunInterrupted(RuntimeError):
+    def __init__(self, result):
+        self.result = result
+        super().__init__('QEMU stopped during an action. Inspect the stop before continuing')
+
+
 class SessionClickError(RuntimeError):
     """Keep the pre-click image if dispatch ends without a reliable reply."""
 
@@ -252,6 +258,10 @@ class ZContext:
             raise ValueError('raw call params must be an object')
         if params and 'session_id' in params:
             raise ValueError('the controller supplies its owned session_id')
+        if self._session_backend() == 'qemu-dos':
+            from .z_qemu import check_read
+            check_read(method, params)
+            return self.d.call(method, {'session_id': self.d.session_id, **(params or {})})
         if self._session_backend() == 'rust-dos':
             from .z_rust_call import call
             return call(self.d, method, params)
@@ -280,11 +290,20 @@ class ZContext:
 
     def session_status(self):
         """Preserve each debugger's native state and revision vocabulary."""
-        result = self.d.status()
+        if self._session_backend() == 'qemu-dos':
+            result = self.d.call('session.status', {'session_id': self.d.session_id})
+        else:
+            result = self.d.status()
         keys = ('version', 'live', 'state', 'session_id', 'state_revision', 'state_seq', 'stop_seq',
                 'paused', 'cpu_mode', 'guest_time_ns')
         compact = {**self._session_identity(result), 'slots': sorted(self._session_slots),
                    **{k: result[k] for k in keys if k in result}}
+        if compact['backend'] == 'qemu-dos':
+            compact['machine_state'] = result['machine_state']
+            if 'last_stop' in result:
+                compact['stop_reason'] = result['last_stop']['kind']
+                if 'guest_exit' in result['last_stop']:
+                    compact['guest_exit'] = result['last_stop']['guest_exit']
         if compact['backend'] == 'rust-dos':
             stop = result.get('stop') or {}
             if 'reason' in stop:
@@ -295,12 +314,19 @@ class ZContext:
         return compact
 
     def session_keyboard(self):
+        if self._session_backend() == 'qemu-dos':
+            from .z_qemu import keyboard
+            return keyboard(self.d)
         result = self.d.keyboard_state()
         keyboard = result['keyboard']
         keys = ('pending_events', 'owned_keys', 'queued_guest_ms', 'frame_keys')
         return {**self._session_identity(result), 'keyboard': {k: keyboard[k] for k in keys if k in keyboard}}
 
     def _check_press(self, key, *, modifiers=()):
+        if self._session_backend() == 'qemu-dos':
+            from .qemu_keyboard_press import validate_keyboard_press_parameters
+            validate_keyboard_press_parameters(key, modifiers=modifiers)
+            return
         from .keyboard_input import validate_keyboard
         validate_keyboard(key=key, modifiers=modifiers)
         if self._session_backend() == 'rust-dos':
@@ -309,6 +335,9 @@ class ZContext:
 
     def session_press(self, key, *, modifiers=()):
         self._check_press(key, modifiers=modifiers)
+        if self._session_backend() == 'qemu-dos':
+            from .z_qemu import keyboard
+            return keyboard(self.d, key=key, modifiers=modifiers)
         result = self.d.keyboard_press(key, modifiers=modifiers)
         return {**self._session_identity(result), 'key': key, 'modifiers': list(modifiers),
                 **self._input_receipt(result)}
@@ -377,14 +406,21 @@ class ZContext:
         if self._session_backend() == 'rust-dos' and (
                 self.state.get('native_contract_pending') or self.state.get('native_call_pending')):
             raise ValueError('Do not save an interrupted caller as a recovery point')
-        result = self.d.save_state()
+        if self._session_backend() == 'qemu-dos':
+            from .z_qemu import checkpoint
+            result = checkpoint(self.d)
+        else:
+            result = self.d.save_state()
         owner = self._session_identity(result)
         artifact, digest = result.get('artifact'), result.get('sha256')
         if (not isinstance(artifact, str) or not artifact or not isinstance(digest, str)
                 or not re.fullmatch(r'[0-9a-f]{64}', digest)):
             raise ValueError('Checkpoint is missing its artifact or SHA-256')
         # Publish the new binding only after the owning session saved it.
-        saved = dict(owner, slot=slot, artifact=artifact, sha256=digest, disk_restore=False)
+        saved = dict(owner, slot=slot, artifact=artifact, sha256=digest,
+                     disk_restore=owner['backend'] == 'qemu-dos')
+        if saved['disk_restore']:
+            saved.update(disk_scope='private guest disk', host_files_restored=False)
         self._session_slots[slot] = self.d, saved
         return saved.copy()
 
@@ -399,8 +435,12 @@ class ZContext:
             from .z_rust_watch import _INACTIVE
             if self.state['native_capture_watch'].get('phase') not in _INACTIVE:
                 raise ValueError('Cancel the active capture watch before restoring')
-        options = {'expected_sha256': saved['sha256']} if saved['backend'] == 'rust-dos' else {}
-        result = self.d.load_state(saved['artifact'], **options)
+        if saved['backend'] == 'qemu-dos':
+            from .z_qemu import checkpoint
+            result = checkpoint(self.d, saved)
+        else:
+            options = {'expected_sha256': saved['sha256']} if saved['backend'] == 'rust-dos' else {}
+            result = self.d.load_state(saved['artifact'], **options)
         self._session_identity(result)
         if result.get('artifact') != saved['artifact'] or result.get('sha256', saved['sha256']) != saved['sha256']:
             raise ValueError('Debugger returned a different checkpoint artifact')
@@ -414,18 +454,32 @@ class ZContext:
                 self.state.setdefault('retired_guest_calls', []).append(history)
         keys = ('breakpoints_cleared', 'input_leases_cleared', 'check_files', 'state_revision', 'state_seq',
                 'framebuffer')
+        if saved['backend'] == 'qemu-dos':
+            keys += ('source_binding_restored', 'checkpoint_epoch', 'session_id', 'previous_session_id')
         return {**saved, 'authored_state_restored': False, **{k: result[k] for k in keys if k in result}}
 
-    @staticmethod
-    def _check_run(*, guest_ms, timeout_ms=10000, fast_forward=True, stop_on_hook=False):
+    def _check_run(self, *, guest_ms, timeout_ms=10000, fast_forward=True, stop_on_hook=False):
         _bounded(guest_ms, 'guest_ms', 3600000)
         _bounded(timeout_ms, 'timeout_ms', 600000)
         if type(fast_forward) is not bool or type(stop_on_hook) is not bool:
             raise ValueError('fast_forward and stop_on_hook must be boolean')
+        if self._session_backend() == 'qemu-dos':
+            from .z_qemu import check_run
+            check_run(guest_ms, timeout_ms)
+
+    def _check_run_result(self, verb, result):
+        if (verb == 'run' and self._session_backend() == 'qemu-dos'
+                and (result['outcome'] != 'guest_time'
+                     or result.get('input_delivery', {}).get('requires_resolution'))):
+            raise RunInterrupted(result)
 
     def run(self, *, guest_ms, timeout_ms=10000, fast_forward=True, stop_on_hook=False):
         """Guest time is required. Host time and input hold are separate limits."""
         self._check_run(guest_ms=guest_ms, timeout_ms=timeout_ms, fast_forward=fast_forward, stop_on_hook=stop_on_hook)
+        if self._session_backend() == 'qemu-dos':
+            from .z_qemu import run
+            return run(self.d, guest_ms=guest_ms, timeout_ms=timeout_ms,
+                       fast_forward=fast_forward, stop_on_hook=stop_on_hook)
         result = self.d.run(guest_ms=guest_ms, timeout_ms=timeout_ms,
                             fast_forward=fast_forward, stop_on_hook=stop_on_hook)
         keys = ('outcome', 'timed_out', 'requested_guest_ms', 'guest_elapsed_ms',
@@ -459,9 +513,18 @@ class ZContext:
             frame['hooks'] = False
         return frame
 
+    @staticmethod
+    def _check_frame(name=None, *, output=None, grid=None, boxes=None):
+        if name is not None and not isinstance(name, str):
+            raise ValueError('Frame name must be a string')
+        if output is not None:
+            Path(output)
+        if grid is not None:
+            from .z_capture import validate_grid
+            validate_grid(grid, boxes if boxes is not None else ())
+
     def frame(self, name=None, *, output=None, grid=None, boxes=None):
-        if grid is not None and (type(grid) is not int or not 10 <= grid <= 512):
-            raise ValueError('grid must be a pixel spacing in 10..512')
+        self._check_frame(name, output=output, grid=grid, boxes=boxes)
         name = name or f'z-frame-{time.monotonic_ns()}.png'
         frame = self._capture_frame(name)
         if output is not None or grid is not None:
@@ -868,6 +931,7 @@ class ZContext:
         try:
             result = self.invoke(operation['verb'], **operation.get('params', {}))
             json.dumps(result, allow_nan=False)
+            self._check_run_result(operation['verb'], result)
         except Exception as error:
             # Reload: the operation may have published useful partial outputs.
             queue = self._work_queue()
@@ -1000,7 +1064,17 @@ class ZController:
     def __exit__(self, *args):
         self.close()
 
+    def _builtins(self):
+        if self.ctx._session_backend() == 'qemu-dos':
+            return {**BUILTINS, 'session-release': (
+                'Resolve an interrupted QEMU press by key and modifiers. Queue only owed releases. '
+                'Issue directly after checking session-keyboard, then run separately.')}
+        return BUILTINS
+
     def _unavailable_builtins(self):
+        if self.ctx._session_backend() == 'qemu-dos':
+            from .z_qemu import unavailable
+            return unavailable(self.ctx.d)
         if self.ctx._session_backend() == 'rust-dos':
             from .z_rust_samples import can_sample
             from .z_rust_call import can_call
@@ -1015,8 +1089,11 @@ class ZController:
             return disabled
         return frozenset()
 
-    @staticmethod
-    def _unavailable_reason(verb):
+    def _unavailable_reason(self, verb):
+        if self.ctx._session_backend() == 'qemu-dos':
+            if verb in ('session-save', 'session-restore'):
+                return f'{verb} needs --qemu-checkpoint-tool and the full DOS checkpoint extension'
+            return f'{verb} is unavailable on this QEMU DOS session'
         if verb in _SAVE_INSPECTORS:
             return f'{verb} needs a paused RAM reader on Rust-DOS'
         if verb == 'sample-contexts':
@@ -1034,6 +1111,12 @@ class ZController:
 
     def _validate_session_step(self, step, *, actions=None):
         verb, params = step['verb'], step.get('params', {})
+        if self.ctx._session_backend() == 'qemu-dos' and verb == 'session-release':
+            raise ValueError('session-release requires an explicit request after inspecting a stop')
+        if self.ctx._session_backend() == 'qemu-dos' and verb == 'call':
+            from .z_qemu import check_read
+            check_read(**params)
+            return
         if self.ctx._session_backend() == 'rust-dos' and (verb == 'call' or verb in _NEAR_CALLS):
             from .z_rust_requests import validate
             validate(verb, params, self.ctx.root, session=self.ctx.d)
@@ -1053,6 +1136,9 @@ class ZController:
             return
         if verb == 'run':
             self.ctx._check_run(**params)
+            return
+        if verb == 'frame':
+            self.ctx._check_frame(**params)
             return
         if verb == 'expect-frame':
             self.ctx._check_expectation(**params)
@@ -1097,6 +1183,9 @@ class ZController:
         if self.ctx._session_backend() == 'rust-dos':
             from .z_rust_requests import Plan
             plan = Plan(self.ctx)
+        elif self.ctx._session_backend() == 'qemu-dos':
+            from .z_qemu import Plan
+            plan = Plan(self.ctx)
 
         def check(sequence, path):
             for step in self._recipe_steps(sequence, queue_state):
@@ -1133,7 +1222,7 @@ class ZController:
             raise ValueError('trusted action module must export an ACTIONS object')
         actions = {}
         for name, spec in declared.items():
-            if not isinstance(name, str) or not name.strip() or name in BUILTINS:
+            if not isinstance(name, str) or not name.strip() or name in self._builtins():
                 raise ValueError(f'invalid or reserved action name: {name!r}')
             if not isinstance(spec, dict) or not callable(spec.get('handler')):
                 raise ValueError(f'action {name!r} needs a callable handler')
@@ -1144,7 +1233,7 @@ class ZController:
                              'parameters': _parameter_contract(spec['handler'], skip_first=True)}
         from .z_capture import read_recipes, recipe_handler, validate_recipe
         for name, recipe in read_recipes(self.recipes_path).items():
-            validated = validate_recipe(name, reserved=BUILTINS, **recipe)
+            validated = validate_recipe(name, reserved=self._builtins(), **recipe)
             if name in actions:
                 # Promoting a recipe to a target-specific Python operation retains
                 # its input fallback on disk without shadowing the new handler.
@@ -1196,6 +1285,9 @@ class ZController:
             from .z_rust_samples import sample_contexts
             handlers['sample-contexts'] = sample_contexts
         handlers.update({name: getattr(self.ctx, name.replace('-', '_')) for name in _SESSION_VERBS})
+        if self.ctx._session_backend() == 'qemu-dos':
+            from .z_qemu import release
+            handlers['session-release'] = release
         result = {name: _parameter_contract(handler, skip=('ctx', 'read_bytes', 'session'))
                   for name, handler in handlers.items()}
         for verb in ('serializer-discovery', 'serializer-candidates', 'record-frontier'):
@@ -1255,7 +1347,7 @@ class ZController:
         from .z_capture import save_recipe, validate_recipe, recipe_handler
         if type(execute) is not bool or type(replace) is not bool:
             raise ValueError('execute and replace must be boolean')
-        recipe = validate_recipe(name, steps, reserved=BUILTINS, entry=entry,
+        recipe = validate_recipe(name, steps, reserved=self._builtins(), entry=entry,
                                  next_state=next_state, observation=observation, requires=requires)
         for step in self._recipe_steps(recipe['steps'], {}):
             self._require_available(step['verb'])
@@ -1297,6 +1389,9 @@ class ZController:
         if self.closed or getattr(self.ctx.d, 'closed', False):
             raise RuntimeError('controller debugger is closed')
         self._require_available(verb)
+        if verb == 'session-release' and self.ctx._session_backend() == 'qemu-dos':
+            from .z_qemu import release
+            return release(self.ctx.d, **params)
         if verb in _SESSION_VERBS or verb in ('call', 'run', 'frame', 'expect-frame'):
             return getattr(self.ctx, verb.replace('-', '_'))(**params)
         if verb in ('serializer-candidates', 'record-rows'):
@@ -1316,10 +1411,13 @@ class ZController:
                     listing = {
                         'actions': [dict(name=name, **{k: v for k, v in spec.items() if k != 'handler'})
                                     for name, spec in self._active_actions.items() if not spec.get('unavailable')],
-                        'builtins': {k: v for k, v in BUILTINS.items() if k not in disabled},
+                        'builtins': {k: v for k, v in self._builtins().items() if k not in disabled},
                         'builtin_parameters': {k: v for k, v in self._builtin_parameters().items() if k not in disabled},
                         'metadata_is_descriptive': True,
                     }
+                    if self.ctx._session_backend() == 'qemu-dos':
+                        from .z_qemu import describe
+                        describe(listing)
                     if self.ctx._session_backend() == 'rust-dos':
                         from .z_rust_requests import describe
                         describe(listing, self.ctx.d)
@@ -1379,6 +1477,8 @@ class ZController:
                     response['samples'] = error.samples
                 if isinstance(error, SessionClickError):
                     response['unconfirmed_click'] = error.target
+                if isinstance(error, RunInterrupted):
+                    response['interrupted_run'] = error.result
                 if self._recipe_progress:
                     response['recipe_progress'] = self._recipe_progress
                 if self._capture_progress:
@@ -1424,6 +1524,10 @@ def serve_controller(controller, input_stream, output_stream, *, error_stream=No
                  'controller_started_monotonic_ns': controller.started_ns,
                  'ready_monotonic_ns': time.monotonic_ns()}
         session = controller.ctx.d
+        if controller.ctx._session_backend() == 'qemu-dos':
+            ready['debugger'] = dict(backend='qemu-dos', run=session.run_id,
+                                     runtime_profile=session.metadata['runtime_profile'],
+                                     clock=session.vm.machine_configuration['clock_profile']['profile'])
         if getattr(session, 'backend_name', None) == 'rust-dos':
             ready['debugger'] = dict(backend='rust-dos', run=session.run_id,
                                      real_mode=session.real_mode, deterministic=session.deterministic,
