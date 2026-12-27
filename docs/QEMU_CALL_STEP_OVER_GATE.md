@@ -16,8 +16,9 @@ real-mode 16-bit code and stack context. Caller, callee, fallthrough and return
 slot must be nonwrapping ordinary conventional RAM. An active DOS process also
 requires its current PSP, MCB allocation, capture epoch and mapped source bytes.
 Ordinary `NEXT` instructions use one native step under the same explicit result
-envelope. Other control transfers, REP/HLT, far/indirect/prefixed CALLs,
-protected/V86/64-bit modes and active layers/task views refuse.
+envelope. The DOS adapter also admits [two mapped VGA BIOS calls](QEMU_PAIRED_DOS_STEPS.md#stepping-over-vga-bios-calls)
+under a separate model. Other control transfers, REP/HLT, far/indirect/prefixed
+CALLs, protected/V86/64-bit modes and active layers/task views refuse.
 
 The CALL installs one private fallthrough alias without consuming the public
 breakpoint ID counter. It uses the original VM, process, transports, source

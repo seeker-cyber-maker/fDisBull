@@ -555,6 +555,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 service = service_profile(source_data)
                 if service:
                     self.capabilities['dos_block_services'] = service
+            from .qemu_step_over import VIDEO_MODEL
             self.capabilities.update(dos_process_observation=True,
                 dos_process_launch='original real-mode COM/MZ through DOS EXEC load-only',
                 dos_process_exit='nonce-bound helper callback and DOS return status; machine remains owned',
@@ -685,6 +686,9 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                                          save_states=False, dos_process_source_scope='V86 initial load only')
                 self.capabilities['dos_control_rpc'] = ['session.status', 'state.get_registers', 'memory.read']
                 self.capabilities['execution_step_rpc_modes'] = ['into']
+            else:
+                self.capabilities.update(video_interrupt_step_over=VIDEO_MODEL,
+                    video_interrupt_step_over_scope='mapped real16 INT 10h AX=0013h or AH=0Fh, option ROM, count=1')
             self.metadata = dict(backend=self.backend_id, context='machine',
                 window_requested=window, runtime_profile='dos-exec-load-only-v1', source_sha256=project.meta['source_sha256'],
                 version_sha256=selected['sha256'], runtime_inputs=vm.inputs,

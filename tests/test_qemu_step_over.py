@@ -209,6 +209,119 @@ def test_call_return_keeps_canonical_breakpoint_and_independent_stack_evidence(m
     assert machine.breakpoint(CALLEE)['breakpoint_id'] == 'machine-bp-1'
 
 
+@pytest.fixture
+def video_int(machine, monkeypatch):
+    # Preserve a full MCB, including its chain terminator. The trace
+    # identity also has a smaller summary that is insufficient here.
+    from test_qemu_register_rpc import _BANK, _MONITOR
+    program = bytes.fromhex('b40f cd10 90 ebfe')
+    machine.ram[BASE+0x100:BASE+0x100+len(program)] = program
+    machine.ram[0x40:0x44] = bytes.fromhex('341200c0')
+    machine.ax = 0x0f00
+    machine.bank = {'eflags': '0x2'}
+    machine.observed_flags = 2
+    original = machine.remote.registers
+    monitor = machine.vm.qmp.call
+
+    def registers():
+        return {**_BANK, **original(), **machine.bank}
+
+    def observe(command, *args, **kwargs):
+        observed = monitor(command, *args, **kwargs)
+        if command == 'human-monitor-command':
+            observed = observed.replace('EFL=00000002', f'EFL={machine.observed_flags:08x}')
+            observed += '\nDS =' + _MONITOR.split('DS =', 1)[1]
+        return observed
+
+    monkeypatch.setattr(machine.remote, 'registers', registers)
+    monkeypatch.setattr(machine.vm.qmp, 'call', observe)
+    machine.source = dict(capture_epoch='epoch-one', psp_segment=BASE//16, parent_psp_segment=0x1700,
+        allocation=dict(start=BASE, end=BASE+0x10000, terminal=True),
+        source_mapping=dict(live_ranges=[dict(runtime_address=BASE+0x100, length=len(program))]))
+    machine.binding = dict(capture_epoch='epoch-one', project_bytes=program, expected_bytes=program,
+        relocation_offsets=[], mapping=dict(runtime_base=BASE+0x100, module_size=len(program),
+            static_base=0x10100), identity=dict(psp_segment=BASE//16, parent_psp_segment=0x1700,
+                process=dict(allocation=deepcopy(machine.source['allocation']))))
+    monkeypatch.setattr('fdisbull.qemu_step_over._source', lambda *args: deepcopy(machine.source))
+    monkeypatch.setattr('fdisbull.qemu_trace_identity.load_trace_binding', lambda *args: machine.binding)
+    return machine
+
+
+@pytest.mark.parametrize('fault', [
+    'raw', 'vector', 'service', 'prefix', 'flags', 'trap', 'alias', 'program', 'return',
+    'wrapped', 'overlap', 'tail', 'allocation', 'mapping', 'epoch', 'mcb', 'psp', 'control',
+])
+def test_video_int_admission_precedes_control_and_run(video_int, fault):
+    m = video_int
+    if fault == 'raw':
+        m.source = None
+    elif fault == 'vector':
+        m.ram[0x43] = 0x18
+    elif fault == 'service':
+        m.ax = 3
+    elif fault == 'prefix':
+        m.ram[CALL:CALL+3] = bytes.fromhex('2ecd10')
+    elif fault == 'flags':
+        m.bank['eflags'] = '0x202'
+    elif fault == 'trap':
+        m.observed_flags = 0x102
+        m.bank['eflags'] = '0x102'
+    elif fault == 'alias':
+        m.remote.architecture = 'i386:x86-64'
+        m.bank['rax'] = '0x13'
+    elif fault == 'program':
+        m.binding['expected_bytes'] = bytes.fromhex('b40f cd21 90 ebfe')
+    elif fault == 'return':
+        m.ram[CALL+2] = 0x40
+    elif fault == 'wrapped':
+        m.sp = 4
+    elif fault == 'overlap':
+        m.sp = 0x107
+    elif fault == 'tail':
+        m.sp = 0x115
+    elif fault == 'allocation':
+        m.source['allocation']['end'] = SLOT
+    elif fault == 'mapping':
+        m.source['source_mapping']['live_ranges'][0]['length'] = 4
+    elif fault == 'epoch':
+        m.binding['capture_epoch'] = 'old-epoch'
+    elif fault == 'mcb':
+        m.binding['identity']['process']['allocation']['terminal'] = False
+    elif fault == 'psp':
+        m.binding['identity']['psp_segment'] += 1
+    elif fault == 'control':
+        m.breakpoint(CALL + 2)
+    controls, events, requests = deepcopy(m.breakpoints), list(m.events), list(m.remote.requests)
+    with pytest.raises(ValueError):
+        m.step(mode='over', timeout_ms=100)
+    assert m.remote.calls == [] and m.remote.requests == requests
+    assert m.breakpoints == controls and m.events == events and not m.vm.closed
+    assert m.vm._active_step_over is None and m._step_over_context is None
+
+
+@pytest.mark.parametrize('change', [None, 'ip', 'cs', 'flags', 'vector', 'epoch', 'next'])
+def test_video_int_requires_unchanged_frame_and_vector_on_the_first_return(video_int, change):
+    m = video_int
+
+    def observed(machine):
+        start = SLOT - 4
+        machine.ram[start:start+6] = bytes.fromhex('0401 0020 0200')
+        if change == 'epoch':
+            machine.source['capture_epoch'] = 'retired'
+        elif change is not None:
+            at = dict(ip=start, cs=start+2, flags=start+4, vector=0x40, next=CALL+2)
+            machine.ram[at[change]] ^= 1
+
+    reply(m, pc=CALL+2, ax=0x2813, return_slot=False, change=observed)
+    result = m.step(mode='over', timeout_ms=100)
+    assert result['model'] == 'real16-dos-video-int10-v1' and result['kind'] == 'interrupt'
+    assert result['step_over_completed'] is (change is None)
+    assert result['instruction_completed'] is None and bool(result['reason']) is (change is not None)
+    assert result['outcome'] == result['native_result']['outcome'] == 'breakpoint'
+    assert result['control']['released'] and not m.breakpoints and not m.vm.closed
+    assert m.remote.calls == ['c'] and len(m.remote.requests) == 2
+
+
 def test_noncall_next_has_explicit_envelope_and_one_actual_step(machine):
     machine.pc = BASE + 0x100
     reply(machine, command='s', pc=CALL, ax=0, return_slot=False)

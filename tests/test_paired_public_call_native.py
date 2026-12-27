@@ -18,7 +18,7 @@ from fdisbull.debugger import DebugWorkspace
 from fdisbull.project import Project
 from support.dos_process_fixture import BASELINE_CONFIG, assemble, digest, prepare_dos_baseline
 from test_qemu_dosbox_parity_native import (
-    _ip, _native_inputs, _owned_process, _qemu_launch_options, _word,
+    _exit_code, _ip, _native_inputs, _owned_process, _qemu_launch_options, _word,
 )
 
 
@@ -249,3 +249,163 @@ def test_paired_public_call(tmp_path, parity_inputs, route, interrupted):
     dosbox = _observe(tmp_path / "dosbox", parity_inputs, route, False, interrupted)
     qemu = _observe(tmp_path / "qemu", parity_inputs, route, True, interrupted)
     assert dosbox == qemu
+
+
+# Set VGA mode 13h, query it, store AX, then exit with code 37. The
+# initial sentinel distinguishes observing the query from executing its store.
+VIDEO = bytes.fromhex("b81300 cd10 b8000f cd10 a33001 b8254c cd21").ljust(0x30, b"\x90") + b"\xff\xff"
+
+
+def _video_case(directory, runtime, qemu, route):
+    game = directory / "game"
+    game.mkdir(parents=True)
+    if route == "mz":
+        from test_dos_loader import mz_file
+        # A relocated MOV loads DS with the code segment for the AX store.
+        # SS is intentionally different from both CS and the PSP.
+        module = bytes(0xFB) + bytes.fromhex("b80000 8ed8") + VIDEO
+        program = mz_file(module, relocations=[(0xFC, 0)], ip=0xFB, ss=0x40,
+                          sp=0x1000, minalloc=0x140)
+        binary = game / "VIDEO.EXE"
+    else:
+        program = VIDEO
+        binary = game / "VIDEO.COM"
+    binary.write_bytes(program)
+    database = directory / "video.fdb"
+    options = (dict(_qemu_launch_options(runtime), qemu_clock="virtual", qemu_retrace="precise")
+               if qemu else {"backend": "dosbox"})
+    executable = runtime["qemu" if qemu else "dosbox"]
+    owner = None
+    try:
+        with Project.create(database, binary, image="mz" if route == "mz" else "com") as project:
+            project.analyze(max_instructions=24)
+            with project.debugger(str(executable), game, **options) as debug:
+                owner = _owned_process(debug, qemu=qemu)
+                if route == "mz":
+                    initial = debug.registers()
+                    assert _ip(initial) == 0xFB
+                    assert _word(initial, "ss") == _word(initial, "cs") + 0x40
+                    assert _word(initial, "ds") != _word(initial, "cs")
+                    debug.step()
+                    assert _word(debug.registers(), "eax", "rax") == _word(initial, "cs")
+                    debug.step()
+                    assert _word(debug.registers(), "ds") == _word(initial, "cs")
+                if route == "operator":
+                    result = _interrupt_video_step(debug)
+                else:
+                    result = _video_steps(debug, qemu, route)
+                assert _owned_process(debug, qemu=qemu) is owner
+                return result
+    finally:
+        if owner is not None:
+            assert owner.poll() == 0
+        assert binary.read_bytes() == program
+        assert digest(runtime["boot_image"]) == runtime["boot_sha256"]
+        assert digest(runtime["boot"]["image"]) == runtime["boot"]["prepared_sha256"]
+
+
+def _interrupt_video_step(debug):
+    # Stop before the BIOS executes its first instruction. Save the step
+    # result to prove that a script does not resume through the user stop.
+    entry = debug.registers()
+    debug.step()
+    vector = bytes.fromhex(debug.memory(0x40, space="physical", length=4)["hex"])
+    offset, segment = struct.unpack("<HH", vector)
+    target = segment * 16 + offset
+    assert 0xc0000 <= target < 0xf0000
+    point = debug.breakpoint(target)["breakpoint_id"]
+    armed = _points(debug)
+    script = {"format": "fdisbull-script-1", "backend": "qemu-dos",
+              "steps": [{"op": "step", "mode": "over"}, {"op": "step", "mode": "into"}]}
+    saved = debug.project.debug_save_script("bios-stop.json", script)
+    report = debug.script(script_id=saved["script_id"], timeout_ms=10000)
+    over, suffix = _script_results(report, saved, True)
+    assert suffix is None and not over["step_over_completed"]
+    assert over["kind"] == "interrupt" and over["outcome"] == "breakpoint"
+    assert over["native_result"]["breakpoints"] == [point]
+    assert over["control"]["released"] and _points(debug) == armed
+    stopped = debug.registers()
+    assert _word(stopped, "cs") == segment and _ip(stopped) == offset
+    assert _word(stopped, "ss") == _word(entry, "ss")
+    assert _word(stopped, "sp", "esp", "rsp") == _word(entry, "sp", "esp", "rsp") - 6
+    frame = debug.memory(over["before"]["return_slot"]["address"], space="physical", length=6)
+    assert frame["hex"] == over["before"]["return_slot"]["expected_hex"]
+    # A separate explicit resume must run past both former return sites.
+    debug.delete_breakpoint(point)
+    return _exit_code(debug.run(timeout_ms=10000), qemu=True)
+
+
+def _video_steps(debug, qemu, route):
+    entry = debug.registers()
+    base = 16 * (_word(entry, "cs") if qemu else debug.status()["mapping"]["static_load_segment"])
+    initial = _points(debug)
+    if qemu:
+        assert debug.capabilities['video_interrupt_step_over'] == 'real16-dos-video-int10-v1'
+
+    def stored():
+        return bytes.fromhex(debug.memory(base + 0x130, length=2)["hex"])
+
+    assert _position(entry, entry) == (0x100, 0) and stored() == b"\xff\xff"
+    for ax, ip in ((0x13, 0x105), (0x0F00, 0x10A)):
+        debug.step()
+        before = debug.registers()
+        assert _position(before, entry) == (ip - 2, 0)
+        assert _word(before, "eax", "rax") == ax
+        if route == "python" and ax == 0x13:
+            conflict = debug.breakpoint(base + ip)["breakpoint_id"]
+            controls = _points(debug)
+            with pytest.raises(ValueError, match="return point conflicts"):
+                debug.step(mode="over", timeout_ms=5000)
+            assert _position(debug.registers(), entry) == (ip - 2, 0)
+            assert _points(debug) == controls and stored() == b"\xff\xff"
+            debug.delete_breakpoint(conflict)
+        if route == "saved":
+            script = {"format": "fdisbull-script-1", "steps": [{"op": "step", "mode": "over"}]}
+            if qemu:
+                script["backend"] = "qemu-dos"
+            saved = debug.project.debug_save_script(f"video-{ip}.json", script)
+            report = debug.script(script_id=saved["script_id"], timeout_ms=10000)
+            assert report["ok"] and report["completed_steps"] == 1
+            assert report["script_sha256"] == saved["sha256"]
+            result = report["steps"][0]["result"]
+        elif route == "client":
+            reply = debug.call("execution.step", {"mode": "over"})
+            assert reply["outcome"] == "breakpoint" and reply["step_over_completed"] is True
+            assert _position(reply["registers"], entry) == (ip, 0)
+            result = reply["native_result"]
+        else:
+            result = debug.step(mode="over", timeout_ms=5000)
+        if qemu:
+            assert result["model"] == "real16-dos-video-int10-v1"
+            assert result["kind"] == "interrupt" and result["step_over_completed"] is True
+            assert result["instruction_completed"] is None
+            assert result["control"]["released"] and result["outcome"] == "breakpoint"
+            assert result["before"]["interrupt"]["ax"] == ax
+            assert result["native_result"]["breakpoints"] == [result["control"]["breakpoint_id"]]
+        else:
+            assert result["interrupt"] == {"vector": 0x10, "ax": ax}
+            assert result["completed"] and result["return_point"]["released_by"] == "breakpoints.delete"
+        assert _position(debug.registers(), entry) == (ip, 0)
+        assert stored() == b"\xff\xff" and _points(debug) == initial
+    mode = _word(debug.registers(), "eax", "rax") & 0xff
+    assert mode == 0x13
+    debug.step()
+    assert _position(debug.registers(), entry) == (0x10D, 0)
+    assert stored()[0] == mode and _points(debug) == initial
+    stopped = debug.run(timeout_ms=10000, **({} if qemu else {"fast_forward": True}))
+    assert _exit_code(stopped, qemu=qemu) == 37
+    return mode
+
+
+@pytest.mark.parametrize("route", ["python", "saved", "mz"])
+def test_paired_public_video_step_over(tmp_path, parity_inputs, route):
+    legacy = _video_case(tmp_path / "dosbox", parity_inputs, False, route)
+    assert _video_case(tmp_path / "qemu", parity_inputs, True, route) == legacy
+
+
+def test_qemu_video_step_over_preserves_handler_stop(tmp_path, parity_inputs):
+    assert _video_case(tmp_path / "qemu", parity_inputs, True, "operator") == 37
+
+
+def test_qemu_video_step_over_via_client(tmp_path, parity_inputs):
+    assert _video_case(tmp_path / "qemu", parity_inputs, True, "client") == 0x13

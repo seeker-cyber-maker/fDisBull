@@ -4,7 +4,7 @@ from copy import deepcopy
 from .dosbox_rpc import DebuggerError
 from .qemu_session_revision import session_revision
 from .qemu_register_rpc import projected_registers
-from .qemu_step_over import _native_stop
+from .qemu_step_over import VIDEO_MODEL, _native_stop
 
 
 def _user_breakpoint(session, native):
@@ -42,7 +42,9 @@ def _verified_over(result, native):
     if result['kind'] == 'native-step':
         return _native_stop(native, 'step', [])
     control = result.get('control')
-    return (result['kind'] == 'call' and isinstance(control, dict)
+    video = (result['kind'] == 'interrupt' and result.get('model') == VIDEO_MODEL
+             and isinstance(control, dict) and control.get('owner') == 'video-step-over')
+    return ((result['kind'] == 'call' or video) and isinstance(control, dict)
             and control.get('released') is True and control.get('breakpoint_id')
             and _native_stop(native, 'breakpoint', [control['breakpoint_id']]))
 

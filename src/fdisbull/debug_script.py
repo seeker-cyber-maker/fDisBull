@@ -1265,7 +1265,8 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                                 and result.get('step_over_completed') is True
                                 and result.get('timed_out') is False)
                     if not complete:
-                        error = ValueError('CALL step-over stopped without its required completion evidence')
+                        kind = 'Video INT' if result.get('kind') == 'interrupt' else 'CALL'
+                        error = ValueError(f'{kind} step-over stopped without its required completion evidence')
                         error.result = result
                         raise error
                 if (getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos')

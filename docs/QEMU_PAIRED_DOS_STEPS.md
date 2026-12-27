@@ -29,6 +29,30 @@ could otherwise change observed code before the callee runs. Host tests in
 `tests/test_qemu_step_over.py` cover partial overlaps, aliased segments and
 adjacent non-overlapping bytes. This check only covers the three decoded sites.
 
+## Stepping over VGA BIOS calls
+
+Use `debug.step(mode="over")` on the original real-mode DOS program at
+`CD 10`. The admitted services set mode 13h (AX = 0013h) and query the
+current mode (AH = 0Fh). QEMU checks the mapped interrupt and continuation
+against the selected source, requires a clear trap flag, checks the six-byte
+frame against the DOS allocation and refuses a conflicting return breakpoint.
+It accepts an interrupt vector in the option-ROM range C0000h through EFFFFh.
+A RAM hook can therefore make this operation unavailable.
+
+The QEMU receipt uses model `real16-dos-video-int10-v1`, kind `interrupt`.
+It retains the actual first stop and leaves `instruction_completed` unknown.
+For completion, the private return breakpoint must be the only stop, the
+caller and stack must match, the vector and code must be unchanged, and the
+saved IP, CS and FLAGS must still be present in the frame. A user stop inside
+the BIOS interrupts a saved script. Inspect the stop before resuming.
+
+The `public-call-paired` set compares the DOSBox-X public wrapper and QEMU
+on a COM program and an EXE with a relocated data segment and separate stack.
+It checks the programmed mode and observes the next store independently.
+The local QEMU client also checks both calls through `execution.step`.
+The native DOSBox-X low-level step command does not dispatch these callbacks
+reliably. Use its public wrapper for this comparison.
+
 ## Local execution.step projection
 
 The two `test_paired_step_rpc` routes issue the same synchronous
@@ -39,7 +63,7 @@ one mode per request. Counted stepping remains on the direct API.
 
 QEMU delegates once to its bounded step implementation. It reports the
 first outcome as `stop_reason.kind` and keeps the complete step receipt in
-`native_result`. For CALLs, check `step_over_completed` even when the stop
+`native_result`. For CALLs and interrupts, check `step_over_completed` even when the stop
 is a breakpoint. Only a single identified user execution breakpoint gets
 `stop_reason.breakpoint_id`. Private and shared trap IDs remain in the
 native evidence. No asynchronous operation ID is issued.
