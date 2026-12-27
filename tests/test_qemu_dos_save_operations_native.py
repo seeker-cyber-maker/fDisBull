@@ -18,7 +18,7 @@ def _runtime():
     return runtime
 
 
-def _fixture(directory,nasm,variant='cycles'):
+def _fixture(directory,nasm,variant='cycles', *, current_drive=False):
     if variant=='cycles':
         program=r'''
     mov dx,finalname
@@ -292,6 +292,16 @@ first_done:
     nop
 '''.replace('BAD_OPERATION',extra)
         if variant!='failed-rename': program+='\nbefore_rename:\n    nop\n'
+    if current_drive:
+        # DOSBox mounts C: and the checkpointed FreeDOS workspace uses D:.
+        # Run identical bytes on both, keeping absolute names for the observer.
+        program = r"""
+    mov ah,19h
+    int 21h
+    add al,'A'
+    mov [finalname],al
+    mov [tempname],al
+""" + program
     code=assemble(directory,'save-ops-'+variant,r'''
 bits 16
 org 100h
@@ -323,9 +333,10 @@ newbytes: db 'NEW'
     return code,dict(zip(('first','done','status','seek','rename'),struct.unpack_from('<5H',code,len(code)-10)))
 
 
-def _setup(tmp_path,runtime,variant='cycles',kind='com'):
+def _setup(tmp_path,runtime,variant='cycles',kind='com', *, current_drive=False):
     build=tmp_path/'build';build.mkdir();directory=tmp_path/'input';directory.mkdir()
-    program,marker=_fixture(build,runtime['NASM'],variant);source=_mz(program) if kind=='mz' else program
+    program,marker=_fixture(build,runtime['NASM'],variant,current_drive=current_drive)
+    source=_mz(program) if kind=='mz' else program
     binary=directory/('PROBE.EXE' if kind=='mz' else 'PROBE.COM');binary.write_bytes(source)
     (directory/'ORIG.DAT').write_bytes(b'original')
     return directory,binary,source,marker
@@ -509,3 +520,62 @@ def test_unsupported_or_failed_save_activity_cannot_grant_keep(tmp_path,variant)
             assert list(output.iterdir())==[]
             debug.workspace_provenance_stop();assert debug.run(timeout_ms=10000)['outcome']=='guest_exit'
     assert binary.read_bytes()==source and (directory/'ORIG.DAT').read_bytes()==b'original'
+
+
+@pytest.mark.parametrize('variant,kind', [('cycles', 'com'), ('cycles', 'mz'), ('replace', 'com')])
+def test_current_drive_save_reopens_and_replays(tmp_path, variant, kind, record_property):
+    """Use identical DOS binaries on the DOSBox-X C: mount and FreeDOS D: disk."""
+    from support.dos_process_fixture import digest
+    runtime = _runtime()
+    directory, binary, source, marker = _setup(tmp_path, runtime, variant, kind, current_drive=True)
+    replacing = variant == 'replace'
+    target = tmp_path / 'kept.dat'
+    with Project.create(tmp_path / 'save.fdb', binary, image=kind) as project:
+        generation = _initial_file_generation(project, runtime, directory) if replacing else None
+        with _launch(project, runtime, directory, generation=generation) as debug:
+            owner = debug.vm.process
+            base = _runtime_base(debug)
+            initial = debug.workspace_provenance_start(
+                'SAVE.DAT', mode='save', temporary_path='TEMP.DAT' if replacing else None)
+            assert initial['native']['initial-exists'] is replacing
+            if replacing:
+                assert bytes.fromhex(initial['native']['initial-payload-hex']) == b'OLD'
+                _stop_at(debug, base + marker['rename'])
+                staging = debug.workspace_seal()['workspace']['generation']['artifact']
+                assert debug.workspace_read('TEMP.DAT', staging)['data'] == b'NEW'
+                assert 'SAVE.DAT' not in {e['dos_path'] for e in debug.workspace_files(staging)['entries']}
+            else:
+                _stop_at(debug, base + marker['first'])
+                assert _word(debug, base + marker['status']) == 0xa11a
+                first = debug.workspace_provenance_capture()
+                original = debug.workspace_read('SAVE.DAT', first['generation'])['data']
+                assert original == b'AXZ'
+                record_property('first_save_sha256', hashlib.sha256(original).hexdigest())
+            _finish(debug, base, marker)
+            result = _word(debug, base + marker['status'])
+            proof = debug.workspace_provenance_capture()
+            events = _proof_doc(project, proof)['native']['events']
+            assert events[0]['function'] == 0x19
+            assert [e['function'] for e in events[1:]] == (
+                [0x3c, 0x40, 0x68, 0x3e, 0x41, 0x56, 0x0d] if replacing else
+                [0x3c, 0x40, 0x42, 0x40, 0x42, 0x40, 0x42, 0x40, 0x68, 0x3e, 0x0d,
+                 0x3d, 0x42, 0x40, 0x68, 0x3e, 0x0d])
+            chosen = proof['generation']
+            assert 'TEMP.DAT' not in {e['dos_path'] for e in debug.workspace_files(chosen)['entries']}
+            data = debug.workspace_read('SAVE.DAT', chosen)['data']
+            assert data == (b'NEW' if replacing else b'AX!')
+            saved = debug.workspace_keep('SAVE.DAT', target, generation=chosen,
+                                         provenance={k: proof[k] for k in ('artifact', 'sha256')})
+            assert saved['durable'] and saved['guest_create_provenance']
+            assert saved['sha256'] == proof['payload_sha256'] == digest(target) and target.read_bytes() == data
+            debug.workspace_provenance_stop()
+            done = debug.run(timeout_ms=10000)
+            assert done['outcome'] == 'guest_exit' and done['process']['termination']['code'] == 42
+        assert owner.poll() == 0
+    assert binary.read_bytes() == source and (directory / 'ORIG.DAT').read_bytes() == b'original'
+    assert {p.name for p in directory.iterdir()} == {binary.name, 'ORIG.DAT'}
+    record_property('qemu_sha256', digest(runtime['qemu']))
+    record_property('program_sha256', digest(binary))
+    record_property('final_save_sha256', digest(target))
+    record_property('guest_exit', done['process']['termination']['code'])
+    record_property('guest_status', result)

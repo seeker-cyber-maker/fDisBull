@@ -388,3 +388,73 @@ def test_file_positions_refuse_inconsistent_or_held_frame_keys(session, tmp_path
     monkeypatch.setattr(output, 'observe_guest_files', observe)
     with pytest.raises(ValueError, match='frame keys|context changed'):
         debug.workspace_status(include_guest_files=True)
+
+
+@pytest.mark.parametrize('fault', ['observer', 'changed', 'file-close', 'receipt'])
+def test_shutdown_failure_keeps_primary_capture_effects(session, tmp_path, monkeypatch, fault):
+    import hashlib
+    import os
+    debug, _, output, boundary, saved, generation = _orchestration(session, tmp_path, monkeypatch)
+    target = tmp_path / 'out.bin'
+    artifact, release, shutdown = debug._artifact, os.close, debug.close
+    exports, failures, closes = [], [], []
+
+    def record(name, kind, *args, **kwargs):
+        if kind == output.KIND and fault == 'receipt':
+            raise RuntimeError('output journal failed')
+        item = artifact(name, kind, *args, **kwargs)
+        if kind == 'workspace-export-receipt':
+            exports.append(item['artifact'])
+        return item
+
+    def close_file(fd):
+        release(fd)
+        if exports and not failures and fault == 'file-close':
+            failures.append(fd)
+            raise OSError('export close failed')
+
+    def close_vm():
+        closes.append(True)
+        shutdown()
+        raise OSError('shutdown interrupted')
+
+    def observe(owner):
+        if not observations:
+            observations.append(True)
+            return boundary
+        if fault == 'observer':
+            raise ValueError('second observation failed')
+        if fault == 'changed':
+            return dict(boundary, context={'pc': 'changed'})
+        return boundary
+
+    observations = []
+    kind, message = {'observer': (ValueError, 'second observation failed'),
+                     'changed': (ValueError, 'changed during checkpoint'),
+                     'file-close': (OSError, 'export close failed'),
+                     'receipt': (RuntimeError, 'output journal failed')}[fault]
+    with monkeypatch.context() as patch:
+        patch.setattr(output, '_boundary', observe)
+        patch.setattr(debug, '_artifact', record)
+        patch.setattr(debug, 'close', close_vm)
+        patch.setattr(os, 'close', close_file)
+        with pytest.raises(kind, match=message) as caught:
+            output.save_output(debug, 'SAVE.DAT', target, closed_and_flushed=True)
+    effects = caught.value.result
+    assert debug.closed and closes == [True]
+    assert effects['close_error'] == {'type': 'OSError', 'message': 'shutdown interrupted'}
+    assert effects['format'] == output.FORMAT and effects['receipt_persisted'] is False
+    assert effects['generation']['artifact'] == generation
+    if fault in ('changed', 'observer'):
+        assert effects['checkpoint'] == saved['artifact']
+        assert effects['export_published'] is False and not exports and not target.exists()
+        return
+    assert effects['checkpoint']['artifact'] == saved['artifact']
+    assert target.read_bytes() == b'guest-content'
+    receipt = effects['export']
+    assert exports == [receipt['artifact']] and receipt['durable']
+    assert receipt['sha256'] == hashlib.sha256(target.read_bytes()).hexdigest()
+    assert effects['publication'] == 'do not replay'
+    if fault == 'file-close':
+        assert len(failures) == 1 and receipt['receipt_persisted'] is True
+        assert [detail['operation'] for detail in receipt['cleanup_errors']] == ['close-file']

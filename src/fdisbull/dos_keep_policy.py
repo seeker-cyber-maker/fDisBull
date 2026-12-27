@@ -6,9 +6,10 @@ A pending reservation is never retried automatically.
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 
-from .dos_file_layers import WorkspaceStore
+from .dos_file_layers import FORMAT as WORKSPACE_FORMAT, WorkspaceStore, _finish_export_files
 from .qemu_workspace import _dos_path
 
 FORMAT = 'fdisbull-dos-keep-policy-1'
@@ -30,16 +31,20 @@ def _directory(path):
     path = Path(path)
     if not path.is_absolute() or any(part in ('.', '..') for part in path.parts):
         raise ValueError('Keep directory must be an absolute existing directory')
+    primary = None
     fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
     try:
         for part in path.parts[1:]:
             nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-            os.close(fd)
-            fd = nxt
+            previous, fd = fd, nxt
+            os.close(previous)
         st = os.fstat(fd)
         return dict(path=str(path), device=st.st_dev, inode=st.st_ino)
+    except BaseException as error:
+        primary = error
+        raise
     finally:
-        os.close(fd)
+        _finish_export_files(primary, fd)
 
 
 class KeepPolicyStore:
@@ -114,13 +119,45 @@ class KeepPolicyStore:
         config = self.load(policy_id)['manifest']
         events = self._events(policy_id)
         enabled = config['enabled']
+        reservations, completed, digests = {}, set(), set()
         for event in events:
-            if event.get('action') == 'enabled':
+            action = event.get('action')
+            number = event.get('sequence')
+            if action == 'enabled' and type(event.get('enabled')) is bool:
                 enabled = event['enabled']
-        reservations = [e for e in events if e.get('action') == 'reserve']
-        completions = [e for e in events if e.get('action') == 'complete']
+            elif action == 'reserve' and type(number) is int:
+                digest = event.get('payload_sha256')
+                if (number != len(reservations) + 1 or number > 128
+                        or event.get('filename') != f'{number:08d}.SAV'
+                        or not isinstance(digest, str) or len(digest) != 64
+                        or any(c not in '0123456789abcdef' for c in digest) or digest in digests
+                        or not all(isinstance(event.get(k), str) and event[k] for k in ('generation', 'provenance'))):
+                    raise ValueError('Invalid keep journal reservation')
+                reservations[number] = event
+                digests.add(digest)
+            elif action == 'complete' and type(number) is int:
+                if number not in reservations or number in completed:
+                    raise ValueError('Unmatched keep journal completion')
+                self._check_completion(config, reservations[number], event.get('export'))
+                completed.add(number)
+            else:
+                raise ValueError('Invalid keep journal event')
         return dict(policy=policy_id, enabled=enabled, reservations=len(reservations),
-                    completed=len(completions), pending=len(reservations)-len(completions), events=events)
+                    completed=len(completed), pending=len(reservations)-len(completed), events=events)
+
+    def _check_completion(self, config, reservation, exported):
+        """Check the immutable receipt, without opening any historical host files."""
+        if not isinstance(exported, dict) or not isinstance(exported.get('artifact'), str):
+            raise ValueError('Missing keep export receipt')
+        _, receipt = self._read(exported['artifact'], 'workspace-export-receipt')
+        destination = Path(config['directory']['path']) / reservation['filename']
+        if (receipt.get('format') != WORKSPACE_FORMAT or receipt.get('durable') is not True
+                or receipt.get('generation') != reservation['generation']
+                or receipt.get('dos_path') != config['path'] or receipt.get('destination') != str(destination)
+                or receipt.get('sha256') != reservation['payload_sha256']
+                or type(receipt.get('size')) is not int or receipt['size'] < 0
+                or _encode(exported) != _encode(dict(receipt, artifact=exported['artifact']))):
+            raise ValueError('Mismatched keep export receipt')
 
     def set_enabled(self, policy_id, enabled):
         if type(enabled) is not bool:
@@ -175,28 +212,31 @@ class KeepPolicyStore:
                 if not completions:
                     return dict(outcome='needs-reconciliation', policy=policy_id, reservation=matching)
                 destination = Path(config['directory']['path']) / matching['filename']
+                primary = fd = None
                 parent = os.open(config['directory']['path'], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
                 try:
-                    import stat
                     parent_stat = os.fstat(parent)
                     if (parent_stat.st_dev, parent_stat.st_ino) != (config['directory']['device'], config['directory']['inode']):
                         raise ValueError('Keep directory identity changed')
                     fd = os.open(matching['filename'], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
-                    try:
-                        st = os.fstat(fd)
-                        if not stat.S_ISREG(st.st_mode): raise ValueError('Kept output is not a regular file')
-                        data = bytearray()
-                        while True:
-                            part = os.read(fd, 65536)
-                            if not part: break
-                            data.extend(part)
-                            if len(data) > entry['size']: raise ValueError('Kept output size differs')
-                    finally:
-                        os.close(fd)
+                    st = os.fstat(fd)
+                    if not stat.S_ISREG(st.st_mode):
+                        raise ValueError('Kept output is not a regular file')
+                    data = bytearray()
+                    while True:
+                        part = os.read(fd, 65536)
+                        if not part:
+                            break
+                        data.extend(part)
+                        if len(data) > entry['size']:
+                            raise ValueError('Kept output size differs')
+                    if len(data) != entry['size'] or _sha(data) != digest:
+                        raise ValueError('Kept output bytes differ')
+                except BaseException as error:
+                    primary = error
+                    raise
                 finally:
-                    os.close(parent)
-                if len(data) != entry['size'] or _sha(data) != digest:
-                    raise ValueError('Kept output bytes differ')
+                    _finish_export_files(primary, parent, fd)
                 return dict(outcome='already-kept', policy=policy_id, destination=str(destination), sha256=digest)
             if len(reservations) >= 128:
                 raise ValueError('Keep policy version bound reached')

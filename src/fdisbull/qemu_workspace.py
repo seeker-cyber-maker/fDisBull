@@ -470,6 +470,24 @@ def restore_workspace(session, record):
     return _status(session._dos_workspace)
 
 
+def _keep_failure_receipt(sealed, keep):
+    """Project a completed checkpoint and journal effects without native observer state."""
+    workspace = sealed.get('workspace') if isinstance(sealed, dict) else None
+    generation = workspace.get('generation') if isinstance(workspace, dict) else None
+    if not (isinstance(generation, dict) and isinstance(generation.get('artifact'), str)
+            and isinstance(sealed.get('checkpoint'), str)):
+        return None
+    result = dict(format='fdisbull-qemu-keep-failure-1', publication='do not replay',
+                  checkpoint=sealed['checkpoint'], generation=generation['artifact'])
+    if isinstance(keep, dict) and keep.get('outcome') in ('kept', 'already-kept', 'needs-reconciliation'):
+        result['keep_policy'] = {key: deepcopy(keep[key]) for key in
+                                 ('outcome', 'policy', 'reservation', 'destination', 'sha256') if key in keep}
+        exported = keep.get('export')
+        if isinstance(exported, dict) and exported.get('format') == 'fdisbull-dos-workspace-generation-1':
+            result['keep_policy']['export'] = deepcopy(exported)
+    return result
+
+
 def _seal_workspace(session, name='qemu-workspace-checkpoint.qcow2'):
     """Seal under the caller's existing machine lock, deadline and history scope."""
     result = session.save_state(name, max_bytes=128 * 1024 * 1024)
@@ -563,6 +581,7 @@ class QemuDOSWorkspaceMixin:
                 if kept is not None:
                     result['keep_policy'] = kept
             except BaseException as error:
+                error.workspace_keep_receipt = _keep_failure_receipt(result, getattr(error, 'result', None))
                 error.result = dict(checkpoint=result, keep_policy=getattr(error, 'result', None))
                 raise
         return result

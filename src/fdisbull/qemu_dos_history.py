@@ -137,8 +137,10 @@ def _history_operation(function):
                         'workspace_keep_policy','workspace_keep_policy_enabled'):
                     try:
                         self.close()
-                    except Exception:
-                        pass
+                    except Exception as cleanup:
+                        error.machine_cleanup_error = type(cleanup).__name__
+                        if function.__name__.startswith('workspace_'):
+                            error.workspace_close_error = dict(type=type(cleanup).__name__, message=str(cleanup))
                 raise error
             return result
         finally:

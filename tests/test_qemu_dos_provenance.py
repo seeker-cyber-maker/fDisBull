@@ -182,3 +182,122 @@ def test_post_seal_observation_failure_closes_owner_with_checkpoint(session,tmp_
         witness.provenance(debug)
     assert debug.closed
     assert error.value.result['checkpoint']==123
+
+
+@pytest.mark.parametrize('fault', ['query', 'changed'])
+def test_proof_postseal_failure_survives_shutdown_error(session, tmp_path, monkeypatch, fault):
+    debug = configured(session, tmp_path)
+    witness.start(debug, 'SAVE.DAT')
+    debug.vm.qmp.info.update(ready(b'data'), token=debug.vm.qmp.info['token'])
+    sealed = {'checkpoint': 'checkpoint', 'workspace': {'generation': {'artifact': 'generation'}}}
+    monkeypatch.setattr(witness, '_seal_workspace', lambda s: sealed)
+    observations = []
+    release = debug.close
+
+    def boundary(owner):
+        observations.append(True)
+        if len(observations) == 2 and fault == 'query':
+            raise ValueError('file observation failed')
+        return {'cursor': len(observations)}
+
+    def close():
+        release()
+        raise OSError('closing failed')
+
+    monkeypatch.setattr(witness, '_boundary', boundary)
+    monkeypatch.setattr(debug, 'close', close)
+    message = 'file observation failed' if fault == 'query' else 'boundary changed'
+    with pytest.raises(ValueError, match=message) as caught:
+        witness.provenance(debug)
+    assert debug.closed and len(observations) == 2
+    assert caught.value.result == dict(format=witness.FORMAT, checkpoint='checkpoint',
+        generation={'artifact': 'generation'}, receipt_persisted=False, export_published=False,
+        close_error=dict(type='OSError', message='closing failed'))
+
+
+@pytest.mark.parametrize('fault', ['arm', 'disarm', 'status'])
+def test_observer_shutdown_fault_preserves_the_first_error_and_policy_state(session, tmp_path, monkeypatch, fault):
+    from fdisbull.dos_keep_policy import KeepPolicyStore
+    from test_dos_workspace_dispatch import _failed_command
+    debug = configured(session, tmp_path)
+    directory = tmp_path / 'kept'
+    directory.mkdir()
+    command = 'debug-workspace-keep-policy' if fault == 'arm' else 'debug-workspace-provenance-stop'
+    first = RuntimeError('observer transport failed')
+    calls = []
+    invoke, release = debug.vm.qmp.call, debug.close
+
+    def call(name, args=None):
+        calls.append(name)
+        if name == (witness.ARM if fault == 'arm' else witness.DISARM) and fault != 'status':
+            raise first
+        return invoke(name, args)
+
+    def status(owner):
+        raise first
+
+    def close():
+        release()
+        raise OSError('shutdown failed')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(debug.vm.qmp, 'call', call)
+        patch.setattr(debug, 'close', close)
+        if fault != 'arm':
+            policy = debug.workspace_keep_policy('SAVE.DAT', directory)['policy']['artifact']
+        if fault == 'status':
+            patch.setattr(witness, 'status', status)
+        with pytest.raises(RuntimeError, match='observer transport failed') as caught:
+            if fault == 'arm':
+                debug.workspace_keep_policy('SAVE.DAT', directory)
+            else:
+                debug.workspace_provenance_stop()
+    assert caught.value is first and debug.closed
+    assert calls.count(witness.ARM) == 1 and calls.count(witness.DISARM) == int(fault != 'arm')
+    result = _failed_command(tmp_path, command, first)['result']
+    assert result['publication'] == 'do not replay' and result['path'] == 'SAVE.DAT'
+    assert result['close_error'] == {'type': 'OSError', 'message': 'shutdown failed'}
+    assert 'binding' not in result and 'native' not in result and 'observer_token' not in result
+    if fault != 'arm':
+        assert result['policy'] == policy and result['disarm_confirmed'] is (fault == 'status')
+        assert result['stop_record']
+    else:
+        policy = result['policy']
+    check = KeepPolicyStore(debug).status(policy)
+    assert check['enabled'] is (fault == 'arm') and not check['reservations']
+    assert not list(directory.iterdir())
+
+
+@pytest.mark.parametrize('committed', [False, True])
+def test_disable_failure_reports_stop_record_without_replaying_the_policy(session, tmp_path, monkeypatch, committed):
+    from fdisbull.dos_keep_policy import KeepPolicyStore
+    from test_dos_workspace_dispatch import _failed_command
+    debug = configured(session, tmp_path)
+    destination = tmp_path / 'keeps'
+    destination.mkdir()
+    policy = debug.workspace_keep_policy('SAVE.DAT', destination)['policy']['artifact']
+    observed, commands = [], []
+    read, invoke = KeepPolicyStore.status, debug.vm.qmp.call
+
+    def observe(store, key):
+        observed.append(key)
+        if len(observed) == 1 + int(committed):
+            raise RuntimeError('disable status unavailable')
+        return read(store, key)
+
+    def call(command, args=None):
+        commands.append(command)
+        return invoke(command, args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(KeepPolicyStore, 'status', observe)
+        patch.setattr(debug.vm.qmp, 'call', call)
+        with pytest.raises(RuntimeError, match='disable status unavailable') as caught:
+            debug.workspace_provenance_stop()
+    assert debug.closed and witness.DISARM not in commands
+    status = KeepPolicyStore(debug).status(policy)
+    assert status['enabled'] is (not committed) and len(status['events']) == int(committed)
+    effects = _failed_command(tmp_path, 'debug-workspace-provenance-stop', caught.value)['result']
+    assert effects['policy'] == policy and effects['stop_record'] and effects['policy_disabled'] is None
+    assert not effects['disarm_confirmed'] and effects['publication'] == 'do not replay'
+    assert not list(destination.iterdir())

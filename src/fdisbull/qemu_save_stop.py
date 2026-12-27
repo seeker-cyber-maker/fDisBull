@@ -100,6 +100,9 @@ def _close_preserving(session,error):
     except BaseException as closing:
         prior=getattr(error,'result',None)
         error.result=dict(previous=prior,closing_error=str(closing))
+        receipt=getattr(error,'workspace_keep_receipt',None)
+        if isinstance(receipt,dict):
+            receipt['close_error']=dict(type=type(closing).__name__,message=str(closing))
 
 
 def _remaining(session):
@@ -251,8 +254,8 @@ class SaveRunScope:
         if not self.owns or result.get('outcome')!='save_boundary' or result.get('save_boundary_conflict'):
             return result
         from .qemu_dos_provenance import service_policy
-        from .qemu_workspace import _seal_workspace
-        kept=None
+        from .qemu_workspace import _seal_workspace, _keep_failure_receipt
+        kept=sealed=None
         try:
             _remaining(self.session)
             sealed=_seal_workspace(self.session)
@@ -264,7 +267,9 @@ class SaveRunScope:
             _remaining(self.session)
             return result
         except BaseException as error:
-            error.result=dict(execution=deepcopy(result),keep_effects=getattr(error,'result',None),
+            effects=kept if kept is not None else getattr(error,'result',None)
+            error.workspace_keep_receipt=_keep_failure_receipt(sealed,effects)
+            error.result=dict(execution=deepcopy(result),keep_effects=effects,
                               disposition='do not replay automatic keep')
             _close_preserving(self.session,error);raise
 
@@ -279,6 +284,10 @@ class SaveRunScope:
                     self.result['save_stop_cleanup']=dict(native=final,acknowledgement=ref)
                 _remaining(s)
         except BaseException as cleanup:
+            if self.owns and isinstance(self.result,dict) and isinstance(self.result.get('save_keep'),dict):
+                from .qemu_workspace import _keep_failure_receipt
+                saved=self.result['save_keep']
+                cleanup.workspace_keep_receipt=_keep_failure_receipt(saved,saved.get('policy'))
             _close_preserving(s,cleanup)
             effects=dict(execution=deepcopy(self.result),cleanup_error=str(cleanup),
                          control_effects=getattr(cleanup,'result',None),
@@ -298,7 +307,11 @@ class SaveRunScope:
 def no_automatic_keeps(function):
     @wraps(function)
     def invoke(session,*args,**kwargs):
-        if not safe_stop_enabled(session):return function(session,*args,**kwargs)
+        # Loading a full checkpoint can arm a previously unarmed DOS
+        # session inside the script. Keep the suppression scope on the
+        # caller through VM replacement, including nested scripts.
+        if getattr(session, 'backend_id', None) != 'qemu-dos' and not safe_stop_enabled(session):
+            return function(session, *args, **kwargs)
         previous=getattr(session,'_save_keep_suppressed_depth',0)
         session._save_keep_suppressed_depth=previous+1
         try:return function(session,*args,**kwargs)

@@ -139,6 +139,48 @@ def test_script_and_history_disable_automatic_native_stops(session,tmp_path):
         assert not scope.owns and stop.before_execute(debug,'c')['enabled'] is False
 
 
+@pytest.mark.parametrize('armed_at_entry', [False, True])
+def test_script_scope_survives_replacement_and_nested_failure(session, tmp_path, armed_at_entry):
+    debug = configured(session, tmp_path)
+    debug.backend_id = 'qemu-dos'
+    binding = debug._dos_save_witness
+    if not armed_at_entry:
+        debug._dos_save_witness = None
+
+    @stop.no_automatic_keeps
+    def nested(s):
+        with stop.SaveRunScope(s) as scope:
+            assert not scope.owns
+        raise RuntimeError('authored nested script failure')
+
+    @stop.no_automatic_keeps
+    def restore_and_run(s):
+        # Model loading a checkpoint which carries an armed save observer.
+        s._dos_save_witness = deepcopy(binding)
+        with pytest.raises(RuntimeError, match='nested script failure'):
+            nested(s)
+        with stop.SaveRunScope(s) as scope:
+            assert not scope.owns
+            assert not stop.before_execute(s, 'c')['enabled']
+
+    restore_and_run(debug)
+    assert not debug._save_keep_suppressed_depth
+    with stop.SaveRunScope(debug) as manual:
+        assert manual.owns and stop.before_execute(debug, 'c')['enabled']
+
+
+def test_non_dos_script_does_not_need_writable_session_fields():
+    class Session:
+        __slots__ = ()
+        backend_id = 'qemu-machine'
+
+    @stop.no_automatic_keeps
+    def read(session):
+        return session.backend_id
+
+    assert read(Session()) == 'qemu-machine'
+
+
 def test_restored_consumed_attempt_is_acknowledged_without_republication(session,tmp_path):
     debug=configured(session,tmp_path);complete(debug)
     with stop.SaveRunScope(debug) as scope:
@@ -213,3 +255,38 @@ def test_close_persistence_failure_does_not_erase_keep_effects(session,tmp_path,
     assert debug.closed
     assert raised.value.result['previous']['keep_effects']['export']['durable']
     assert raised.value.result['closing_error']=='close persistence failed'
+
+
+@pytest.mark.parametrize('fault', ['journal', 'ack'])
+def test_run_reports_one_safe_save_even_when_a_later_operation_fails(session, tmp_path, monkeypatch, fault):
+    import fdisbull.qemu_workspace as workspace
+    from fdisbull.dos_file_layers import FORMAT
+    from test_dos_workspace_dispatch import _failed_command
+    debug = configured(session, tmp_path)
+    sealed = dict(checkpoint='cp', workspace={'generation': {'artifact': 'g'}})
+    monkeypatch.setattr(workspace, '_seal_workspace', lambda s: sealed)
+    receipt = dict(format=FORMAT, generation='g', durable=True, artifact='copy')
+    kept = dict(policy='id', export=receipt, reservation={'sequence': 1},
+                outcome='kept' if fault == 'ack' else 'needs-reconciliation')
+    calls = []
+
+    def service(owner, checkpoint):
+        calls.append(checkpoint)
+        if fault == 'journal':
+            error = RuntimeError('journal failed')
+            error.result = kept
+            raise error
+        return kept
+
+    monkeypatch.setattr(witness, 'service_policy', service)
+    debug.vm.qmp.lose_ack = fault == 'ack'
+    with pytest.raises((RuntimeError, OSError), match='journal failed|lost ACK reply') as caught:
+        with stop.SaveRunScope(debug) as scope:
+            before = stop.before_execute(debug, 'c')
+            complete(debug)
+            scope.finish(stop.after_execute(debug, execution(), before))
+    assert debug.closed and calls == [sealed]
+    result = _failed_command(tmp_path, 'debug-run', caught.value)['result']
+    assert result == dict(format='fdisbull-qemu-keep-failure-1', checkpoint='cp', generation='g',
+                          publication='do not replay', keep_policy=kept)
+    assert debug.vm.qmp.calls.count(stop.ACK) == int(fault == 'ack')

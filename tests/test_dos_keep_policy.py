@@ -242,3 +242,163 @@ def test_v2_existing_preimage_requires_valid_stored_predecessor(session,tmp_path
     proof_ref=debug._artifact('save-v2.json',PROVENANCE_KIND,json.dumps(doc).encode(),{})
     with pytest.raises(ValueError): store.apply(policy,generation,dict(artifact=proof_ref['artifact'],sha256=proof_ref['sha256']))
     assert store.status(policy)['reservations']==0 and not list(dest.iterdir())
+
+
+def test_directory_handoff_closes_new_fd_when_previous_close_fails(tmp_path, monkeypatch):
+    from fdisbull import dos_keep_policy
+    real_open, real_close = os.open, os.close
+    opened, closed = [], []
+    failure = OSError('previous directory close failed')
+
+    def track_open(*args, **kwargs):
+        fd = real_open(*args, **kwargs)
+        opened.append(fd)
+        return fd
+
+    def close(fd):
+        closed.append(fd)
+        real_close(fd)
+        if len(closed) == 1:
+            raise failure
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'open', track_open)
+        patch.setattr(os, 'close', close)
+        with pytest.raises(OSError) as caught:
+            dos_keep_policy._directory(tmp_path)
+    assert caught.value is failure
+    assert len(opened) == 2 and closed == opened
+
+
+@pytest.mark.parametrize('fault', ['read', 'changed-bytes', 'close-only'])
+def test_kept_readback_preserves_first_failure(session, tmp_path, monkeypatch, fault):
+    debug, store, policy, base, dest = setup(session, tmp_path)
+    gen, ref = proof(debug, base, b'bytes')
+    store.apply(policy, gen, ref)
+    if fault == 'changed-bytes':
+        (dest / '00000001.SAV').write_bytes(b'wrong')
+    real_open, real_read, real_close = os.open, os.read, os.close
+    descriptors, closed = {}, []
+    failure = OSError('read failed')
+
+    def track_open(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        if path == '00000001.SAV':
+            descriptors.update({fd: 'close-file', kwargs['dir_fd']: 'close-directory'})
+        return fd
+
+    def read(fd, length):
+        if descriptors.get(fd) == 'close-file' and fault == 'read':
+            raise failure
+        return real_read(fd, length)
+
+    def close(fd):
+        real_close(fd)
+        if fd in descriptors:
+            closed.append(descriptors[fd])
+            raise OSError(descriptors[fd])
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'open', track_open)
+        patch.setattr(os, 'read', read)
+        patch.setattr(os, 'close', close)
+        with pytest.raises(ValueError if fault == 'changed-bytes' else OSError) as caught:
+            store.apply(policy, gen, ref)
+    assert closed == ['close-file', 'close-directory']
+    if fault == 'read':
+        assert caught.value is failure
+    elif fault == 'changed-bytes':
+        assert 'Kept output bytes differ' in str(caught.value)
+    else:
+        assert str(caught.value) == 'close-file'
+    secondary = closed[1:] if fault == 'close-only' else closed
+    assert caught.value.cleanup_errors == [
+        dict(operation=op, type='OSError', message=op) for op in secondary]
+    assert store.status(policy)['completed'] == 1
+
+
+def test_durable_export_close_failure_stays_pending_after_reopen(session, tmp_path, monkeypatch):
+    from fdisbull.project import Project
+    from test_qemu_dos_history import Harness
+    debug, store, policy, base, dest = setup(session, tmp_path)
+    payload = b'published'
+    gen, ref = proof(debug, base, payload)
+    target = dest / '00000001.SAV'
+    real_link, real_close = os.link, os.close
+    links, faults = [], []
+
+    def link(src, dst, **kwargs):
+        if dst == target.name:
+            links.append(dst)
+        return real_link(src, dst, **kwargs)
+
+    def close(fd):
+        staged = links and os.path.samestat(os.fstat(fd), target.stat())
+        real_close(fd)
+        if staged:
+            faults.append(fd)
+            raise OSError('save descriptor close failed')
+
+    monkeypatch.setattr(os, 'link', link)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'close', close)
+        with pytest.raises(OSError, match='save descriptor close failed') as caught:
+            store.apply(policy, gen, ref)
+    result = caught.value.result
+    assert len(faults) == 1 and result['outcome'] == 'needs-reconciliation'
+    export = result['export']
+    assert export['durable'] is True and export['receipt_persisted'] is True
+    assert export['publication'] == 'uncertain; do not replay'
+    assert export['destination'] == str(target) and export['generation'] == gen
+    assert export['sha256'] == hashlib.sha256(payload).hexdigest()
+    assert export['cleanup_errors'] == [dict(operation='close-file', type='OSError',
+                                             message='save descriptor close failed')]
+    with Project(debug.project.path) as reopened:
+        fresh = KeepPolicyStore(Harness(reopened, run_id='after-close-failure'))
+        _, receipt = fresh._read(export['artifact'], 'workspace-export-receipt')
+        assert receipt['durable'] and receipt['sha256'] == export['sha256']
+        status = fresh.status(policy)
+        assert status['pending'] == status['reservations'] == 1 and status['completed'] == 0
+        assert fresh.apply(policy, gen, ref) == dict(outcome='needs-reconciliation',
+                                                    policy=policy, reservation=result['reservation'])
+        assert fresh.status(policy) == status
+    assert links == [target.name] and list(dest.iterdir()) == [target]
+    assert target.read_bytes() == payload
+
+
+@pytest.mark.parametrize('fault', ['missing-export', 'bad-export', 'duplicate-completion',
+                                   'duplicate-reservation', 'unknown-action', 'stale-sequence'])
+def test_reopened_journal_requires_matching_reservation_completion_and_receipt(session, tmp_path, fault):
+    from fdisbull.dos_keep_policy import EVENT_KIND
+    debug, store, policy, base, dest = setup(session, tmp_path)
+    generation, ref = proof(debug, base, b'committed')
+    kept = store.apply(policy, generation, ref)
+    reserve, complete = store.status(policy)['events']
+    before = (dest / '00000001.SAV').stat()
+    identifier = kept['export']['artifact']
+    with debug.project.transaction(True):
+        if fault == 'missing-export':
+            store.db.execute('DELETE FROM debug_artifacts WHERE id=?', (identifier,))
+        elif fault == 'bad-export':
+            dishonest = dict(kept['export'], generation='other')
+            dishonest.pop('artifact')
+            raw = json.dumps(dishonest, sort_keys=True, separators=(',', ':')).encode()
+            store.db.execute('UPDATE debug_artifacts SET data=?,sha256=? WHERE id=?',
+                             (raw, hashlib.sha256(raw).hexdigest(), identifier))
+        else:
+            event = {'duplicate-completion': complete, 'duplicate-reservation': reserve,
+                     'unknown-action': dict(complete, action='unrecognized'),
+                     'stale-sequence': dict(reserve, sequence=4, filename='00000004.SAV')}[fault]
+            store._put(EVENT_KIND, event)
+    from fdisbull.project import Project
+    from test_qemu_dos_history import Harness
+    with Project(debug.project.path) as reopened:
+        fresh = KeepPolicyStore(Harness(reopened, run_id='check-damaged-journal'))
+        with pytest.raises(ValueError, match='keep (journal|artifact|export)'):
+            fresh.status(policy)
+        with pytest.raises(ValueError, match='keep (journal|artifact|export)'):
+            fresh.apply(policy, generation, ref)
+    target, = dest.iterdir()
+    assert target.name == '00000001.SAV' and target.read_bytes() == b'committed'
+    after = target.stat()
+    assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)

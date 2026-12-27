@@ -214,22 +214,109 @@ def test_script_run_suppresses_automatic_keeps(tmp_path):
     assert binary.read_bytes()==source
 
 
-def test_comparative_trial_does_not_publish_automatic_keeps(tmp_path):
+def test_unarmed_script_loading_armed_checkpoint_suppresses_keep_until_public_run(tmp_path):
     runtime=_runtime();directory,binary,source,marker=_setup(tmp_path,runtime)
-    keeps=tmp_path/'keeps';keeps.mkdir()
-    with Project.create(tmp_path/'project.fdb',binary,image='com') as project:
+    keeps=tmp_path/'keeps';keeps.mkdir();database=tmp_path/'project.fdb'
+    with Project.create(database,binary,image='com') as project:
         with _launch(project,runtime,directory) as debug:
-            base=_runtime_base(debug);debug.workspace_keep_policy('SAVE.DAT',keeps,mode='save',safe_stop=True)
-            debug.breakpoint(base+marker['done'])
-            route={'format':'fdisbull-script-1','backend':'qemu-dos',
-                   'steps':[{'op':'run','expect':'breakpoint','timeout_ms':30000}]}
-            saved=debug.save_experiment('trial.json',script=route)
-            compared=debug.compare_experiment(saved['artifact'],layers=[],timeout_ms=60000)
-            assert compared['ok'] and compared['baseline_restored']
-            assert not list(keeps.iterdir())
-            assert _policy_receipt(debug.run(timeout_ms=30000))['outcome']=='kept'
-            assert [p.read_bytes() for p in keeps.iterdir()]==[b'AXZ']
-    assert binary.read_bytes()==source
+            base=_runtime_base(debug)
+            policy=debug.workspace_keep_policy('SAVE.DAT',keeps,mode='save',safe_stop=True)['policy']['artifact']
+            point=debug.breakpoint(base+marker['done'])['breakpoint_id']
+            armed=debug.save_state()['artifact']
+            initial=debug.workspace_provenance_status()['policy']
+            assert initial['policy']==policy and initial['enabled'] and initial['events']==[]
+    assert not list(keeps.iterdir())
+
+    with Project(database) as project:
+        with _launch(project,runtime,directory) as debug:
+            entry=debug.workspace_provenance_status()
+            assert entry['binding'] is None and not entry['native']['active']
+            script={'format':'fdisbull-script-1','backend':'qemu-dos','steps':[
+                {'op':'load-state','artifact':armed,'timeout_ms':60000},
+                {'op':'run','expect':'breakpoint','timeout_ms':30000}]}
+            report=debug.script(script,timeout_ms=90000)
+            assert report['ok'] and report['completed_steps']==2,report['error']
+            loaded,ran=[step['result'] for step in report['steps']]
+            assert loaded['artifact']==armed and loaded['guest_create_observer_restored']
+            restored_point=loaded['controls']['breakpoints'][point]
+            assert ran['outcome']=='breakpoint' and restored_point in ran['session']['stop_reason']['breakpoint_ids']
+            assert not ran.get('save_keep') and not ran.get('save_stop')
+            assert _number(debug.registers()['linear_pc'])==base+marker['done']
+            assert _word(debug,base+marker['status'])==0xbeef
+            observed=debug.workspace_provenance_status()
+            assert observed['native']['valid'] and observed['native']['phase']=='ready'
+            assert observed['policy']==initial and not list(keeps.iterdir())
+            stop=observed['safe_stop']
+            assert stop['state']=='idle' and stop['acknowledged'] and not stop['enabled'] and not stop['pending']
+            debug.delete_breakpoint(restored_point)
+
+            # The same session must release script suppression before an explicit public run.
+            reloaded=debug.load_state(armed,timeout_ms=60000)
+            debug.delete_breakpoint(reloaded['controls']['breakpoints'][point])
+            assert debug.workspace_provenance_status()['policy']==initial and not list(keeps.iterdir())
+            result=debug.run(timeout_ms=30000)
+            kept=_policy_receipt(result)
+            assert kept['outcome']=='kept' and kept['policy']==policy and kept['export']['durable']
+            assert _number(debug.registers()['linear_pc'])==base+marker['first']-6
+            final=debug.workspace_provenance_status()
+            journal=final['policy']
+            assert journal['reservations']==journal['completed']==1 and journal['pending']==0
+            reserve,complete=journal['events']
+            assert reserve==kept['reservation'] and reserve['sequence']==1
+            assert complete['action']=='complete' and complete['sequence']==1 and complete['export']==kept['export']
+            stop=final['safe_stop']
+            assert stop['acknowledged'] and not stop['enabled'] and not stop['pending']
+        assert debug.closed
+    assert {p.name:p.read_bytes() for p in keeps.iterdir()}=={'00000001.SAV':b'AXZ'}
+    assert binary.read_bytes()==source and (directory/'ORIG.DAT').read_bytes()==b'original'
+    assert not (directory/'SAVE.DAT').exists()
+
+
+def test_comparative_trial_does_not_publish_automatic_keeps(tmp_path, record_property):
+    runtime = _runtime()
+    directory, binary, source, marker = _setup(tmp_path, runtime)
+    keeps = tmp_path / 'keeps'
+    keeps.mkdir()
+    with Project.create(tmp_path / 'project.fdb', binary, image='com') as project:
+        with _launch(project, runtime, directory) as debug:
+            base = _runtime_base(debug)
+            debug.workspace_keep_policy('SAVE.DAT', keeps, mode='save', safe_stop=True)
+            initial = debug.workspace_provenance_status()['policy']
+            assert initial['enabled'] and initial['events'] == []
+            assert initial['reservations'] == initial['completed'] == initial['pending'] == 0
+            debug.breakpoint(base + marker['done'])
+            route = {'format': 'fdisbull-script-1', 'backend': 'qemu-dos',
+                     'steps': [{'op': 'run', 'expect': 'breakpoint', 'timeout_ms': 30000}]}
+            address = project.regions(1)[0].start + marker['status']
+            saved = debug.save_experiment('trial.json', script=route,
+                                          observations=[dict(address=hex(address), length=2)])
+            compared = debug.compare_experiment(saved['artifact'], layers=[], timeout_ms=60000)
+            assert compared['ok'] and compared['baseline_restored'] and compared['comparison']['complete']
+            assert compared['comparison']['observed_difference'] is False
+            for arm in ('baseline', 'layer'):
+                trial = compared[arm]
+                assert trial['complete'] and _number(trial['registers']['linear_pc']) == base + marker['done']
+                step, = trial['provenance']['raw_script_steps']
+                result = step['result']
+                assert result['outcome'] == 'breakpoint' and result['session']['stop_reason']['breakpoint_ids']
+                assert not result.get('save_stop') and not result.get('save_keep')
+                assert trial['memory'][0]['hex'] == 'efbe'
+                record_property(arm + '_status', trial['memory'][0]['hex'])
+            restored = debug.workspace_provenance_status()
+            assert restored['policy'] == initial and not list(keeps.iterdir())
+            assert restored['native']['event-count'] == 0 and _word(debug, base + marker['status']) == 0
+            kept = _policy_receipt(debug.run(timeout_ms=30000))
+            assert kept['outcome'] == 'kept' and kept['export']['durable']
+            journal = debug.workspace_provenance_status()['policy']
+            assert journal['completed'] == journal['reservations'] == 1 and journal['pending'] == 0
+            reserved, completed = journal['events']
+            assert reserved == kept['reservation'] and completed['export'] == kept['export']
+            assert {p.name: p.read_bytes() for p in keeps.iterdir()} == {'00000001.SAV': b'AXZ'}
+            record_property('explicit_kept_sha256', kept['export']['sha256'])
+            owner = debug.vm.process
+        assert owner.poll() == 0
+    assert binary.read_bytes() == source and (directory / 'ORIG.DAT').read_bytes() == b'original'
+    assert not (directory / 'SAVE.DAT').exists()
 
 
 def test_invalid_save_does_not_trigger_automatic_keep(tmp_path):

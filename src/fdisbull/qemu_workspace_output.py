@@ -171,6 +171,14 @@ def _select_output(store, generation, path):
     return entry
 
 
+def _close_after_failure(session, error):
+    """A second shutdown error must not replace the original capture receipt."""
+    try:
+        session.close()
+    except BaseException as cleanup:
+        error.result['close_error'] = dict(type=type(cleanup).__name__, message=str(cleanup))
+
+
 def save_output(session, path, new_destination, *, closed_and_flushed=False):
     if closed_and_flushed is not True:
         raise ValueError('Output capture requires explicit closed_and_flushed=True caller attestation')
@@ -198,12 +206,12 @@ def save_output(session, path, new_destination, *, closed_and_flushed=False):
         after = _boundary(session)
     except BaseException as error:
         error.result = capture_effects
-        session.close()
+        _close_after_failure(session, error)
         raise
     if after != before:
-        session.close()
         error = ValueError('Output file state or CPU/process identity changed during checkpoint capture')
         error.result = capture_effects
+        _close_after_failure(session, error)
         raise error
     generation = sealed['workspace']['generation']['artifact']
     try:
@@ -242,5 +250,5 @@ def save_output(session, path, new_destination, *, closed_and_flushed=False):
             result['export'] = deepcopy(partial_export)
         error.result = dict(**result, receipt_persisted=False, publication='do not replay')
         if 'export' in result:
-            session.close()
+            _close_after_failure(session, error)
         raise

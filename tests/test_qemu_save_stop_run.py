@@ -94,3 +94,41 @@ def test_step_over_collision_preserved_even_if_step_outcome():
     assert result['outcome']=='step' and result['save_boundary_conflict']
     assert s._qemu_hook_pending==hook['hook']
     assert s.calls[-1]==('execute','s')
+
+
+@pytest.mark.parametrize('lost', [False, True])
+def test_overdue_save_keeps_the_copy_when_machine_shutdown_also_fails(tmp_path, monkeypatch, lost):
+    from fdisbull import qemu_machine, qemu_workspace
+    from fdisbull.dos_file_layers import FORMAT
+    from test_dos_workspace_dispatch import _failed_command
+    controller(monkeypatch)
+    owner = RunHarness()
+    clock = SimpleNamespace(monotonic=lambda: 1.0)
+    monkeypatch.setattr(qemu_machine, 'time', clock)
+    monkeypatch.setattr('fdisbull.operation_budget.request_deadline', lambda *a: 2.0)
+    saved = dict(checkpoint='sealed', workspace=dict(format=qemu_workspace.FORMAT, generation={'artifact': 'g'}),
+                 policy=dict(outcome='kept', policy='p', export=dict(format=FORMAT, artifact='receipt', durable=True)))
+
+    def finish(scope, result):
+        clock.monotonic = lambda: 3.0
+        return dict(result, save_keep=saved)
+
+    attempts = []
+
+    def close():
+        attempts.append(True)
+        if lost:
+            owner.vm.qmp.socket = None
+        owner.vm.closed = True
+        raise OSError('late close failure')
+
+    monkeypatch.setattr(sys.modules['fdisbull.qemu_save_stop'].SaveRunScope, 'finish', finish)
+    monkeypatch.setattr(owner.vm, 'close', close)
+    with pytest.raises(TimeoutError, match='exceeded its host deadline') as caught:
+        owner.run()
+    assert attempts == [True] and owner.vm.closed and owner.vm.operation_deadline is None
+    assert caught.value.result['save_keep'] == saved
+    effects = _failed_command(tmp_path, 'debug-run', caught.value)['result']
+    assert effects['close_error'] == dict(type='OSError', message='late close failure')
+    assert effects['checkpoint'] == 'sealed' and effects['keep_policy'] == saved['policy']
+    assert effects['publication'] == 'do not replay'

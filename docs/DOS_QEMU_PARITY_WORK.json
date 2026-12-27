@@ -544,6 +544,15 @@
         "FDISBULL_QEMU_SAVE_STOP"
       ]
     },
+    "workspace-reference": {
+      "extends": [
+        "dosbox-nasm"
+      ],
+      "inputs": [
+        "FDISBULL_FREEDOS_RUNTIME"
+      ],
+      "require": {}
+    },
     "native-checkpoint-producers": {
       "extends": [
         "native-dos"
@@ -1981,10 +1990,52 @@
         "tests/test_qemu_save_stop_run.py",
         "tests/test_dos_keep_policy.py",
         "tests/test_dos_save_operations.py",
-        "tests/test_qemu_save_stop.py"
+        "tests/test_qemu_save_stop.py",
+        "tests/test_dos_file_layers.py",
+        "tests/test_dos_workspace_budget.py",
+        "tests/test_dos_workspace_dispatch.py",
+        "tests/test_dos_workspace_fat.py",
+        "tests/test_dos_workspace_guest.py",
+        "tests/test_dos_workspace_launch.py"
       ],
-      "execution": "not_run_by_this_reconciliation",
-      "scope": "Run the listed existing checks; a pass covers only their asserted cases."
+      "scope": "Check immutable generations, FAT bounds, source and preimage checks, guest handle validation, stored proofs, journals, disk-full exports, deadline failures and command dispatch."
+    },
+    "workspace-helper-host": {
+      "environment_profile": "helper-assembly",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_dos_workspace_helper.py"
+      ],
+      "scope": "Rebuild the authored helper. Check command tails, drive paths, inherited directories, bounds and the versioned child report."
+    },
+    "workspace-json-native": {
+      "environment_profile": "native-workspace",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_qemu_workspace_save_json_native.py"
+      ],
+      "scope": "Use real command servers for all fourteen workspace routes. Check paging, original protections, inactive edits, attested output, explicit proof, late admission refusal, policy changes and durable copy counts."
+    },
+    "workspace-io-reference": {
+      "environment_profile": "workspace-reference",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--require-native",
+        "tests/test_qemu_workspace_searches_reference.py",
+        "tests/test_qemu_workspace_save_reference.py",
+        "tests/test_qemu_workspace_freecom_native.py::test_freecom_config_copy_and_reopen[dosbox]"
+      ],
+      "scope": "Use the stable and layers DOSBox-X references separately. Match guest file searches, current directory, open handle, save operations, replacement and a FreeCOM copy and reopen on fresh writable C: copies. No observer or restore equivalence is implied."
     },
     "workspace-timeline-native": {
       "environment_profile": "native-workspace",
@@ -2006,9 +2057,12 @@
         "-q",
         "tests/test_qemu_workspace_history_native.py",
         "tests/test_qemu_workspace_trial_native.py",
-        "tests/test_qemu_workspace_handles_native.py"
+        "tests/test_qemu_workspace_handles_native.py",
+        "tests/test_qemu_workspace_searches_native.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_qemu_dos_workspace_preservation_native.py"
       ],
-      "scope": "Drive two authored program formats through a dirty handle and pending directory search. Reopen from a sealed child in a fresh interpreter, restore the two siblings, take a third branch and reject an unrelated workspace. The original directory is unavailable. A separate two-arm control verifies file cursor, sealed contents, unrelated workspace refusal and final baseline recovery from an experiment. Compare a changed source layer with an independent file and a duplicate handle. Restore both positions after a candidate assertion fails, then verify stopped cursors from a fresh command server."
+      "scope": "Drive two authored program formats through a dirty handle and pending directory search. Reopen from a sealed child in a fresh interpreter, restore the two siblings, take a third branch and reject an unrelated workspace. The original directory is unavailable. A separate two-arm control verifies file cursor, sealed contents, unrelated workspace refusal and final baseline recovery from an experiment. Compare a changed source layer with an independent file and a duplicate handle. Restore both positions after a candidate assertion fails, then verify stopped cursors from a fresh command server. Alternate two directory searches around cold restore and verify a script and rewind preserve one host journal. Preserve the existing CPU, frame and trial scenarios on the composite disk."
     },
     "workspace-handles-reference": {
       "environment_profile": "dosbox-nasm",
@@ -2035,10 +2089,10 @@
         "tests/test_qemu_workspace_output_native.py",
         "tests/test_qemu_dos_provenance_native.py",
         "tests/test_qemu_dos_save_operations_native.py",
-        "tests/test_qemu_dos_save_stop_native.py"
+        "tests/test_qemu_dos_save_stop_native.py",
+        "tests/test_qemu_workspace_freecom_native.py::test_freecom_config_copy_and_reopen[qemu-dos]"
       ],
-      "execution": "not_run_by_this_reconciliation",
-      "scope": "Run the listed existing checks; a pass covers only their asserted cases."
+      "scope": "Use checkpointed FreeDOS and its private disk. Check file operations, output refusals, host refresh, N22 through N24, real full-disk failures, reopened journals and a FreeCOM copy reopened by another process without the input directory."
     },
     "workflow-legacy": {
       "environment_profile": "frame-dosbox",
@@ -3914,7 +3968,12 @@
         "src/fdisbull/qemu_dos_history.py",
         "src/fdisbull/qemu_experiments.py",
         "src/fdisbull/qemu_workspace_output.py",
-        "src/fdisbull/dos_workspace_guest.py"
+        "src/fdisbull/dos_workspace_guest.py",
+        "src/fdisbull/dos_file_layers.py",
+        "src/fdisbull/dos_keep_policy.py",
+        "src/fdisbull/cli.py",
+        "src/fdisbull/debug_script.py",
+        "src/fdisbull/dos_workspace_fat.py"
       ],
       "depends_on": [
         "checkpoint-contract",
@@ -3925,11 +3984,14 @@
         "workspace-native",
         "workspace-history-native",
         "workspace-handles-reference",
-        "workspace-timeline-native"
+        "workspace-timeline-native",
+        "workspace-helper-host",
+        "workspace-json-native",
+        "workspace-io-reference"
       ],
       "remaining_work": [
         "Qualify the declared runtime/filesystem/version matrix beyond the bounded FreeDOS workspace fixtures and real game save/load paths.",
-        "The COM and MZ cases cover duplicate and independent handles, a write across a sector boundary and full checkpoint recovery. Extend to more filesystems, sharing modes and cache states. Ordinary handle positions cannot establish a guest save or authorize an export."
+        "The checkpointed cases cover duplicate and independent handles, interleaved directory searches, partial writes and a real FreeCOM copy. Extend to more filesystems, sharing and locking, runtime versions and cache states. Keep live directory mode separate. An observed offset cannot establish guest authorship or authorize export."
       ],
       "minimum_acceptance": [
         "Open handle offsets, dirty buffers, findnext cursor, subdirectories and staged generations survive cold restore without the original host tree.",

@@ -955,6 +955,8 @@ def machine_run_operation(function):
         previous_vm=getattr(vm,'operation_deadline',None)
         previous_channels=[]
         installed=False
+        close_on_timeout=False
+        completed_save=None
         try:
             if time.monotonic() >= bound:
                 raise TimeoutError('Native run host deadline expired during admission')
@@ -987,6 +989,8 @@ def machine_run_operation(function):
                     with SaveRunScope(self) as scope:
                         result=function(self,timeout_ms=timeout_ms,stop_on_hook=stop_on_hook)
                         result=scope.finish(result)
+                        if isinstance(result,dict) and isinstance(result.get('save_keep'),dict):
+                            completed_save=result['save_keep']
                 except BaseException as error:
                     if result is not None and getattr(error,'result',None) is None:
                         error.result=result
@@ -995,15 +999,27 @@ def machine_run_operation(function):
                 result=function(self,timeout_ms=timeout_ms,stop_on_hook=stop_on_hook)
             _machine_async_guard(self)
             if time.monotonic()>=bound:
-                vm.close()
+                close_on_timeout=True
                 error=TimeoutError('Scheduled or hooked native run exceeded its host deadline')
                 error.result=result
                 raise error
             return result
-        except BaseException:
+        except BaseException as error:
+            # A completed keep may precede a failed owner check, deadline
+            # or shutdown. Report it without retrying a partially closed VM.
+            if completed_save is not None and getattr(error,'workspace_keep_receipt',None) is None:
+                from .qemu_workspace import _keep_failure_receipt
+                error.workspace_keep_receipt=_keep_failure_receipt(completed_save,completed_save.get('policy'))
             channels=(getattr(vm,'qmp',None),getattr(vm,'gdb',None))
-            if not getattr(vm,'_fdisbull_control_quarantine',None) and any(channel is not None and hasattr(channel,'socket') and channel.socket is None
-                   for channel in channels):vm.close()
+            if close_on_timeout or (not getattr(vm,'_fdisbull_control_quarantine',None)
+                    and any(channel is not None and hasattr(channel,'socket') and channel.socket is None
+                            for channel in channels)):
+                try:
+                    vm.close()
+                except BaseException as cleanup:
+                    error.machine_cleanup_error=type(cleanup).__name__
+                    if completed_save is not None:
+                        error.workspace_close_error=dict(type=type(cleanup).__name__,message=str(cleanup))
             raise
         finally:
             if installed:

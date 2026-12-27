@@ -374,8 +374,16 @@ A dirty buffer count cannot identify a save or establish a flush.
 
 The optional checkpointed FreeDOS `C:` and private FAT workspace `D:` path,
 its runtime selector, sealed generations and staged edits are described in
-[Native DOS workspace and file layers](DOS_FILE_LAYERS.md). Bounded native COM/MZ, open-handle, dirty-write, search-cursor and cold-restore
-witnesses passed locally; DOSBox remains the default. The broader
+[Native DOS workspace and file layers](DOS_FILE_LAYERS.md). Local COM and MZ
+checks cover open handles, buffered writes and two independent searches.
+A fresh process resumes both searches in the same order after the host
+directory moves. DOSBox-X and QEMU also run identical binaries that read
+the current drive letter, update a save and replace it by renaming a
+temporary file. The FreeCOM comparison copies a configuration twice,
+with QEMU reopening the first copy after a cold restore. These comparisons
+check the guest's bytes, status and exit. They leave filesystem ordering,
+live sharing, general shell compatibility and game saves open.
+DOSBox remains the default. The broader
 [bundled environment and filesystem plan](DOS_QEMU_HANDOFF.md#planned-bundled-freedos-and-layered-directory-workspace-2026-11-11)
 remains partly open, including live mode, which currently refuses launch.
 
@@ -424,8 +432,10 @@ The optional N24 `safe_stop=True` keep policy selects the exact post-flush
 return during an outer public `run()`, then validates/seals/keeps once without
 continuing the guest. Competing debugger controls retain their actual stop;
 scripts/trials/internal history, undo and frame/timing execution do not publish
-automatic keeps. A separate acknowledged native stop receipt survives same-binary
-restore without replay. See [automatic safe stops and keeps](DOS_FILE_LAYERS.md#automatic-safe-stops-and-keeps).
+automatic keeps. This suppression spans an entire script, including one
+that acquires an armed policy by loading a checkpoint. Rewinding across
+a save retains the host journal and its existing copy. A separate
+acknowledged native stop receipt survives same-binary restore without replay. See [automatic safe stops and keeps](DOS_FILE_LAYERS.md#automatic-safe-stops-and-keeps).
 
 File-aware restore must synchronize VM state, directory membership, file
 contents and open handles, with a verified consistent base capture despite

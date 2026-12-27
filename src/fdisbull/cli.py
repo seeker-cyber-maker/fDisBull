@@ -398,12 +398,12 @@ METHODS = {
     "debug-delta-record": "Log CPU/RAM. QEMU counts stops only. run,[count,timeout_ms]",
     "debug-delta-rewind": "Undo CPU/RAM with experimental policy. QEMU freezes until recovery. run,[count,policy,timeout_ms]",
     "debug-delta-recover": "Load the recovery Anchor Stone and clear the partial-state guard; run",
-    "debug-workspace-status": "Inspect sealed DOS workspace and stopped cursors (run, include_guest_files)",
-    "debug-workspace-files": "Inspect sealed base/effective/diff file generations; run,[generation,view]",
-    "debug-workspace-read": "Read a file from a retained DOS workspace generation; run,path,[generation]",
+    "debug-workspace-status": "Inspect sealed DOS workspace and stopped cursors. run,[include_guest_files,timeout_ms]",
+    "debug-workspace-files": "Inspect sealed base/effective/diff file generations. run,[generation,view,timeout_ms]",
+    "debug-workspace-read": "Read a file from a retained DOS workspace generation. run,path,[generation,timeout_ms]",
     "debug-workspace-seal": "Save a complete native VM/C:/D: checkpoint and seal its committed FAT generation; run,[name,timeout_ms]",
-    "debug-workspace-export": "Export a coherently admitted sealed file to a new exclusive destination; run,path,new_destination,[generation]",
-    "debug-workspace-keep": "Keep a witnessed new sealed output without replacing original files; run,path,new_destination,[generation]",
+    "debug-workspace-export": "Export a sealed file to a new exclusive destination. run,path,new_destination,[generation,timeout_ms]",
+    "debug-workspace-keep": "Keep a staged creation or proven guest save at a new destination. run,path,new_destination,[generation,provenance,timeout_ms]",
     "debug-workspace-edit": "Stage an immutable generation without changing the VM. run,generation,operation,[path,data_hex,offset,size,destination,expected_sha256,timeout_ms]",
     "debug-workspace-save-output": "Export caller-attested closed output on stopped FreeDOS. run,path,new_destination,closed_and_flushed,[timeout_ms]",
     "debug-workspace-provenance-start": "Arm native evidence for one root D: save; run,path,[mode,temporary_path,predecessor,timeout_ms]",
@@ -1766,6 +1766,80 @@ def public_addresses(value, field=None):
     return value
 
 
+def _workspace_failure(request, error, observed):
+    """Return only recognized file effects, never a raw execution or observer binding."""
+    result = _workspace_effects(request, error, observed)
+    cleanup = getattr(error, 'workspace_close_error', None)
+    if isinstance(result, dict) and isinstance(cleanup, dict) and 'close_error' not in result:
+        return dict(result, close_error=cleanup)
+    return result
+
+
+def _workspace_effects(request, error, observed):
+    method = request.get("method") if isinstance(request, dict) else None
+    if method in ("debug-run", "debug-workspace-seal"):
+        receipt = getattr(error, "workspace_keep_receipt", None)
+        if (isinstance(receipt, dict) and receipt.get("format") == "fdisbull-qemu-keep-failure-1"
+                and receipt.get("publication") == "do not replay"):
+            return receipt
+    if method in ("debug-workspace-provenance-start", "debug-workspace-keep-policy",
+                  "debug-workspace-provenance-stop"):
+        receipt = getattr(error, "workspace_witness_receipt", None)
+        if (isinstance(receipt, dict) and receipt.get("format") == "fdisbull-qemu-witness-failure-1"
+                and receipt.get("operation") == method.removeprefix("debug-workspace-")
+                and receipt.get("publication") == "do not replay"):
+            return receipt
+    if not isinstance(observed, dict):
+        return None
+    kind = observed.get("format")
+    # The outer deadline can expire just after the operation returns. In that
+    # case the exception carries a completed result, including its receipt.
+    if isinstance(error, TimeoutError) and "publication" not in observed:
+        if (method == "debug-workspace-provenance-capture"
+                and kind in ("fdisbull-dos-guest-create-1", "fdisbull-dos-save-operations-1")
+                and observed.get("kind") == "workspace-guest-create-provenance"
+                and observed.get("guest_create_provenance") is True
+                and all(isinstance(observed.get(k), str) and observed[k]
+                        for k in ("artifact", "generation", "sha256"))):
+            reference = {k: observed[k] for k in ("kind", "artifact", "generation", "sha256", "format")}
+            return dict(reference, guest_create_provenance=True, receipt_persisted=True,
+                        export_published=False, publication="do not replay")
+        if (method in ("debug-workspace-keep-policy", "debug-workspace-provenance-start",
+                       "debug-workspace-provenance-stop")
+                and kind == "fdisbull-dos-save-witness-checkpoint-1"
+                and isinstance(observed.get("binding"), dict) and isinstance(observed.get("native"), dict)
+                and isinstance(observed["binding"].get("path"), str)
+                and type(observed["native"].get("active")) is bool):
+            return dict(format="fdisbull-qemu-witness-failure-1", path=observed["binding"]["path"],
+                        operation=method.removeprefix("debug-workspace-"), publication="do not replay",
+                        policy=observed["binding"].get("policy_id"), active_at_return=observed["native"]["active"])
+        if (method in ("debug-workspace-export", "debug-workspace-keep")
+                and kind == "fdisbull-dos-workspace-generation-1"
+                and observed.get("durable") is True and isinstance(observed.get("artifact"), str)):
+            return dict(observed, receipt_persisted=True, publication="do not replay")
+        if (method == "debug-workspace-save-output" and kind == "fdisbull-qemu-workspace-output-1"
+                and isinstance(observed.get("artifact"), str) and "export" in observed):
+            return dict(observed, receipt_persisted=True, publication="do not replay")
+        if method in ("debug-run", "debug-workspace-seal"):
+            saved = observed.get("save_keep") if method == "debug-run" else observed
+            if (isinstance(saved, dict) and isinstance(saved.get("workspace"), dict)
+                    and saved["workspace"].get("format") == "fdisbull-qemu-workspace-1"):
+                from .qemu_workspace import _keep_failure_receipt
+                return _keep_failure_receipt(saved, saved.get("policy" if method == "debug-run" else "keep_policy"))
+    if (method in ("debug-workspace-export", "debug-workspace-keep")
+            and kind == "fdisbull-dos-workspace-generation-1"
+            and observed.get("publication") == "uncertain; do not replay"):
+        return observed
+    if (method == "debug-workspace-save-output" and kind == "fdisbull-qemu-workspace-output-1"
+            and observed.get("receipt_persisted") is False and "checkpoint" in observed):
+        return observed
+    if (method == "debug-workspace-provenance-capture" and kind == "fdisbull-dos-guest-create-1"
+            and observed.get("export_published") is False and observed.get("receipt_persisted") is False
+            and "checkpoint" in observed):
+        return observed
+    return None
+
+
 def respond(request, default_project=None, debugger=None):
     request_id = None
     policy = None
@@ -1905,6 +1979,7 @@ def respond(request, default_project=None, debugger=None):
         # the bounded prefix on this route even for a callback RuntimeError;
         # unrelated exceptions keep the previous propagation behavior.
         observed = getattr(e, "result", None)
+        workspace_failure = _workspace_failure(request, e, observed)
         step_sequence_error = False
         if isinstance(request, dict) and request.get("method") == "debug-step" and isinstance(observed, dict):
             from .qemu_steps import FORMAT as STEP_SEQUENCE_FORMAT
@@ -1981,7 +2056,7 @@ def respond(request, default_project=None, debugger=None):
                                and isinstance(script_result, dict)
                                and script_result.get("format") == "fdisbull-script-result-1")
         if not isinstance(e, (ValueError, TypeError, KeyError, OSError, sqlite3.Error,
-                              OverflowError, AttributeError, RecursionError)) and not (step_sequence_error or movement_error or scene_wait_error or scene_act_error or scene_click_error or spatial_error or checkpoint_script_error or action_script_error or video_frame_error or video_frame_state_error or native_stopped_control_error or coordinate_click_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error):
+                              OverflowError, AttributeError, RecursionError)) and workspace_failure is None and not (step_sequence_error or movement_error or scene_wait_error or scene_act_error or scene_click_error or spatial_error or checkpoint_script_error or action_script_error or video_frame_error or video_frame_state_error or native_stopped_control_error or coordinate_click_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error):
             raise
         value = {
             "id": request_id,
@@ -2001,6 +2076,8 @@ def respond(request, default_project=None, debugger=None):
             value["error"]["result"] = e.result
         if step_sequence_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error:
             value["error"]["result"] = observed
+        if workspace_failure is not None:
+            value["error"]["result"] = workspace_failure
         if coordinate_click_error:
             value["error"]["coordinate_click"] = coordinate_click
             if observed is not None:

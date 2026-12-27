@@ -355,7 +355,29 @@ filesystem hard-link support; there is no in-place publication fallback.
 Exact-name races cannot overwrite another file; case/alias checks retain a
 filesystem-dependent concurrent-writer window. A failure after publication
 retains the file and precise available effects on the exception. Do not replay
-an uncertain export. This caller-attested route does not itself grant guest-create proof or enable keep policies; the separate opt-in native route below supplies bounded evidence.
+an uncertain export. This caller-attested route grants no guest-create proof
+or keep policy. Those require the explicit native witness described below.
+
+### Recover a failed export
+
+Check the original exception's `result` in Python or `error.result` on the
+JSON command. Error details distinguish the checkpoint, the physical copy
+and the journal. A failed operation can leave one or more of these intact.
+
+| Observed field | Meaning |
+| --- | --- |
+| `stage`, `io_errno` | The operation in progress and the OS error number when available. A disk can fill before or after creation of the final name. |
+| `destination_verified` | The final name referred to the verified staging file when checked. A directory sync can still fail. |
+| `durable` | Both file and parent directory sync succeeded. A false value leaves durability unconfirmed. |
+| `receipt_persisted` | Whether the corresponding receipt was recorded. A nested export may have its own durable receipt even if the outer output receipt failed. |
+| `cleanup_errors`, `close_error` | Subsequent descriptor or session cleanup failed. The primary failure and known effects remain available. |
+
+Compare the recorded destination, size and SHA-256 with the physical file
+and inspect the referenced project artifacts. Treat `do not replay` as a
+request for reconciliation. A late deadline may carry a complete receipt.
+An automatic keep failure reports the checkpoint, generation and any known
+journal reservation or export without returning the underlying native
+observer state. Loading an older guest state cannot repair a host journal.
 
 Admission rejects symlinks and special entries rather than silently following
 them. Current host capture is bounded to 512 entries, 24 MiB total file bytes,
@@ -469,6 +491,10 @@ Different policies are independent. Up to 128 content versions and 1,024 journal
 events per policy are supported. A failed or uncertain reservation returns
 `needs-reconciliation` and is never replayed automatically. Available checkpoint,
 reservation and physical-export effects remain on the failure receipt.
+Opening the journal verifies each reservation and completion in order
+against its original export receipt. A missing receipt, repeated completion
+or mismatched generation prevents another keep. A pending reservation stays
+pending. Rechecking a completed save also verifies the physical bytes.
 Disabling a policy survives guest rewind. This journal is outside the VM
 checkpoint, not outside the project database: restoring an older whole FDB is
 not covered by its deduplication guarantee. Native checkpoint migration across
@@ -526,7 +552,13 @@ handle are supported. A successful closed-file rename (`AH=56h`) can move it
 between those two paths. Temporary replacement may retain an eligible old final
 file while writing the temporary file, then observe deletion of that old final
 (`AH=41h`) and rename the closed temporary file into place. The host also checks
-that the temporary name has disappeared from the sealed generation. Unknown
+that the temporary name has disappeared from the sealed generation. The
+same check runs when reopening a stored proof for a keep or a successor.
+A proof chain can contain 32 records including the current record. Before
+creating a policy or arming a new witness, the reader reserves room for that
+record. A chain of 32 can still be read and checked. An older checkpoint
+whose armed observer already has 32 predecessors cannot resume that
+observer. Select a shorter predecessor chain for a new save. Unknown
 paths, rename collisions, duplicate handles, unmodeled reads and unsuccessful or
 short operations invalidate evidence. A policy remains bound to its explicitly
 named final path; it does not silently follow a rename away.

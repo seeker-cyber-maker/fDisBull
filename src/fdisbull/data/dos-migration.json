@@ -471,7 +471,18 @@
         "tests/test_qemu_dos_block_regions_native.py",
         "tests/test_qemu_workspace_output.py",
         "tests/test_qemu_workspace_handles_native.py",
-        "tests/test_qemu_workspace_handles_reference.py"
+        "tests/test_qemu_workspace_handles_reference.py",
+        "tests/test_dos_file_layers.py",
+        "tests/test_dos_workspace_budget.py",
+        "tests/test_dos_workspace_dispatch.py",
+        "tests/test_dos_workspace_fat.py",
+        "tests/test_dos_workspace_guest.py",
+        "tests/test_dos_workspace_launch.py",
+        "tests/test_dos_workspace_helper.py",
+        "tests/test_qemu_workspace_searches_reference.py",
+        "tests/test_qemu_workspace_save_reference.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_qemu_workspace_save_json_native.py"
       ],
       "scope_limits": [
         "Optional native QEMU extension supplies one stopped TCG vCPU with guarded RAM and fetch views. Runtime definitions pin physical backing within their run and epoch; aliases of one physical page share layer effects. Source definitions require the verified DOS module and observed protected/V86 ownership, including bounded remapped RAM with the native task-context extension.",
@@ -535,7 +546,11 @@
         "tests/test_qemu_trial_observations.py",
         "tests/test_qemu_experiments_public.py",
         "tests/test_qemu_experiments_native.py",
-        "tests/test_qemu_experiment_admission.py"
+        "tests/test_qemu_experiment_admission.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_qemu_workspace_searches_native.py",
+        "tests/test_qemu_workspace_freecom_native.py",
+        "tests/test_qemu_dos_workspace_preservation_native.py"
       ],
       "scope_limits": [
         "Native renderer histories retain complete checkpoint/PNG DAG points with default full or opt-in lossless checkpoint delta retention, bounded parent chains, full keyframes/fallback, exact pin reconstruction, retained branches and cold restore. PNGs stay full. The unit is a synchronous renderer publication; completed_guest_frames remains false.",
@@ -2028,7 +2043,12 @@
         "tests/test_qemu_workspace_output.py",
         "tests/test_qemu_workspace_handles_native.py",
         "tests/test_qemu_workspace_handles_reference.py",
-        "tests/test_qemu_workspace_timeline_native.py"
+        "tests/test_qemu_workspace_timeline_native.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_qemu_workspace_searches_native.py",
+        "tests/test_qemu_workspace_searches_reference.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_dos_workspace_guest.py"
       ]
     },
     {
@@ -2041,7 +2061,10 @@
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
-        "tests/test_qemu_dos_workspace_native.py"
+        "tests/test_qemu_dos_workspace_native.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_qemu_workspace_searches_native.py",
+        "tests/test_qemu_workspace_freecom_native.py"
       ]
     },
     {
@@ -2054,7 +2077,11 @@
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
-        "tests/test_qemu_dos_workspace_native.py"
+        "tests/test_qemu_dos_workspace_native.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_qemu_workspace_searches_native.py",
+        "tests/test_qemu_workspace_freecom_native.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2067,7 +2094,11 @@
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
-        "tests/test_qemu_dos_workspace_native.py"
+        "tests/test_qemu_dos_workspace_native.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_qemu_workspace_freecom_native.py",
+        "tests/test_qemu_workspace_save_json_native.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2081,7 +2112,9 @@
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
         "tests/test_qemu_dos_workspace_native.py",
-        "tests/test_dos_workspace_export_atomic.py"
+        "tests/test_dos_workspace_export_atomic.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2094,7 +2127,13 @@
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
-        "tests/test_qemu_dos_workspace_native.py"
+        "tests/test_qemu_dos_workspace_native.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_qemu_workspace_save_json_native.py",
+        "tests/test_dos_keep_policy.py",
+        "tests/test_qemu_dos_save_admission.py",
+        "tests/test_dos_workspace_dispatch.py",
+        "tests/test_qemu_workspace_save_reference.py"
       ]
     },
     {
@@ -2108,7 +2147,12 @@
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
         "tests/test_qemu_dos_workspace_native.py",
-        "tests/test_qemu_workspace_refresh_native.py"
+        "tests/test_qemu_workspace_refresh_native.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_qemu_workspace_searches_native.py",
+        "tests/test_dos_workspace_dispatch.py",
+        "tests/test_dos_file_layers.py",
+        "tests/test_dos_workspace_budget.py"
       ]
     },
     {
@@ -2121,7 +2165,9 @@
       "tests": [
         "tests/test_qemu_workspace_output.py",
         "tests/test_qemu_workspace_output_native.py",
-        "tests/test_dos_workspace_export_atomic.py"
+        "tests/test_dos_workspace_export_atomic.py",
+        "tests/test_qemu_workspace_json_native.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2140,7 +2186,11 @@
         "tests/test_qemu_dos_save_operations_native.py",
         "tests/test_qemu_save_stop.py",
         "tests/test_qemu_save_stop_run.py",
-        "tests/test_qemu_dos_save_stop_native.py"
+        "tests/test_qemu_dos_save_stop_native.py",
+        "tests/test_qemu_workspace_save_json_native.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_qemu_workspace_save_reference.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2159,7 +2209,11 @@
         "tests/test_qemu_dos_save_operations_native.py",
         "tests/test_qemu_save_stop.py",
         "tests/test_qemu_save_stop_run.py",
-        "tests/test_qemu_dos_save_stop_native.py"
+        "tests/test_qemu_dos_save_stop_native.py",
+        "tests/test_qemu_workspace_save_json_native.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_qemu_workspace_save_reference.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2178,7 +2232,11 @@
         "tests/test_qemu_dos_save_operations_native.py",
         "tests/test_qemu_save_stop.py",
         "tests/test_qemu_save_stop_run.py",
-        "tests/test_qemu_dos_save_stop_native.py"
+        "tests/test_qemu_dos_save_stop_native.py",
+        "tests/test_qemu_workspace_save_json_native.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_qemu_workspace_save_reference.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2197,7 +2255,11 @@
         "tests/test_qemu_dos_save_operations_native.py",
         "tests/test_qemu_save_stop.py",
         "tests/test_qemu_save_stop_run.py",
-        "tests/test_qemu_dos_save_stop_native.py"
+        "tests/test_qemu_dos_save_stop_native.py",
+        "tests/test_qemu_workspace_save_json_native.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_qemu_workspace_save_reference.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2216,7 +2278,11 @@
         "tests/test_qemu_dos_save_operations_native.py",
         "tests/test_qemu_save_stop.py",
         "tests/test_qemu_save_stop_run.py",
-        "tests/test_qemu_dos_save_stop_native.py"
+        "tests/test_qemu_dos_save_stop_native.py",
+        "tests/test_qemu_workspace_save_json_native.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_qemu_workspace_save_reference.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     },
     {
@@ -2235,7 +2301,11 @@
         "tests/test_qemu_dos_save_operations_native.py",
         "tests/test_qemu_save_stop.py",
         "tests/test_qemu_save_stop_run.py",
-        "tests/test_qemu_dos_save_stop_native.py"
+        "tests/test_qemu_dos_save_stop_native.py",
+        "tests/test_qemu_workspace_save_json_native.py",
+        "tests/test_qemu_workspace_save_history_native.py",
+        "tests/test_qemu_workspace_save_reference.py",
+        "tests/test_dos_workspace_dispatch.py"
       ]
     }
   ],

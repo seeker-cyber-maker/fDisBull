@@ -10,7 +10,7 @@ import uuid
 from .dos_file_layers import WorkspaceStore
 from .dos_keep_policy import KeepPolicyStore
 from .qemu_workspace import _dos_path, _json, _sha, _seal_workspace, _generation_receipt
-from .qemu_workspace_output import _context, _boundary, _select_output
+from .qemu_workspace_output import _context, _boundary, _select_output, _close_after_failure
 
 FORMAT = 'fdisbull-dos-guest-create-1'
 CHECKPOINT = 'fdisbull-dos-save-witness-checkpoint-1'
@@ -22,6 +22,7 @@ DISARM = 'x-fdisbull-disarm-dos-save-witness'
 COMMANDS = frozenset((ARM, QUERY, DISARM))
 MODEL = 'qemu-pc-dos-save-witness-v1'
 MAX_BYTES = 65536
+MAX_SAVE_PROOFS = 32
 
 
 def before_host_operation(session,name,args=(),kwargs=None):
@@ -145,9 +146,15 @@ def _proof_payload(doc):
     return bytes.fromhex(doc['native']['payload-hex'])
 
 
-def _stored_proof(session,reference,seen=()):
+def _check_temporary_absent(loaded, binding):
+    temporary = binding.get('temporary_path')
+    if temporary and any(item['dos_path'] == temporary for item in loaded['entries']):
+        raise ValueError('Temporary save still exists in the sealed generation')
+
+
+def _stored_proof(session,reference,seen=(),*,remaining=MAX_SAVE_PROOFS):
     if (not isinstance(reference,dict) or not isinstance(reference.get('artifact'),str)
-            or reference['artifact'] in seen or len(seen)>=32):
+            or reference['artifact'] in seen or remaining <= 0):
         raise ValueError('Invalid or cyclic save provenance predecessor')
     import json
     store=WorkspaceStore(session)
@@ -169,11 +176,12 @@ def _stored_proof(session,reference,seen=()):
     if doc['format']!=FORMAT:
         if doc['binding'].get('base_generation')!=doc['base_generation']:
             raise ValueError('Save proof and preimage workspace bases differ')
-        _verify_arm_preimage(session,doc['binding'],seen+(reference['artifact'],))
+        _check_temporary_absent(loaded, doc['binding'])
+        _verify_arm_preimage(session,doc['binding'],seen+(reference['artifact'],),remaining=remaining-1)
     return doc,payload
 
 
-def _save_preimage(session,loaded,path,predecessor,seen=()):
+def _save_preimage(session,loaded,path,predecessor,seen=(),*,remaining):
     entry=_unprotected(loaded,path)
     if entry is None:
         if predecessor is not None:raise ValueError('Save predecessor has no current file')
@@ -181,7 +189,7 @@ def _save_preimage(session,loaded,path,predecessor,seen=()):
     if entry['type']!='file' or entry['size']>MAX_BYTES:
         raise ValueError('Existing save is not a bounded ordinary file')
     if predecessor is not None:
-        doc,payload=_stored_proof(session,predecessor,seen)
+        doc,payload=_stored_proof(session,predecessor,seen,remaining=remaining)
         if (doc['path']!=path or doc['base_generation']!=(loaded['manifest']['base'] or loaded['artifact'])
                 or entry['data']!=payload):
             raise ValueError('Existing save differs from its provenance predecessor')
@@ -190,7 +198,8 @@ def _save_preimage(session,loaded,path,predecessor,seen=()):
     return True,entry['data']
 
 
-def _verify_arm_preimage(session,binding,seen=()):
+def _verify_arm_preimage(session,binding,seen=(),*,remaining=MAX_SAVE_PROOFS-1):
+    """Reserve the current proof slot even when verifying a live or restored observer."""
     required={'arm_generation','base_generation','version','source_sha256','path',
               'initial_exists','initial_payload_hex','temporary_path'}
     if not isinstance(binding,dict) or not required <= binding.keys():
@@ -200,7 +209,7 @@ def _verify_arm_preimage(session,binding,seen=()):
             or binding.get('version')!=session.version['id']
             or binding.get('source_sha256')!=session.metadata['source_sha256']):
         raise ValueError('Save preimage source/base binding changed')
-    exists,payload=_save_preimage(session,loaded,binding['path'],binding.get('predecessor'),seen)
+    exists,payload=_save_preimage(session,loaded,binding['path'],binding.get('predecessor'),seen,remaining=remaining)
     if exists!=binding['initial_exists'] or payload.hex()!=binding['initial_payload_hex']:
         raise ValueError('Save preimage bytes changed')
     temp=binding['temporary_path']
@@ -245,7 +254,7 @@ def start(session,path,directory=None, *, mode='exclusive',temporary_path=None,p
         raise ValueError('Guest-create path already exists or is protected')
     initial_exists,initial_payload=False,b''
     if mode=='save':
-        initial_exists,initial_payload=_save_preimage(session,current,path,predecessor)
+        initial_exists,initial_payload=_save_preimage(session,current,path,predecessor,remaining=MAX_SAVE_PROOFS-1)
         if temporary_path is not None and _unprotected(current,temporary_path) is not None:
             raise ValueError('Temporary save path already exists')
     ranges=[]
@@ -294,7 +303,7 @@ def start(session,path,directory=None, *, mode='exclusive',temporary_path=None,p
         session._event('workspace-provenance-start',binding)
     except BaseException as error:
         error.result=dict(binding=binding,policy=policy,disposition='uncertain; do not replay arm')
-        session.close()
+        _close_observer(session,error,binding,'keep-policy' if policy else 'provenance-start')
         raise
     return dict(format=CHECKPOINT,binding=deepcopy(binding),policy=policy,native=_summary(actual))
 
@@ -322,13 +331,26 @@ def status(session):
     return result
 
 
+def _close_observer(session, error, binding, operation, **effects):
+    """Retain the primary fault and expose only the relevant host-side effects."""
+    _close_after_failure(session, error)
+    receipt = dict(format='fdisbull-qemu-witness-failure-1', operation=operation,
+                   path=binding['path'], policy=binding.get('policy_id'), publication='do not replay', **effects)
+    if 'close_error' in error.result:
+        receipt['close_error'] = error.result['close_error']
+    error.workspace_witness_receipt = receipt
+
+
 def stop(session):
     info=query(session.vm);binding=_bound(session,info)
-    session._artifact('workspace-witness-stop.json','workspace-save-witness-record',
+    record=session._artifact('workspace-witness-stop.json','workspace-save-witness-record',
                       _json(dict(binding=binding,native=info)),dict(format=CHECKPOINT))
-    if binding.get('policy_id'):
-        KeepPolicyStore(session).set_enabled(binding['policy_id'],False)
+    confirmed = False
+    disabled = None if binding.get('policy_id') else False
     try:
+        if binding.get('policy_id'):
+            KeepPolicyStore(session).set_enabled(binding['policy_id'],False)
+            disabled = True
         if binding.get('safe_stop'):
             from .qemu_save_stop import query as stop_query,_ack,_set
             auxiliary,_receipt=_ack(session,stop_query(session.vm),'explicit provenance stop')
@@ -337,10 +359,15 @@ def stop(session):
         after=query(session.vm)
         if after['active']:
             raise ValueError('Native DOS save witness remained active')
+        confirmed = True
         if binding.get('safe_stop'):binding['safe_stop_disarmed']=True
-    except BaseException:
-        session.close();raise
-    return status(session)
+        return status(session)
+    except BaseException as error:
+        effects = dict(stop_record=record['artifact'], policy_disabled=disabled,
+                       disarm_confirmed=confirmed)
+        error.result = dict(previous=getattr(error, 'result', None), **effects)
+        _close_observer(session,error,binding,'provenance-stop',**effects)
+        raise
 
 
 def capture_checkpoint(session):
@@ -470,19 +497,18 @@ def provenance(session,sealed=None):
         try:
             after=query(session.vm)
             after_boundary=_boundary(session)
-        except BaseException:
-            session.close()
+            if before!=after or after_boundary!=boundary:
+                raise ValueError('Guest-create observer or stopped boundary changed during seal')
+        except BaseException as error:
+            error.result=effects
+            _close_after_failure(session,error)
             raise
-        if before!=after or after_boundary!=boundary:
-            session.close()
-            raise ValueError('Guest-create observer or stopped boundary changed during seal')
         generation=sealed['workspace']['generation']['artifact']
         store=WorkspaceStore(session)
         entry=_select_output(store,generation,binding['path'])
         payload=_proof_payload(dict(native=after))
-        if binding.get('temporary_path') and any(e['dos_path']==binding['temporary_path']
-                for e in store.load(generation)['entries']):
-            raise ValueError('Temporary save still exists in the sealed generation')
+        if binding.get('temporary_path'):
+            _check_temporary_absent(store.load(generation), binding)
         if entry['data']!=payload or entry['sha256']!=_sha(payload):
             raise ValueError('Sealed guest file differs from observed accepted DOS writes')
         checkpoint=session.project.db.execute('SELECT sha256 FROM debug_artifacts WHERE id=?',(sealed['checkpoint'],)).fetchone()

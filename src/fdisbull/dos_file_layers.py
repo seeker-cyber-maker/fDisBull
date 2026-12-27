@@ -172,6 +172,48 @@ def _validate_entries(entries):
     return total
 
 
+def _finish_export_files(primary, parent, fd=None, *, staging=None, published=None):
+    """Close each owned descriptor once. Preserve the first failure and any export."""
+    errors = []
+
+    def failed(operation, error):
+        errors.append((error, dict(operation=operation, type=type(error).__name__, message=str(error))))
+
+    if staging is not None and fd is not None:
+        try:
+            named = os.stat(staging, dir_fd=parent, follow_symlinks=False)
+            opened = os.fstat(fd)
+            if (stat.S_ISREG(named.st_mode)
+                    and (named.st_dev, named.st_ino) == (opened.st_dev, opened.st_ino)):
+                os.unlink(staging, dir_fd=parent)
+        except FileNotFoundError:
+            pass
+        except BaseException as error:
+            failed('unlink-staging', error)
+    for operation, descriptor in (('close-file', fd), ('close-directory', parent)):
+        if descriptor is not None:
+            try:
+                os.close(descriptor)
+            except BaseException as error:
+                failed(operation, error)
+    if not errors:
+        return
+    failure = primary if primary is not None else errors[0][0]
+    details = [item for _, item in errors]
+    # A committed copy must remain distinguishable from a failed attempt.
+    # A second close cannot establish whether the first close took effect.
+    if published is not None:
+        failure.result = dict(published, receipt_persisted=True, cleanup_errors=details,
+                              publication='uncertain; do not replay')
+    elif isinstance(getattr(failure, 'result', None), dict):
+        failure.result = dict(failure.result, cleanup_errors=details)
+    secondary = details if primary is not None else details[1:]
+    if secondary:
+        failure.cleanup_errors = [*getattr(failure, 'cleanup_errors', []), *secondary]
+    if primary is None:
+        raise failure
+
+
 class WorkspaceStore:
     """Immutable manifests plus deduplicated 64 KiB private artifacts."""
     def __init__(self,session):
@@ -535,11 +577,14 @@ class WorkspaceStore:
         parent_fd=os.open('/',os.O_RDONLY|os.O_DIRECTORY)
         fd=None
         temporary_name=None
-        durable=False
+        durable = destination_verified = False
+        stage = 'create-staging'
+        primary = published = None
         try:
             for component in parent.parts[1:]:
                 next_fd=os.open(component,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=parent_fd)
-                os.close(parent_fd);parent_fd=next_fd
+                previous, parent_fd = parent_fd, next_fd
+                os.close(previous)
             if expected_parent_identity is not None:
                 observed=os.fstat(parent_fd)
                 if (observed.st_dev,observed.st_ino)!=(expected_parent_identity['device'],expected_parent_identity['inode']):
@@ -572,12 +617,16 @@ class WorkspaceStore:
                         and (named_stat.st_dev,named_stat.st_ino)==(staged_stat.st_dev,staged_stat.st_ino)
                         and (opened_stat.st_dev,opened_stat.st_ino)==(staged_stat.st_dev,staged_stat.st_ino))
 
+            stage = 'write'
             data=entry['data'];offset=0
             while offset<len(data):
                 written=os.write(fd,data[offset:])
                 if written<=0: raise OSError('Workspace export write made no progress')
                 offset+=written
-            os.fsync(fd);os.lseek(fd,0,os.SEEK_SET)
+            stage = 'file-sync'
+            os.fsync(fd)
+            stage = 'readback'
+            os.lseek(fd,0,os.SEEK_SET)
             check=bytearray()
             while True:
                 part=os.read(fd,CHUNK_SIZE)
@@ -589,18 +638,25 @@ class WorkspaceStore:
             # Recheck DOS aliases after staging. The final hard-link itself is
             # exclusive against an exact-name race; external case/alias races
             # between this scan and link remain filesystem-dependent.
+            stage = 'destination-check'
             check_destination_free(exclude_temporary=True)
             if not is_staged_inode(temporary_name):
                 raise OSError('Workspace export staging file changed before publication')
+            stage = 'link'
             os.link(temporary_name,target.name,src_dir_fd=parent_fd,
                     dst_dir_fd=parent_fd,follow_symlinks=False)
+            stage = 'verify-link'
             if not is_staged_inode(target.name):
                 raise OSError('Workspace export final link differs from the verified staging file')
+            destination_verified = True
+            stage = 'remove-staging'
             if is_staged_inode(temporary_name):
                 os.unlink(temporary_name,dir_fd=parent_fd)
             temporary_name=None
+            stage = 'directory-sync'
             os.fsync(parent_fd)
             durable=True
+            stage = 'record-receipt'
             evidence=dict(format=FORMAT,generation=generation,dos_path=dos_path,
                 destination=str(target),size=len(data),sha256=entry['sha256'],durable=True)
             encoded=_json(evidence)
@@ -616,22 +672,23 @@ class WorkspaceStore:
                 error.result=dict(**deepcopy(evidence),receipt_persisted=True,
                                   publication='uncertain; do not replay')
                 raise error
-            return dict(**evidence,artifact=receipt['artifact'])
+            published = dict(**evidence, artifact=receipt['artifact'])
+            return published
         except BaseException as error:
-            if fd is not None and getattr(error,'result',None) is None:
-                error.result=dict(format=FORMAT,generation=generation,dos_path=dos_path,
-                                  destination=str(target),durable=bool(durable),
-                                  publication='uncertain; do not replay')
+            primary = error
+            if fd is not None:
+                # After the link, an unsuccessful directory sync can still
+                # leave a verified file. Only report bytes known at that name.
+                if getattr(error,'result',None) is None:
+                    error.result=dict(format=FORMAT,generation=generation,dos_path=dos_path,
+                                      destination=str(target),durable=durable,receipt_persisted=False,
+                                      publication='uncertain; do not replay')
+                if isinstance(error.result,dict) and error.result.get('format') == FORMAT:
+                    error.result.update(stage=stage,destination_verified=destination_verified)
+                    if destination_verified:
+                        error.result.update(size=entry['size'],sha256=entry['sha256'])
+                    if isinstance(error,OSError) and error.errno is not None:
+                        error.result['io_errno']=error.errno
             raise
         finally:
-            if temporary_name is not None:
-                try:
-                    named_stat=os.stat(temporary_name,dir_fd=parent_fd,follow_symlinks=False)
-                    opened_stat=os.fstat(fd) if fd is not None else None
-                    if (opened_stat is not None and stat.S_ISREG(named_stat.st_mode)
-                            and (named_stat.st_dev,named_stat.st_ino)==(opened_stat.st_dev,opened_stat.st_ino)):
-                        os.unlink(temporary_name,dir_fd=parent_fd)
-                except FileNotFoundError:
-                    pass
-            if fd is not None: os.close(fd)
-            os.close(parent_fd)
+            _finish_export_files(primary, parent_fd, fd, staging=temporary_name, published=published)

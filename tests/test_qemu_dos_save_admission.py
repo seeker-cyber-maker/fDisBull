@@ -104,3 +104,95 @@ def test_save_predecessor_cannot_admit_missing_file(session,tmp_path):
     with pytest.raises(ValueError,match='no current file'):
         debug.workspace_provenance_start('SAVE.DAT',mode='save',predecessor={'artifact':'none','sha256':'0'*64})
     assert not debug.vm.qmp.arms
+
+
+def _replacement(debug, arm, generation, predecessor, *, rename=False):
+    """Synthetic v2 replacement with a real persisted predecessor and generation."""
+    from hashlib import sha256
+    from fdisbull.dos_save_operations import FORMAT
+    from test_dos_save_operations import event, packet
+
+    final, temp = 'D:\\SAVE.DAT', 'D:\\TEMP.TMP'
+    events = [event(0x5b if rename else 0x3c, (0, 3), (0, 0), path=temp if rename else final, ax=5),
+              event(0x40, (0, 0), (3, 3), requested=3, accepted=3, ax=3),
+              event(0x3e, (3, 3), (3, 3))]
+    if rename:
+        events += [event(0x41, (3, 3), (3, 3), path=final),
+                   event(0x56, (3, 3), (3, 3), path=temp, destination=final)]
+    events.append(event(0x0d, (3, 3), (3, 3)))
+    data = b'new' if rename else b'old'
+    native = packet(events, data, data, initial=b'old', temp=temp if rename else '')
+    shared = dict(path='SAVE.DAT', source_sha256=debug.metadata['source_sha256'],
+                  version=debug.version['id'], base_generation=debug._dos_workspace['base_generation']['artifact'],
+                  observer_token=native['token'])
+    binding = dict(**shared, mode='save', initial_exists=True, initial_payload_hex=b'old'.hex(),
+                   temporary_path='TEMP.TMP' if rename else None, child_psp=native['child-psp'],
+                   int21_vector=native['int21-vector'], source_ranges=native['source-ranges'],
+                   arm_generation=arm, predecessor=predecessor)
+    doc = dict(**shared, format=FORMAT, generation=generation, native=native, binding=binding,
+               payload_sha256=sha256(data).hexdigest(), size=len(data))
+    witness.validate_proof_document(doc)
+    item = debug._artifact('replacement.json', witness.KIND, witness._json(doc), {})
+    return dict(artifact=item['artifact'], sha256=item['sha256'])
+
+
+def test_stored_rename_requires_absent_temporary_file_before_publication(session, tmp_path):
+    from hashlib import sha256
+    from fdisbull.dos_keep_policy import KeepPolicyStore
+    debug = configured_save(session, tmp_path)
+    arm = stage(debug, data=b'old')['artifact']
+    store = WorkspaceStore(debug)
+    good = store.write_file(arm, 'SAVE.DAT', b'new', expected_sha256=sha256(b'old').hexdigest())['artifact']
+    bad = store.create_file(good, 'TEMP.TMP', b'stray')['artifact']
+    prior = prior_proof(debug, arm, b'old')
+    accepted = _replacement(debug, arm, good, prior, rename=True)
+    rejected = _replacement(debug, arm, bad, prior, rename=True)
+    destination = tmp_path / 'kept'
+    destination.mkdir()
+    policy = KeepPolicyStore(debug)
+    base = debug._dos_workspace['base_generation']['artifact']
+    key = policy.create('SAVE.DAT', destination, 'owner-token', base)['artifact']
+    assert witness._stored_proof(debug, accepted)[1] == b'new'
+    with pytest.raises(ValueError, match='Temporary save still exists'):
+        debug.workspace_keep('SAVE.DAT', tmp_path / 'explicit.bin', generation=bad, provenance=rejected)
+    with pytest.raises(ValueError, match='Temporary save still exists'):
+        policy.apply(key, bad, rejected)
+    debug._dos_workspace['generation'] = {'artifact': bad}
+    with pytest.raises(ValueError, match='Temporary save still exists'):
+        debug.workspace_provenance_start('SAVE.DAT', mode='save', predecessor=rejected)
+    assert not debug.vm.qmp.arms and policy.status(key)['reservations'] == 0
+    assert not list(destination.iterdir()) and not (tmp_path / 'explicit.bin').exists()
+    assert policy.apply(key, good, accepted)['outcome'] == 'kept'
+    assert (destination / '00000001.SAV').read_bytes() == b'new'
+
+
+def test_reserve_room_for_new_save_before_creating_a_policy_or_arming(session, tmp_path):
+    from fdisbull.dos_keep_policy import CONFIG_KIND
+    debug = configured_save(session, tmp_path)
+    generation = stage(debug, data=b'old')['artifact']
+    refs = [prior_proof(debug, generation, b'old')]
+    for _ in range(31):
+        refs.append(_replacement(debug, generation, generation, refs[-1]))
+    # Thirty-two records are readable. Adding a successor would make it unreadable.
+    assert witness._stored_proof(debug, refs[-1])[1] == b'old'
+    overlong = _replacement(debug, generation, generation, refs[-1])
+    with pytest.raises(ValueError, match='predecessor'):
+        witness._stored_proof(debug, overlong)
+    destination = tmp_path / 'kept'
+    destination.mkdir()
+    with pytest.raises(ValueError, match='predecessor'):
+        debug.workspace_keep_policy('SAVE.DAT', destination, mode='save', predecessor=refs[-1])
+    assert not debug.vm.qmp.arms and not list(destination.iterdir())
+    assert not debug.project.db.execute(
+        'SELECT id FROM debug_artifacts WHERE kind=?', (CONFIG_KIND,)).fetchall()
+    result = debug.workspace_provenance_start('SAVE.DAT', mode='save', predecessor=refs[-2])
+    assert result['binding']['predecessor'] == refs[-2] and len(debug.vm.qmp.arms) == 1
+    checkpoint = witness.capture_checkpoint(debug)
+    witness.validate_checkpoint(debug, checkpoint)
+    # A legacy observer could start with 32 predecessors, then create
+    # an unreadable 33rd proof. Reject this record before native restore.
+    legacy = deepcopy(checkpoint)
+    legacy['binding']['predecessor'] = refs[-1]
+    with pytest.raises(ValueError, match='predecessor'):
+        witness.validate_checkpoint(debug, legacy)
+    assert len(debug.vm.qmp.arms) == 1 and witness.capture_checkpoint(debug) == checkpoint
