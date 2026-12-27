@@ -20,11 +20,11 @@ def _revision(d, reply, revision):
         raise DebuggerError("DOS step session or state revision changed")
 
 
-_PAUSE_SETTLE_SECONDS = 0.25
-_PAUSE_POLL_SECONDS = 0.01
+_STOP_SETTLE_SECONDS = 0.25
+_STOP_POLL_SECONDS = 0.01
 
 
-def _settle_pause(d, revision, owner, *, accept_other_stop):
+def _settle_stop(d, revision, owner, *, accept_other_stop):
     """Observe only the current session. Only a confirmed racing stop can be returned."""
     rpc = getattr(d, "rpc", None)
     deadline = getattr(d, "_rpc_deadline", None)
@@ -32,7 +32,7 @@ def _settle_pause(d, revision, owner, *, accept_other_stop):
     locked = getattr(lock, "locked", None)
     if not owner or rpc is None or deadline is None:
         return None
-    limit = min(time.monotonic() + _PAUSE_SETTLE_SECONDS, deadline - 1.0)
+    limit = min(time.monotonic() + _STOP_SETTLE_SECONDS, deadline - 1.0)
     if limit <= time.monotonic():
         return None
     # Bound the read itself as well as the poll loop. No new grace period.
@@ -60,7 +60,7 @@ def _settle_pause(d, revision, owner, *, accept_other_stop):
             if state != "running":
                 return None
             _revision(d, status, revision)
-            time.sleep(min(_PAUSE_POLL_SECONDS, max(0, limit - time.monotonic())))
+            time.sleep(min(_STOP_POLL_SECONDS, max(0, limit - time.monotonic())))
     return None
 
 
@@ -190,10 +190,25 @@ def _single(d, before, revision, ins):
 
 
 def _wait(d, revision):
-    op = d.call("execution.continue")
-    _revision(d, op, revision)
-    if not op.get("operation_id") or op.get("state") != "running":
-        raise DebuggerError("DOS step-over did not confirm continuation")
+    owner, rpc = d.session_id, d.rpc
+    try:
+        op = d.call("execution.continue")
+        _revision(d, op, revision)
+        if not op.get("operation_id") or op.get("state") != "running":
+            raise DebuggerError("DOS step-over did not confirm continuation")
+    except RpcAdmissionTimeout:
+        raise  # Nothing was sent.
+    except Exception:
+        # A return breakpoint can complete a concurrent session.stop with
+        # state "stopped". Observe that race before closing the same channel.
+        # Never replay the request or treat the missing reply as success.
+        try:
+            if d.rpc is rpc:
+                with run_cleanup_scope(d):
+                    _settle_stop(d, revision, owner, accept_other_stop=False)
+        except Exception:
+            pass  # Keep the original failure even if readback fails.
+        raise
     while True:
         # Keep reply transport time separate from the native wait.
         left = int((d._rpc_deadline - time.monotonic()) * 1000)
@@ -219,7 +234,7 @@ def _wait(d, revision):
                 # A stop can win between status and the pause request. A lost
                 # reply may also leave a pause pending before the final stop.
                 try:
-                    terminal = _settle_pause(
+                    terminal = _settle_stop(
                         d, revision, owner, accept_other_stop=isinstance(error, DebuggerError))
                     if terminal is not None:
                         return dict(terminal, stop_reason=terminal["last_stop"]), True

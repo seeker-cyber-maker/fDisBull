@@ -1,6 +1,7 @@
 """The ordinary DOS project API through Linux/QEMU, including native state IO."""
 import json
 import os
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -73,6 +74,44 @@ def test_real_dos_qemu_structural_mz_alias_stays_in_guest(tmp_path,filename):
     assert binary.read_bytes()==original
 
 
+def _export_dos_evidence(project, run, where):
+    where.mkdir(parents=True, exist_ok=True)
+    artifacts = [a for a in project.debug_artifacts(version=1, run=run)['artifacts']
+                 if a['kind'] != 'state']
+    # Automatic observations can share a label, even when their bytes differ.
+    # Keep stable filenames for unique traces and screenshots.
+    counts = Counter(a['name'].casefold() for a in artifacts)
+    for artifact in artifacts:
+        name = artifact['name']
+        if counts[name.casefold()] > 1:
+            name = artifact['id'] + '-' + name
+        project.debug_export(artifact['id'], where / name)
+
+
+def test_dos_qemu_exports_repeated_observations_without_clobbering(tmp_path):
+    binary = tmp_path / 'SAMPLE.EXE'
+    binary.write_bytes(mz_file())
+    database = tmp_path / 'export.fdb'
+    where = tmp_path / 'evidence'
+    with Project.create(database, binary) as project:
+        with project.transaction(True):
+            project.db.execute('INSERT INTO debug_runs VALUES (?,?,?,?,?,?)',
+                               ('run', 1, 'now', 'then', 'closed', '{}'))
+        for payload in (b'{"seq":1}', b'{"seq":2}'):
+            project._debug_artifact('run', 'runtime-tracking.json', 'runtime-tracking', payload, {})
+        for _ in range(2):
+            project._debug_artifact('run', 'automatic-code-0.bin', 'memory-snapshot', b'code', {})
+        project._debug_artifact('run', 'dos-trace.json', 'trace', b'{}', {})
+        project._debug_artifact('run', 'private-dos.sav', 'state', b'private', {})
+    with Project(database) as project:
+        _export_dos_evidence(project, 'run', where)
+        assert (where / 'dos-trace.json').read_bytes() == b'{}'
+        assert sorted(p.read_bytes() for p in where.iterdir()) == sorted(
+            [b'{"seq":1}', b'{"seq":2}', b'code', b'code', b'{}'])
+        with pytest.raises(FileExistsError):
+            _export_dos_evidence(project, 'run', where)
+
+
 def test_real_dos_qemu_same_api_layers_watches_states_grid_click_machine_context_and_restart(tmp_path):
     qemu,kernel,runtime=inputs()
     # Mode 13h; DS=CS; AX immediate; BX reads that immediate as data;
@@ -136,9 +175,7 @@ def test_real_dos_qemu_same_api_layers_watches_states_grid_click_machine_context
         assert image.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
         evidence=os.environ.get('FDISBULL_DOS_QEMU_EVIDENCE')
         if evidence:
-            where=Path(evidence);where.mkdir(parents=True,exist_ok=True)
-            for artifact in project.debug_artifacts(version=1,run=run)['artifacts']:
-                if artifact['kind']!='state':project.debug_export(artifact['id'],where/artifact['name'])
+            _export_dos_evidence(project,run,Path(evidence))
         # Native DOS state remains usable after a whole owned VM is replaced.
         with project.debugger(qemu,tmp_path,backend='dosbox-qemu',kernel=kernel,initramfs=runtime,version=1) as debug:
             debug.load_state(snapshot['artifact'])

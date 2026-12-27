@@ -240,10 +240,18 @@ def qualify_windows_program(output,*,qemu,kernel,runtime,fixture,expected_bits=3
                 assert fresh.frame_probe([[40,56]])['samples'][0]['rgb']==[224,160,32]
                 fresh.click(80,80,mode_id=fresh_before['metadata']['mode_id'])
                 assert fresh.run(timeout_ms=30000)['outcome']=='breakpoint'
+                assert fresh.registers()['project_address']==hex(checkpoint)
+                assert fresh.memory(counter,length=4)['hex']=='08000000'
+                assert fresh.memory(exports['clicks'],length=4)['hex']=='01000000'
+                # Wine can still show the pre-click surface at this CPU stop.
+                # Give it one presentation slice, with no further input.
+                presented=fresh.run(timeout_ms=100)
+                assert presented['outcome']=='timeout' and presented['session']['state']=='stopped',presented
                 assert fresh.memory(counter,length=4)['hex']=='08000000'
                 assert fresh.memory(exports['clicks'],length=4)['hex']=='01000000'
                 assert fresh.frame_probe([[40,56]])['samples'][0]['rgb']==[32,192,96]
-                mark('fresh-session-saved-state-rebound-and-click-replayed', state_artifact=snapshot['artifact'])
+                mark('fresh-session-saved-state-rebound-and-click-replayed',
+                     state_artifact=snapshot['artifact'], presentation_slice_ms=100)
             assert fresh.rpc.process.poll() is not None
             reopened.debug_export(final['artifact'],output/'final.png')
             reopened.debug_export(trace['artifact'],output/'checkpoint-trace.json')

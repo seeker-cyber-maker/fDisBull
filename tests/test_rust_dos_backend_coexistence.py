@@ -348,3 +348,46 @@ def test_debugger_error_first_status_read_bounded(monkeypatch):
     assert len(reads) == 1
     start, end, cap = reads[0]
     assert start <= end <= 60.540001 and cap == 250
+
+
+@pytest.mark.parametrize('fault, polls', [
+    ('lost', 2), ('read-failed', 1), ('admission', 0),
+    ('replaced-rpc', 0), ('changed-session', 0), ('closed-channel', 0),
+])
+def test_uncertain_continue_observes_its_own_stop_without_replaying(monkeypatch, fault, polls):
+    from fdisbull import debug_dos_step as step, operation_budget as budget
+
+    rpc = SimpleNamespace(reader=object(), writer=object())
+    session = SimpleNamespace(session_id='s', rpc=rpc, closed=False)
+    failure = (budget.RpcAdmissionTimeout('unsent') if fault == 'admission'
+               else RuntimeError('lost continue reply'))
+    calls, limits = [], []
+
+    def call(method, params=None):
+        calls.append(method)
+        if method == 'execution.continue':
+            if fault == 'replaced-rpc':
+                session.rpc = SimpleNamespace(reader=object(), writer=object())
+            elif fault == 'changed-session':
+                session.session_id = 'other'
+            elif fault == 'closed-channel':
+                rpc.reader = None
+            raise failure
+        limits.append((session._rpc_deadline, session._rpc_timeout_cap_ms))
+        if fault == 'read-failed':
+            raise TimeoutError('readback failed')
+        if len(limits) == 1:
+            return {'session_id': 's', 'state': 'running', 'state_revision': 2}
+        return {'session_id': 's', 'state': 'stopped', 'state_revision': 3,
+                'last_stop': {'kind': 'breakpoint'}}
+
+    session.call = call
+    clock = SimpleNamespace(monotonic=lambda: 60.0, sleep=lambda delay: None)
+    monkeypatch.setattr(step, 'time', clock)
+    with budget.deadline_scope(session, 60.3, rpc_ms=15000, admission_ms=5, cleanup_ms=3000):
+        with pytest.raises(type(failure)) as raised:
+            step._wait(session, 2)
+        assert raised.value is failure
+        assert session._rpc_deadline == 60.3
+    assert calls == ['execution.continue'] + ['session.status'] * polls
+    assert limits == [(60.25, 250)] * polls
