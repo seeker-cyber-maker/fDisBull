@@ -279,6 +279,19 @@ def test_bad_external_slice_refuses(tmp_path, no_external_tools, damage, message
     assert not (tmp_path / "out").exists()
 
 
+@pytest.mark.parametrize("size", [3_000_000_001, 0xFFFFFFFF])
+def test_slice_may_be_as_long_as_its_header_can_state(tmp_path, no_external_tools, size):
+    # The rest of the slice is a hole, so the test writes almost nothing.
+    source, _ = write_sliced(tmp_path, slice_sizes=[10**6])
+    with (tmp_path / "setup_authored_(1)-1.bin").open("r+b") as part:
+        part.seek(8)
+        part.write(struct.pack("<I", size))
+        part.truncate(size)
+    native = NativeInno.open(source)
+    assert [item["size"] for item in native.slices] == [size]
+    assert {name: native.extract_one(name) for name in EXPECTED} == EXPECTED
+
+
 def test_several_slices_per_disk_refuse(tmp_path, no_external_tools):
     source, _ = write_sliced(tmp_path, slice_sizes=[10**6], slices_per_disk=2)
     with pytest.raises(InnoRefused, match="slices per disk"):

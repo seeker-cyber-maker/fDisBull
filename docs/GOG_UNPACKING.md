@@ -28,7 +28,8 @@ reader or an installer runner.
 Large installers keep their payload in `NAME-1.bin`, `NAME-2.bin` and so on
 beside `NAME.exe`. Their loader table has data offset zero. Give the EXE's path
 and keep the `.bin` files beside it under their original names. Each slice must
-start with Inno's `idska32` signature and state its exact file length. The reader
+start with Inno's `idska32` signature and state its exact file length, which can
+be up to 4,294,967,295 bytes. The 3 GB limit applies only to the EXE. The reader
 opens only the slices named by the data table and refuses missing, truncated or
 renamed ones. Only one slice per disk is supported, which is what GOG uses.
 Stonekeep and DOOM I Enhanced each use one slice. Payloads that span two slices

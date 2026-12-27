@@ -29,6 +29,7 @@ BLOCK_MAGIC = b"zlb\x1a"
 SLICE_MAGIC = b"idska32\x1a"
 SLICE_HEADER = 12  # signature, then the slice file's complete u32 length
 MAX_SLICES = 64
+MAX_SLICE_BYTES = 0xFFFFFFFF  # the longest length the slice header can state
 # Preserve the historical default for callers constructing authored fixtures.
 SUPPORTED = "Inno Setup Setup Data (5.6.2) (u)"
 PROFILE_550 = "Inno Setup Setup Data (5.5.0) (u)"
@@ -390,7 +391,7 @@ def open_slices(path:Path,locations:list[dict],slices_per_disk:int) -> list[dict
         part=path.with_name(f'{path.stem}-{number}.bin')
         check(part.is_file() and not part.is_symlink(),f'missing installer slice: {part.name}')
         size=part.stat().st_size
-        check(SLICE_HEADER<size<=MAX_SOURCE_BYTES,f'unreasonable slice size: {part.name}')
+        check(SLICE_HEADER<size<=MAX_SLICE_BYTES,f'unreasonable slice size: {part.name}')
         with part.open('rb') as f:header=read_at(f,0,SLICE_HEADER,size)
         check(header[:8]==SLICE_MAGIC,f'invalid slice signature: {part.name}')
         check(struct.unpack_from('<I',header,8)[0]==size,f'slice length mismatch: {part.name}')
