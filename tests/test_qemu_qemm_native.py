@@ -216,6 +216,8 @@ def check_v86_controls(tmp_path, runtime, record_property):
         assert view['cs'] == entry['segments']['cs'] and view['ip'] == entry['instruction_pointer']
         assert not view['project_mapping']['qualified'] and view['project_address'] is None
         assert view['native_result']['cpu_mode'] == 'v86'
+        with pytest.raises(ValueError, match='real-mode DOS image'):
+            debug.memory(project.regions(1)[0].start, length=1, view='static')
         address = dict(space='segmented', segment=entry['segments']['cs'], offset='0x00000100')
         loaded = debug.call('memory.read', dict(address=address, length=len(code)))
         assert base64.b64decode(loaded['data_base64'], validate=True) == code

@@ -232,6 +232,7 @@ def original_board(path, executable, options, *, qemu):
                 assert debug.clock_advance(750_000_000, timeout_ms=5000)['clock_budget']['deadline_reached']
             else:
                 assert debug.run(timeout_ms=5000, guest_ms=750, fast_forward=True)['outcome'] == 'guest_time'
+            assert bytes.fromhex(debug.memory(base+3, view='static', length=9)['hex']) == b' ' * 9
             assert debug.keyboard_press('w', hold_ms=40, gap_ms=40)
             if qemu:
                 event = debug.clock_advance(750_000_000, timeout_ms=5000)
@@ -243,6 +244,7 @@ def original_board(path, executable, options, *, qemu):
                 assert event['session']['stop_reason']['breakpoint_id'] == controls[1]
             board = _round_state(debug, qemu=qemu)['board']
             assert board == ' x       '
+            assert bytes.fromhex(debug.memory(base+3, view='static', length=9)['hex']) == board.encode('ascii')
             for key in controls:
                 debug.delete_breakpoint(key)
             if qemu:
@@ -266,6 +268,8 @@ def original_board(path, executable, options, *, qemu):
                 assert keys['pending_events'] == keys['owned_keys'] == 0
             last = _round_state(debug, qemu=qemu)
             assert last == dict(board=board, player=2, winner=0, starts=1, wins=[0, 0], turns=1)
+            public = bytes.fromhex(debug.memory(base+3, view='static', length=19)['hex'])
+            assert public[:9] == board.encode('ascii') and public[13:] == bytes([2, 0, 1, 0, 0, 1])
         assert owner.poll() == 0
     assert digest(binary) == digest(_ATTT) == _ATTT_SHA256
     return last

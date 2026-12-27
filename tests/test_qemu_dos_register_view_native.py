@@ -1,4 +1,5 @@
 """DOS-shaped registers and verified source addresses through all public consumers."""
+import base64
 import hashlib
 import json
 import os
@@ -35,7 +36,12 @@ def observe_mz(directory, executable, options, *, qemu, high_load=False, restore
         row = request('debug-launch', executable=str(executable), game_dir=str(game), **options)
         return workspace.sessions[row['run']]
 
-    program = dict(format='fdisbull-script-1', steps=[dict(op='registers', view='dos')])
+    store = region.start + expected['written_offset']
+    operand = region.start + 0x21
+    program = dict(format='fdisbull-script-1', steps=[
+        dict(op='registers', view='dos'),
+        dict(op='memory', view='static', address=store, length=2),
+        dict(op='memory', view='static', address=operand, length=3)])
     if qemu:
         program['backend'] = 'qemu-dos'
     saved = request('debug-save-script', name='inspect.json', script=program)
@@ -46,7 +52,7 @@ def observe_mz(directory, executable, options, *, qemu, high_load=False, restore
         direct = debug.registers(view='dos')
         public = request('debug-registers', run=debug.run_id, view='dos')
         script = request('debug-script', run=debug.run_id, script_id=saved['script_id'])
-        assert script['ok'] and script['script_sha256'] == saved['sha256'] and script['completed_steps'] == 1
+        assert script['ok'] and script['script_sha256'] == saved['sha256'] and script['completed_steps'] == 3
         recorded = script['steps'][0]['result']
         fields = ('general', 'segments', 'cs', 'ip', 'instruction_pointer', 'flags', 'cpu_mode',
                   'code_bits', 'stack_bits', 'address_context', 'project_address')
@@ -59,6 +65,22 @@ def observe_mz(directory, executable, options, *, qemu, high_load=False, restore
         offset = expected['relative_cs'] * 16 + ip
         assert int(direct['project_address'], 16) == region.start + offset
         segment = _word(direct, 'cs') - expected['relative_cs']
+        # Relocated code contains the actual DOS load segment. The data
+        # word changes when this guest writes through its relocated DS.
+        word = b'\xef\xbe' if ip == 12 else b'\0\0'
+        mov = b'\xb8' + (segment + 7).to_bytes(2, 'little')
+        for index, (address, data) in enumerate(((store, word), (operand, mov)), 1):
+            python = debug.memory(address, length=len(data), view='static')
+            cli = request('debug-memory', run=debug.run_id, view='static', address=address, length=len(data))
+            for read in (python, cli, script['steps'][index]['result']):
+                assert read['hex'] == data.hex() and int(read['project_address'], 16) == address
+                assert read['byte_count'] == len(data) and read['session_id'] == debug.session_id
+                assert base64.b64decode(read['data_base64'], validate=True) == data
+                if qemu:
+                    assert read['sha256'] == hashlib.sha256(data).hexdigest()
+                    assert read['capture_epoch'] == debug.dos_process_info()['capture_epoch']
+                    assert read['native_result']['address'] == hex(segment*16 + address - region.start)
+                    assert read['native_result']['hex'] == data.hex()
         assert _word(direct, 'ss') - segment == expected['relative_ss']
         assert _word(direct, 'esp') == expected['sp']
         if qemu:
@@ -140,6 +162,7 @@ def test_project_register_view_of_relocated_mz(tmp_path, process_runtime, proces
     record_property('high_load', high_load)
     record_property('reopened', restore)
     record_property('project_offsets', '20,21,2c')
+    record_property('static_store', '0000,efbe')
     record_property('guest_exit', result[1])
     record_property('source_sha256', digest(tmp_path/'qemu/game/VIEW.EXE'))
     record_property('qemu_sha256', digest(process_runtime['executable']))
@@ -186,6 +209,7 @@ def test_shrunken_com_keeps_verified_register_view_on_reopen(
             assert observed['project_address'] == resized['project_address']
             assert observed['project_mapping']['capture_epoch'] != resized['project_mapping']['capture_epoch']
             assert observed['general'] == resized['general']
+            assert debug.memory(start+12, length=3, view='static')['hex'] == 'b82a4c'
             assert _exit_code(debug.run(timeout_ms=5000), qemu=True) == 42
         assert owner.poll() == 0
     assert binary.read_bytes() == data
@@ -220,6 +244,7 @@ def test_changed_instruction_keeps_its_native_registers_only(
             assert changed['ip'] == '0x00000107' and changed['project_address'] is None
             assert not changed['project_mapping']['qualified'] and changed['project_mapping']['reason']
             assert changed['native_result']['linear_pc'] == hex(base+0x107)
+            assert debug.memory(start+7, length=1, view='static')['hex'] == '91'
             assert debug.step(mode='into')['outcome'] == 'step'
             following = debug.registers(view='dos')
             assert following['ip'] == '0x00000108' and int(following['project_address'], 16) == start+8

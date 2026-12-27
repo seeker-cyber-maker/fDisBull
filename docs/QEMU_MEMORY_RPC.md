@@ -1,5 +1,43 @@
 # QEMU DOS memory.read and memory.write
 
+## Read live data by project address
+
+Use `view="static"` on an active DOS process to select the address space
+shown by the disassembler. The bytes come from live guest RAM, including
+relocations and guest writes.
+
+```python
+read = debug.memory(buffer_address, length=4, view="static")
+print(read["project_address"], read["hex"])
+```
+
+Use the same parameters with `debug-memory` in JSON or the `memory`
+operation in a saved script. A project address may be linear or a project
+CS:IP pair. Keep the whole read within one active range of the initial
+COM or MZ image. QEMU accepts 1–65,536 bytes, subject to the remaining
+range and the segment limit when a selector is supplied. It verifies the
+current DOS allocation, PSP and parent and rejects a changed mapping,
+active layers, task-private views and paged profiles. The guest can be
+waiting in its BIOS. Its current PC need not be the requested data site.
+
+QEMU's reply keeps the normal RAM receipt, adds `address_view="static"`,
+`project_address` and `hex`, and retains the machine request under
+`native_result`. This is a data read. [Instruction matching](DOS_QEMU_REGISTER_RPC.md#public-register-view)
+has a different purpose. A changed instruction is still readable even
+when it no longer qualifies for an original source address.
+
+QEMU defaults to native physical RAM without an explicit view. Use
+`space="virtual"` to select a live machine virtual address. Do not combine
+a native space with the static view. DOSBox-X keeps its project-address
+default. The view does not add a write operation.
+
+The [relocated MZ cases](../tests/test_qemu_dos_register_view_native.py)
+compare Python, JSON and a saved script before and after a BEEFh store.
+[ATTT](../tests/test_qemu_dos_project_breakpoint_native.py) reads the same
+board when waiting for input, at the watchpoint and after the move.
+
+## Read by guest address
+
 A stopped, active DOS selection supports the following local debugger call.
 
 ```python

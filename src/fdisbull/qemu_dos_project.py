@@ -62,11 +62,17 @@ def owned_image(session, row):
             or int.from_bytes(psp[0x16:0x18], 'little') != identity['parent_psp_segment']):
         raise DebuggerError('DOS source view lost the original PSP or parent')
     _verify_process_allocation(expected['allocation'], blocks, child, derived, psp, 'real')
+    def check():
+        if (session._process is not process or session.version['id'] != version_id
+                or not original_view(session) or session._runtime_epoch != binding['capture_epoch']
+                or process.get('source_mapping') is not mapping or mapping != observed
+                or any(process.get(k) != expected[k] for k in ('psp_segment', 'parent_psp_segment', 'allocation'))):
+            raise DebuggerError('DOS image identity changed during source projection')
+
+    # The MCB and PSP reads are themselves observable transport calls.
+    check()
     yield binding
-    if (session._process is not process or session.version['id'] != version_id
-            or process.get('source_mapping') is not mapping or mapping != observed
-            or any(process.get(k) != expected[k] for k in ('psp_segment', 'parent_psp_segment', 'allocation'))):
-        raise DebuggerError('DOS instruction identity changed during source projection')
+    check()
 
 
 def project_site(session, native):
@@ -97,6 +103,43 @@ def project_site(session, native):
         if site['qualified'] and containing_range(mapping, pc, site['instruction_size']) is not row:
             return boundary('Stopped DOS instruction crosses an ambiguous live range')
         return site
+
+
+def read_memory(session, params):
+    """Translate one stopped read, retaining the same bytes on either public route."""
+    from .qemu_memory_rpc import memory_rpc
+    linear, selector = session.project._dos_parse_address(params['address'], params['cs'])
+    size = params['length']
+    if type(size) is not int or not 1 <= size <= 65536:
+        raise ValueError('DOS project memory requires a length from 1 to 65536')
+    if selector is not None and linear - selector * 16 + size > 0x10000:
+        raise ValueError('Static DOS read would wrap its 16-bit offset')
+    if not original_view(session) or session._process.get('v86_context'):
+        raise ValueError('Static memory requires the live unlayered real-mode DOS image')
+    mapping = session._process['source_mapping']
+    before = deepcopy(mapping)
+    offset = linear - mapping['static_base']
+    address = mapping['runtime_base'] + offset
+    row = containing_range(mapping, address, size)
+    if (row is None or not 0 <= offset < offset + size <= mapping['module_size']
+            or not 0x500 <= address < address + size <= 0xa0000):
+        raise ValueError('Static DOS read must fit one current range of the original image')
+
+    @contextmanager
+    def verify(stopped):
+        # The CPU may be in the BIOS while the selected DOS image is still
+        # live. Resolve the requested data interval independently of its PC.
+        if (stopped['observation_cpu_mode'] != 'real'
+                or stopped['observation_address_context']['paging_enabled'] is not False
+                or not original_view(session) or session._process.get('source_mapping') is not mapping
+                or mapping != before or containing_range(mapping, address, size) is not row):
+            raise DebuggerError('Static DOS read lost the original image before verification')
+        with owned_image(session, row):
+            yield
+
+    request = dict(address=dict(space='linear', offset=f'0x{address:08X}'), length=size)
+    result = memory_rpc(session, request, source_scope=verify)
+    return dict(result, project_address=hex(linear), address_view='static', hex=result['native_result']['hex'])
 
 
 def prepare_point(session, params):

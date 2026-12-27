@@ -60,6 +60,7 @@
         "tests/test_qemu_dos_control_cpu.py",
         "tests/test_qemu_register_rpc.py",
         "tests/test_qemu_memory_rpc.py",
+        "tests/test_qemu_dos_memory_view.py",
         "tests/test_qemu_breakpoint_rpc.py",
         "tests/test_qemu_dos_breakpoints_host.py",
         "tests/test_qemu_dos_control_rpc_native.py",
@@ -1338,7 +1339,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.memory",
+      "native_route": "QemuDOSProcessSession.memory uses physical machine RAM by default. Explicit view='static' resolves one contiguous project interval and reads current real-mode DOS RAM, including relocated and changed bytes, on Python, JSON and saved-script routes.",
       "qualification": "unqualified"
     },
     {

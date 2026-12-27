@@ -235,6 +235,19 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             return super().registers()
         return qemu_dos_control_rpc.control_rpc(self, 'state.get_registers', None, dos_register_view=True)
 
+    def memory(self, address, *, cs=None, length=16, space=None, view='native'):
+        """Read machine RAM, or translate an explicit original DOS project interval."""
+        if type(view) is not str or view not in ('native', 'static'):
+            raise ValueError('QEMU DOS memory view must be native or static')
+        if view == 'native':
+            if cs is not None:
+                raise ValueError('cs requires an explicit static DOS memory view')
+            return super().memory(address, length=length, space='physical' if space is None else space)
+        if space is not None:
+            raise ValueError('Static DOS addresses cannot also select a native memory space')
+        return qemu_dos_control_rpc.control_rpc(self, 'debug-memory',
+                                                dict(address=address, cs=cs, length=length))
+
     def breakpoint(self, address, *, cs=None, access='x', length=1, view='native', once=False):
         """Select machine coordinates by default or translate an original DOS image site."""
         if type(view) is not str or view not in ('native', 'static'):
@@ -715,7 +728,8 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                     clock_read_profile, keyboard_status_profile,
                 )
                 from .qemu_step_loop import MODEL as LOOP_MODEL
-                self.capabilities.update(breakpoint_views=['native', 'static'], static_data_limit=256)
+                self.capabilities.update(breakpoint_views=['native', 'static'], static_data_limit=256,
+                                         memory_views=['native', 'static'])
                 self.capabilities.update(loop_step_over=LOOP_MODEL,
                     loop_step_over_scope='mapped real16 backward LOOP with a consecutive body and at most one near CALL')
                 self.capabilities.update(near_transfer_step_over=TRANSFER_MODEL,

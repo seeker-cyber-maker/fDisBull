@@ -1,4 +1,5 @@
 """Stopped QEMU DOS conventional RAM reads and guarded writes."""
+from contextlib import nullcontext
 import base64
 import binascii
 import hashlib
@@ -45,7 +46,7 @@ def _request(params):
     return canonical, value, length
 
 
-def memory_rpc(session, params):
+def memory_rpc(session, params, *, source_scope=None):
     """Called under the DOS dispatcher's bounded VM lock and active-process guard."""
     address, value, length = _request(params)
     vm = session.vm
@@ -87,6 +88,8 @@ def memory_rpc(session, params):
     space = 'physical' if address['space'] == 'physical' else 'virtual'
     selected = selected_context(session, before['registers'])
     evidence = {}
+    if source_scope is not None and selected is not None:
+        raise ValueError('Static DOS memory requires an unpaged real-mode process')
     if selected is None:
         if before['observation_cpu_mode'] != 'real':
             raise ValueError('memory.read requires stopped real mode or a selected V86 DOS process')
@@ -105,16 +108,19 @@ def memory_rpc(session, params):
         state = before['registers']['address_state']
         pages, physical = page_witness(state, value, length, read_ram)
 
-    native, data = read(value, length, space)
-    if selected is not None and space == 'virtual':
-        if data != physical or page_witness(state, value, length, read_ram) != (pages, physical):
-            raise DebuggerError('DOS page tables or physical and virtual bytes disagree')
-        evidence['page_readback'] = dict(pages=pages, passes=2,
-            scope='stopped physical and virtual byte equality only, no retained mapping')
-    after = session._runtime_paused()
-    check()
-    if before != after or selected_context(session, after['registers']) != selected:
-        raise DebuggerError('memory.read stopped context changed during observation')
+    with (source_scope(before) if source_scope is not None else nullcontext()):
+        if source_scope is not None:
+            check()
+        native, data = read(value, length, space)
+        if selected is not None and space == 'virtual':
+            if data != physical or page_witness(state, value, length, read_ram) != (pages, physical):
+                raise DebuggerError('DOS page tables or physical and virtual bytes disagree')
+            evidence['page_readback'] = dict(pages=pages, passes=2,
+                scope='stopped physical and virtual byte equality only, no retained mapping')
+        after = session._runtime_paused()
+        check()
+        if before != after or selected_context(session, after['registers']) != selected:
+            raise DebuggerError('memory.read stopped context changed during observation')
     return dict(identity, address=address, byte_count=length, view='ram',
                 sha256=hashlib.sha256(data).hexdigest(),
                 data_base64=base64.b64encode(data).decode('ascii'),

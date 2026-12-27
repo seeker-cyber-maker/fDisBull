@@ -1146,7 +1146,9 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
         self._event('data-breakpoint',evidence)
         return evidence
 
-    def memory(self, address, *, cs=None, length=16):
+    def memory(self, address, *, cs=None, length=16, view='static'):
+        if type(view) is not str or view != 'static':
+            raise ValueError('DOSBox memory view must be static')
         if self.call('state.get_registers').get('cpu_mode')!='real':
             raise ValueError('DOS source memory requires real mode; use an explicitly qualified runtime RAM binding')
         bounded(length,'length',1,65536)

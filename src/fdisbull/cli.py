@@ -372,7 +372,7 @@ METHODS = {
     "debug-grid": "Derive a coordinate grid from a stored clean screenshot offline; artifact,[name,step,target]",
     "debug-trace": "Trace source steps. Choose initial-dos or bound embedded-le on QEMU. run,[name,count,timeout_ms,fast_forward,source_view,view]",
     "debug-trace-until": "Stop on a source or instruction match. Send QEMU input separately. run,until,[regions,max_steps,timeout_ms,name,action,label,source_view]",
-    "debug-memory": "Read project-mapped runtime bytes; run,address,[cs,length]",
+    "debug-memory": "Read runtime bytes. Select view=static for a DOS project address. QEMU defaults to physical RAM. run,address,[cs,length,view,space]",
     "debug-stack-memory": "Observe a bounded window around the stopped Wine thread's stack pointer; run,[offset,length]",
     "debug-write-memory": "Guarded PE64 or Rust-DOS runtime edit with readback; run,address,data_hex,expected_hex",
     "debug-write-registers": "Guarded PE64 or Rust-DOS register edits; run,registers",

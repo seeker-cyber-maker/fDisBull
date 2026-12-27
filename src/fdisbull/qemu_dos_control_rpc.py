@@ -246,6 +246,9 @@ def _dispatch(session, method, params):
     if method == 'state.set_register':
         from .qemu_register_rpc import register_write_rpc
         return register_write_rpc(session, params)
+    if method == 'debug-memory':
+        from .qemu_dos_project import read_memory
+        return read_memory(session, params)
     if method == 'memory.read':
         from .qemu_memory_rpc import memory_rpc
         return memory_rpc(session, params)
