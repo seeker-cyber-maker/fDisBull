@@ -364,7 +364,7 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     assert report['inventory_counts']['rpc_methods'] == 37
     reviewed = [row for row in rows if row.get('qualification') == 'qualified']
     assert report['default_switch_gate']['unqualified_surfaces'] == len(rows) - len(reviewed)
-    assert {row['method'] for row in reviewed} == set(report.get('surface_reviews', {}).get('current', []))
+    assert {row.get('method', row.get('id')) for row in reviewed} == set(report.get('surface_reviews', {}).get('current', []))
     declared_count = sum(len(g['surface_ids']) for g in plan['work_groups'] if g['qualification'] == 'qualified')
     assert plan['policy']['qualified_surfaces_added'] == declared_count
     assert len(reviewed) <= declared_count
@@ -660,7 +660,15 @@ def test_scoped_dos_control_calls_stay_linked_to_both_evidence_levels():
 def test_stopped_file_positions_keep_reference_and_cold_restore_separate():
     report = migration_status(surface='debug-workspace-status', details=True)
     row, = report['extra_surfaces']
-    assert row['qualification'] == 'unqualified' and 'include_guest_files' in row['native_route']
+    assert 'include_guest_files' in row['native_route'] and row['status'] == 'partial'
+    review = report['surface_reviews']
+    assert ('debug-workspace-status' in review['current']) == (row['qualification'] == 'qualified')
+    if row['qualification'] == 'qualified':
+        scope = review['scopes']['workspace-files']
+        assert scope['scope'] == 'checkpointed-freedos-files'
+        assert row['review_sha256'] == scope['evidence_sha256']
+    else:
+        assert 'workspace-files' in review['stale'] or review['errors']
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     group = next(g for g in plan['work_groups'] if g['id'] == 'workspace-files')
     for name, profile, path in (

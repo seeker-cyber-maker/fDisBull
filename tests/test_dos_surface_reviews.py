@@ -21,8 +21,8 @@ def ledger():
 def _bind(inv, group, proof):
     """Refresh outer hashes to exercise validation inside the record."""
     group['review_sha256'] = pin = reviews.digest(proof)
-    for row in inv['public_methods']:
-        if row['method'] in group['surface_ids']:
+    for row in inv['public_methods'] + inv['extra_surfaces']:
+        if row.get('method', row.get('id')) in group['surface_ids']:
             row['review_sha256'] = pin
 
 
@@ -142,7 +142,7 @@ def test_filtered_status_and_counts_reopen_together(ledger, monkeypatch):
     def current(modules, root=None):
         assert root is None
         if modules != proof['modules']:
-            return inv['surface_reviews'][reviews.CONTROLS]['modules_sha256']
+            return next(r['modules_sha256'] for r in inv['surface_reviews'].values() if r['modules'] == modules)
         return proof['modules_sha256'] if matches else '0' * 64
 
     monkeypatch.setattr(reviews, 'module_digest', current)
@@ -192,7 +192,7 @@ def test_changed_inventory_is_observed_by_long_lived_servers(monkeypatch, tmp_pa
 
 
 @pytest.fixture
-def both(ledger, monkeypatch):
+def review_groups(ledger, monkeypatch):
     inv, plan, _, _ = ledger
     groups = {g['id']: g for g in plan['work_groups']}
     records = inv['surface_reviews']
@@ -206,8 +206,8 @@ def both(ledger, monkeypatch):
 
 @pytest.mark.parametrize('change', ['wrong-profile', 'missing-node', 'wrong-model', 'second-input',
                                     'unsettled', 'reused-failure', 'missing-legacy', 'partial-host'])
-def test_actions_require_their_own_complete_evidence(both, change):
-    inv, plan, groups, records = both
+def test_actions_require_their_own_complete_evidence(review_groups, change):
+    inv, plan, groups, records = review_groups
     proof = records[reviews.CONTROLS]
     runs = proof['runs']
     if change == 'wrong-profile':
@@ -232,11 +232,11 @@ def test_actions_require_their_own_complete_evidence(both, change):
         runs['host']['skipped'] = 1
     _bind(inv, groups[reviews.CONTROLS], proof)
     current, errors, stale = reviews.check_surfaces(inv)
-    assert current == reviews.RAM_METHODS.keys() and errors and not stale
+    assert current == reviews.RAM_METHODS.keys() | reviews.WORKSPACE_METHODS.keys() and errors and not stale
 
 
-def test_shared_and_distinct_source_changes_reopen_only_affected_groups(both, monkeypatch):
-    inv, plan, groups, records = both
+def test_shared_and_distinct_source_changes_reopen_only_affected_groups(review_groups, monkeypatch):
+    inv, plan, groups, records = review_groups
     root = ROOT
     # Use the reviewed hashes as the baseline even on a newer source tree.
     originals = {}
@@ -245,20 +245,21 @@ def test_shared_and_distinct_source_changes_reopen_only_affected_groups(both, mo
             assert originals.setdefault(name, value) == value
     monkeypatch.setattr(reviews, '_file', lambda root, path: originals[path])
     current, errors, stale = reviews.check_surfaces(inv, root=root, plan=plan)
-    assert not errors and not stale and current == reviews.RAM_METHODS.keys() | reviews.CONTROL_METHODS.keys()
+    expected = reviews.RAM_METHODS.keys() | reviews.CONTROL_METHODS.keys() | reviews.WORKSPACE_METHODS.keys()
+    assert not errors and not stale and current == expected
     helper = 'tests/test_qemu_runtime_memory_paired_native.py'
     pin = originals[helper]
     originals[helper] = '0' * 64
     current, errors, stale = reviews.check_surfaces(inv, root=root, plan=plan)
-    assert current == reviews.CONTROL_METHODS.keys() and not errors and list(stale) == [reviews.RAM]
+    assert current == expected - reviews.RAM_METHODS.keys() and not errors and list(stale) == [reviews.RAM]
     originals[helper] = pin
     plan['environment_profiles']['native-dos']['inputs'].append('new-required-file')
     current, errors, stale = reviews.check_surfaces(inv, root=root, plan=plan)
     assert not current and not errors and set(stale) == reviews.GROUPS.keys()
 
 
-def test_installed_report_names_scope_and_excludes_a_stale_action_group(both, monkeypatch):
-    inv, _, groups, records = both
+def test_installed_report_names_scope_and_excludes_a_stale_action_group(review_groups, monkeypatch):
+    inv, _, groups, records = review_groups
     proof = records[reviews.CONTROLS]
     monkeypatch.setattr(migration, '_inventory', lambda: inv)
     before = migration.migration_status(surface='debug-proof-check')
@@ -272,5 +273,82 @@ def test_installed_report_names_scope_and_excludes_a_stale_action_group(both, mo
     after = migration.migration_status(surface='debug-proof-check')
     assert after['public_methods'][0]['qualification'] == 'unqualified'
     assert reviews.CONTROLS in after['surface_reviews']['stale']
-    assert list(after['surface_reviews']['scopes']) == [reviews.RAM]
+    assert set(after['surface_reviews']['scopes']) == {reviews.RAM, reviews.WORKSPACE}
     assert not after['default_switch_gate']['eligible'] and not after['dosbox_removal_permitted']
+
+
+@pytest.mark.parametrize('change', [
+    'missing-proof', 'different-slice', 'different-firmware', 'different-legacy', 'skip',
+    'server', 'unmatched-dta', 'early-reservation', 'trial-error', 'wrong-byte',
+    'wrong-reload', 'unpaired-readback', 'missing-full-disk', 'missing-helper',
+])
+def test_workspace_review_cannot_be_replaced_by_counts_or_a_rehashed_row(review_groups, change):
+    inv, plan, groups, records = review_groups
+    proof = records[reviews.WORKSPACE]
+    files = proof['runs']
+    if change == 'missing-proof':
+        proof['contracts'].pop('debug-workspace-provenance-capture')
+    elif change == 'different-slice':
+        row = next(r for r in inv['extra_surfaces'] if r['id'] == 'debug-workspace-keep')
+        row['slice'] = 'workflows'
+        proof['contracts'][row['id']]['row_sha256'] = reviews.contract(row)
+    elif change == 'different-firmware':
+        proof['inputs']['layers_firmware'] = '0' * 64
+    elif change == 'different-legacy':
+        files['stable']['dosbox'] = proof['inputs']['layers']
+    elif change == 'skip':
+        files['host']['skipped'] = 1
+    elif change == 'server':
+        files['json']['servers'] = 2
+    elif change == 'unmatched-dta':
+        proof['paired']['search-mz']['active_right_dta'] = '0'
+    elif change == 'early-reservation':
+        proof['publication']['rewind']['reservations_before_public_run'] = '1'
+    elif change == 'trial-error':
+        proof['publication']['trial']['layer_status'] = 'adde'
+    elif change == 'wrong-byte':
+        proof['publication']['second']['kept_sha256'] = proof['publication']['first']['kept_sha256']
+    elif change == 'wrong-reload':
+        proof['paired']['freecom']['reloaded_sha256'] = '0' * 64
+    elif change == 'unpaired-readback':
+        proof['handle_controls']['layer-com']['guest_readback'] = proof['handle_controls']['baseline-com']['guest_readback']
+    elif change == 'missing-full-disk':
+        row = files['native']
+        node = next(n for n in row['nodes'] if n.endswith('[full-disk]'))
+        row['nodes'].remove(node)
+        row['files'][node.split('::')[0]] -= 1
+        row['passed'] -= 1
+        row['nodes_sha256'] = reviews.digest(row['nodes'])
+    else:
+        proof['test_hashes'].pop('tests/support/dos_guest_receiver.py')
+    for ref in files.values():
+        for field, key in (('comparisons_sha256', 'paired'), ('publication_sha256', 'publication'),
+                           ('readbacks_sha256', 'handle_controls')):
+            if field in ref:
+                ref[field] = reviews.digest(proof[key])
+    _bind(inv, groups[reviews.WORKSPACE], proof)
+    current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
+    assert errors and not stale and current == reviews.RAM_METHODS.keys() | reviews.CONTROL_METHODS.keys()
+
+
+def test_workspace_review_binds_only_the_native_extra_rows(review_groups, monkeypatch):
+    from fdisbull.qemu_dos_process import QemuDOSProcessSession
+    inv, _, groups, records = review_groups
+    for name, method in reviews.WORKSPACE_METHODS.items():
+        assert name.startswith('debug-workspace-') and callable(getattr(QemuDOSProcessSession, method))
+    monkeypatch.setattr(migration, '_inventory', lambda: inv)
+    report = migration.migration_status(surface='debug-workspace-keep', details=True)
+    assert report['extra_surfaces'][0]['qualification'] == 'qualified'
+    assert not report['public_methods'] and not report['rpc_methods']
+    scope = report['surface_reviews']['scopes'][reviews.WORKSPACE]
+    assert scope['scope'] == 'checkpointed-freedos-files' and len(scope['methods']) == 14
+    proof = records[reviews.WORKSPACE]
+    proof['modules_sha256'] = '0' * 64
+    _bind(inv, groups[reviews.WORKSPACE], proof)
+    changed = migration.migration_status(surface='debug-workspace-keep', details=True)
+    assert changed['extra_surfaces'][0]['qualification'] == 'unqualified'
+    assert changed['surface_reviews']['stale'] == {reviews.WORKSPACE: 'changed implementation'}
+    assert set(changed['surface_reviews']['current']) == reviews.RAM_METHODS.keys() | reviews.CONTROL_METHODS.keys()
+    assert (changed['default_switch_gate']['unqualified_surfaces']
+            == report['default_switch_gate']['unqualified_surfaces'] + 14)
+    assert not changed['default_switch_gate']['eligible'] and not changed['dosbox_removal_permitted']

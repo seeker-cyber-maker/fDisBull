@@ -131,6 +131,15 @@ def _open_campaigns(root, inventory, plan, errors, stale):
             pending.add(name)
         elif state != 'qualified':
             pending.add(name)
+            if name == 'windows-shared-core-regression' and (
+                    'previous_review' in item or 'previous_review' in declared
+                    or 'latest_evidence' in declared or 'latest_evidence_sha256' in item):
+                prior = item.get('previous_review')
+                if (not isinstance(prior, dict) or not isinstance(declared.get('previous_review'), dict)
+                        or _digest(declared['previous_review']) != prior.get('evidence_sha256')
+                        or not isinstance(declared.get('latest_evidence'), dict)
+                        or _digest(declared['latest_evidence']) != item.get('latest_evidence_sha256')):
+                    errors.append(f'{name}: reopened Windows evidence differs from inventory')
         elif name == 'windows-shared-core-regression':
             try:
                 _windows_review(root, plan, declared, item['review'])

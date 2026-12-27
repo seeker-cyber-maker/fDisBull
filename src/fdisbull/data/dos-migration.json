@@ -1071,7 +1071,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.bind_runtime_memory(): explicit masked RAM witness bound to the owned VM/process/project/version and runtime/checkpoint epochs; ordinary physical or observed unpaged linear RAM only.",
       "qualification": "qualified",
-      "review_sha256": "ad0d8a9f41b95276c279e2f438474642bfa2d8c03e8d710087adcabf1f92d7e8"
+      "review_sha256": "71a132dd41816be1e54c0511664c27d361cc309d9aa7cde3a5bc81cf0f6d295b"
     },
     {
       "method": "debug-branch",
@@ -1378,7 +1378,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.macro(); immutable typed expansion, literal whole-route admission, native lease ownership, one inherited deadline, first-stop/no-replay boundaries and persistent evidence. Two authored ATTT native cases pass, including public large-result retrieval and interrupted-chord cleanup; broader movement/scene qualification remains separate. Each timed run must have room for its entire prospective input. Public and stored Five Dice actions compare the final guest score and input cleanup.",
       "qualification": "qualified",
-      "review_sha256": "8f801027876407b8fd9593b02f51ac239c6d2bb7e7d5619b2585921236dcb773"
+      "review_sha256": "41d167a509114a5685e06672de6a5bcdf676d1ad6a71ab70a38e49f5510cc671"
     },
     {
       "method": "debug-memory",
@@ -1433,7 +1433,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.move() uses literal held-key macros, typed leases and witnessed RAM under one virtual clock and host deadline. Measure stalls by unchanged samples or a separate nondecreasing guest update counter. It preserves the first stop and closes on uncertain input. Renderer frames, maps and timed controls remain outside this route. Original Snake compares two paused steps, release and the retained board after input-free intervals.",
       "qualification": "qualified",
-      "review_sha256": "8f801027876407b8fd9593b02f51ac239c6d2bb7e7d5619b2585921236dcb773"
+      "review_sha256": "41d167a509114a5685e06672de6a5bcdf676d1ad6a71ab70a38e49f5510cc671"
     },
     {
       "method": "debug-proof-check",
@@ -1443,7 +1443,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.proof_check(): existing finite-width host model engine with exact project/source/version/run provenance, shared result schema and persistence; inherited solver/host deadline and literal script preflight. No guest observation, native control, source mapping or model-fidelity inference. A separate paired test checks matching and deliberately wrong tick predictions around a real paused Snake step.",
       "qualification": "qualified",
-      "review_sha256": "8f801027876407b8fd9593b02f51ac239c6d2bb7e7d5619b2585921236dcb773"
+      "review_sha256": "41d167a509114a5685e06672de6a5bcdf676d1ad6a71ab70a38e49f5510cc671"
     },
     {
       "method": "debug-registers",
@@ -1516,7 +1516,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.runtime_memory(): recheck witness and owner/context under one stopped lock/deadline; stale IDs/names refuse after restore. Fresh physical witness does not revive retired source authority.",
       "qualification": "qualified",
-      "review_sha256": "ad0d8a9f41b95276c279e2f438474642bfa2d8c03e8d710087adcabf1f92d7e8"
+      "review_sha256": "71a132dd41816be1e54c0511664c27d361cc309d9aa7cde3a5bc81cf0f6d295b"
     },
     {
       "method": "debug-save-anchor-stone",
@@ -1823,7 +1823,7 @@
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.write_runtime_memory(): expected-byte guarded live write, readback/identity verification, witness consumption and uncertain-write closure; no save/load or automatic replay.",
       "qualification": "qualified",
-      "review_sha256": "ad0d8a9f41b95276c279e2f438474642bfa2d8c03e8d710087adcabf1f92d7e8"
+      "review_sha256": "71a132dd41816be1e54c0511664c27d361cc309d9aa7cde3a5bc81cf0f6d295b"
     }
   ],
   "extra_surfaces": [
@@ -2035,7 +2035,7 @@
       "surface": "Native-only workspace status",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_status describes the last sealed generation. Optional include_guest_files groups stopped child file handles by their FreeDOS system file table entry. No path attribution, live file data, flush or export authority.",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
@@ -2049,7 +2049,8 @@
         "tests/test_qemu_workspace_searches_reference.py",
         "tests/test_qemu_workspace_save_history_native.py",
         "tests/test_dos_workspace_guest.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-files",
@@ -2057,7 +2058,7 @@
       "surface": "Native-only workspace files",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_files; bounded checkpointed workspace, bounded local witnesses exist; broad qualification pending",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
@@ -2065,7 +2066,8 @@
         "tests/test_qemu_workspace_json_native.py",
         "tests/test_qemu_workspace_searches_native.py",
         "tests/test_qemu_workspace_freecom_native.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-read",
@@ -2073,7 +2075,7 @@
       "surface": "Native-only workspace read",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_read; bounded checkpointed workspace, bounded local witnesses exist; broad qualification pending",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
@@ -2082,7 +2084,8 @@
         "tests/test_qemu_workspace_searches_native.py",
         "tests/test_qemu_workspace_freecom_native.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-seal",
@@ -2090,7 +2093,7 @@
       "surface": "Native-only workspace seal",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_seal; bounded checkpointed workspace, bounded local witnesses exist; broad qualification pending",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
@@ -2099,7 +2102,8 @@
         "tests/test_qemu_workspace_freecom_native.py",
         "tests/test_qemu_workspace_save_json_native.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-export",
@@ -2107,7 +2111,7 @@
       "surface": "Native-only workspace export",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_export; bounded checkpointed workspace, bounded local witnesses exist; broad qualification pending",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
@@ -2115,7 +2119,8 @@
         "tests/test_dos_workspace_export_atomic.py",
         "tests/test_qemu_workspace_json_native.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-keep",
@@ -2123,7 +2128,7 @@
       "surface": "Native-only workspace keep",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_keep; bounded checkpointed workspace, bounded local witnesses exist; broad qualification pending",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
@@ -2134,7 +2139,8 @@
         "tests/test_qemu_dos_save_admission.py",
         "tests/test_dos_workspace_dispatch.py",
         "tests/test_qemu_workspace_save_reference.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-edit",
@@ -2142,7 +2148,7 @@
       "surface": "Native-only workspace edit",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_edit; bounded checkpointed edits and source-guarded inactive host refresh for cold launch; live visibility and broad qualification pending",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_workspace.py",
         "tests/test_qemu_workspace_edits.py",
@@ -2153,7 +2159,8 @@
         "tests/test_dos_workspace_dispatch.py",
         "tests/test_dos_file_layers.py",
         "tests/test_dos_workspace_budget.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-save-output",
@@ -2161,14 +2168,15 @@
       "surface": "Native-only caller-attested closed/flushed output capture and exclusive export",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_save_output; qualified minimal runtime, stopped physical RAM guards and full checkpoint; guest-create provenance remains unknown",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_workspace_output.py",
         "tests/test_qemu_workspace_output_native.py",
         "tests/test_dos_workspace_export_atomic.py",
         "tests/test_qemu_workspace_json_native.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-provenance-start",
@@ -2176,7 +2184,7 @@
       "surface": "Native-only DOS guest-create provenance and opt-in keep policy: provenance-start",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_provenance_start; bounded N22 exclusive-create witness from verified original entry; explicit workspace seal services opt-in keeps; opt-in N23 save-v2 independently replays overwrite, seek/truncate and explicit temp rename replacement from proven preimages; N24 optional safe_stop selects exact post-flush pause and automatic keep only in outer public run; internal script/trial/history execution suppressed",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_dos_provenance.py",
         "tests/test_dos_keep_policy.py",
@@ -2191,7 +2199,8 @@
         "tests/test_qemu_workspace_save_history_native.py",
         "tests/test_qemu_workspace_save_reference.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-provenance-status",
@@ -2199,7 +2208,7 @@
       "surface": "Native-only DOS guest-create provenance and opt-in keep policy: provenance-status",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_provenance_status; bounded N22 exclusive-create witness from verified original entry; explicit workspace seal services opt-in keeps; opt-in N23 save-v2 independently replays overwrite, seek/truncate and explicit temp rename replacement from proven preimages; N24 optional safe_stop selects exact post-flush pause and automatic keep only in outer public run; internal script/trial/history execution suppressed",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_dos_provenance.py",
         "tests/test_dos_keep_policy.py",
@@ -2214,7 +2223,8 @@
         "tests/test_qemu_workspace_save_history_native.py",
         "tests/test_qemu_workspace_save_reference.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-provenance-capture",
@@ -2222,7 +2232,7 @@
       "surface": "Native-only DOS guest-create provenance and opt-in keep policy: provenance-capture",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_provenance_capture; bounded N22 exclusive-create witness from verified original entry; explicit workspace seal services opt-in keeps; opt-in N23 save-v2 independently replays overwrite, seek/truncate and explicit temp rename replacement from proven preimages; N24 optional safe_stop selects exact post-flush pause and automatic keep only in outer public run; internal script/trial/history execution suppressed",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_dos_provenance.py",
         "tests/test_dos_keep_policy.py",
@@ -2237,7 +2247,8 @@
         "tests/test_qemu_workspace_save_history_native.py",
         "tests/test_qemu_workspace_save_reference.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-provenance-stop",
@@ -2245,7 +2256,7 @@
       "surface": "Native-only DOS guest-create provenance and opt-in keep policy: provenance-stop",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_provenance_stop; bounded N22 exclusive-create witness from verified original entry; explicit workspace seal services opt-in keeps; opt-in N23 save-v2 independently replays overwrite, seek/truncate and explicit temp rename replacement from proven preimages; N24 optional safe_stop selects exact post-flush pause and automatic keep only in outer public run; internal script/trial/history execution suppressed",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_dos_provenance.py",
         "tests/test_dos_keep_policy.py",
@@ -2260,7 +2271,8 @@
         "tests/test_qemu_workspace_save_history_native.py",
         "tests/test_qemu_workspace_save_reference.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-keep-policy",
@@ -2268,7 +2280,7 @@
       "surface": "Native-only DOS guest-create provenance and opt-in keep policy: keep-policy",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_keep_policy; bounded N22 exclusive-create witness from verified original entry; explicit workspace seal services opt-in keeps; opt-in N23 save-v2 independently replays overwrite, seek/truncate and explicit temp rename replacement from proven preimages; N24 optional safe_stop selects exact post-flush pause and automatic keep only in outer public run; internal script/trial/history execution suppressed",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_dos_provenance.py",
         "tests/test_dos_keep_policy.py",
@@ -2283,7 +2295,8 @@
         "tests/test_qemu_workspace_save_history_native.py",
         "tests/test_qemu_workspace_save_reference.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "debug-workspace-keep-policy-enabled",
@@ -2291,7 +2304,7 @@
       "surface": "Native-only DOS guest-create provenance and opt-in keep policy: keep-policy-enabled",
       "status": "partial",
       "native_route": "QemuDOSWorkspaceMixin.workspace_keep_policy_enabled; bounded N22 exclusive-create witness from verified original entry; explicit workspace seal services opt-in keeps; opt-in N23 save-v2 independently replays overwrite, seek/truncate and explicit temp rename replacement from proven preimages; N24 optional safe_stop selects exact post-flush pause and automatic keep only in outer public run; internal script/trial/history execution suppressed",
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "tests": [
         "tests/test_qemu_dos_provenance.py",
         "tests/test_dos_keep_policy.py",
@@ -2306,12 +2319,13 @@
         "tests/test_qemu_workspace_save_history_native.py",
         "tests/test_qemu_workspace_save_reference.py",
         "tests/test_dos_workspace_dispatch.py"
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     }
   ],
   "surface_reviews": {
     "macro-movement-proof": {
-      "artifacts_sha256": "9ca09eac16722770302e2f8bf4e4e07cf4c75a98db4860e651b483efa909a59c",
+      "artifacts_sha256": "d29d86141de8d00b2cd1bb6d069475fe7b7078fbcaf880d09d2ed007bcd0b580",
       "contracts": {
         "debug-macro": {
           "disposition": "Qualified for admitted keyboard composition with finite timing, one dispatch, held input ownership, stop preservation and persisted evidence. The paired Five Dice and ATTT cases include a deliberate interruption before a release.",
@@ -2617,7 +2631,7 @@
           "runtime"
         ]
       },
-      "modules_sha256": "740c70519f317c8524a307824a548cae79b2a4ac26cbb767778ed6662ea20b43",
+      "modules_sha256": "9abf1d1928fc525e824c95a73ddcb0715f1d31cfb5d83d6566506afee85650ba",
       "packages_sha256": "03f43ed736d2939bb0bee9d1c50bd746a277e51836a5d87bc5ec8be976e8fec1",
       "runs": {
         "actions": {
@@ -2643,9 +2657,9 @@
             "tests/test_qemu_move_stop_paired_native.py": 1,
             "tests/test_qemu_movement_game_native.py": 1
           },
-          "imports_sha256": "5de6306a10e86c69fea3feffa68887032a4fa48336cad72398071559856449a2",
+          "imports_sha256": "1b5c2aea007e33ad7ed2b8c95c9b34c775cf2b9a21db7ab67e45736c06dfb2dc",
           "irq_runs": 1,
-          "junit_sha256": "f4ec1d5d16081d5b775a849fb05ee1fa3163daf81ed592895d328071dc75acea",
+          "junit_sha256": "5cc7d17edd00ab2075a907dbc2af540d188a3932a1f03a9a4d09effa0ee4338a",
           "keys": [
             0,
             1,
@@ -2699,8 +2713,8 @@
             "tests/test_qemu_timing_native.py": 14,
             "tests/test_qemu_wait_native.py": 1
           },
-          "imports_sha256": "1f9e63d7b561c5039376d225c357174bab32f68254d0b885e91fae9909689e1e",
-          "junit_sha256": "894c3e26877b30f98d111349ea9695b2aa9599ba2355de9d60dbb11dd80c3702",
+          "imports_sha256": "9a382b7d99e2cb29022b8f52618639bab2518507de10e3ef4ab6502ce825e4bc",
+          "junit_sha256": "b57ae7895e0a0520e2686286199a76ab3e7d4c4cad9218cfc8298e1a2af324a5",
           "nodes_sha256": "ad3c0ed13a970c71e148f71b55c1cf65f1ec5761c2d77ec39ccc12149b98f658",
           "passed": 123,
           "selection": [
@@ -2717,8 +2731,8 @@
             "tests/test_qemu_macros_native.py": 2,
             "tests/test_qemu_movement_native.py": 6
           },
-          "imports_sha256": "072270c43d50da3149d5015a553a4fd0ff33fb31f9f7b1ff81f75f8ca55bfcc5",
-          "junit_sha256": "8a1567fd8c672ddffccf831cf72cd7241396bb5922242c6a1085ec87a35c88f9",
+          "imports_sha256": "e9df01a1e6387829bd29227c84dae7d1de4205ac032cfff112edf3d2f1a89cc2",
+          "junit_sha256": "3187760c83ca01f18e0dcdc86138228ba087896c8e838b1a1f9a610e6d7f4bed",
           "nodes": [
             "tests/test_qemu_macros_native.py::test_native_macro_public_input_wait_saved_script_and_cold_evidence",
             "tests/test_qemu_macros_native.py::test_native_macro_partial_input_stops_once_and_retains_native_receipt",
@@ -2749,8 +2763,8 @@
             "tests/test_qemu_experiments_native.py": 6,
             "tests/test_qemu_frame_deltas_native.py": 4
           },
-          "imports_sha256": "7b8073670bc610e4cd10cb5a39eaba5d80708d50cc3bc756f28ef2393a574dd4",
-          "junit_sha256": "4c9a403635611d8af25039bcc0eb6b19ec5d2eb7033b1fa8d524b443f3ceb39e",
+          "imports_sha256": "bf3f89c371378d21f35e13f36a42c93415f749a01953842fce7ed54e2c7eb3ab",
+          "junit_sha256": "7af4bfb76d16ae7d1801154b64a3779ee2d9d364a4801e154415d329e79562fd",
           "nodes_sha256": "5b834069f0dca8ede0039baefa178b024328422baaa728fe11585b22d1db51a4",
           "passed": 31,
           "selection": [
@@ -2772,8 +2786,8 @@
             "tests/test_qemu_proofs.py": 51,
             "tests/test_qemu_wait.py": 63
           },
-          "imports_sha256": "c733868abe9516151eca183b9c24c2f0d81a0592dcb9c26c4ee3a2a4f56de722",
-          "junit_sha256": "2518a5954452e1ebcdc2d2387cdbc5677a8dd1049afa64c2134beeae53ca7c23",
+          "imports_sha256": "aea63dcfc3e008b08f00bfb1aca946c7d3513d840a4d1fa0f743dd8c4efc5a1e",
+          "junit_sha256": "9bdb45b12d831c8f03efd5d0bf3bc544cb95bd5213ebeaa29c21babac6091b1d",
           "nodes_sha256": "cbce3e07319fcca1b8170344b0e0a6ac153560ed4bb99c9ec80b23dbec271094",
           "passed": 240,
           "selection": [
@@ -2806,9 +2820,9 @@
             "tests/test_qemu_move_stop_paired_native.py": 1,
             "tests/test_qemu_movement_game_native.py": 1
           },
-          "imports_sha256": "5de6306a10e86c69fea3feffa68887032a4fa48336cad72398071559856449a2",
+          "imports_sha256": "1b5c2aea007e33ad7ed2b8c95c9b34c775cf2b9a21db7ab67e45736c06dfb2dc",
           "irq_runs": 1,
-          "junit_sha256": "8cb81fe0e101d806745582c709ec10b6fad1e3413506a5cc4b900f664530708f",
+          "junit_sha256": "2ab36ca95f15ea2b69cc3a48f541e42af149de22c391cd58a2d00115b13cfd6b",
           "keys": [
             0,
             1,
@@ -2861,8 +2875,8 @@
             "tests/test_scenes.py": 8,
             "tests/test_spatial_native.py": 1
           },
-          "imports_sha256": "5b1e5f4c3c1de3ac8164b198805a578960f1516d17ae5b76f4f775a81fea27f9",
-          "junit_sha256": "0d85cc3ea96ef09ce1eadc0cd861e8e11d2e84cd08e9f04f79032e9929dd289d",
+          "imports_sha256": "4883736d393a737ef42d61fc9d705759d3ae122cc0fd9a15a927335f201889cf",
+          "junit_sha256": "5789d7335b6a2742ebc457ddf485c0e6782544c8181b596a8156316b3f33c3f0",
           "nodes_sha256": "90646f00024dda7919c7888ada6808ad6abbd46f228f6aa63c4cdf3faae07ada",
           "passed": 105,
           "selection": [
@@ -2878,8 +2892,8 @@
           "files": {
             "tests/test_qemu_movement_native.py": 2
           },
-          "imports_sha256": "7d26da43476345cad81e544051c3261e6c6fc7e62b1a66d2aafddb5c542f39ea",
-          "junit_sha256": "8d483c650a38084f66a5b372491e8e61a3919750d278035b0497ffc3fc3a56fd",
+          "imports_sha256": "e27f757ddf74369af145b7d381fa1366b729461c865ea2a5bd841d48f49f5216",
+          "junit_sha256": "b0e1fd4e2d85f6757177008bd137556aa1369c0dedfb9d8e74b1a997acfa3585",
           "nodes": [
             "tests/test_qemu_movement_native.py::test_authored_hold_progress_release_and_two_tick_settle[dosbox]",
             "tests/test_qemu_movement_native.py::test_guest_update_window_detects_obstacle_and_releases[dosbox]"
@@ -2899,10 +2913,11 @@
         "node": "tests/test_player_checkpoints.py::test_native_experiment_restores_across_project_restart",
         "passed": 104,
         "reason": "The stable reference lacks the instruction layers required by this Player experiment. The full selection passed with the specified layers-capable reference.",
-        "reference": "stable"
+        "reference": "stable",
+        "source_commit": "73b2768d47965cc9d8f3c1f8b18d16c4e5a8c5f4"
       },
-      "source_commit": "73b2768d47965cc9d8f3c1f8b18d16c4e5a8c5f4",
-      "source_tree": "0659637f9e64b120cdade5c59d5a5ad4d937c7f7",
+      "source_commit": "50dc7351e27ac271b9bb86672f6067871663d31a",
+      "source_tree": "aab409ac2b79b0dd53d2d5d35750c59d0b58d8f2",
       "test_hashes": {
         "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
         "tests/native_fixture.py": "b47fe94fb5f82e1e0421289ef7b4d3078f4c9c6b461312cc2b667454ea7a10f2",
@@ -3006,16 +3021,16 @@
         "tests/test_text_player.py": "4bf0506234469c9fe7b7c78ce0d2eb4d6359bbc684764aef6ec4e8bc24914962"
       },
       "wheels": {
-        "fdisbull": "dcc24fbe0cb3869c505241febe22c33689e07aedef7a6474f4defc4a256c0413",
-        "fdisbull_core": "ae0c0808d9a8757ee3c87478afd906736f49afcdae422a9897a4b92d491fc542",
-        "fdisbull_player": "4a33111d52b07e07d83fcd6f35d73769e4e57ff258c4d42625521db075ef79a3"
+        "fdisbull": "93d16f4803eeef5925674569ce0ba7869521cd67f311b35cee9c59d8952b85bd",
+        "fdisbull_core": "0808af8eb02fd2ce382d753aac76ddc11a642e87186e2319a7ae4ea7135739db",
+        "fdisbull_player": "1ef9511e7eafeeb08f82033833b6ce5bb3d6bdb02d9375a5f663cae658f3dc97"
       },
       "differences": "Addresses, clock phases and input bookkeeping differ. An interrupted QEMU action retires its owner without a cleanup run. DOSBox-X can clear held input on shutdown. The legacy movement diagnostic image is best effort. QEMU supplies the stop and RAM evidence without that image. This scope excludes generic scene, map and geometry navigation, timed movement, renderer completion and fidelity of a caller model to guest code.",
       "review": {
         "decision": "qualified",
         "scope": "keyboard-controls-and-host-models",
         "independent": true,
-        "note": "Independent review checked both paired observation digests, the six artifacts, 257 staged modules against the wheels, the test and helper pins and all eight installed selections on 73b2768d. The separate stable Player checkpoint failure is retained. The layers build supplied the required workflow reference. Controller checks cover configured firmware and tools. No other operation or campaign follows from these results."
+        "note": "Independent review checked eight staged selections at 50dc7351, including 257 implementation files, 100 tests and helpers, the paired stop observations and the host solver results. The layers build passed the Player workflow. The earlier supplemental stable failure remains separately attributed to 73b2768d."
       }
     },
     "runtime-memory-adapter": {
@@ -3315,7 +3330,7 @@
           "runtime"
         ]
       },
-      "modules_sha256": "7dec81e03790330c9af233ae300c84cb3f613963bb95da598eae5b4167b1f91c",
+      "modules_sha256": "13e65533d566ff8285f3d6fdeea86c60e071c09e2ae73857864d1914d9402f90",
       "packages_sha256": "03f43ed736d2939bb0bee9d1c50bd746a277e51836a5d87bc5ec8be976e8fec1",
       "runs": {
         "host": {
@@ -3329,8 +3344,8 @@
             "tests/test_qemu_runtime_memory.py": 66,
             "tests/test_runtime_observations.py": 4
           },
-          "imports_sha256": "d9ed14fe212c1bd8de4b0cdf51e69ca716d3715e449e658bc250ead19dcd4884",
-          "junit_sha256": "d7d0f38869297fd2bffdcf76e12c2b3f6f5674c8c300cabc7096131d5153af0c",
+          "imports_sha256": "c86686b53d9c8412ec47145e1fe5956dcd1f27703949ebdc3e12abc1f5750f80",
+          "junit_sha256": "401bf51b31871860de98e84097045e8b7b59a6f0b8a2853dfad9f55b6b654d8a",
           "nodes_sha256": "633c1a596eea7ee16a645134a44dbe2c20afa6484f2d51c32ee3fe046dbd4263",
           "passed": 151,
           "selection": "runtime-memory-host",
@@ -3350,8 +3365,8 @@
           "files": {
             "tests/test_qemu_runtime_memory_paired_native.py": 3
           },
-          "imports_sha256": "846176c102e0a22e192aaf058e701be9d3a070f25a37778ba44c62ce0608c24f",
-          "junit_sha256": "e5cf8fb5841d435098b5c790f032535f9120396458629d6295848b049a83fa85",
+          "imports_sha256": "40ad977652b110bc4d2787eef9974852d45f805e99538b002c8759fb33082fa6",
+          "junit_sha256": "9e617788af2deedf131dc87215e6dd2c7e691be23ab2645d3b313881a79b586e",
           "nodes": [
             "tests/test_qemu_runtime_memory_paired_native.py::test_paired_five_dice_physical_scorecard",
             "tests/test_qemu_runtime_memory_paired_native.py::test_paired_snake_linear_growth_and_reset",
@@ -3374,8 +3389,8 @@
             "status": "c964e58cee990a3024adb1e7932acfd153f853733804b4424645e19a894a899e"
           },
           "checkpoints": {
-            "dosbox": "f6d73086147e699a1e19c6666cd4b74d8fd6465bdefb6ce4591e9343e55f5e5c",
-            "qemu-dos": "684aa43b4ee692a9ae121bd74501c2e5fb2fc27947380f4c433302e72e12fd98"
+            "dosbox": "3943d703a2ddb8b1302a0467815621ca7e25651117f73ae490f61d217da52a35",
+            "qemu-dos": "42543f6e3ed5abe1798118eb387b2f97198ec8581a842baff07514ce2048287f"
           },
           "direct_exit": 42,
           "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
@@ -3386,12 +3401,12 @@
             "tests/test_paired_runtime_memory_routes_native.py": 1
           },
           "imports_sha256": "b85037ab8267b0f8727d72fd0850546865a2cb9635985c7157b200dd3283b7a4",
-          "junit_sha256": "5661d0554e07b7ef313e51412f3a37b39320a641f963ef62d4d42da9846f260c",
+          "junit_sha256": "bfefce358636231f90838bbc2ee9c6ecafc57545e2a1bdbfe333934ad6e587f8",
           "nodes": [
             "tests/test_paired_runtime_memory_routes_native.py::test_paired_status_json_script_and_reopened_state"
           ],
           "nodes_sha256": "114c08493a48956de330fb2a6af9af1302761b6745dfa8f04a9ccc0216369617",
-          "observations_sha256": "39d6a17d1574dc471580db6297cd5cf24d933e26208dfb09adcdb0c1029c6bb1",
+          "observations_sha256": "ec461317a2b8f1c2bb63129133ac5acfacaf0cf0baaf317403da6c05849f7016",
           "passed": 1,
           "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
           "restored_exit": 42,
@@ -3407,8 +3422,8 @@
           "files": {
             "tests/test_qemu_runtime_memory_native.py": 2
           },
-          "imports_sha256": "b2144de3dc915b0a7b0ecdf385fa7d38853f87dccce2cfe95b01dd51a78c2e30",
-          "junit_sha256": "73ca3f52933e1ed2498abc08fdb1897467b3d7041b68bdf4de7f3c69733efa7b",
+          "imports_sha256": "67ef0811335600333725a7df2e84b7113fa0259a28989e6c344406c453285c98",
+          "junit_sha256": "3fab6f137d58afc2c9ca7591129bbffebb1dde7b4ef37822e8aed37cf4a857df",
           "nodes": [
             "tests/test_qemu_runtime_memory_native.py::test_native_flat_le_ram_write_witness_consumption_and_cold_owner_restore",
             "tests/test_qemu_runtime_memory_native.py::test_native_paged_linear_refuses_while_explicit_physical_witness_remains_available"
@@ -3429,8 +3444,8 @@
             "tests/test_qemu_memory_rule_views_native.py": 1,
             "tests/test_qemu_remapped_tasks_checkpoint_native.py": 4
           },
-          "imports_sha256": "1d4fa95c87b5d14462a30272784575737afc34703bb0418183f7fe21f916a826",
-          "junit_sha256": "7ffad3ec6b964467f5f7c6289e43bcdf638f9e89bbf9b5862096d83334034a56",
+          "imports_sha256": "e3a95ac46b5edeed5e6db41d1f5ac5d4f46d6b664cee32013882b809a535c793",
+          "junit_sha256": "80504bbdea31e1a0b5028cc577d639c58638a404f1fe533d9a7ed2bfa1fbd576",
           "nodes": [
             "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[protected-standard]",
             "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[v86-standard]",
@@ -3470,8 +3485,8 @@
             "tests/test_qemu_memory_rules.py": 29,
             "tests/test_qemu_memory_rules_public.py": 16
           },
-          "imports_sha256": "8cf27b0f442e7b281f621b02575d92c5ee78bd6e30d97bb32613a2a42ca43064",
-          "junit_sha256": "97ba89c2ac9598545444080ef4f0cef7de1a9cf72a1afae6666615f78e266e18",
+          "imports_sha256": "2845e8bd4ffeaf8abf7f10bbadf42c00ade47a3057bfbc66ecc806bf3114562d",
+          "junit_sha256": "c034b991e96fd406e05cfa269416068863f90727376d06450af57f90af7feda8",
           "nodes_sha256": "4a4476f49637cee4fa4992604c225cbbb5f7c3d339b75d8e33c9061321df047a",
           "passed": 171,
           "selection": "source-host",
@@ -3491,8 +3506,8 @@
           "files": {
             "tests/test_qemu_runtime_memory_paired_native.py": 3
           },
-          "imports_sha256": "846176c102e0a22e192aaf058e701be9d3a070f25a37778ba44c62ce0608c24f",
-          "junit_sha256": "d13849bc534f42b2843d3a0573409122aae02e85bfcdc249dd2ce9af1be4a3e3",
+          "imports_sha256": "40ad977652b110bc4d2787eef9974852d45f805e99538b002c8759fb33082fa6",
+          "junit_sha256": "463b6b70f43237f9021651b94fcc0533571406f78e865d6935c09a48c06cfaef",
           "nodes": [
             "tests/test_qemu_runtime_memory_paired_native.py::test_paired_five_dice_physical_scorecard",
             "tests/test_qemu_runtime_memory_paired_native.py::test_paired_snake_linear_growth_and_reset",
@@ -3515,8 +3530,8 @@
             "status": "c964e58cee990a3024adb1e7932acfd153f853733804b4424645e19a894a899e"
           },
           "checkpoints": {
-            "dosbox": "70018d881a8b9bf18377ad01a6eeed1139a43355a5986306cde805ff1e749961",
-            "qemu-dos": "6d5696e2b1cdb6a9d5d0a1fd5508761e807c6cc5e6b30a490a438e12bb7b7a23"
+            "dosbox": "89db8e880965a43db1bc4c1bf1243614055d399e4bdcc10a309f55beac35c267",
+            "qemu-dos": "79f2893513a190940677224e0c771bdacec6fc548a8417f6b814289c8c52b777"
           },
           "direct_exit": 42,
           "dosbox": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382",
@@ -3527,12 +3542,12 @@
             "tests/test_paired_runtime_memory_routes_native.py": 1
           },
           "imports_sha256": "b85037ab8267b0f8727d72fd0850546865a2cb9635985c7157b200dd3283b7a4",
-          "junit_sha256": "5808d4dd1d6a05938e09ba9936b7da8014ef61af419e7ef5c28366047093034d",
+          "junit_sha256": "8bbfed11f3e62ee312ce681c84e4f3ef1d0baa29538a90e8237aeb286952b9a2",
           "nodes": [
             "tests/test_paired_runtime_memory_routes_native.py::test_paired_status_json_script_and_reopened_state"
           ],
           "nodes_sha256": "114c08493a48956de330fb2a6af9af1302761b6745dfa8f04a9ccc0216369617",
-          "observations_sha256": "ef2e5f075ffc9596a6b97ba9ca6a6212d1ce104e1ef866b0359bd31fded6ff18",
+          "observations_sha256": "fd33557415407ba5dc4f8f490484f81f884694ae2b1a0688f79f66531967fd7a",
           "passed": 1,
           "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
           "restored_exit": 42,
@@ -3543,8 +3558,8 @@
         }
       },
       "selection_sha256": "7b53cd2b2c18bd3480c151e7ffff27ded7d49db110475c2f351f3406a1b2e0e4",
-      "source_commit": "2f23619e002b9bbe94ee00b260f892568c3162f8",
-      "source_tree": "834ea1396f1bc81f853c502593aa1315dfdba092",
+      "source_commit": "50dc7351e27ac271b9bb86672f6067871663d31a",
+      "source_tree": "aab409ac2b79b0dd53d2d5d35750c59d0b58d8f2",
       "test_hashes": {
         "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
         "tests/support/dos_process_fixture.py": "bfe5bf83768ea24a6152a7136ac40285e68afe8a6b866d2d7550445581897f28",
@@ -3596,18 +3611,849 @@
         "tests/test_runtime_observations.py": "56b1dc8e6cda96d7c336d298784ec1547caaf8cf1222d9ecd6c0613a263f087c"
       },
       "wheels": {
-        "fdisbull": "05db2e0de08bdebf8be983b6034f3433a9b9a6b4c8287dcab2560604c6d93007",
-        "fdisbull_core": "576708f8260e6aa148781260e5a6356852591815de17318d2cdbeb69658e1694",
-        "fdisbull_player": "4a271eb9ca875c4339dc68e559811c2edaf6d6ae74e8cb337f58523413a3a849"
+        "fdisbull": "93d16f4803eeef5925674569ce0ba7869521cd67f311b35cee9c59d8952b85bd",
+        "fdisbull_core": "0808af8eb02fd2ce382d753aac76ddc11a642e87186e2319a7ae4ea7135739db",
+        "fdisbull_player": "1ef9511e7eafeeb08f82033833b6ce5bb3d6bdb02d9375a5f663cae658f3dc97"
       },
       "differences": "Compare guest-visible values and refusal behavior. Addresses, timing, state formats, identifiers and engine-specific identity fields differ. QEMU reserves UUID-shaped names and reports runtime_load as null. No allocation or source authority is inferred. Paged linear, task-private, layered, device and arbitrary program memory remain outside this review.",
+      "artifacts_sha256": "d29d86141de8d00b2cd1bb6d069475fe7b7078fbcaf880d09d2ed007bcd0b580",
       "review": {
         "decision": "qualified",
         "scope": "ordinary-witnessed-ram",
         "independent": true,
-        "note": "Independent review rechecked the staged 2f23619e sources, selected profiles, normalized observations and six archives after CLI, script, macro and movement changes. The source boot disk and application pins matched. The prepared boot images have separate identities. Firmware and tools are controller evidence. This decision retains the earlier scope and exclusions."
+        "note": "Independent review checked eight installed selections at 50dc7351 after the shared execution and workspace changes. All 254 implementation files, 48 tests and helpers, both server import records, six distribution files and guest observations matched. Boot images and tools use the controller observations. Earlier scope and exclusions remain."
+      }
+    },
+    "workspace-files": {
+      "artifacts_sha256": "d29d86141de8d00b2cd1bb6d069475fe7b7078fbcaf880d09d2ed007bcd0b580",
+      "contracts": {
+        "debug-workspace-edit": {
+          "disposition": "Inactive, preimage-checked files and host refresh, source identity and branch isolation. Activation requires a separate launch or compatible restore.",
+          "row_sha256": "2712d09b16370bd97ca549293761d6a54fd126cc43c7cb23fa2a4ceda696715e"
+        },
+        "debug-workspace-export": {
+          "disposition": "An explicit exclusive destination for an existing sealed file. Byte and identity verification, no overwrite, and retained post-link failure effects.",
+          "row_sha256": "a7933f397106ea80767ee3dddd9a86859008d24cd46c7f1a240561d3774e16cc"
+        },
+        "debug-workspace-files": {
+          "disposition": "Base, effective and changed membership of an admitted sealed generation, including deletion, subdirectories and reopened branches.",
+          "row_sha256": "47910528be9a684a26e68c152e02bdaabc8313b2011e7349491d36d3ede9782c"
+        },
+        "debug-workspace-keep": {
+          "disposition": "Exclusive export of an authored creation or an eligible save with an exact stored proof. Revalidate original path, preimage and temporary-file removal.",
+          "row_sha256": "b778d307db45edfee6c2d7023ff83b872eb19105e99eb6d68f3588944935fe28"
+        },
+        "debug-workspace-keep-policy": {
+          "disposition": "Persist at most one copy per policy and content hash, at explicit seals or the owned outer public run after a flush. Suppress script, trial and history publication.",
+          "row_sha256": "35d2ce6b16395bc9d3416449d8c5c7c5a28850e20ac7da542ead4b679e987557"
+        },
+        "debug-workspace-keep-policy-enabled": {
+          "disposition": "Enable or disable the host policy across guest rewind, leaving durable reservations, completions and prior copies in place.",
+          "row_sha256": "328a0f4eb4e7bdb9d60a92917e428b33a9a6aa39250f351f4ff6921ca6e55cc6"
+        },
+        "debug-workspace-provenance-capture": {
+          "disposition": "Seal and compare the returned DOS operations and reconstructed file, including overwrite, seek, truncate and temporary replacement.",
+          "row_sha256": "881b26102e112a2765033b828d85e0d4e37bc3207170ea04c1c7ae5bd3567fd3"
+        },
+        "debug-workspace-provenance-start": {
+          "disposition": "One observer at original verified entry for a root D: 8.3 save, exclusive create or bounded save operations with an eligible preimage.",
+          "row_sha256": "f7cf6bdfb0210d8bcd17d690392bd432ce7e5be5a7dde0f29fcb8710584364d8"
+        },
+        "debug-workspace-provenance-status": {
+          "disposition": "Return current observer and host policy state, including consumed and pending decisions. No inference from file presence.",
+          "row_sha256": "c1455bc87ffc67300762fc8cd1f3e3e555cf32128317929f13eec5c1a34ff057"
+        },
+        "debug-workspace-provenance-stop": {
+          "disposition": "Persist the observer record, disarm and disable the associated policy. Retain confirmation state on a failed disarm.",
+          "row_sha256": "241faac7191116667baeb525a0d31052c664971584dd1fc9d19551bcaceffcbe"
+        },
+        "debug-workspace-read": {
+          "disposition": "Whole file bytes and SHA-256 from the chosen immutable generation, including a paged JSON response and a dormant child.",
+          "row_sha256": "6e399ce76a46af4de5c8acc572b1a835ed874182e77e7b23be3bf666ee2502ca"
+        },
+        "debug-workspace-save-output": {
+          "disposition": "Explicit caller attestation with stopped real-mode file and buffer checks around a full snapshot. This route does not prove guest creation.",
+          "row_sha256": "af19a04a9e35e2b431737a802d7c29bbb1028627d56b5c8fc478fc8b3a819a91"
+        },
+        "debug-workspace-seal": {
+          "disposition": "Full process snapshot with matching D: generation. A seal can service an explicitly enabled policy. Open handles alone grant no save authority.",
+          "row_sha256": "0140737e0dc638451ee4d288ff06507aa50079156a8b3422f49f3735025109d9"
+        },
+        "debug-workspace-status": {
+          "disposition": "Checkpointed status, generation identity and stopped FreeDOS handle groups on the qualified component. No live file contents or path inference.",
+          "row_sha256": "41c074001b75c567d117209a959ea8f5e845cef16b82d4b47ab11888f7a9f236"
+        }
       },
-      "artifacts_sha256": "4def026f23c14229b1b6cf2755017110f5d9b6621a679e809c62a331b550f146"
+      "date": "2026-12-27",
+      "format": "fdisbull-workspace-review-1",
+      "handle_controls": {
+        "baseline-com": {
+          "guest_readback": "64334c3e6164656652412133",
+          "left_sha256": "82f2c03a37eae8546bb563e4e96323d138c6c01006fc57105b43e1c482b2ed50",
+          "program_sha256": "3373dd272f26c1fa416a3f581874c2fad25c7738a65869a0e649229d422bbb26",
+          "right_sha256": "a9ecb18a5be1b4740fc8e834c8d1214a573a0810ad2d630f6ad87f49e95439b3"
+        },
+        "baseline-mz": {
+          "guest_readback": "64334c3e6164656652412133",
+          "left_sha256": "82f2c03a37eae8546bb563e4e96323d138c6c01006fc57105b43e1c482b2ed50",
+          "program_sha256": "dd0cf197f5ffe387a28f8e3833fb632874b06b4b9fa4684fa77c989cf9642c74",
+          "right_sha256": "a9ecb18a5be1b4740fc8e834c8d1214a573a0810ad2d630f6ad87f49e95439b3"
+        },
+        "layer-com": {
+          "guest_readback": "64334c3e6264656652422133",
+          "left_sha256": "f4bbe9c38f12d2b0bcbe561f3cd2b2aac06f40ddddb81a3371da14f72308ca6b",
+          "program_sha256": "3373dd272f26c1fa416a3f581874c2fad25c7738a65869a0e649229d422bbb26",
+          "right_sha256": "8451c64ba43a55d588b96db8238e74fb85baecdf37988861a86caf30bcf46c00"
+        },
+        "layer-mz": {
+          "guest_readback": "64334c3e6264656652422133",
+          "left_sha256": "f4bbe9c38f12d2b0bcbe561f3cd2b2aac06f40ddddb81a3371da14f72308ca6b",
+          "program_sha256": "dd0cf197f5ffe387a28f8e3833fb632874b06b4b9fa4684fa77c989cf9642c74",
+          "right_sha256": "8451c64ba43a55d588b96db8238e74fb85baecdf37988861a86caf30bcf46c00"
+        }
+      },
+      "host": "macOS arm64",
+      "inputs": {
+        "boot": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+        "firmware": "74ad5368eeed5724b5b882fb6a36ba9965614bf1a75c01453672b29729a14378",
+        "freedos": "17e32ebb1e38f26052772ae72ce001a537c0c2f450228ea70b7264d6281fa958",
+        "layers": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+        "layers_firmware": "74ad5368eeed5724b5b882fb6a36ba9965614bf1a75c01453672b29729a14378",
+        "machine_qemu": "b333f1df65c746ee63425d1fee34ec5d27bd5ef8478bfe5d354e0f67a4ba221b",
+        "mcopy": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+        "nasm": "5d22db7ed80aee4eb0e1cb5ff8a87e40294012f6ddf943601556922d5128b725",
+        "provenance": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+        "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+        "qemu_img": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+        "qemu_layers": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+        "save_operations": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+        "save_stop": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+        "stable": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382"
+      },
+      "modules": {
+        "fdisbull": [
+          "__init__",
+          "__main__",
+          "advanced",
+          "ail",
+          "analysis",
+          "anchor_stones",
+          "assisted_travel",
+          "behavior_diff",
+          "boundaries",
+          "calls",
+          "capabilities",
+          "cfg",
+          "chip8",
+          "cli",
+          "code_backings",
+          "code_layers",
+          "codec_dcl",
+          "codec_fab",
+          "common_uil",
+          "cortex_m",
+          "debug_cpu_deltas",
+          "debug_errors",
+          "debug_experiments",
+          "debug_rewind",
+          "debug_script",
+          "debug_semantics",
+          "debug_state",
+          "debug_timeline",
+          "debugger",
+          "desqview",
+          "desqview_runtime",
+          "dos",
+          "dos_analysis",
+          "dos_block_services",
+          "dos_decoder",
+          "dos_driver",
+          "dos_file_layers",
+          "dos_keep_policy",
+          "dos_launch",
+          "dos_launch_profile",
+          "dos_memory",
+          "dos_process_helper",
+          "dos_process_image",
+          "dos_save_operations",
+          "dos_services",
+          "dos_state_refresh",
+          "dos_udc_project",
+          "dos_views",
+          "dos_workspace_fat",
+          "dos_workspace_guest",
+          "dos_workspace_helper",
+          "dos_workspace_launch",
+          "dosbox_rpc",
+          "event_search",
+          "execution_clock",
+          "execution_events",
+          "execution_trace",
+          "external_files",
+          "facts",
+          "file_references",
+          "flowdata",
+          "frame_state_codec",
+          "frames",
+          "freedos_runtime",
+          "function_analysis",
+          "gdb_rpc",
+          "il_recovery",
+          "image_views",
+          "incremental",
+          "indirect",
+          "input_macros",
+          "inspection",
+          "interaction_il",
+          "jemmex_runtime",
+          "keyboard_input",
+          "le",
+          "linkage",
+          "loader",
+          "mads_media",
+          "mads_media_adapters",
+          "mads_resources",
+          "media",
+          "membership_view",
+          "memory",
+          "memory_rules",
+          "memory_search",
+          "memory_search_runtime",
+          "model",
+          "movement",
+          "navigation_geometry",
+          "operation_budget",
+          "output_artifacts",
+          "output_limits",
+          "progressive_scenes",
+          "project",
+          "proofs",
+          "qemm_runtime",
+          "qemu_audio",
+          "qemu_breakpoint_rpc",
+          "qemu_checkpoint",
+          "qemu_checkpoint_controls",
+          "qemu_checkpoint_script",
+          "qemu_clock",
+          "qemu_clock_sync",
+          "qemu_control",
+          "qemu_coordinate_click",
+          "qemu_cpu_deltas",
+          "qemu_cpu_undo_guard",
+          "qemu_cpu_undo_runtime",
+          "qemu_diagnostic_rpc",
+          "qemu_diagnostics",
+          "qemu_display",
+          "qemu_dos",
+          "qemu_dos_address_space",
+          "qemu_dos_checkpoint",
+          "qemu_dos_checkpoint_rpc",
+          "qemu_dos_control_rpc",
+          "qemu_dos_fork",
+          "qemu_dos_frames",
+          "qemu_dos_history",
+          "qemu_dos_layer_rpc",
+          "qemu_dos_le_binding",
+          "qemu_dos_preemption",
+          "qemu_dos_process",
+          "qemu_dos_provenance",
+          "qemu_dos_run",
+          "qemu_dos_scheduler",
+          "qemu_dos_source_admission",
+          "qemu_dos_task_views",
+          "qemu_dos_tasks",
+          "qemu_dos_trace",
+          "qemu_dos_v86",
+          "qemu_execution_rpc",
+          "qemu_experiments",
+          "qemu_fetch_trace",
+          "qemu_frame_contract",
+          "qemu_frame_key_batch",
+          "qemu_frame_keys",
+          "qemu_frame_read",
+          "qemu_frame_step",
+          "qemu_frame_storage",
+          "qemu_hooks",
+          "qemu_image",
+          "qemu_input",
+          "qemu_input_schedule",
+          "qemu_instrumented_checkpoint",
+          "qemu_int33_click",
+          "qemu_int33_mouse",
+          "qemu_int33_mouse_control",
+          "qemu_keyboard_press",
+          "qemu_keyboard_rpc",
+          "qemu_keyboard_type",
+          "qemu_layers",
+          "qemu_machine",
+          "qemu_macros",
+          "qemu_mapped_mouse",
+          "qemu_memory_views",
+          "qemu_mixer",
+          "qemu_mouse_click",
+          "qemu_mouse_rpc",
+          "qemu_movement",
+          "qemu_native_window",
+          "qemu_observation_authority",
+          "qemu_paged_le_tracking",
+          "qemu_pending_events",
+          "qemu_proofs",
+          "qemu_ram",
+          "qemu_register_rpc",
+          "qemu_retrace",
+          "qemu_runtime_memory",
+          "qemu_save_stop",
+          "qemu_scene_act",
+          "qemu_scene_interaction",
+          "qemu_scene_script",
+          "qemu_scene_wait",
+          "qemu_scenes",
+          "qemu_screenshot_hooks",
+          "qemu_selected_state",
+          "qemu_session_revision",
+          "qemu_source_timeline",
+          "qemu_spatial_actions",
+          "qemu_spatial_policy",
+          "qemu_spectator",
+          "qemu_step_loop",
+          "qemu_step_over",
+          "qemu_step_rpc",
+          "qemu_step_transfer",
+          "qemu_steps",
+          "qemu_stopped_control",
+          "qemu_surface",
+          "qemu_text",
+          "qemu_transport",
+          "qemu_trial_observations",
+          "qemu_vga_configuration",
+          "qemu_video_checkpoint",
+          "qemu_video_control",
+          "qemu_video_frame",
+          "qemu_video_frame_state",
+          "qemu_wait",
+          "qemu_workspace",
+          "qemu_workspace_output",
+          "rom_disc",
+          "rom_nes",
+          "rom_sega",
+          "rom_snes",
+          "roms",
+          "runtime_code",
+          "runtime_desqview_physical",
+          "runtime_identity",
+          "runtime_mappings",
+          "runtime_observations",
+          "runtime_scene_actions",
+          "runtime_scenes",
+          "runtime_source_matching",
+          "runtime_tracking",
+          "scene_bundles",
+          "scene_geometry",
+          "scene_values",
+          "scenes",
+          "screenshot_codecs",
+          "screenshot_grid",
+          "screenshot_hooks",
+          "semantics",
+          "shared_labels",
+          "snippet_links",
+          "source_api",
+          "spatial",
+          "spatial_map",
+          "spatial_modes",
+          "summaries",
+          "target_sources",
+          "target_storage",
+          "text_projection",
+          "type_catalog",
+          "typesystem",
+          "udc_api",
+          "uil_runtime",
+          "uil_store",
+          "windows_ui",
+          "z_qemu",
+          "zmachine"
+        ],
+        "fdisbull_core": [
+          "__init__",
+          "memory_search",
+          "pipe_rpc"
+        ],
+        "fdisbull_player": [
+          "__init__",
+          "batch",
+          "live",
+          "player",
+          "runtime"
+        ]
+      },
+      "modules_sha256": "54abd1aa844431337927243c5fd6922bbf73271fdc04bbe67080ad07bb80f0c3",
+      "packages_sha256": "03f43ed736d2939bb0bee9d1c50bd746a277e51836a5d87bc5ec8be976e8fec1",
+      "paired": {
+        "cycles-com": {
+          "final_save_sha256": "212c8c8311a806b7749fc98e759609ef42419dfe94f8b0f496fc249e34aab1ec",
+          "first_save_sha256": "f1d2cb06ef07618b3ae9462095afa81ab36cffc0d3378e757db81dd3018e4a72",
+          "guest_exit": "42",
+          "guest_status": "48879",
+          "program_sha256": "b8bcd78922f50dcbb0db1fa99f12f846fb192e13593b5b8846808c32ad11724c"
+        },
+        "cycles-mz": {
+          "final_save_sha256": "212c8c8311a806b7749fc98e759609ef42419dfe94f8b0f496fc249e34aab1ec",
+          "first_save_sha256": "f1d2cb06ef07618b3ae9462095afa81ab36cffc0d3378e757db81dd3018e4a72",
+          "guest_exit": "42",
+          "guest_status": "48879",
+          "program_sha256": "9927be6448a8b6ed0c0da5b5f01278d0b2eb4b570a0b224b171c3b538e5ca2a7"
+        },
+        "freecom": {
+          "exit_code": "42",
+          "fixture_sha256": "64c99f51c794fec6719b775d8555fcb86fbd33fe358793165448e8b29c1b53a8",
+          "program_sha256": "8d135e319d6a84f5471ec9109bf6bceb29c2dabe2a7043426941875d55f1268c",
+          "reloaded_sha256": "64c99f51c794fec6719b775d8555fcb86fbd33fe358793165448e8b29c1b53a8",
+          "saved_sha256": "64c99f51c794fec6719b775d8555fcb86fbd33fe358793165448e8b29c1b53a8",
+          "shell_sha256": "077808379e896476f7f69d62e6c8989d8fc23e8ef58d1c8492db1ac106784107"
+        },
+        "replace-com": {
+          "final_save_sha256": "a253ff09c5a8678e1fd1962b2c329245e139e45f9cc6ced4e5d7ad42c4108fc0",
+          "guest_exit": "42",
+          "guest_status": "48879",
+          "program_sha256": "2ea467065d2f6bc037b84dcd8c6544877515e668243d56ede302f5e52988e51a"
+        },
+        "search-com": {
+          "active_right_dta": "1",
+          "exhausted_searches": "2",
+          "guest_exit": "42",
+          "guest_readback_sha256": "4a2c5623c40a4ade976fe67254d628662de71bcb53d649a41e3278d79405f8f5",
+          "inputs_sha256": "9285400ab7e46c29ee194bb5d5372361a81000558892e917b4dd40059db2d20d",
+          "program_sha256": "df244fbc45651b2fe2ffe27e950c0277f9c579fd0890ae396dc6551e931977df",
+          "right_cwd": "1"
+        },
+        "search-mz": {
+          "active_right_dta": "1",
+          "exhausted_searches": "2",
+          "guest_exit": "42",
+          "guest_readback_sha256": "4a2c5623c40a4ade976fe67254d628662de71bcb53d649a41e3278d79405f8f5",
+          "inputs_sha256": "9de20984517e4ea21ad1f73e2f38130f5d5734117ce778386a4475800d8ce0da",
+          "program_sha256": "62d63d9ae9daee5b8570355f85c366ca6b7d4fcf3ee4e5fa17a5354bddc29491",
+          "right_cwd": "1"
+        }
+      },
+      "publication": {
+        "first": {
+          "guest_exit_code": "42",
+          "kept_sha256": "f1d2cb06ef07618b3ae9462095afa81ab36cffc0d3378e757db81dd3018e4a72",
+          "late_arm_refused": "1",
+          "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "save_events": "11",
+          "save_route": "proof",
+          "source_sha256": "f3db45b65b94a25b11c909d029856658aca5f4ed6f9847aebeb454ce6b1352b3"
+        },
+        "rewind": {
+          "completed_keeps": "1",
+          "history_nodes": "2",
+          "host_file_unchanged_after_rewinds": "True",
+          "kept_sha256": "f1d2cb06ef07618b3ae9462095afa81ab36cffc0d3378e757db81dd3018e4a72",
+          "reservations_before_public_run": "0",
+          "source_sha256": "f3db45b65b94a25b11c909d029856658aca5f4ed6f9847aebeb454ce6b1352b3"
+        },
+        "second": {
+          "guest_exit_code": "42",
+          "kept_sha256": "212c8c8311a806b7749fc98e759609ef42419dfe94f8b0f496fc249e34aab1ec",
+          "late_arm_refused": "1",
+          "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "save_events": "17",
+          "save_route": "policy",
+          "source_sha256": "f3db45b65b94a25b11c909d029856658aca5f4ed6f9847aebeb454ce6b1352b3"
+        },
+        "server": {
+          "durable_exports": "3",
+          "guest_output_sha256": "7f26a979f1368a17e1e30a9255f3caf228e6e133b49167aa4c9f0df5ff010cd2",
+          "paged_file_reads": "1",
+          "source_sha256": "4e2bfa51e1e7d14431a7433a0acbfd722348d4908092913984df15931e03e6ae",
+          "staged_output_sha256": "a1f259d4365ed4320c377ce26f5c8c56dcdc9a89e7b641bfd8eabfbbeac86654"
+        },
+        "trial": {
+          "baseline_status": "efbe",
+          "explicit_kept_sha256": "f1d2cb06ef07618b3ae9462095afa81ab36cffc0d3378e757db81dd3018e4a72",
+          "layer_status": "efbe"
+        }
+      },
+      "runs": {
+        "handles": {
+          "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "errors": 0,
+          "events_sha256": "e6f48e6b735858616d6458f0ef079a902f91b9114d37b35eaab04d42dcae9232",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_workspace_handles_reference.py": 4
+          },
+          "imports_sha256": "a83c37e87bfeed455c80264cf93eb1ad11817d2cead729ba245569494da54fe4",
+          "junit_sha256": "77f7d1d603f2b310ba0d6afd0bff086d314538dc90df5d098d1af0ee4a365659",
+          "nodes": [
+            "tests/test_qemu_workspace_handles_reference.py::test_reference_independent_file_positions[baseline-com]",
+            "tests/test_qemu_workspace_handles_reference.py::test_reference_independent_file_positions[baseline-mz]",
+            "tests/test_qemu_workspace_handles_reference.py::test_reference_independent_file_positions[layer-com]",
+            "tests/test_qemu_workspace_handles_reference.py::test_reference_independent_file_positions[layer-mz]"
+          ],
+          "nodes_sha256": "6ce214dec7f3cafb9f95f812c971cd76c66cd7e28b2444787163d5ae7727fa41",
+          "passed": 4,
+          "readbacks_sha256": "d33489f6de2240e8c833f37da2c5f3739342403464d36c848198b31bd6384c33",
+          "selection": "workspace-handles-reference",
+          "skipped": 0
+        },
+        "helper-host": {
+          "errors": 0,
+          "events_sha256": "8b4839bd668f936e992c038e797454956990b71f007eb7f709ad46edc883aad5",
+          "failures": 0,
+          "files": {
+            "tests/test_dos_workspace_helper.py": 36
+          },
+          "imports_sha256": "08562f1f03e25f95849cc1131c89ec78a9e86912353a076c18f814ed6763e4ab",
+          "junit_sha256": "59655a87f44e384f42ef9f35e6802f93c1dd20d260c7081034951ff1239d8f31",
+          "nodes_sha256": "7157485420c107161d9ad99f7d96d56feedc8669846f4d3fcc8622469a813d88",
+          "passed": 36,
+          "selection": "workspace-helper-host",
+          "skipped": 0
+        },
+        "history": {
+          "comparisons_sha256": "edb05e7f9067974d2210b1cde416d2303800324af1cc7b7794ac8726ec98dfa2",
+          "errors": 0,
+          "events_sha256": "a2fd91daca7f4bf5c97a44c4e2e9d9996d8dea97d3b48ae313f21f20ff7cbc31",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_dos_workspace_preservation_native.py": 3,
+            "tests/test_qemu_workspace_handles_native.py": 2,
+            "tests/test_qemu_workspace_history_native.py": 2,
+            "tests/test_qemu_workspace_save_history_native.py": 1,
+            "tests/test_qemu_workspace_searches_native.py": 2,
+            "tests/test_qemu_workspace_trial_native.py": 2
+          },
+          "imports_sha256": "74f3dcdef4eb0b3b3b059c082235487cedc2842403c6afa46b2fece211c94a31",
+          "junit_sha256": "4b5672fb2f971a2dc7aa1ce395939685488113c88964394b5ef1b277133ba418",
+          "nodes": [
+            "tests/test_qemu_workspace_history_native.py::test_cold_workspace_history_keeps_open_file_and_search_per_branch[com]",
+            "tests/test_qemu_workspace_history_native.py::test_cold_workspace_history_keeps_open_file_and_search_per_branch[mz]",
+            "tests/test_qemu_workspace_trial_native.py::test_reopen_file_experiment_on_staged_generation[com]",
+            "tests/test_qemu_workspace_trial_native.py::test_reopen_file_experiment_on_staged_generation[mz]",
+            "tests/test_qemu_workspace_handles_native.py::test_cold_aliased_handles_and_failed_candidate[com]",
+            "tests/test_qemu_workspace_handles_native.py::test_cold_aliased_handles_and_failed_candidate[mz]",
+            "tests/test_qemu_workspace_searches_native.py::test_cold_two_directory_searches_and_relative_reopen[com]",
+            "tests/test_qemu_workspace_searches_native.py::test_cold_two_directory_searches_and_relative_reopen[mz]",
+            "tests/test_qemu_workspace_save_history_native.py::test_rewind_scripted_save_keeps_only_on_explicit_root_run",
+            "tests/test_qemu_dos_workspace_preservation_native.py::test_workspace_preserves_native_contracts[test_qemu_experiments_native-test_native_experiment_restores_private_irq_and_held_keys]",
+            "tests/test_qemu_dos_workspace_preservation_native.py::test_workspace_preserves_native_contracts[test_qemu_cpu_deltas_native-test_native_cpu_projection_preserves_held_keys_private_irq_and_recovers]",
+            "tests/test_qemu_dos_workspace_preservation_native.py::test_workspace_preserves_native_contracts[test_qemu_frame_deltas_native-test_native_delta_restores_task_private_irq_layers_and_hooks]"
+          ],
+          "nodes_sha256": "a0bdcfa4167a7f2a61b0fb5e899bdb6638663d48799ba595ac102b5432f2de29",
+          "passed": 12,
+          "publication_sha256": "973a452befdb5ddca67c4d16ba4eafecbefcd08ac9c4914f0c9db2580c7afbf8",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "readbacks_sha256": "d33489f6de2240e8c833f37da2c5f3739342403464d36c848198b31bd6384c33",
+          "selection": "workspace-history-native",
+          "server_imports_sha256": "8ee086d755b64ba501a4426cd499191708833d16cc6cbcd57d57e68313f5cd0e",
+          "servers": 2,
+          "skipped": 0
+        },
+        "host": {
+          "errors": 0,
+          "events_sha256": "3cd04fe45b4ba8ba1eee2ab50436f53e3610554a0cd9e515d5924e4c6d719981",
+          "failures": 0,
+          "files": {
+            "tests/test_dos_file_layers.py": 18,
+            "tests/test_dos_keep_policy.py": 29,
+            "tests/test_dos_save_operations.py": 16,
+            "tests/test_dos_workspace_budget.py": 4,
+            "tests/test_dos_workspace_dispatch.py": 33,
+            "tests/test_dos_workspace_export_atomic.py": 13,
+            "tests/test_dos_workspace_fat.py": 27,
+            "tests/test_dos_workspace_guest.py": 8,
+            "tests/test_dos_workspace_launch.py": 8,
+            "tests/test_qemu_dos_provenance.py": 34,
+            "tests/test_qemu_dos_save_admission.py": 12,
+            "tests/test_qemu_save_stop.py": 21,
+            "tests/test_qemu_save_stop_run.py": 8,
+            "tests/test_qemu_workspace.py": 7,
+            "tests/test_qemu_workspace_edits.py": 8,
+            "tests/test_qemu_workspace_output.py": 65
+          },
+          "imports_sha256": "15fb05f3b77eb107edc0b96dd405b66f7918eebf013d46be3535cd10b648b63f",
+          "junit_sha256": "a8b842ed20fa05f9389eafee23ee63ddb86e3e4ba2397e9ace89a3967a5fce04",
+          "nodes_sha256": "e2802ba2804ad9a0763cc20a1cc1084aca898b4a21a4896c852e9f880abada30",
+          "passed": 311,
+          "selection": "workspace-host",
+          "skipped": 0
+        },
+        "json": {
+          "errors": 0,
+          "events_sha256": "ef4a9d5e605c221b7339e628808f0aa64bca4770bae0d41374b72a70d7ab83a2",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_workspace_json_native.py": 1,
+            "tests/test_qemu_workspace_save_json_native.py": 2
+          },
+          "imports_sha256": "4bbd39024fb54026e7b82f9315a9d96345629a8b49445c81b14fbef6736588de",
+          "junit_sha256": "a9ba8728a276df950cbbca017ed2e42220ac2286dfda6efde4a33f57a397a00d",
+          "nodes": [
+            "tests/test_qemu_workspace_json_native.py::test_public_workspace_json_seal_edit_keep_and_export",
+            "tests/test_qemu_workspace_save_json_native.py::test_json_witnessed_save_publishes_only_authorized_revision[proof]",
+            "tests/test_qemu_workspace_save_json_native.py::test_json_witnessed_save_publishes_only_authorized_revision[policy]"
+          ],
+          "nodes_sha256": "fe7bf000010744f500a4e337be8b618eaa9401e18f2ff50720d0a46379acf7a6",
+          "passed": 3,
+          "publication_sha256": "973a452befdb5ddca67c4d16ba4eafecbefcd08ac9c4914f0c9db2580c7afbf8",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "selection": "workspace-json-native",
+          "server_imports_sha256": "4d5e808dfcc041c115c5cc9b44c722860d104d34487da6036c5a259d49971152",
+          "servers": 3,
+          "skipped": 0
+        },
+        "layers": {
+          "comparisons_sha256": "edb05e7f9067974d2210b1cde416d2303800324af1cc7b7794ac8726ec98dfa2",
+          "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "errors": 0,
+          "events_sha256": "2072eb4645bd3d2a806506b48dc4e34c403afb02ecb52f3ace4232bc078a4cc8",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_workspace_freecom_native.py": 1,
+            "tests/test_qemu_workspace_save_reference.py": 3,
+            "tests/test_qemu_workspace_searches_reference.py": 2
+          },
+          "imports_sha256": "207248b151a46be85faf0a05fd181bc4506fb9860b69750be3664efd4c96ff43",
+          "junit_sha256": "2f07a86b8844b03261e1e9b80c14cbc4505e8fdd0e7427254534210460d95334",
+          "nodes": [
+            "tests/test_qemu_workspace_searches_reference.py::test_reference_two_directory_searches_and_relative_reopen[com]",
+            "tests/test_qemu_workspace_searches_reference.py::test_reference_two_directory_searches_and_relative_reopen[mz]",
+            "tests/test_qemu_workspace_save_reference.py::test_reference_workspace_save[cycles-com]",
+            "tests/test_qemu_workspace_save_reference.py::test_reference_workspace_save[cycles-mz]",
+            "tests/test_qemu_workspace_save_reference.py::test_reference_workspace_save[replace-com]",
+            "tests/test_qemu_workspace_freecom_native.py::test_freecom_config_copy_and_reopen[dosbox]"
+          ],
+          "nodes_sha256": "430c0064e56f9d091e0be32f516d01025cee9151089fe331d8bbe4903a539e51",
+          "passed": 6,
+          "selection": "workspace-io-reference",
+          "skipped": 0
+        },
+        "native": {
+          "comparisons_sha256": "edb05e7f9067974d2210b1cde416d2303800324af1cc7b7794ac8726ec98dfa2",
+          "errors": 0,
+          "events_sha256": "0b8ce96132bba335859f8cb16f6c497acda01923c9ed8b398c062b0597287973",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_dos_fork_workspace_native.py": 1,
+            "tests/test_qemu_dos_provenance_native.py": 13,
+            "tests/test_qemu_dos_save_operations_native.py": 16,
+            "tests/test_qemu_dos_save_stop_native.py": 17,
+            "tests/test_qemu_dos_workspace_native.py": 6,
+            "tests/test_qemu_workspace_freecom_native.py": 1,
+            "tests/test_qemu_workspace_output_native.py": 3,
+            "tests/test_qemu_workspace_refresh_native.py": 3
+          },
+          "imports_sha256": "d68a5c6b9c80588f9a29ea01da55e4f4f79b4d4bbf6a195a052a9596a0498a71",
+          "junit_sha256": "ef75898135ecc87b73cc69b118db0cb8b2c9725841bc128ae2e322b16fb7d3f7",
+          "nodes": [
+            "tests/test_qemu_dos_workspace_native.py::test_workspace_open_handle_checkpoint_and_crud[com]",
+            "tests/test_qemu_dos_workspace_native.py::test_workspace_open_handle_checkpoint_and_crud[mz]",
+            "tests/test_qemu_dos_workspace_native.py::test_workspace_cold_restore_keeps_open_position_without_original_root",
+            "tests/test_qemu_dos_workspace_native.py::test_workspace_staged_write_cold_boot_uses_generation",
+            "tests/test_qemu_dos_workspace_native.py::test_workspace_subdirectory_override_sets_relative_asset_directory",
+            "tests/test_qemu_dos_workspace_native.py::test_workspace_dirty_handle_and_findnext_cursor_restore",
+            "tests/test_qemu_dos_fork_workspace_native.py::test_versioned_runtime_fork_refuses_armed_save_without_touching_parent",
+            "tests/test_qemu_workspace_refresh_native.py::test_refresh_is_staged_and_old_checkpoint_and_generations_survive[com]",
+            "tests/test_qemu_workspace_refresh_native.py::test_refresh_is_staged_and_old_checkpoint_and_generations_survive[mz]",
+            "tests/test_qemu_workspace_refresh_native.py::test_refresh_refusals_preserve_live_owner",
+            "tests/test_qemu_workspace_output_native.py::test_attested_output_preserves_checkpoint_and_imports_cold[com]",
+            "tests/test_qemu_workspace_output_native.py::test_attested_output_preserves_checkpoint_and_imports_cold[mz]",
+            "tests/test_qemu_workspace_output_native.py::test_attested_output_refuses_dirty_open_handle_without_closing_owner",
+            "tests/test_qemu_dos_provenance_native.py::test_guest_create_proof_and_explicit_keep[com]",
+            "tests/test_qemu_dos_provenance_native.py::test_guest_create_proof_and_explicit_keep[mz]",
+            "tests/test_qemu_dos_provenance_native.py::test_keep_policy_survives_rewind_without_duplicate_copy",
+            "tests/test_qemu_dos_provenance_native.py::test_inflight_int21_checkpoint_restores_guest_create",
+            "tests/test_qemu_dos_provenance_native.py::test_open_output_cannot_yet_certify_or_keep",
+            "tests/test_qemu_dos_provenance_native.py::test_native_wire_existing_file_exclusive_create_reports_carry",
+            "tests/test_qemu_dos_provenance_native.py::test_guest_create_proof_survives_real_timer_interrupts",
+            "tests/test_qemu_dos_provenance_native.py::test_unsupported_dos_or_raw_disk_activity_taints_without_keep[create3c]",
+            "tests/test_qemu_dos_provenance_native.py::test_unsupported_dos_or_raw_disk_activity_taints_without_keep[rename]",
+            "tests/test_qemu_dos_provenance_native.py::test_unsupported_dos_or_raw_disk_activity_taints_without_keep[dup]",
+            "tests/test_qemu_dos_provenance_native.py::test_unsupported_dos_or_raw_disk_activity_taints_without_keep[seek]",
+            "tests/test_qemu_dos_provenance_native.py::test_unsupported_dos_or_raw_disk_activity_taints_without_keep[raw13]",
+            "tests/test_qemu_dos_provenance_native.py::test_unsupported_dos_or_raw_disk_activity_taints_without_keep[rawout]",
+            "tests/test_qemu_dos_save_operations_native.py::test_overwrite_seek_truncate_reopen_versions_and_rewind[com]",
+            "tests/test_qemu_dos_save_operations_native.py::test_overwrite_seek_truncate_reopen_versions_and_rewind[mz]",
+            "tests/test_qemu_dos_save_operations_native.py::test_temp_replaces_eligible_prior_file_by_delete_and_rename",
+            "tests/test_qemu_dos_save_operations_native.py::test_open_or_truncate_preexisting_authored_eligible_file[open-existing-OXY]",
+            "tests/test_qemu_dos_save_operations_native.py::test_open_or_truncate_preexisting_authored_eligible_file[overwrite-existing-NEW]",
+            "tests/test_qemu_dos_save_operations_native.py::test_reopen_unproven_save_requires_exact_stored_v2_predecessor",
+            "tests/test_qemu_dos_save_operations_native.py::test_checkpoint_mid_save_call_then_fdb_reopen[seek]",
+            "tests/test_qemu_dos_save_operations_native.py::test_checkpoint_mid_save_call_then_fdb_reopen[rename]",
+            "tests/test_qemu_dos_save_operations_native.py::test_unsupported_or_failed_save_activity_cannot_grant_keep[gap]",
+            "tests/test_qemu_dos_save_operations_native.py::test_unsupported_or_failed_save_activity_cannot_grant_keep[gap-zero]",
+            "tests/test_qemu_dos_save_operations_native.py::test_unsupported_or_failed_save_activity_cannot_grant_keep[failed-seek]",
+            "tests/test_qemu_dos_save_operations_native.py::test_unsupported_or_failed_save_activity_cannot_grant_keep[failed-rename]",
+            "tests/test_qemu_dos_save_operations_native.py::test_unsupported_or_failed_save_activity_cannot_grant_keep[dup]",
+            "tests/test_qemu_dos_save_operations_native.py::test_current_drive_save_reopens_and_replays[cycles-com]",
+            "tests/test_qemu_dos_save_operations_native.py::test_current_drive_save_reopens_and_replays[cycles-mz]",
+            "tests/test_qemu_dos_save_operations_native.py::test_current_drive_save_reopens_and_replays[replace-com]",
+            "tests/test_qemu_dos_save_stop_native.py::test_outer_run_stops_before_next_instruction_and_keeps_two_versions[com]",
+            "tests/test_qemu_dos_save_stop_native.py::test_outer_run_stops_before_next_instruction_and_keeps_two_versions[mz]",
+            "tests/test_qemu_dos_save_stop_native.py::test_temp_rename_auto_boundary_only_after_final_flush",
+            "tests/test_qemu_dos_save_stop_native.py::test_checkpoint_and_project_reopen_dedup_and_disabled_policy",
+            "tests/test_qemu_dos_save_stop_native.py::test_user_breakpoint_before_flush_wins_without_automatic_keep",
+            "tests/test_qemu_dos_save_stop_native.py::test_checkpoint_during_flush_yields_one_boundary_after_restore",
+            "tests/test_qemu_dos_save_stop_native.py::test_breakpoint_at_return_site_never_fabricates_boundary_or_keep",
+            "tests/test_qemu_dos_save_stop_native.py::test_one_shot_conflict_preserves_the_guest_and_next_save[hit]",
+            "tests/test_qemu_dos_save_stop_native.py::test_one_shot_conflict_preserves_the_guest_and_next_save[still-armed]",
+            "tests/test_qemu_dos_save_stop_native.py::test_hook_at_return_site_keeps_real_hook_cause_and_no_autokeep",
+            "tests/test_qemu_dos_save_stop_native.py::test_script_run_suppresses_automatic_keeps",
+            "tests/test_qemu_dos_save_stop_native.py::test_unarmed_script_loading_armed_checkpoint_suppresses_keep_until_public_run",
+            "tests/test_qemu_dos_save_stop_native.py::test_comparative_trial_does_not_publish_automatic_keeps",
+            "tests/test_qemu_dos_save_stop_native.py::test_invalid_save_does_not_trigger_automatic_keep",
+            "tests/test_qemu_dos_save_stop_native.py::test_keep_journal_failure_after_export_closes_without_replay",
+            "tests/test_qemu_dos_save_stop_native.py::test_real_disk_full_write_taints_and_never_automatically_keeps[short-write]",
+            "tests/test_qemu_dos_save_stop_native.py::test_real_disk_full_write_taints_and_never_automatically_keeps[full-disk]",
+            "tests/test_qemu_workspace_freecom_native.py::test_freecom_config_copy_and_reopen[qemu-dos]"
+          ],
+          "nodes_sha256": "f8777ebec81d9e78fc501c5b006bddac5073edfe687179d7d17a9ed8e8ea6909",
+          "passed": 60,
+          "publication_sha256": "973a452befdb5ddca67c4d16ba4eafecbefcd08ac9c4914f0c9db2580c7afbf8",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "selection": "workspace-native",
+          "skipped": 0
+        },
+        "stable": {
+          "comparisons_sha256": "edb05e7f9067974d2210b1cde416d2303800324af1cc7b7794ac8726ec98dfa2",
+          "dosbox": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382",
+          "errors": 0,
+          "events_sha256": "2072eb4645bd3d2a806506b48dc4e34c403afb02ecb52f3ace4232bc078a4cc8",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_workspace_freecom_native.py": 1,
+            "tests/test_qemu_workspace_save_reference.py": 3,
+            "tests/test_qemu_workspace_searches_reference.py": 2
+          },
+          "imports_sha256": "207248b151a46be85faf0a05fd181bc4506fb9860b69750be3664efd4c96ff43",
+          "junit_sha256": "cf10e5ed78dfa5013cb0999ccb96b13d5a32e4bd4ee39042ed24d26a156bf2c9",
+          "nodes": [
+            "tests/test_qemu_workspace_searches_reference.py::test_reference_two_directory_searches_and_relative_reopen[com]",
+            "tests/test_qemu_workspace_searches_reference.py::test_reference_two_directory_searches_and_relative_reopen[mz]",
+            "tests/test_qemu_workspace_save_reference.py::test_reference_workspace_save[cycles-com]",
+            "tests/test_qemu_workspace_save_reference.py::test_reference_workspace_save[cycles-mz]",
+            "tests/test_qemu_workspace_save_reference.py::test_reference_workspace_save[replace-com]",
+            "tests/test_qemu_workspace_freecom_native.py::test_freecom_config_copy_and_reopen[dosbox]"
+          ],
+          "nodes_sha256": "430c0064e56f9d091e0be32f516d01025cee9151089fe331d8bbe4903a539e51",
+          "passed": 6,
+          "selection": "workspace-io-reference",
+          "skipped": 0
+        },
+        "timeline": {
+          "errors": 0,
+          "events_sha256": "1314c685072771ab9b0b669078253829834bbe2048be293bd5fb70a121601719",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_workspace_timeline_native.py": 4
+          },
+          "imports_sha256": "9ddbba7eb52447912851f14c265d522f71b54325ad4df46c72d4120d0959b330",
+          "junit_sha256": "b7ba2b4cd24653b82a3c2256dc4ebf67b244f8ceaa657032a437f01f00d29dee",
+          "nodes": [
+            "tests/test_qemu_workspace_timeline_native.py::test_cold_workspace_frame_branch_and_cursor[renderer-full-com]",
+            "tests/test_qemu_workspace_timeline_native.py::test_cold_workspace_frame_branch_and_cursor[renderer-delta-mz]",
+            "tests/test_qemu_workspace_timeline_native.py::test_cold_workspace_frame_branch_and_cursor[source-raster-full-mz]",
+            "tests/test_qemu_workspace_timeline_native.py::test_cold_workspace_frame_branch_and_cursor[source-raster-delta-com]"
+          ],
+          "nodes_sha256": "51384e5511807159ce54df34348374b514922e69574f99a8c8bb5b71b383206d",
+          "passed": 4,
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "selection": "workspace-timeline-native",
+          "skipped": 0
+        }
+      },
+      "selection_sha256": "fb578b999391eb8ab72e4001462a09ef64ed8f2bc048fbe5f3ea79bc03062378",
+      "source_commit": "50dc7351e27ac271b9bb86672f6067871663d31a",
+      "source_tree": "aab409ac2b79b0dd53d2d5d35750c59d0b58d8f2",
+      "test_hashes": {
+        "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
+        "tests/native_fixture.py": "b47fe94fb5f82e1e0421289ef7b4d3078f4c9c6b461312cc2b667454ea7a10f2",
+        "tests/support/dos_guest_receiver.py": "1875cf172fb8ce740c096936caac292875c644fe102c9b6ea334112bacb21086",
+        "tests/support/dos_process_fixture.py": "bfe5bf83768ea24a6152a7136ac40285e68afe8a6b866d2d7550445581897f28",
+        "tests/support/dos_workspace_fixture.py": "8c527d7fc538e0176d2aab1dd47ede5c4d7b06c2117ad4e45790c7c7ee188409",
+        "tests/support/dos_workspace_slots.py": "75245d608a9da0fb0826c6db92b2a85437183e6b3dfbbdbe2ca652622649b280",
+        "tests/support/qemu_audio_fixture.py": "0de426726b6196a43b49140fa7b412da349ebbab3af6cbf02814cc5e58778151",
+        "tests/support/qemu_checkpoint_io.py": "3604f4601563533a5841c4f32c61aad254fd9d7f3fe33ff49f7cd210f0d417a7",
+        "tests/support/qemu_child_python.py": "3169df47f9cb7e6ea47142039a55eac321ff3cb59b85ba97a2373b37a230bb9b",
+        "tests/support/qemu_clock_fixture.py": "566fc6402d5334232ee5bffc5306e4cf656cf12cfd5b1a242d39e5a90950931e",
+        "tests/support/qemu_dos_irq_fixture.py": "0694a4c00af8cad51176ed77504f9f95c89c4d55586df82d23eccb77b245a551",
+        "tests/support/qemu_game_admission.py": "da110aaf930fba3c97727c1aa6d5edbdd0af8d4e44d355060ae10d8d6b6caada",
+        "tests/support/qemu_image_fixture.py": "7679f707250caca9f1388e4727ea4916bb9ee39bfd39996f91413a7e5fdb9e71",
+        "tests/support/qemu_io_fixture.py": "3cbc4a9476edd0cb79e785926ef842bee2cb726b049dea981960acec6d5fbe17",
+        "tests/test_dos_file_layers.py": "b8f365a222cc6543f129d1366601b0a244465cd56f312baca06ba846d9f935fc",
+        "tests/test_dos_keep_policy.py": "9aa585c71ce251831b5240a4cd4b13787408e1b77c3a712ed469ea2781de2fa6",
+        "tests/test_dos_save_operations.py": "b01ce4a77eca1479145b08ec6df50c2f9d6a5dee46ee0b183801d4202c918cc7",
+        "tests/test_dos_workspace_budget.py": "d64e56955fb5504a31e35ca72e80d0f8eb869dcec0fa0c6a4c21436e4825bb7c",
+        "tests/test_dos_workspace_dispatch.py": "73e21d9081a74cf90262ceade2d2f1ec81f14dcab19fda6a4f50ef089ad0f969",
+        "tests/test_dos_workspace_export_atomic.py": "34255a1ef441fb9b53a46d5506a9d6a715f06926ffd1bef81d37e52ac488a96c",
+        "tests/test_dos_workspace_fat.py": "a10a5c535a8383ef15e2b1db55f9954ec0b51cd16c90db9ba4c12aa94aaaae3f",
+        "tests/test_dos_workspace_guest.py": "16937b05a50cb86d8b3cfadcc907cc596879e73afcd112669939e6e27b6d3c41",
+        "tests/test_dos_workspace_helper.py": "2e4c91aebae4f7bce0f7a5df61d08cd3bb547276df17da538628404ea1cc0c25",
+        "tests/test_dos_workspace_launch.py": "1722fbeeb14fa740f76d123e80ba8be692b70fa8de58e405719a34f03d8219b8",
+        "tests/test_qemu_clock_budget_native.py": "e04f2471e789a48049125f5011b95811f16a1fd3d5fcae341583f47db814f438",
+        "tests/test_qemu_cpu_deltas_native.py": "34a3ae9fd5d42f0f17015ba84e6e3530f840b6ca7acbfce6a8712bfc3d4757b6",
+        "tests/test_qemu_dos_checkpoint_sessions_native.py": "75941ea715100b690e2aa12940de19b804151c7de9c88f207cd0ae82d164009f",
+        "tests/test_qemu_dos_fork_native.py": "815c1b0b029ba20b896cfba655ef1e90b4873c6cdb3aed133e8383b5ea4eb031",
+        "tests/test_qemu_dos_fork_workspace_native.py": "25167c8c6eca0aaa101c51dd9e1dde39ec1f0fb11a66b24d788420aa6d4457fe",
+        "tests/test_qemu_dos_frames_native.py": "666813022ca472b4affa62d23ae9d7c49f11b12c8828f050294fbef0fdbe0fb0",
+        "tests/test_qemu_dos_game_parity_native.py": "2172a99fa0affa30f9437a872ead24ad3383e76cb6f8cae69b641eab42763643",
+        "tests/test_qemu_dos_history.py": "d7ca10e49dfd496dea66454ae677a9bc98eb91709eac615bf725ca639a66b6f8",
+        "tests/test_qemu_dos_history_native.py": "0e0048606cba0dad37fa9f7aa15098436f7f75c6971749340ece17364854349f",
+        "tests/test_qemu_dos_irq_preemption_native.py": "3ee41d26a79cbdc43ed6636335d14a27457d58ee153b4c223bbc92a9e406a95d",
+        "tests/test_qemu_dos_modes_checkpoint_native.py": "a69a69592465459b59e4c5f2c14d9e54cd8ca7c0a02e48a6e323441a3f8a40ae",
+        "tests/test_qemu_dos_process_native.py": "fdeef836bbd9ce9bdc49f57d4e12492de74a8714508d29460f160ea8491b2ac6",
+        "tests/test_qemu_dos_provenance.py": "c07ddb480236ab9e9dd24721b899e1e511d0245baead33b287c870590bebebc1",
+        "tests/test_qemu_dos_provenance_native.py": "40de25df81c035335c004252f08a4bf8ef2561b96353c393060b103f9dad8bb5",
+        "tests/test_qemu_dos_save_admission.py": "03b7e396bf6c853d567d7b0f482f85671d82a9399995c602613dbb3e59ae238f",
+        "tests/test_qemu_dos_save_operations_native.py": "3ca2aeda279f348bfd5c2de7873e572bf6f9aa9f74ee368535ca37a575178840",
+        "tests/test_qemu_dos_save_stop_native.py": "b92658960d1ebd30fb1c425ac9d747a34c1b63d24f5cfdfeda3f17cbd59c5f35",
+        "tests/test_qemu_dos_workspace_native.py": "2106c53eef0dd88f722bf032be3258304b5c2a20f9675e5ecd1a17936abe2321",
+        "tests/test_qemu_dos_workspace_preservation_native.py": "ceb3e6c1b4cc70ee5888ee3135b4d26d6b84151ea5246532585cd05bd924d68c",
+        "tests/test_qemu_dosbox_keyboard_parity_native.py": "c36de0f120c6ba568a52237956439a3555266ebf7ec780c93ec4899a34e0f134",
+        "tests/test_qemu_dosbox_parity_native.py": "b00c7d1b92e5a2316987b4f443bd54c38c3e0566a0ba1bdd4497407cce1def04",
+        "tests/test_qemu_experiments_native.py": "2914ca8b22bb8eae9b29b7d46ac9fbb8f6f88376b85a45e54e540f9e0271a2cb",
+        "tests/test_qemu_frame_deltas_native.py": "16a5b741bf04e9f1538c621498d65f0b31116ac811ffdff056f7dd4f2a1760d6",
+        "tests/test_qemu_frame_keys_native.py": "55e9d29588be3628ca97f76f3f72ca7e5dcfe61a104cea01f48a86709034c40c",
+        "tests/test_qemu_game_cli_native.py": "72a7fc57276a061921b4cfe33fb9019cd7ca3ef7cb0540f9730bd20d314c6eeb",
+        "tests/test_qemu_hooks.py": "eeffb908fa6208c138282cbd134f2439e74f741c97278e6f6a1796c2d7428284",
+        "tests/test_qemu_instrumented_checkpoint_native.py": "87cefe02b34d7d68a6d8f15b38f45e512a755eb4e46e7544e6b75648d159094e",
+        "tests/test_qemu_memory_rules_native.py": "fdcd53aec739335fc27e151f9f0a24ad995a6801836b0a914f7c4a08ce898ff8",
+        "tests/test_qemu_save_stop.py": "ed3afe88311aa3bd1674870dc709141b40e212a8ca4c2889dcfc6ac6a887f7ed",
+        "tests/test_qemu_save_stop_run.py": "53e729a4e1bd18ec2be6fb8a27e78a61f0893851c6afe723534ba0ceeb747f94",
+        "tests/test_qemu_workspace.py": "68b44501dcbeefc434fa684f2f62544497aef76d7c13fa19d70a7da527d4b1b4",
+        "tests/test_qemu_workspace_edits.py": "d18e47591bccc2a9f3309f0a763b55a64a48d251a374ad27db57b5af9d3a7206",
+        "tests/test_qemu_workspace_freecom_native.py": "e5fa53699f60d7698240fc62421d2921c900ae9da8fb1f7e825f90240184a9c2",
+        "tests/test_qemu_workspace_handles_native.py": "f8ba9540d3bae452aac2d3cc25379af19d98e209df66c1b5c367426e40571c0a",
+        "tests/test_qemu_workspace_handles_reference.py": "658211df85e93c0f506889822cc55bb0f3d7c83de5547f5533672eb63672b3e2",
+        "tests/test_qemu_workspace_history_native.py": "eed1627a907ebeab126ebebc395378b35c918994e3f222807afc8f03098cad42",
+        "tests/test_qemu_workspace_json_native.py": "a4b7cc504791892b3fd01d9beec8977e7b3c9bddfef6d3926eef954f8b34afe3",
+        "tests/test_qemu_workspace_output.py": "6e1c45cbf306517df84c24e09d7429f6312035d45aa75054615fcbb877d798fb",
+        "tests/test_qemu_workspace_output_native.py": "5ee9dee2e58695026f4e18019dd905ad425954a69ebc139b08eda565ce462ae2",
+        "tests/test_qemu_workspace_refresh_native.py": "0cce6a7ecdb01f26cc0fb0fe80038d95f41821b4e165fa9f70aa3daf5a6227cb",
+        "tests/test_qemu_workspace_save_history_native.py": "219958c217f54abb75d6419f325a512d74fa5b9cce8bc90983fa8b99fb024825",
+        "tests/test_qemu_workspace_save_json_native.py": "59f4d67b4199b0e4b8a1517f42513c3e226ad3794048de2f38a00264757c2bf2",
+        "tests/test_qemu_workspace_save_reference.py": "a7df6eb4309fdf75f7f1e7394e0e67f18b5ca53c30274ec624b72c92b41bad17",
+        "tests/test_qemu_workspace_searches_native.py": "3cfca5989be3f3f6adf6965d46c12856f20c610c1d79ca83026b41fa808c7b3f",
+        "tests/test_qemu_workspace_searches_reference.py": "e1cded3ce8474667c1e8520a7deab78ea7397f39ed816ab6e37ebc1ccfd20243",
+        "tests/test_qemu_workspace_timeline_native.py": "bdfeddd1d1b79542cc6075829dd799c8de472db90fa5d19b69cd99b701869c88",
+        "tests/test_qemu_workspace_trial_native.py": "8f690aec68f0a14f4cd2eedfe16fb47a3722e947c18f6ad4be03c3f9d9186f51"
+      },
+      "wheels": {
+        "fdisbull": "93d16f4803eeef5925674569ce0ba7869521cd67f311b35cee9c59d8952b85bd",
+        "fdisbull_core": "0808af8eb02fd2ce382d753aac76ddc11a642e87186e2319a7ae4ea7135739db",
+        "fdisbull_player": "1ef9511e7eafeeb08f82033833b6ce5bb3d6bdb02d9375a5f663cae658f3dc97"
+      },
+      "differences": "Single-CPU real-mode COM and MZ with the pinned FreeDOS 1.4 component and checkpointed private FAT only. On QEMU the workspace is D: and restored on the same binary. DOSBox-X uses disposable C: trees. Compare guest-visible search membership, handle reads, file bytes and return status. Enumeration order, checkpoint formats, observers and physical export policies are backend-specific. Live sharing, arbitrary DOS layouts or applications, unobserved I/O and general game-save compatibility remain open.",
+      "review": {
+        "decision": "qualified",
+        "scope": "checkpointed-freedos-files",
+        "independent": true,
+        "note": "Independent review reconciled 249 loaded package files, 71 test and helper sources, six distribution files, nine runs and all fourteen contracts at 50dc7351. Both legacy profiles agreed on six inputs. Four additional handle controls used the layers build. The controller verified local runtime and tool pins. The review used their recorded identities. The status applies only to the stated profile."
+      }
     }
   },
   "required_campaigns": [
@@ -3629,8 +4475,8 @@
     },
     {
       "id": "windows-shared-core-regression",
-      "qualification": "qualified",
-      "review": {
+      "qualification": "unqualified",
+      "previous_review": {
         "source_commit": "2cef9fa860c767c9d890d0c99d7dffe4fc913b31",
         "evidence_sha256": "04ab96b57ffa2bd95e4205098cb7cf4bbb2807fe9e3c5982301b1840bfffc583",
         "modules_sha256": "9ef551c3f3ebd5fe2fce43f6585aa24a0bc1af6e29446b4e918c934e37d097cb",
@@ -3800,7 +4646,8 @@
             "memory_search"
           ]
         }
-      }
+      },
+      "latest_evidence_sha256": "a00e7a4b6a5618b8187b0f2139335b99b56c3cb3bbbb72a9f1859ebacd385177"
     },
     {
       "id": "cold-restore-and-epoch",

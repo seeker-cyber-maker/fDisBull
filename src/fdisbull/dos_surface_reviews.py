@@ -76,7 +76,26 @@ CONTROL_DIRECT = {
     'tests/test_qemu_movement_native.py::test_guest_update_window_detects_obstacle_and_releases[qemu]',
     'tests/test_qemu_movement_native.py::test_guest_update_window_detects_obstacle_and_releases[dosbox]',
 }
-GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS}
+WORKSPACE = 'workspace-files'
+WORKSPACE_METHODS = {'debug-workspace-' + name: 'workspace_' + name.replace('-', '_') for name in (
+    'status', 'files', 'read', 'seal', 'edit', 'export', 'keep', 'save-output',
+    'provenance-start', 'provenance-status', 'provenance-capture', 'provenance-stop',
+    'keep-policy', 'keep-policy-enabled',
+)}
+WORKSPACE_RUNS = {
+    'host': 'workspace-host', 'helper-host': 'workspace-helper-host',
+    'native': 'workspace-native', 'history': 'workspace-history-native',
+    'timeline': 'workspace-timeline-native', 'json': 'workspace-json-native',
+    'handles': 'workspace-handles-reference',
+    'stable': 'workspace-io-reference', 'layers': 'workspace-io-reference',
+}
+WORKSPACE_SUPPORT = {
+    'tests/conftest.py', 'tests/support/dos_workspace_fixture.py',
+    'tests/support/dos_workspace_slots.py', 'tests/support/dos_guest_receiver.py',
+    'tests/support/dos_process_fixture.py', 'tests/support/qemu_child_python.py',
+    'tests/test_qemu_game_cli_native.py', 'tests/test_qemu_dosbox_parity_native.py',
+}
+GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METHODS}
 
 
 class StaleReview(ValueError):
@@ -182,7 +201,7 @@ def _run_result(key, name, run, tests):
            and all(_hash(run[k]) for k in ('junit_sha256', 'nodes_sha256', 'events_sha256', 'imports_sha256'))
            and type(counts) is dict and all(k in tests and type(n) is int and n > 0 for k, n in counts.items())
            and sum(counts.values()) == run['passed'], f'incomplete run {key}')
-    if key.endswith('host') or key in ('legacylayers', 'clock', 'history'):
+    if key.endswith('host') or (isinstance(name, list) and key in ('legacylayers', 'clock', 'history')):
         return
     nodes = run['nodes']
     _check(type(nodes) is list and len(nodes) == len(set(nodes)) == run['passed']
@@ -198,6 +217,9 @@ def _proof(group, proof, rows):
     if group == RAM:
         schema, scope, section = 'fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process'
         required_runs = RAM_RUNS
+    elif group == WORKSPACE:
+        schema, scope, section = 'fdisbull-workspace-review-1', 'checkpointed-freedos-files', 'layers-hooks'
+        required_runs = WORKSPACE_RUNS
     else:
         schema, scope, section = 'fdisbull-action-review-1', 'keyboard-controls-and-host-models', 'workflows'
         required_runs = CONTROL_RUNS
@@ -206,7 +228,12 @@ def _proof(group, proof, rows):
     _check(proof['contracts'].keys() == methods.keys(), 'incomplete surface contracts')
     for name, operation in methods.items():
         row, item = rows[name], proof['contracts'][name]
-        _check(row['operation'] == operation and row['slice'] == section
+        if group == WORKSPACE:
+            _check(row['id'] == name and row['native_route'].startswith('QemuDOSWorkspaceMixin.' + operation),
+                   f'changed native file method {name}')
+        else:
+            _check(row['operation'] == operation, f'changed operation for {name}')
+        _check(row['slice'] == section
                and item['disposition'].strip() and item['row_sha256'] == contract(row),
                f'changed contract for {name}')
     review = proof['review']
@@ -223,12 +250,16 @@ def _proof(group, proof, rows):
             '__main__', 'cli', 'debug_script'} <=
            set(proof['modules']['fdisbull']), 'missing reviewed implementation')
     tests = proof['test_hashes']
-    _check(TEST_SUPPORT <= tests.keys() and all(
+    support = WORKSPACE_SUPPORT if group == WORKSPACE else TEST_SUPPORT
+    _check(support <= tests.keys() and all(
         re.fullmatch(r'tests/(?:support/)?[A-Za-z0-9_]+\.py', path) and _hash(value)
         for path, value in tests.items()), 'invalid test sources')
     required = {'qemu', 'firmware', 'boot', 'mcopy', 'qemu_img', 'nasm', 'freedos', 'stable', 'layers',
-                'qemu_layers', 'layers_firmware', 'machine_qemu', 'dice', 'snake'}
-    required.add('status' if group == RAM else 'attt')
+                'qemu_layers', 'layers_firmware', 'machine_qemu'}
+    if group == WORKSPACE:
+        required.update(('save_operations', 'provenance', 'save_stop'))
+    else:
+        required.update(('dice', 'snake', 'status' if group == RAM else 'attt'))
     inputs = proof['inputs']
     _check(required <= inputs.keys() and all(map(_hash, inputs.values())), 'missing runtime inputs')
     _check(inputs['stable'] != inputs['layers'], 'two distinct DOSBox-X profiles required')
@@ -237,6 +268,8 @@ def _proof(group, proof, rows):
         _run_result(key, name, runs[key], tests)
     if group == RAM:
         _ram_outcomes(runs, inputs)
+    elif group == WORKSPACE:
+        _workspace_outcomes(proof, runs, inputs)
     else:
         _control_outcomes(proof, runs, inputs)
 
@@ -291,10 +324,109 @@ def _control_outcomes(proof, runs, inputs):
                'invalid supplemental reference attempt')
 
 
+def _workspace_outcomes(proof, runs, inputs):
+    """Bind the private FAT profile to guest-visible behavior and its host journal."""
+    _check({'qemu_workspace', 'qemu_workspace_output', 'qemu_dos_history', 'qemu_dos_provenance',
+            'qemu_save_stop', 'dos_save_operations', 'dos_keep_policy', 'dos_file_layers',
+            'dos_workspace_guest', 'dos_workspace_fat', 'qemu_experiments'} <= set(proof['modules']['fdisbull']),
+           'incomplete workspace implementation')
+    _check(all(inputs[k] == inputs['qemu'] for k in ('qemu_layers', 'save_stop', 'save_operations', 'provenance'))
+           and inputs['layers_firmware'] == inputs['firmware'], 'different workspace producer')
+    for key in ('native', 'history', 'timeline', 'json'):
+        _check(runs[key]['qemu'] == inputs['qemu'], f'different QEMU for {key}')
+    for key in ('handles', 'stable', 'layers'):
+        _check(runs[key]['dosbox'] == inputs['stable' if key == 'stable' else 'layers'],
+               f'different DOSBox-X for {key}')
+    for key, servers in (('json', 3), ('history', 2)):
+        _check(runs[key]['servers'] == servers and _hash(runs[key]['server_imports_sha256']),
+               f'incomplete command servers for {key}')
+    _check(runs['stable']['nodes'] == runs['layers']['nodes'] and len(runs['stable']['nodes']) == 6,
+           'different reference cases')
+    _check({n.partition('::')[2] for n in runs['json']['nodes']} == {
+        'test_public_workspace_json_seal_edit_keep_and_export',
+        'test_json_witnessed_save_publishes_only_authorized_revision[proof]',
+        'test_json_witnessed_save_publishes_only_authorized_revision[policy]'}, 'missing public file route')
+    native = {n.partition('::')[2] for n in runs['native']['nodes']}
+    _check({'test_workspace_dirty_handle_and_findnext_cursor_restore',
+            'test_attested_output_refuses_dirty_open_handle_without_closing_owner',
+            'test_unarmed_script_loading_armed_checkpoint_suppresses_keep_until_public_run',
+            'test_comparative_trial_does_not_publish_automatic_keeps',
+            'test_keep_journal_failure_after_export_closes_without_replay',
+            'test_temp_replaces_eligible_prior_file_by_delete_and_rename',
+            'test_freecom_config_copy_and_reopen[qemu-dos]',
+            'test_real_disk_full_write_taints_and_never_automatically_keeps[short-write]',
+            'test_real_disk_full_write_taints_and_never_automatically_keeps[full-disk]'} <= native,
+           'missing workspace failure or recovery case')
+    history = {n.partition('::')[2] for n in runs['history']['nodes']}
+    _check('test_rewind_scripted_save_keeps_only_on_explicit_root_run' in history
+           and all(f'{name}[{image}]' in history for image in ('com', 'mz') for name in (
+               'test_cold_workspace_history_keeps_open_file_and_search_per_branch',
+               'test_cold_aliased_handles_and_failed_candidate', 'test_reopen_file_experiment_on_staged_generation',
+               'test_cold_two_directory_searches_and_relative_reopen')), 'missing file-aware history')
+    _check(len(runs['timeline']['nodes']) == 4 and len(runs['handles']['nodes']) == 4,
+           'incomplete file controls')
+
+    paired = proof['paired']
+    _check(paired.keys() == {'search-com', 'search-mz', 'cycles-com', 'cycles-mz', 'replace-com', 'freecom'}
+           and all(_hash(case['program_sha256']) for case in paired.values())
+           and len({case['program_sha256'] for case in paired.values()}) == 6
+           and all(runs[key]['comparisons_sha256'] == digest(paired)
+                   for key in ('native', 'history', 'stable', 'layers')), 'inconsistent paired file observations')
+    for image in ('com', 'mz'):
+        result = paired['search-' + image]
+        _check(result['exhausted_searches'] == '2' and result['active_right_dta'] == result['right_cwd'] == '1'
+               and result['guest_exit'] == '42' and _hash(result['inputs_sha256'])
+               and result['guest_readback_sha256'] == hashlib.sha256(b'LARB').hexdigest(),
+               f'different search continuation for {image}')
+    for variant in ('cycles-com', 'cycles-mz', 'replace-com'):
+        result = paired[variant]
+        value = b'NEW' if variant == 'replace-com' else b'AX!'
+        _check(f'test_current_drive_save_reopens_and_replays[{variant}]' in native
+               and result['guest_status'] == '48879' and result['guest_exit'] == '42'
+               and result['final_save_sha256'] == hashlib.sha256(value).hexdigest()
+               and (variant == 'replace-com' or result['first_save_sha256'] == hashlib.sha256(b'AXZ').hexdigest()),
+               f'incomplete save observation for {variant}')
+    shell = paired['freecom']
+    _check(_hash(shell['shell_sha256']) and _hash(shell['fixture_sha256']) and shell['exit_code'] == '42'
+           and shell['fixture_sha256'] == shell['saved_sha256'] == shell['reloaded_sha256'],
+           'different FreeCOM configuration after restore')
+    controls = proof['handle_controls']
+    _check(controls.keys() == {'baseline-com', 'baseline-mz', 'layer-com', 'layer-mz'}
+           and runs['history']['readbacks_sha256'] == runs['handles']['readbacks_sha256'] == digest(controls),
+           'different independent handle controls')
+    for image in ('com', 'mz'):
+        plain, layer = controls['baseline-' + image], controls['layer-' + image]
+        _check(_hash(plain['program_sha256']) and plain['program_sha256'] == layer['program_sha256']
+               and plain['guest_readback'] == b'd3L>adefRA!3'.hex()
+               and layer['guest_readback'] == b'd3L>bdefRB!3'.hex()
+               and all(_hash(plain[k]) and _hash(layer[k]) and plain[k] != layer[k]
+                       for k in ('left_sha256', 'right_sha256')), 'missing handle-dependent readback')
+
+    effects = proof['publication']
+    one, two, undo = effects['first'], effects['second'], effects['rewind']
+    _check(all(runs[key]['publication_sha256'] == digest(effects) for key in ('json', 'native', 'history'))
+           and _hash(one['source_sha256']) and one['source_sha256'] == two['source_sha256'] == undo['source_sha256'],
+           'different witnessed application or policy evidence')
+    for result, route, count, value in ((one, 'proof', '11', b'AXZ'), (two, 'policy', '17', b'AX!')):
+        _check(result['qemu_sha256'] == inputs['qemu'] and result['late_arm_refused'] == '1'
+               and result['save_route'] == route and result['save_events'] == count
+               and result['kept_sha256'] == hashlib.sha256(value).hexdigest() and result['guest_exit_code'] == '42',
+               f'incomplete publication evidence for {route}')
+    trial = effects['trial']
+    _check(undo['history_nodes'] == '2' and undo['reservations_before_public_run'] == '0'
+           and undo['completed_keeps'] == '1' and undo['host_file_unchanged_after_rewinds'] == 'True'
+           and undo['kept_sha256'] == one['kept_sha256'] == trial['explicit_kept_sha256']
+           and trial['baseline_status'] == trial['layer_status'] == 'efbe'
+           and effects['server']['paged_file_reads'] == '1' and effects['server']['durable_exports'] == '3'
+           and all(_hash(effects['server'][k]) for k in ('source_sha256', 'guest_output_sha256', 'staged_output_sha256')),
+           'unconfirmed script, trial, history or explicit file outcome')
+
+
 def _source(plan, group, root, proof):
     name = group['id']
     methods = GROUPS[name]
-    selections = ({key: [item] for key, item in RAM_RUNS.items()} if name == RAM else CONTROL_RUNS)
+    runs = {RAM: RAM_RUNS, WORKSPACE: WORKSPACE_RUNS, CONTROLS: CONTROL_RUNS}[name]
+    selections = {key: [value] if isinstance(value, str) else value for key, value in runs.items()}
     sets = {item for values in selections.values() for item in values}
     _check(set(group['surface_ids']) == methods.keys()
            and len(group['surface_ids']) == len(methods), 'wrong owner group')
@@ -330,11 +462,15 @@ def check_surfaces(inventory, *, root=None, plan=None):
         if plan.get('policy', {}).get('qualified_surfaces_added', len(claimed)) != len(claimed):
             errors.append('surface review count differs from inventory')
     public = {row.get('method') for row in inventory['public_methods']}
+    extras = {row.get('id') for row in inventory['extra_surfaces']}
     for group, methods in GROUPS.items():
         if group not in reviews and not claimed.intersection(methods):
             continue
         try:
-            _check(methods.keys() <= public, 'reviewed operations must be public methods')
+            if group == WORKSPACE:
+                _check(methods.keys() <= extras, 'workspace reviews require native-only file rows')
+            else:
+                _check(methods.keys() <= public, 'reviewed operations must be public methods')
             proof = reviews[group]
             pin = digest(proof)
             _check(claimed >= methods.keys() and all(

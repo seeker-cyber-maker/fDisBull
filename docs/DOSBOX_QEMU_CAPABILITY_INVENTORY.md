@@ -25,8 +25,9 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**139 surfaces and six campaigns remain open**. Six public methods have
-bounded reviews. The Windows review covers one campaign.
+**125 surfaces and seven campaigns remain open**. Six public methods and
+fourteen native workspace commands have bounded reviews. Windows reopened
+after a change to shared run and history cleanup.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
 `debug-tracking` and `debug-step`.
@@ -47,7 +48,7 @@ contract](QEMU_RUNTIME_MEMORY.md) requires explicit witnesses and a live
 owner. The decision covers ordinary physical and unpaged linear RAM.
 It grants no source, allocation, task or layer authority.
 
-The inventory binds the decision to staged build `2f23619e`. Both
+The current decision uses staged build `50dc7351`. Both
 DOSBox-X references agreed with QEMU on the Five Dice and Snake
 observations and on a separate cooperative program's guarded edits.
 Direct and restored JSON sessions ran persisted scripts. An independent
@@ -62,7 +63,7 @@ does not run or certify other binaries.
 
 ### Keyboard controls and host models on December 27, 2026
 
-The installed `73b2768d` selections support three additional contracts.
+The installed `50dc7351` selections support three additional contracts.
 
 | Public operation | Reviewed behavior | Exclusions |
 | --- | --- | --- |
@@ -71,7 +72,7 @@ The installed `73b2768d` selections support three additional contracts.
 | [`debug-proof-check`](QEMU_MODEL_PROOFS.md) | Positive and negative finite-width host predictions with solver, source, version and run provenance | Whether the caller's model describes the guest implementation |
 
 An independent reviewer checked eight installed selections, including the
-actual keyboard requests, guest observations and stop receipts. The stable
+actual keyboard requests, guest observations and stop receipts. At `73b2768d`, the stable
 DOSBox-X build passed 104 cases of a supplemental workflow run. Its Player
 restart experiment failed because that build lacks instruction layers.
 The required layers-capable reference passed all 105. The original failure
@@ -84,38 +85,54 @@ It checks shared implementation files on every report. A changed test
 helper or inherited environment profile also reopens the corresponding
 review in the source audit.
 
-### Windows shared-core review on December 27, 2026
+### Checkpointed workspace review on December 27, 2026
 
-The [campaign record](DOS_QEMU_PARITY_WORK.json) qualifies two local
-profiles. PE32 ran at `65619158` and Win16 ran at `2cef9fa8`. The wheel
-archives differ. All 158 loaded Python files matched across the two
-revisions, exported sources, staged installations and wheels.
+Fourteen [workspace commands](DOS_FILE_LAYERS.md) are reviewed as native
+additions on the pinned, single-CPU FreeDOS 1.4 component. They cover
+sealed file status, lists and reads, staged edits, full process seals,
+exclusive exports and keeps, attested output, the four provenance commands
+and the two keep policy commands.
 
-PE32 exercised the original application, keyboard and mouse input, named
-scenes, spectator mode and fresh-session replay. A single click committed
-before the visible change, which appeared after another 250 ms without
-input. The interrupted action check used host fixtures.
+On staged build `50dc7351`, the same six programs ran on QEMU and the
+stable and layers builds of DOSBox-X. Two COM/MZ searches kept independent
+directory cursors. Save updates, a temporary replacement, and a FreeCOM
+copy and reopen produced the same guest-visible bytes. Four additional
+controls using the layers build checked aliased handles and recovery after
+a failed trial. Three fresh JSON servers exercised the public commands.
 
-The first Win16 run at `65619158` stopped on an unexpected exception after
-focus. The cause is still unknown. At `2cef9fa8` the test waited for a
-confirmed pause and allowed one input-free interval after focus before
-sending N and R once each. The OS delivery counts went from 3 to 3 to 5
-to 7. All four expected startup exceptions matched. The viewer remained
-read-only. Same-session and reopened checkpoints restored the expected
-instruction. Both live cases and 21 supporting checks passed without skips
-on one CPU with the debugger enabled. This single pass leaves repeatability
-open.
+The independent review covers the checkpointed private FAT disk and
+same-binary restoration. QEMU mounts D: and the legacy controls use
+disposable C: trees. The checks compare visible behavior. They grant no
+interchange of state files, cross-backend observer semantics, live sharing
+or authority over arbitrary application saves. A separate offline Linux
+ARM64 selection exercised fourteen workspace cases. That selection supplies
+additional evidence only.
 
-An independent review matched the recorded files and guest observations.
-`dos-migration` checks the contents of the 158 Python module files loaded
-from the three wheels. If a reviewed file is changed or unavailable, the
-report lists the campaign as open. A package that shadows a reviewed module
-also reopens it. The source audit checks the selected tests, profile settings
-and evidence digest. It lists changed sources or tests in `stale_reviews`.
-Use `python scripts/audit_dos_qemu_coverage.py --require-current-reviews`
-to reject stale results. Invalid evidence fails either audit. Neither command
-launches a guest. Different inputs or a changed profile require a new review.
-This result covers neither other Windows applications nor any DOS surface.
+### Windows shared-core regression on December 27, 2026
+
+**This campaign is open.** The previous PE32 and Win16 decision at
+`65619158` and `2cef9fa8` covered an earlier implementation. The
+[campaign record](DOS_QEMU_PARITY_WORK.json) preserves that review and
+separates the subsequent observations.
+
+PE32 at `50dc7351` passed its 18 application checks, including named scenes,
+spectator mode and fresh-session replay. A single click committed before the
+visible change, which appeared after another 250 ms without input. Both VM
+owners were reaped.
+
+Win16 at `50dc7351` reached the four expected startup events and then
+stopped on an unexpected guest exception before the first painted window.
+An earlier exception at `65619158` occurred after focus. The revised
+`5757978e` test keeps each startup interval within one wait allowance.
+It verified a painted client, focus and one physical N and R, with delivery
+counts of 3, 3, 5 and 7. The subsequent named action stopped before its
+outcome. All three failures have matching guest exception locations. Their
+cause remains unresolved.
+
+The two new runs preserved the stop and terminated their owners. Each
+left the final checkpoint test unrun in that selection. A separate checkpoint
+test cannot qualify the interrupted GUI sequence. Neither Windows profile
+qualifies a DOS operation.
 
 ### Public routes
 
@@ -170,8 +187,8 @@ routes, their input and recovery constraints, and the real-game text check.
   reset and guest exit. Original Five Dice and Snake add source-assisted
   complete-game/RNG and keyboard/growth/clock/exit witnesses. The
   QEMM/DESQview, protected real-game media/input and clean installed fallback
-  campaigns still require their declared evidence. Windows has the separate,
-  limited review above. Authored task schedulers and parser tests cannot substitute for
+  campaigns still require their declared evidence. The Windows regression
+  above is also open. Authored task schedulers and parser tests cannot substitute for
   vendor execution.
 
 Run the affected existing test groups first, implement each blocked primitive

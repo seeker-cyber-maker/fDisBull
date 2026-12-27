@@ -52,8 +52,8 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 6,
-    "qualified_campaigns_added": 1,
+    "qualified_surfaces_added": 20,
+    "qualified_campaigns_added": 0,
     "test_references_are_not_results": true
   },
   "execution": {
@@ -2451,7 +2451,7 @@
         "-q",
         "tests/test_windows_native.py"
       ],
-      "execution": "reviewed-local-pinned-profiles",
+      "execution": "passed-pinned-profile",
       "scope": "Run the listed existing checks; a pass covers only their asserted cases."
     },
     "windows-win16": {
@@ -2464,7 +2464,7 @@
         "tests/test_win16_native.py",
         "tests/test_win16_state_native.py"
       ],
-      "execution": "reviewed-local-pinned-profiles",
+      "execution": "stopped-at-unexpected-guest-event",
       "scope": "Generated Win16 Snake under Wine. Original entry, one CPU, GUI and named input replay. Separately capture the entry, refuse a different topology and verify one jump after in-session and reopened checkpoint restoration."
     },
     "legacy-process-identity": {
@@ -3445,7 +3445,7 @@
         "A binding names exact source or runtime range, mapping and lifetime; mutation validates the preimage and refuses foreign/retired authority before writes.",
         "Same authorized inputs have paired observable outcomes; historical bindings remain readable but cannot regain live mutation authority."
       ],
-      "review_sha256": "ad0d8a9f41b95276c279e2f438474642bfa2d8c03e8d710087adcabf1f92d7e8"
+      "review_sha256": "71a132dd41816be1e54c0511664c27d361cc309d9aa7cde3a5bc81cf0f6d295b"
     },
     {
       "id": "trace-events",
@@ -3958,7 +3958,7 @@
         "debug-workspace-seal",
         "debug-workspace-status"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "implemented_native_only_workspace_contracts",
       "source_paths": [
         "src/fdisbull/qemu_workspace.py",
@@ -3997,7 +3997,8 @@
         "Open handle offsets, dirty buffers, findnext cursor, subdirectories and staged generations survive cold restore without the original host tree.",
         "Original host files remain unchanged until explicit exclusive export; partial export, disk-full, stale preimage and unsupported handle state are observable.",
         "Proven create/overwrite/seek/truncate/rename and safe-stop keep policy retain exact operation authority and do not run inside suppressed script/trial/history contexts."
-      ]
+      ],
+      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
     },
     {
       "id": "macro-movement-proof",
@@ -4042,7 +4043,7 @@
         "Actions use admitted native primitives once, reconcile holds, preserve original stop and evidence, and never claim an unmet postcondition.",
         "Successful macro composition does not by itself qualify movement, proof, scenes or completed-frame semantics."
       ],
-      "review_sha256": "8f801027876407b8fd9593b02f51ac239c6d2bb7e7d5619b2585921236dcb773"
+      "review_sha256": "41d167a509114a5685e06672de6a5bcdf676d1ad6a71ab70a38e49f5510cc671"
     },
     {
       "id": "scene-workflows",
@@ -4509,14 +4510,16 @@
         "windows-pe32",
         "windows-win16"
       ],
-      "missing_checks": [],
+      "missing_checks": [
+        "The complete pinned Win16 application and checkpoint profile must pass on the reviewed implementation. Preserve unexpected stops and do not continue past them. Treat checkpoint-only evidence separately."
+      ],
       "accept": [
         "Existing Windows original-process, keyboard/mouse, named scenes, dot mode, cleanup and exception contracts remain intact.",
         "Missing private runtime/fixture inputs or skipped native cases remain missing evidence."
       ],
-      "qualification": "qualified",
-      "execution": "reviewed-local-pinned-profiles",
-      "review": {
+      "qualification": "unqualified",
+      "execution": "reopened-after-shared-runtime-change",
+      "previous_review": {
         "source_commit": "2cef9fa860c767c9d890d0c99d7dffe4fc913b31",
         "source_tree": "b2d91b58722b2878ef30179346f394554414078e",
         "modules_sha256": "9ef551c3f3ebd5fe2fce43f6585aa24a0bc1af6e29446b4e918c934e37d097cb",
@@ -4794,6 +4797,62 @@
           "fault_record_sha256": "9f51d5569515fae772535dcafba601dce9db6b5c3cf0738fd334f6cc3063804c",
           "disposition": "Retained separately. Cause undetermined. One passing revised run cannot establish reliability."
         }
+      },
+      "latest_evidence": {
+        "pe32": {
+          "source_commit": "50dc7351e27ac271b9bb86672f6067871663d31a",
+          "application_checks": 18,
+          "original_reaped": true,
+          "fresh_reaped": true,
+          "junit_sha256": "4fd7f18b2fc8fd12cb2f28743ddac5a963ecefdd0e70de381995759170d48a83",
+          "applications_sha256": "74b17646e78bdfbf6e9f01ca0560f7fd8a11af7ee98951cf97cf0e30396f7da5"
+        },
+        "win16": [
+          {
+            "source_commit": "50dc7351e27ac271b9bb86672f6067871663d31a",
+            "profile": "windows-win16",
+            "failure_phase": "startup before the first painted window",
+            "passed": 21,
+            "failed": 1,
+            "unrun": 1,
+            "owner_reaped": true,
+            "continued": false,
+            "adapter_sha256": "024a84d21bc01b93edcae0a20d6743434f19cbb14f833593ea1bc437b499c3fd",
+            "artifacts_sha256": "d29d86141de8d00b2cd1bb6d069475fe7b7078fbcaf880d09d2ed007bcd0b580",
+            "stop_record_sha256": "3c6b99cc7d227b8256fcb3044b14f11520ad0bbd13e1930f0726b86fd788b7bf",
+            "junit_sha256": "6fb1d9c31b5e8822be0b89713d3fc81ad67607a543a3b5379733c313e1f93084"
+          },
+          {
+            "source_commit": "5757978ee08421465938aab47c20c8f713f51967",
+            "profile": "windows-win16",
+            "failure_phase": "named action after the verified N and R observations",
+            "passed": 21,
+            "failed": 1,
+            "unrun": 1,
+            "owner_reaped": true,
+            "continued": false,
+            "adapter_sha256": "024a84d21bc01b93edcae0a20d6743434f19cbb14f833593ea1bc437b499c3fd",
+            "artifacts_sha256": "6b364761a5705cc4fa21f770517b8f0011c09164f72ce2c741b69413f68a23a5",
+            "stop_record_sha256": "5c8c261c0d59fffcdcebdfebbdb3f482ff027dbf4dc3f85039d39665293c7835",
+            "junit_sha256": "56ea2561229573d5016c0561a2aa5051f1e65a4756ad7497059c18e0fa647dc9",
+            "startup_requests_ms": [
+              [
+                7500,
+                7450,
+                7373,
+                7326,
+                6922
+              ]
+            ],
+            "delivery_counts": [
+              3,
+              3,
+              5,
+              7
+            ]
+          }
+        ],
+        "disposition": "Both failed Win16 attempts produced the same unexpected guest stop at different stages. The revised accounting kept the startup requests within one shrinking interval and observed N and R. The later named action remained incomplete. Cause unresolved. No current Windows qualification."
       }
     },
     {

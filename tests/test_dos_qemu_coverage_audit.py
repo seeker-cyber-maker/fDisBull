@@ -37,6 +37,11 @@ def test_changed_windows_sources_reopen_without_invalidating_the_plan(sample, tm
     record = next(r for r in source['required_campaigns'] if r['id'] == name)
     pinned = json.loads((ROOT / source['inventory']).read_text())
     campaign = next(r for r in pinned['required_campaigns'] if r['id'] == name)
+    # In the synthetic tree, start with the last qualified pair even if
+    # the real installation has since reopened this campaign.
+    if campaign['qualification'] == 'unqualified':
+        record = dict(record, qualification='qualified', review=record['previous_review'])
+        campaign = dict(campaign, qualification='qualified', review=campaign['previous_review'])
     plan['required_campaigns'] = [dict(record, groups=['group'])]
     inventory['required_campaigns'] = [campaign]
     for key in keys:
@@ -235,3 +240,28 @@ def test_assembly_prerequisites_are_explicit_for_reference_sets(name):
     tools = {'FDISBULL_AS', 'FDISBULL_LD'} if name.endswith('-legacy') else {'NASM'}
     assert tools | {'FDISBULL_DOSBOX'} <= inputs
     assert '--require-native' in test['argv']
+
+
+@pytest.mark.parametrize('changed', ['previous_review', 'latest_evidence'])
+def test_reopened_windows_records_are_bound_but_cannot_close_a_campaign(sample, tmp_path, changed):
+    from scripts.audit_dos_qemu_coverage import _digest
+
+    sample('-q', 'tests/test_one.py')
+    inventory = json.loads((tmp_path / 'inventory.json').read_text())
+    plan = json.loads((tmp_path / PLAN).read_text())
+    name = 'windows-shared-core-regression'
+    earlier = {'source_commit': 'a' * 40}
+    evidence = {'outcome': 'stopped'}
+    inventory['required_campaigns'] = [dict(id=name, qualification='unqualified',
+        previous_review={'evidence_sha256': _digest(earlier)}, latest_evidence_sha256=_digest(evidence))]
+    plan['required_campaigns'] = [dict(id=name, qualification='unqualified', existing_test_sets=[],
+        previous_review=earlier, latest_evidence=evidence)]
+    (tmp_path / 'inventory.json').write_text(json.dumps(inventory))
+    (tmp_path / PLAN).write_text(json.dumps(plan))
+    result = audit(tmp_path, require_current_reviews=True)
+    assert result['open_campaigns'] == [name] and not result['errors'] and not result['stale_reviews']
+    plan['required_campaigns'][0][changed]['modified'] = True
+    (tmp_path / PLAN).write_text(json.dumps(plan))
+    result = audit(tmp_path)
+    assert result['open_campaigns'] == [name]
+    assert any('reopened Windows evidence' in error for error in result['errors'])
