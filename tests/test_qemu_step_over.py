@@ -445,18 +445,19 @@ def test_keyboard_poll_admission_precedes_control_and_run(keyboard_int, fault):
     assert m.remote.calls == [] and m.remote.requests == []
 
 
-@pytest.mark.parametrize('fault', ['empty', 'two', 'two-wrapped', 'ascii-only', 'extended', 'unknown-ah'])
-def test_keyboard_read_refuses_without_one_supported_bios_word(keyboard_int, fault):
+@pytest.mark.parametrize('fault', ['empty', 'bad-second', 'bad-wrapped', 'ascii-only', 'extended', 'unknown-ah'])
+def test_keyboard_read_refuses_an_empty_or_unsupported_queue(keyboard_int, fault):
     m = keyboard_int
     m.ax = 0x1000 if fault == 'unknown-ah' else 0
     if fault == 'empty':
         m.ram[0x41c] = 0x1e
-    elif fault == 'two':
+    elif fault == 'bad-second':
         m.ram[0x41c] = 0x22
-        m.ram[0x420:0x422] = bytes.fromhex('6c26')
-    elif fault == 'two-wrapped':
+        m.ram[0x420:0x422] = bytes.fromhex('e01c')
+    elif fault == 'bad-wrapped':
         m.ram[0x41a:0x41e] = bytes.fromhex('3c002000')
         m.ram[0x43c:0x43e] = bytes.fromhex('6c26')
+        m.ram[0x41e:0x420] = bytes.fromhex('0000')
     elif fault == 'ascii-only':
         m.ram[0x41f] = 0
     elif fault == 'extended':
@@ -465,6 +466,68 @@ def test_keyboard_read_refuses_without_one_supported_bios_word(keyboard_int, fau
         m.step(mode='over', timeout_ms=100)
     assert m.remote.calls == m.remote.requests == []
     assert not m.vm.closed and not m.breakpoints and not m.events
+
+
+def queued_read(m, words, *, head=0x3c, change=None):
+    assert 1 <= len(words) <= 15
+    m.ax = 0
+    def cursor(i):
+        return 0x1e + (head - 0x1e + 2*i) % 32
+    m.ram[0x41a:0x41e] = bytes([head, 0, cursor(len(words)), 0])
+    for index, word in enumerate(words):
+        address = 0x400 + cursor(index)
+        m.ram[address:address+2] = word.to_bytes(2, 'little')
+    def observed(machine):
+        machine.ram[SLOT-4:SLOT+2] = bytes.fromhex('0401 0020 0200')
+        machine.ram[0x41a] = cursor(1)
+        if change:
+            change(machine)
+    ax = 0x4800 if words[0] == 0x48e0 else words[0]
+    reply(m, pc=CALL+2, ax=ax, return_slot=False, change=observed)
+
+
+@pytest.mark.parametrize('head', [0x1e, 0x20, 0x38, 0x3c])
+@pytest.mark.parametrize('keys', [[0x256b, 0x266c], [0x48e0, 0x256b], [0x256b, 0x256b, 0x4be0],
+                                   [0x48e0] + [0x1e61+i for i in range(14)]])
+def test_keyboard_read_preserves_every_remaining_bios_word(keyboard_int, head, keys):
+    m = keyboard_int
+    queued_read(m, keys, head=head)
+    result = m.step(mode='over', timeout_ms=100)
+    assert result['step_over_completed'] and result['control']['released']
+    before = result['before']['interrupt']['keyboard']
+    after = result['after']['keyboard']
+    assert before['remaining_words'] == keys[1:]
+    assert after['head'] == (0x1e if head == 0x3c else head+2) and after['tail'] == before['tail']
+    assert after['consumed_word'] == keys[0] and after['returned_ax'] == before['legacy_ax']
+    assert after['front_word'] == keys[1] and after.get('remaining_words', []) == keys[2:]
+    assert m.remote.calls == ['c'] and len(m.remote.requests) == 2 and not m.breakpoints
+
+
+@pytest.mark.parametrize('failure', ['third', 'last', 'peek', 'skip', 'arrive', 'raw', 'reorder'])
+def test_keyboard_read_does_not_replay_after_queue_drift(keyboard_int, failure):
+    m = keyboard_int
+    def change(machine):
+        ram = machine.ram
+        if failure == 'third':
+            ram[0x420] ^= 1
+        elif failure == 'last':
+            ram[0x422] ^= 1
+        elif failure == 'peek':
+            ram[0x41a] = 0x3c
+        elif failure == 'skip':
+            ram[0x41a] = 0x20
+        elif failure == 'raw':
+            ram[0x41e:0x420] = bytes.fromhex('004b')
+        elif failure == 'reorder':
+            ram[0x420:0x424] = ram[0x422:0x424]+ram[0x420:0x422]
+        elif failure == 'arrive':
+            ram[0x41c] = 0x26
+            ram[0x424:0x426] = bytes.fromhex('6c26')
+    queued_read(m, [0x48e0, 0x4be0, 0x256b, 0x266c], change=change)
+    result = m.step(mode='over', timeout_ms=100)
+    assert result['outcome'] == 'breakpoint' and not result['step_over_completed']
+    assert result['reason'] and result['control']['released'] and m.remote.calls == ['c']
+    assert not m.vm.closed and not m.breakpoints
 
 
 def ready_read(machine, change=None):

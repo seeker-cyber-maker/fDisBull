@@ -1604,7 +1604,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineContext.step on QemuDOSProcessSession counts observed native stops for into. A single over accepts bounded real16 near CALL, ordinary NEXT, mapped real-mode DOS direct Jcc, JCXZ, JMP and C3 RET with a predicted stop, backward E2 LOOP to an owned exit with zero CX, INT 10h for mode 13h or current mode, INT 16h AH=01h for empty, printable and arrow status or AH=00h for exactly one queued printable key or arrow, INT 1Ah AH=00h for stable BIOS ticks and one pending midnight at most, or the pinned CuteMouse INT 33h AX=0003h query. Instruction retirement and DOSBox-X reply parity remain unqualified.",
+      "native_route": "MachineContext.step on QemuDOSProcessSession counts observed native stops for into. A single over accepts bounded real16 near CALL, ordinary NEXT, mapped real-mode DOS direct Jcc, JCXZ, JMP and C3 RET with a predicted stop, backward E2 LOOP to an owned exit with zero CX, INT 10h for mode 13h or current mode, INT 16h AH=01h for empty, printable and arrow status or AH=00h for one read preserving all remaining words in a queue of 1..15 printable keys or arrows, INT 1Ah AH=00h for stable BIOS ticks and one pending midnight at most, or the pinned CuteMouse INT 33h AX=0003h query. Instruction retirement and DOSBox-X reply parity remain unqualified.",
       "qualification": "unqualified"
     },
     {

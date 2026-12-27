@@ -287,34 +287,54 @@ def _legacy_key(word):
     return None
 
 
-def _single_key(queue):
-    """Check the same one-word ring contract at admission and on the client."""
+def _advanced_keyboard(queue):
+    """Predict one AH=00h read using only the original occupied BIOS slots."""
     if type(queue) is not dict:
-        return False
-    head, tail, ax = queue.get('head'), queue.get('tail'), queue.get('legacy_ax')
-    return (type(head) is int and head in range(0x1e, 0x3e, 2) and type(tail) is int
-            and tail == (0x1e if head == 0x3c else head + 2)
-            and type(ax) is int and ax == _legacy_key(queue.get('front_word')))
+        return None
+    head, tail = queue.get('head'), queue.get('tail')
+    if any(type(x) is not int or x not in range(0x1e, 0x3e, 2) for x in (head, tail)) or head == tail:
+        return None
+    rest = queue.get('remaining_words', [])
+    if (type(rest) is not list or len(rest) != (tail - head) % 32 // 2 - 1
+            or ('remaining_words' in queue) != bool(rest)
+            or type(queue.get('legacy_ax')) is not int
+            or queue['legacy_ax'] != _legacy_key(queue.get('front_word'))
+            or any(_legacy_key(word) is None for word in rest)):
+        return None
+    front = rest[0] if rest else None
+    expected = dict(head=0x1e if head == 0x3c else head + 2, tail=tail,
+                    front_word=front, legacy_ax=_legacy_key(front))
+    if len(rest) > 1:
+        expected['remaining_words'] = rest[1:]
+    return expected
 
 
-def _bios_key_queue(read):
-    """Observe the conventional BIOS ring without calling the keyboard handler."""
+def _bios_key_queue(read, *, full=False):
+    """Observe the occupied BIOS slots. Status polls need only the front word."""
     if read(0x480, 4) != bytes.fromhex('1e003e00'):
         raise _AdmissionRefusal('INT 16h step-over requires the standard BIOS keyboard buffer')
     cursors = read(0x41a, 4)
     head, tail = int.from_bytes(cursors[:2], 'little'), int.from_bytes(cursors[2:], 'little')
     if any(offset not in range(0x1e, 0x3e, 2) for offset in (head, tail)):
         raise _AdmissionRefusal('INT 16h keyboard cursor outside the BIOS buffer')
-    word = legacy_ax = None
-    if head != tail:
-        word = int.from_bytes(read(0x400 + head, 2), 'little')
-        legacy_ax = _legacy_key(word)
-        if legacy_ax is None:
-            raise _AdmissionRefusal('INT 16h step-over requires an empty queue, printable key or arrow')
-    return dict(head=head, tail=tail, front_word=word, legacy_ax=legacy_ax)
+    queue = dict(head=head, tail=tail, front_word=None, legacy_ax=None)
+    if head == tail:
+        return queue
+    length = (tail - head) % 32 if full else 2
+    first = min(length, 0x3e - head)
+    data = read(0x400 + head, first)
+    if first < length:
+        data += read(0x41e, length - first)
+    words = [int.from_bytes(data[i:i+2], 'little') for i in range(0, length, 2)]
+    if any(_legacy_key(word) is None for word in words):
+        raise _AdmissionRefusal('INT 16h step-over requires a supported printable key or arrow in each observed slot')
+    queue.update(front_word=words[0], legacy_ax=_legacy_key(words[0]))
+    if len(words) > 1:
+        queue['remaining_words'] = words[1:]
+    return queue
 
 
-def _interrupt_identity(session, context, number):
+def _interrupt_identity(session, context, number, *, key_read=False):
     def read(address, size):
         return _read(session, context, address, size, ordinary=False)
 
@@ -327,7 +347,7 @@ def _interrupt_identity(session, context, number):
     elif number == 0x16:
         if vector != _KEYBOARD_VECTOR or not keyboard_status_profile(getattr(session, '_vectors_before', None)):
             raise _AdmissionRefusal('INT 16h requires the original BIOS keyboard vector at F000:E82E')
-        observed['keyboard'] = _bios_key_queue(read)
+        observed['keyboard'] = _bios_key_queue(read, full=key_read)
     elif number == 0x1a:
         if vector != _CLOCK_VECTOR or not clock_read_profile(getattr(session, '_vectors_before', None)):
             raise _AdmissionRefusal('INT 1Ah requires the original BIOS clock vector at F000:FE6E')
@@ -493,12 +513,10 @@ def _dos_interrupt(session, context, registers, entry, code):
         raise _AdmissionRefusal('DOS INT frame overlaps the instruction or return window')
     _source_sites(source, cpu, sites, stack_size=6)
     _mapped_instructions(session, context, source, cpu, [(cpu['linear'], code), (address, following)], 'DOS INT')
-    identity = _interrupt_identity(session, context, number)
-    if number == 0x16 and ax >> 8 == 0:
-        # A legacy read may block or discard unsupported keys. Admit only
-        # one recognized word, so no unobserved suffix needs to survive.
-        if not _single_key(identity['keyboard']):
-            raise _AdmissionRefusal('INT 16h AH=00h requires exactly one queued printable key or arrow')
+    key_read = number == 0x16 and ax >> 8 == 0
+    identity = _interrupt_identity(session, context, number, key_read=key_read)
+    if key_read and _advanced_keyboard(identity['keyboard']) is None:
+        raise _AdmissionRefusal('INT 16h AH=00h requires a nonempty queue of supported keys')
     expected = b''.join(value.to_bytes(2, 'little') for value in (ip, cpu['cs']['selector'], flags))
     entry.update(kind='interrupt', interrupt=dict(identity, ax=ax),
                  fallthrough=dict(address=address, ip=ip, bytes=following.hex()),
@@ -691,16 +709,13 @@ def _return_identity(session, context, result):
     slot = before['return_slot']
     if before['kind'] == 'interrupt':
         interrupt = before['interrupt']
-        observed = _interrupt_identity(session, context, interrupt['vector'])
-        expected_identity = dict(interrupt)
         key_read = interrupt['vector'] == 0x16 and interrupt['ax'] >> 8 == 0
+        observed = _interrupt_identity(session, context, interrupt['vector'], key_read=key_read)
+        expected_identity = dict(interrupt)
         if key_read:
-            # Admission proved exactly one slot. The head must now have
-            # reached the original tail, even across the end of the ring.
-            tail = interrupt['keyboard']['tail']
-            expected_identity['keyboard'] = dict(head=tail, tail=tail, front_word=None, legacy_ax=None)
+            expected_identity['keyboard'] = _advanced_keyboard(interrupt['keyboard'])
             if observed['keyboard'] != expected_identity['keyboard']:
-                return cpu, 'INT 16h did not consume exactly the queued BIOS word'
+                return cpu, 'INT 16h did not consume exactly one word and preserve the remaining queue'
         elif interrupt['vector'] == 0x1a:
             # Across a tick change the exact sample inside the BIOS cannot
             # be corroborated. Preserve the stop without certifying a read.

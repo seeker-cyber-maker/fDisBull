@@ -704,7 +704,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                     self.capabilities.update(keyboard_interrupt_step_over=KEYBOARD_MODEL,
                         keyboard_interrupt_step_over_scope='mapped real16 INT 16h AH=01h at F000:E82E, empty BIOS queue, printable front key or arrow',
                         keyboard_read_step_over=KEYBOARD_READ_MODEL,
-                        keyboard_read_step_over_scope='mapped real16 INT 16h AH=00h at F000:E82E, exactly one queued printable key or arrow')
+                        keyboard_read_step_over_scope='mapped real16 INT 16h AH=00h at F000:E82E, consume one of 1..15 printable keys or arrows')
                 if vm.machine_configuration.get('boot_device') == 'floppy':
                     self.capabilities.update(mouse_interrupt_step_over=MOUSE_MODEL,
                         mouse_interrupt_step_over_scope='mapped real16 INT 33h AX=0003h, pinned CuteMouse in mode 13h')

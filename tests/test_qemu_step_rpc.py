@@ -5,7 +5,7 @@ import pytest
 
 from fdisbull.dosbox_rpc import DebuggerError
 from fdisbull.qemu_step_rpc import step_rpc
-from test_qemu_step_over import BASE, CALL, CALLEE, RETURN, SLOT, hook, machine, reply, video_int, keyboard_int, ready_read
+from test_qemu_step_over import BASE, CALL, CALLEE, RETURN, SLOT, hook, machine, reply, video_int, keyboard_int, queued_read, ready_read
 
 
 @pytest.mark.parametrize('params', [None, [], {}, {'mode': True}, {'mode': 'out'}, {'mode': 'INTO'},
@@ -139,11 +139,17 @@ def test_step_rpc_keeps_interrupted_projection_evidence_without_replay(video_int
 
 @pytest.mark.parametrize('drift', [
     None, 'status', 'boolean', 'unknown', 'owner', 'model', 'missing-after', 'no-queue',
+    'queued', 'stale-head', 'changed-front', 'dropped-word', 'bool-key', 'float-key', 'wrong-length', 'missing-suffix',
     'word', 'head', 'tail', 'wrong-ax', 'still-queued', 'float', 'empty', 'native-ax',
 ])
 def test_step_rpc_verifies_keyboard_read_service_before_projecting(keyboard_int, drift):
     m = keyboard_int
-    ready_read(m)
+    multiple = drift in ('queued', 'stale-head', 'changed-front', 'dropped-word', 'bool-key',
+                         'float-key', 'wrong-length', 'missing-suffix')
+    if multiple:
+        queued_read(m, [0x256b, 0x48e0, 0x266c, 0x1e61])
+    else:
+        ready_read(m)
     dispatch = m.step
 
     def observed(**kwargs):
@@ -161,6 +167,23 @@ def test_step_rpc_verifies_keyboard_read_service_before_projecting(keyboard_int,
             result['after']['keyboard'] = None
         elif drift == 'empty':
             result['before']['interrupt']['keyboard']['head'] = 0x20
+        elif multiple:
+            before = result['before']['interrupt']['keyboard']
+            after = result['after']['keyboard']
+            if drift == 'stale-head':
+                after['head'] = before['head']
+            elif drift == 'changed-front':
+                after['front_word'] = 0x4be0
+            elif drift == 'dropped-word':
+                after['remaining_words'].pop()
+            elif drift == 'bool-key':
+                before['remaining_words'][1] = True
+            elif drift == 'float-key':
+                after['remaining_words'][0] = float(after['remaining_words'][0])
+            elif drift == 'wrong-length':
+                before['tail'] = after['tail'] = 0x26
+            elif drift == 'missing-suffix':
+                del before['remaining_words']
         elif drift == 'native-ax':
             result['native_result']['registers']['registers']['eax'] = '0x266c'
         elif drift:
@@ -171,7 +194,7 @@ def test_step_rpc_verifies_keyboard_read_service_before_projecting(keyboard_int,
         return result
 
     m.step = observed
-    if drift is None:
+    if drift in (None, 'queued'):
         result = step_rpc(m, {'mode': 'over'})
         assert result['step_over_completed'] and result['stop_reason']['kind'] == 'breakpoint'
         assert result['native_result']['after']['keyboard']['returned_ax'] == 0x256b

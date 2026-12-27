@@ -548,3 +548,80 @@ def _keyboard_polls(debug, entry, base, reach, qemu):
 def test_paired_keyboard_poll_preserves_one_key(tmp_path, parity_inputs):
     legacy = _keyboard_case(tmp_path / "dosbox", parity_inputs, False, _keyboard_polls)
     assert _keyboard_case(tmp_path / "qemu", parity_inputs, True, _keyboard_polls) == legacy
+
+
+def _typed_bios_image():
+    # Give all three physical press/release pairs eight BIOS ticks to settle.
+    # Each key is peeked then consumed. The guest stores all six observations.
+    image = bytes.fromhex("30e4 cd1a 89d3 30e4 cd1a 29da 83fa08 72f5")
+    offsets = []
+    for index in range(6):
+        image += bytes.fromhex("b401" if index % 2 == 0 else "31c0")
+        offsets.append(0x100 + len(image))
+        image += bytes.fromhex("cd16 a3") + (0x180 + 2*index).to_bytes(2, "little")
+    empty = 0x102 + len(image)
+    image += bytes.fromhex("b401 cd16 b8254c cd21")
+    image = image.ljust(0x80, b"\x90") + b"\xff" * 12
+    return image, offsets, empty
+
+
+def _typed_bios_queue(path, runtime, qemu):
+    image, offsets, empty = _typed_bios_image()
+
+    def check(debug, entry, base, reach, qemu):
+        initial = _points(debug)
+        expected = [0x256b, 0x266c, 0x256b]
+        assert debug.keyboard_type("klk", hold_ms=40, gap_ms=40)
+        for i, ip in enumerate(offsets):
+            reach(ip)
+            if not i:
+                if qemu:
+                    assert debug.input_schedule_observe()["state"] == "dispatched"
+                    assert not debug._input_schedule_bound() and not debug.input_state()["pending_edges"]
+                    assert not debug.input_state()["leases"]
+                else:
+                    keys = debug.keyboard_state()["keyboard"]
+                    assert keys["pending_events"] == keys["owned_keys"] == 0
+            if qemu:
+                if i % 2:
+                    row = debug.call("execution.step", {"mode": "over"})
+                    assert row["step_over_completed"]
+                    result = row["native_result"]
+                    before = result["before"]["interrupt"]["keyboard"]
+                    after = result["after"]["keyboard"]
+                    pending = expected[i // 2:]
+                    assert [before["front_word"], *before.get("remaining_words", [])] == pending
+                    assert after["consumed_word"] == after["returned_ax"] == pending[0]
+                    assert after["front_word"] == (pending[1] if len(pending) > 1 else None)
+                    assert after.get("remaining_words", []) == pending[2:]
+                else:
+                    result = debug.step(mode="over")
+                    assert result["step_over_completed"] and not result["after"]["keyboard"]["zero_flag"]
+                assert result["control"]["released"]
+            elif i % 2:
+                with pytest.raises(ValueError, match="ordinary mapped"):
+                    debug.step(mode="over")
+                assert _ip(debug.registers()) == ip
+                reach(ip + 2)
+            else:
+                assert debug.step(mode="over")["completed"]
+            regs = debug.registers()
+            assert _position(regs, entry) == (ip+2, 0) and _points(debug) == initial
+            assert _word(regs, "ax", "eax", "rax") == expected[i // 2]
+        reach(empty)
+        last = debug.step(mode="over")
+        assert last["step_over_completed" if qemu else "completed"]
+        assert _word(debug.registers(), "flags", "eflags", "rflags") & 0x40
+        words = struct.unpack("<6H", bytes.fromhex(debug.memory(base+0x180, length=12)["hex"]))
+        assert words == tuple(word for word in expected for _ in range(2))
+        assert _exit_code(debug.run(timeout_ms=10000), qemu=qemu) == 37
+        return words
+
+    return _keyboard_case(path, runtime, qemu, check, image=image)
+
+
+def test_paired_queued_bios_reads_preserve_order(tmp_path, parity_inputs, record_property):
+    legacy = _typed_bios_queue(tmp_path / "dosbox", parity_inputs, False)
+    assert _typed_bios_queue(tmp_path / "qemu", parity_inputs, True) == legacy
+    record_property("peek_and_read", ",".join(f"{value:04x}" for value in legacy))
+    record_property("guest_exit", 37)

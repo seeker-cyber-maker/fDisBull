@@ -34,6 +34,82 @@ def test_video_interrupt_returns_or_preserves_first_stop(tmp_path, video_runtime
     record_property("emulator_sha256", digest(video_runtime["qemu"]))
 
 
+def test_queued_bios_reads_preserve_order(tmp_path, video_runtime, record_property):
+    from test_paired_public_call_native import _typed_bios_queue
+    observed = _typed_bios_queue(tmp_path / "qemu", video_runtime, True)
+    record_property("peek_and_read", ",".join(f"{value:04x}" for value in observed))
+    record_property("guest_exit", 37)
+
+
+def test_reopen_after_first_of_three_buffered_keys(tmp_path, video_runtime, record_property):
+    from test_paired_public_call_native import _typed_bios_image
+    image, offsets, empty = _typed_bios_image()
+    tool = os.environ["FDISBULL_QEMU_IMG"]
+    directory = tmp_path / "queued"
+
+    def save_after_read(debug, entry, base, reach, qemu):
+        assert debug.keyboard_type("klk", hold_ms=40, gap_ms=40)
+        reach(offsets[1])
+        assert debug.input_schedule_observe()["state"] == "dispatched" and not debug._input_schedule_bound()
+        assert not debug.input_state()["pending_edges"] and not debug.input_state()["leases"]
+        first = debug.call("execution.step", {"mode": "over"})
+        assert first["step_over_completed"] and _ip(debug.registers()) == offsets[1]+2
+        queue = first["native_result"]["after"]["keyboard"]
+        assert queue["consumed_word"] == queue["returned_ax"] == 0x256b
+        assert queue["front_word"] == 0x266c and queue["remaining_words"] == [0x256b]
+        assert debug.memory(base+0x180, length=12)["hex"] == "6b25" + "ff" * 10
+        return debug.save_state()["artifact"], debug.run_id, debug.dos_process_info()["capture_epoch"], base
+
+    artifact, origin, prior, base = _keyboard_case(
+        directory, video_runtime, True, save_after_read, checkpoint_tool=tool, image=image)
+    options = dict(_qemu_launch_options(video_runtime), qemu_clock="virtual", qemu_checkpoint_tool=tool)
+    with Project(directory / "keys.fdb") as project:
+        with project.debugger(str(video_runtime["qemu"]), directory / "game", **options) as debug:
+            initial = debug.vm.process
+            epoch = debug.dos_process_info()["capture_epoch"]
+            restored = debug.load_state(artifact)
+            owner = debug.vm.process
+            assert restored["source_binding_restored"] and restored["origin_run"] == origin != debug.run_id
+            assert restored["capture_epoch"] not in (prior, epoch) and initial.poll() == 0 and initial is not owner
+            assert not debug._input_schedule_bound() and not debug.input_state()["pending_edges"]
+            assert not debug.input_state()["leases"] and _ip(debug.registers()) == offsets[1]+2
+            assert _word(debug.registers(), "ax", "eax", "rax") == 0x256b
+            assert debug.memory(base+0x180, length=12)["hex"] == "6b25" + "ff" * 10
+
+            def arrive(ip):
+                point = debug.breakpoint(base+ip)["breakpoint_id"]
+                assert debug.run(timeout_ms=10000)["breakpoints"] == [point]
+                debug.delete_breakpoint(point)
+                assert _ip(debug.registers()) == ip
+
+            arrive(offsets[3])
+            doc = {"format": "fdisbull-script-1", "backend": "qemu-dos",
+                   "steps": [{"op": "step", "mode": "over"}]}
+            saved = project.debug_save_script("read-next.json", doc)
+            report = debug.script(script_id=saved["script_id"], timeout_ms=10000)
+            assert report["ok"] and report["script_sha256"] == saved["sha256"] and report["completed_steps"] == 1
+            second = report["steps"][0]["result"]
+            assert second["step_over_completed"]
+            assert second["before"]["interrupt"]["keyboard"]["remaining_words"] == [0x256b]
+            assert second["after"]["keyboard"]["consumed_word"] == 0x266c
+            assert second["after"]["keyboard"]["front_word"] == 0x256b
+            arrive(offsets[5])
+            third = debug.step(mode="over")
+            assert third["step_over_completed"] and third["after"]["keyboard"]["consumed_word"] == 0x256b
+            assert third["after"]["keyboard"]["front_word"] is None
+            arrive(empty)
+            final = debug.step(mode="over")
+            assert final["step_over_completed"] and final["after"]["keyboard"]["zero_flag"]
+            assert debug.memory(base+0x180, length=12)["hex"] == "6b256b256c266c266b256b25"
+            assert _exit_code(debug.run(timeout_ms=10000), qemu=True) == 37
+        assert owner.poll() == 0
+    assert (directory / "game" / "KEYS.COM").read_bytes() == image
+    assert digest(video_runtime["boot_image"]) == video_runtime["boot_sha256"]
+    assert digest(video_runtime["boot"]["image"]) == video_runtime["boot"]["prepared_sha256"]
+    record_property("remaining_after_restore", "266c,256b")
+    record_property("guest_exit", 37)
+
+
 def _interrupt_keyboard(debug, entry, base, reach, qemu):
     assert qemu
     reach(0x105)
@@ -131,15 +207,20 @@ def test_keyboard_bios_stop_and_reopened_buffer(tmp_path, video_runtime, record_
     record_property("checkpoint_tool_sha256", digest(tool))
 
 
-@pytest.mark.parametrize("case", ["empty", "two", "wrap", "handler-stop"])
+@pytest.mark.parametrize("case", ["empty", "two", "wrap", "handler-stop", "two-handler-stop", "bad-tail"])
 def test_keyboard_read_at_the_bios_ring_boundary(tmp_path, video_runtime, case):
     # Seed the final BIOS slot and its successor in an authored COM.
     # MOV AH and STC leave ZF clear, unlike the XOR AX in KEYS.COM.
-    tail = {"empty": 0x3c, "two": 0x20}.get(case, 0x1e)
+    two = case in ("two", "two-handler-stop", "bad-tail")
+    tail = 0x3c if case == "empty" else 0x20 if two else 0x1e
     setup = bytes.fromhex(
         "b84000 8ec0 26c7061a003c00 26c7061c00" + tail.to_bytes(2, "little").hex()
         + " 26c7063c00e048 26c7061e006b25 b85a00 08c0 f9")
-    image = setup + bytes.fromhex("cd16 b8254c cd21")
+    if case == "bad-tail":
+        setup = setup.replace(bytes.fromhex("1e006b25"), bytes.fromhex("1e00e01c"))
+    # Read Up, poll the remaining K, consume it, then check empty.
+    more = " b401 cd16 30e4 cd16 b401 cd16" if two else ""
+    image = setup + bytes.fromhex("cd16" + more + " b8254c cd21")
     ip = 0x100 + len(setup)
 
     def check(debug, entry, base, reach, qemu):
@@ -151,21 +232,21 @@ def test_keyboard_read_at_the_bios_ring_boundary(tmp_path, video_runtime, case):
         regs = debug.registers()
         flags = _word(regs, "flags", "eflags", "rflags")
         assert flags & 0x41 == 1 and _word(regs, "ax", "eax", "rax") == 0x5a
-        if case in ("empty", "two"):
-            with pytest.raises(ValueError, match="exactly one queued"):
+        if case in ("empty", "bad-tail"):
+            with pytest.raises(ValueError, match="INT 16h"):
                 debug.step(mode="over", timeout_ms=5000)
             assert _points(debug) == initial and cursors() == before and _ip(debug.registers()) == ip
             return  # Close this guest. Never dispatch a potentially blocking read.
 
-        assert before == "3c001e00"
-        if case == "handler-stop":
+        assert before == ("3c002000" if two else "3c001e00")
+        if case.endswith("handler-stop"):
             handler = debug.breakpoint(0xfe82e)["breakpoint_id"]
             armed = _points(debug)
         reply = debug.call("execution.step", {"mode": "over"})
         result = reply["native_result"]
         assert result["model"] == "real16-dos-int16-read-v1" and result["control"]["released"]
         assert reply["outcome"] == "breakpoint" and result["instruction_completed"] is None
-        if case == "handler-stop":
+        if case.endswith("handler-stop"):
             assert not reply["step_over_completed"] and reply["stop_reason"]["breakpoint_id"] == handler
             assert _points(debug) == armed and cursors() == before
             assert _word(debug.registers(), "cs") == 0xf000 and _ip(debug.registers()) == 0xe82e
@@ -173,12 +254,26 @@ def test_keyboard_read_at_the_bios_ring_boundary(tmp_path, video_runtime, case):
             reach(ip + 2)  # Explicit continuation of the original read.
         else:
             assert reply["step_over_completed"]
-            assert result["after"]["keyboard"] == dict(head=0x1e, tail=0x1e, front_word=None,
-                legacy_ax=None, consumed_word=0x48e0, returned_ax=0x4800)
-        assert _points(debug) == initial and cursors() == "1e001e00"
+            if two:
+                assert result["before"]["interrupt"]["keyboard"]["remaining_words"] == [0x256b]
+            second = 0x256b if two else None
+            assert result["after"]["keyboard"] == dict(head=0x1e, tail=tail, front_word=second,
+                legacy_ax=second, consumed_word=0x48e0, returned_ax=0x4800)
+        assert _points(debug) == initial and cursors() == ("1e002000" if two else "1e001e00")
         regs = debug.registers()
         assert _ip(regs) == ip + 2 and _word(regs, "ax", "eax", "rax") == 0x4800
         assert _word(regs, "flags", "eflags", "rflags") == flags
+        if two:
+            for offset, pending in ((4, "1e002000"), (8, "20002000"), (12, "20002000")):
+                reach(ip + offset)
+                stop = debug.step(mode="over")
+                assert stop["step_over_completed"] and cursors() == pending
+                assert _ip(debug.registers()) == ip + offset + 2
+                if offset == 12:
+                    assert stop["after"]["keyboard"]["zero_flag"]
+                else:
+                    assert _word(debug.registers(), "ax", "eax", "rax") == 0x256b
+            assert _points(debug) == initial
         assert _exit_code(debug.run(timeout_ms=10000), qemu=True) == 37
 
     _keyboard_case(tmp_path / "qemu", video_runtime, True, check, image=image)

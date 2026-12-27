@@ -204,25 +204,32 @@ are specific to QEMU.
 At a mapped real-mode `CD 16` with AH = 00h, QEMU's
 `keyboard_read_step_over` capability advertises `real16-dos-int16-read-v1`.
 It uses the same BIOS and input guards as the status query. The queue must
-hold exactly one supported printable key or enhanced arrow. A read can
-block when empty. Multiple keys, unsupported words and unresolved input
-are also refused before the guest runs.
+hold 1–15 supported printable keys or enhanced arrows. The read can
+block when empty. An empty ring, unsupported words anywhere in the
+occupied slots and unresolved input prevent dispatch.
 
 Call `debug.step(mode="over")`, use the single-request RPC or run a saved
 step. Check `step_over_completed` first. At a verified return the BIOS head
-has moved one slot to the unchanged tail, including 003Ch to 001Eh on wrap.
+has advanced one slot, including 003Ch to 001Eh on wrap. The tail
+must stay put. Every unconsumed word must remain in the same order.
 Both the saved frame and the live CPU must retain the entry FLAGS. ZF is
 not a read result. Compare `after.keyboard.consumed_word` with the original
 `before.interrupt.keyboard.front_word` and `after.keyboard.returned_ax` with
-its `legacy_ax`. The new queue is empty. If another stop wins, keep the
-reported stop and inspect it before continuing. Repeating the read could
-consume a different key or wait indefinitely.
+its `legacy_ax`. A nonempty queue has a `front_word` and, when at least
+two keys are present, a `remaining_words` list in ring order. The final
+read leaves `front_word` null and head equal to tail. If another stop
+wins or the remaining words change, inspect that stop before continuing.
+Repeating the read could consume a different key or wait indefinitely.
 
-The paired COM compares the K result at 0129h. Original Snake reads all
-four arrows at 036Eh and receives their scan codes at 0370h. DOSBox-X
-uses explicit guest stops around the read. The standalone QEMU cases cover
-empty and two-key refusals, wrap with ZF clear and CF set, interruption
-at BIOS entry, and a saved read on a new owner with the original K.
+The paired COM compares the K result at 0129h. A second COM receives
+three timed keystrokes, K, L and K, and stores each peek and read.
+DOSBox-X uses explicit guest stops around each read. The QEMU recovery
+case saves immediately after the first read, before the store. A fresh
+machine resumes the store, reads L through a saved script and then K
+without new input. The final poll reports empty. Other independent
+cases check wrap with Up followed by K, CF and ZF, interruption at BIOS
+entry, an unsupported trailing word and an empty buffer. Original Snake
+reads all four arrows at 036Eh and receives their scan codes at 0370h.
 
 ## Running without DOSBox-X
 
