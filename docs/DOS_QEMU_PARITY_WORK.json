@@ -477,6 +477,11 @@
       "require": {"FDISBULL_REQUIRE_DOOM_LEVELTIME_PAIRED": "1"},
       "note": "Private paired Doom LE leveltime 64-to-128 measurement with distinct 32 kHz and 48 kHz audio capture frontiers; no waveform or cadence parity claim."
     },
+    "independent-screenshot-game": {
+      "extends": ["native-clock", "independent-games"],
+      "pytest_flag": "--require-qemu-games",
+      "note": "The DOS and virtual-clock selectors must identify the same QEMU executable. Use the original Snake program from the source fixture."
+    },
     "paired-timing": {
       "extends": [
         "native-clock",
@@ -2711,6 +2716,16 @@
       ],
       "scope": "Compare every pixel before, during and after layer suspension in Mode 13h, planar Mode 12h and banked VBE 101h on matching authored COM programs. Check the full layout, early breakpoint and stored PNGs."
     },
+    "screenshot-game-paired": {
+      "environment_profile": "paired-timing",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_qemu_screenshot_game_native.py"],
+      "scope": "Original Snake, one physical N. Compare the old and redrawn 240 by 160 board independently against game state, while validating the reference cursor. Require one accepted input, an interrupted QEMU preparation without publication, explicit continuation, new stream and retained PNG."
+    },
+    "screenshot-game-native": {
+      "environment_profile": "independent-screenshot-game",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-qemu-games", "tests/test_qemu_screenshot_game_native.py"],
+      "scope": "Independent original Snake update and interrupted recovery with an explicit QEMU-only selector. No DOSBox comparison is made by this selection."
+    },
     "screenshot-source-cold": {
       "environment_profile": "source-workspace",
       "argv": [
@@ -3567,6 +3582,8 @@
         "video-client-paired",
         "screenshot-source-host",
         "screenshot-source-paired",
+        "screenshot-game-paired",
+        "screenshot-game-native",
         "screenshot-source-cold",
         "workspace-timeline-native"
       ],
@@ -3778,11 +3795,13 @@
         "screenshot-hooks-native",
         "screenshot-source-host",
         "screenshot-source-paired",
+        "screenshot-game-paired",
+        "screenshot-game-native",
         "screenshot-source-cold"
       ],
       "remaining_work": [
         "The new raster uses a literal count on the capture call. Assess broader run and wait preparation independently. Stored policies must never acquire implicit execution.",
-        "Extend the authored Mode 13h redraw and Mode 12h and VBE 101h palette comparisons to other layouts and application-driven redraws. Compare input timing and additional interrupted captures. See docs/QEMU_SCREENSHOT_HOOKS.md."
+        "The original Snake redraw compares the complete playfield and separately checks the software pointer. Its BIOS output interrupts QEMU source preparation. The test explicitly resumes execution without a second key and uses a new stream. Other layouts, automatic recovery and broader preparation behavior remain open. See docs/QEMU_SCREENSHOT_HOOKS.md."
       ],
       "minimum_acceptance": [
         "Only a completed admitted preparation action can qualify the resulting coherent image; errors retain the original stop/evidence and restore or invalidate controls."
@@ -4373,7 +4392,9 @@
         "doom-leveltime-checkpoint-native",
         "snake-mouse-native",
         "snake-mouse-paired",
-        "doom-sync-pio-native"
+        "doom-sync-pio-native",
+        "screenshot-game-paired",
+        "screenshot-game-native"
       ],
       "historical_records": [
         "docs/evidence/qemu-doom-ordinary-startup-2026-11-14/verification.json",

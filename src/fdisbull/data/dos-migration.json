@@ -462,6 +462,7 @@
         "tests/test_qemu_screenshot_hooks_review.py",
         "tests/test_qemu_screenshot_source.py",
         "tests/test_qemu_screenshot_source_native.py",
+        "tests/test_qemu_screenshot_game_native.py",
         "tests/test_qemu_screenshot_cold_native.py",
         "tests/test_qemu_screenshot_hooks_native.py",
         "tests/test_qemu_dos_block_services.py",
@@ -1583,7 +1584,7 @@
       "slice": "layers-hooks",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.screenshot_hooks() stores passive reads, assertions and literal layer controls with require_fresh_frame=false. Only an explicit advance_source_frames request on screenshot can step the source stream after preparation. Stored run, wait, frame and input actions remain refused.",
+      "native_route": "QemuDOSProcessSession.screenshot_hooks() stores passive reads, assertions and literal layer controls with require_fresh_frame=false. Only an explicit advance_source_frames request on screenshot can step the source stream after preparation. Stored run, wait, frame and input actions remain refused. On an original Snake redraw the configured register hook retained the interrupted stop. Explicit continuation and a new video stream were needed for the next image.",
       "qualification": "unqualified"
     },
     {

@@ -112,6 +112,33 @@ surface and carries that same bounded provenance. `capture_surface()` remains
 a direct passive observation; `screenshot(hooks=False)` explicitly bypasses
 the configured workflow.
 
+## A game update before the next draw
+
+The `screenshot-game-paired` selection starts the original Snake MZ
+program and submits one physical N. On entry to `RENDER_FRAME` the
+application has moved its head from cell 308 to 309. The game still
+reports one completed draw and the VGA playfield still shows cell 308.
+The test checks these independently.
+
+During the redraw, BIOS text output changes the VGA configuration on
+the selected QEMU build. The old stream stops with
+`configuration-changed`. The hook publishes no PNG. Its register
+observation must match the original stop. The test explicitly runs to
+the next keyboard poll and opens a different stream. With no second N,
+the guest reports one key and two draws. The test then requests twelve
+rasters. DOSBox-X uses its own timed pre-hook and freshness check.
+
+The PNG and the stopped VGA bytes must both agree with all 38,400
+playfield pixels computed from the program's cell geometry. The tested
+DOSBox-X driver also draws a pointer. Its reported coordinates and full
+16-row mask must match over a blank part of the board before comparison.
+The paired result excludes the HUD and any assertion of equal full-screen
+RGB or redraw timing. Both sessions must exit normally and their stored
+PNGs must reopen with the same pixel hashes.
+
+The separate `screenshot-game-native` selection checks QEMU without a
+legacy runtime. It uses the same game and application observations.
+
 ## Verification
 
 `tests/test_qemu_screenshot_hooks.py` exercises real project, policy, script,
