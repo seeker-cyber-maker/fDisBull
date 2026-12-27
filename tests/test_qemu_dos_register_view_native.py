@@ -179,6 +179,18 @@ def test_shrunken_com_keeps_verified_register_view_on_reopen(
     binary = tmp_path / 'RESIZE.COM'
     binary.write_bytes(data)
     db = tmp_path / 'resize.fdb'
+    predicate = dict(kind='register', register='ip', equals=0x10f)
+    traces = []
+
+    def trace_mov(debug):
+        result = debug.trace_until(predicate, name='resized.json', max_steps=2)
+        assert result['outcome'] == 'predicate', result.get('error', result['outcome'])
+        assert result['exact_stop'] and result['source_window_closed']
+        assert result['steps'] == result['attempted_steps'] == 1
+        assert result['matched_event']['pc']['project'] == start + 15
+        assert result['matched_event']['registers']['rax'] & 0xffff == 0x4c2a
+        traces.append(result['trace_artifact'])
+
     options = launch_options(process_runtime, process_disk, qemu_clock='virtual',
                              qemu_checkpoint_tool=os.environ['FDISBULL_QEMU_IMG'])
     with Project.create(db, binary, image='com') as project:
@@ -197,7 +209,13 @@ def test_shrunken_com_keeps_verified_register_view_on_reopen(
             resized = debug.registers(view='dos')
             assert _word(resized, 'esp') == 0xff0 and int(resized['project_address'], 16) == start+12
             artifact = debug.save_state()['artifact']
-        assert first.poll() == 0
+            trace_mov(debug)
+            hot = debug.load_state(artifact)
+            assert hot['source_binding_restored'] and hot['capture_epoch'] != resized['project_mapping']['capture_epoch']
+            assert debug.vm.process is not first and first.poll() == 0
+            second = debug.vm.process
+            trace_mov(debug)
+        assert second.poll() == 0
 
     with Project(db) as project:
         with project.debugger(str(process_runtime['executable']), tmp_path, **options) as debug:
@@ -210,11 +228,19 @@ def test_shrunken_com_keeps_verified_register_view_on_reopen(
             assert observed['project_mapping']['capture_epoch'] != resized['project_mapping']['capture_epoch']
             assert observed['general'] == resized['general']
             assert debug.memory(start+12, length=3, view='static')['hex'] == 'b82a4c'
+            trace_mov(debug)
             assert _exit_code(debug.run(timeout_ms=5000), qemu=True) == 42
         assert owner.poll() == 0
     assert binary.read_bytes() == data
     assert digest(process_disk['image']) == process_disk['prepared_sha256']
     assert digest(process_runtime['boot_image']) == process_disk['source_sha256']
+    assert len(set(traces)) == 3
+    with Project(db) as reopened:
+        for trace in traces:
+            result = reopened.event_trace_query(trace, predicate=predicate)
+            assert result['matched_count'] == 1
+            assert result['rows'][0]['pc']['project'] == start + 15
+    record_property('verified_source_traces', len(traces))
     record_property('kept_paragraphs', 256)
     record_property('reopened', True)
     record_property('guest_exit', 42)

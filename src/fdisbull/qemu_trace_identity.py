@@ -41,6 +41,18 @@ def _sha(value):
     return hashlib.sha256(value).hexdigest()
 
 
+def immutable_process_identity(process):
+    """Compare every original DOS fact except explicit lifecycle changes."""
+    if type(process) is not dict or type(process.get('source_mapping')) is not dict:
+        raise ValueError('DOS process identity requires a source mapping')
+    mapping = process['source_mapping']
+    immutable_process = {key: deepcopy(value) for key, value in process.items()
+                         if key not in _PROCESS_LIFECYCLE and key != 'source_mapping'}
+    immutable_process['source_mapping'] = {
+        key: deepcopy(value) for key, value in mapping.items() if key not in _MAPPING_LIFECYCLE}
+    return immutable_process
+
+
 def load_trace_binding(project, version_id, metadata):
     """Return independently derived launch identity and runtime/project bytes.
 
@@ -136,11 +148,7 @@ def load_trace_binding(project, version_id, metadata):
     # Retain all initial evidence, including command-tail/FCB/entry snapshots
     # and prepared disk provenance. Only explicit live lifecycle fields may
     # differ after capture; adding a new field does not silently exempt it.
-    immutable_process = {key: deepcopy(value) for key, value in process.items()
-                         if key not in _PROCESS_LIFECYCLE and key != 'source_mapping'}
-    immutable_process['source_mapping'] = {
-        key: deepcopy(value) for key, value in mapping.items() if key not in _MAPPING_LIFECYCLE}
-    identity['process'] = immutable_process
+    identity['process'] = immutable_process_identity(process)
     identity['launch_metadata'] = {key: deepcopy(value) for key, value in metadata.items()
         if key not in ('process', 'runtime_inputs', 'capabilities', 'qemu_pid')}
     inputs = metadata.get('runtime_inputs', {})

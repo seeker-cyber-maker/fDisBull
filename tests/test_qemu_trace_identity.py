@@ -139,6 +139,145 @@ def update_run(project, run, value):
         project.db.execute('UPDATE debug_runs SET metadata=? WHERE id=?', (json.dumps(value), run))
 
 
+def restored_trace(project, value, *, number=2, fault=None):
+    """Append an authored ordinary full-process restore and a source capture."""
+    from fdisbull.qemu_dos_checkpoint import FORMAT
+
+    def fingerprint(mapping):
+        fields = {k: mapping[k] for k in ('checkpoint_restore', 'process_disk') if k in mapping}
+        return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+    run = value['run']['run']
+    before = fingerprint(value['mapping'])
+    restored = deepcopy(value)
+    mapping = restored['mapping']
+    epoch = run + ':process:' + str(number)
+    process = mapping['process']
+    process['capture_epoch'] = epoch
+    restored['capture_epoch'] = restored['native_process_capture']['capture_epoch'] = epoch
+    for event in restored['events']:
+        event['mapping_id'] = epoch
+    manifest = dict(format=FORMAT, origin_run=run, host_files_restored=False,
+                    source_sha256=mapping['source_sha256'], version_sha256=mapping['version_sha256'],
+                    sidecar_sha256='a'*64)
+    if fault == 'foreign-format':
+        manifest['format'] = 'fdisbull-qemu-owned-machine-qcow2-v1'
+    with project.transaction(True):
+        state = project._debug_artifact(run, 'state.zip', 'state', b'opaque authored checkpoint', manifest)
+        marker = dict(artifact=state['artifact'], sha256=state['sha256'], origin_run=run,
+                      runtime_origin=deepcopy(mapping['runtime_inputs']),
+                      launch_template_inputs=deepcopy(mapping['runtime_inputs']))
+        mapping['checkpoint_restore'] = marker
+        if fault == 'origin':
+            marker['origin_run'] = 'other'
+        load = dict(artifact=state['artifact'], sha256=state['sha256'], origin_run=run,
+                    process=deepcopy(process), capture_epoch=epoch, checkpoint_epoch=number-1,
+                    source_binding_restored=True, host_files_restored=False,
+                    process_mapping_sha256=dict(before=before, after=fingerprint(mapping)))
+        current = deepcopy(mapping)
+        if 'machine_configuration' in mapping:
+            from test_execution_clock import clock
+            load['instrumentation'] = dict(format='fdisbull-instrumented-qemu-state-4',
+                source_epoch=1, native_epoch=2, virtual_ns=100, host_clock_sync_restored=False, windows={})
+            admission = mapping['machine_configuration']['native_clock_admission']
+            admission.update(epoch=2, **{'virtual-ns': 101 if fault == 'wrong-admission' else 100})
+            if fault != 'missing-clock':
+                for i, event in enumerate(restored['events']):
+                    event['clock'] = clock(ns=(90 if fault == 'early-clock' else 128) + i * 8,
+                        native_epoch=3 if fault == 'wrong-clock' else 2, sequence=2*i+1, icount=i+1)
+        if fault == 'epoch':
+            load['capture_epoch'] = run + ':process:9'
+        if fault == 'process':
+            load['process']['command_tail']['length'] = 7
+        if fault == 'state':
+            load['sha256'] = '0'*64
+        if fault == 'machine-only':
+            load['source_binding_restored'] = False
+        if fault == 'history':
+            load['process_mapping_sha256']['after'] = '9'*64
+        if fault == 'false-success':
+            load['ok'] = False
+        if fault == 'lost-receipt':
+            del load['process_mapping_sha256']
+        def loaded():
+            project.db.execute('INSERT INTO debug_events(run,created,operation,evidence) VALUES (?,?,?,?)',
+                (run, 'authored', 'load-state', json.dumps(load)))
+        if fault not in ('late', 'missing'):
+            loaded()
+        if fault == 'duplicate':
+            loaded()
+        trace = project._debug_artifact(run, 'restored.json', 'trace',
+            json.dumps(restored).encode(), {'complete': True})['artifact']
+        if fault == 'late':
+            loaded()
+    update_run(project, run, current)
+    return restored, trace
+
+
+@pytest.mark.parametrize('field', ['artifact', 'sha256', 'origin_run', 'psp_segment', 'source_mapping',
+                                   'allocation', 'parent_psp_segment', 'entry'])
+def test_restore_chain_checks_each_intermediate_checkpoint(project, field):
+    value = document(project)
+    save(project, value)
+    for epoch in range(2, 5):
+        value, trace = restored_trace(project, value, number=epoch)
+    with project.transaction(True):
+        middle = project.db.execute("""SELECT sequence, evidence FROM debug_events
+            WHERE operation='load-state' ORDER BY sequence LIMIT 1 OFFSET 1""").fetchone()
+        load = json.loads(middle['evidence'])
+        if field in load:
+            del load[field]
+        else:
+            del load['process'][field]
+        project.db.execute('UPDATE debug_events SET evidence=? WHERE sequence=?',
+                           (json.dumps(load), middle['sequence']))
+    with pytest.raises(ValueError):
+        project.event_trace_query(trace, predicate=dict(kind='register', register='ax', equals=1))
+
+
+@pytest.mark.parametrize('fault', [None, 'missing-clock', 'early-clock', 'wrong-clock', 'wrong-admission'])
+def test_restored_source_trace_needs_clock_evidence_from_this_restore(project, fault):
+    from fdisbull.qemu_clock import machine_clock_configuration
+    initial = document(project)
+    initial['mapping']['machine_configuration'] = dict(
+        cpus=1, clock_profile=machine_clock_configuration('virtual', 1),
+        native_clock_admission={'api-version': 1, 'pending-stop': False, 'status': 'prelaunch',
+            'running': False, 'epoch': 1, 'budget-supported': True, 'virtual-ns': 0, 'budget-state': 'idle'})
+    save(project, initial)
+    _, trace = restored_trace(project, initial, fault=fault)
+    predicate = dict(kind='register', register='ax', equals=1)
+    if fault is not None:
+        with pytest.raises(ValueError):
+            project.event_trace_query(trace, predicate=predicate)
+    else:
+        assert project.event_trace_query(trace, predicate=predicate)['matched_count'] == 1
+
+
+def test_ordered_restores_keep_their_own_historical_source_traces(project):
+    initial = document(project)
+    first = save(project, initial)
+    middle, second = restored_trace(project, initial)
+    final, third = restored_trace(project, middle, number=3)
+    final['mapping']['process'].update(state='exited', machine_closed=True, capture_epoch='run-a:process:4')
+    update_run(project, 'run-a', final['mapping'])
+    with Project(project.path) as reopened:
+        for artifact in (first, second, third):
+            query = reopened.event_trace_query(artifact, predicate=dict(kind='register', register='ax', equals=1))
+            assert query['matched_count'] == 1
+            assert query['rows'][0]['pc']['project'] == reopened.regions(1)[0].start
+
+
+@pytest.mark.parametrize('fault', ['missing', 'late', 'duplicate', 'machine-only', 'origin',
+                                   'foreign-format', 'state', 'epoch', 'process', 'history',
+                                   'false-success', 'lost-receipt'])
+def test_restored_source_trace_requires_an_ordered_full_load(project, fault):
+    initial = document(project)
+    save(project, initial)
+    _, trace = restored_trace(project, initial, fault=fault)
+    with pytest.raises(ValueError):
+        project.event_trace_query(trace, predicate=dict(kind='register', register='ax', equals=1))
+
+
 def test_native_linear_segmented_pc_and_canonical_mz_site_across_load_segments(mz_project):
     first = document(mz_project, run='first', segment=0x800)
     second = document(mz_project, run='second', segment=0xa00)

@@ -1513,20 +1513,38 @@ a fault can stop in its handler and REP can stop after a partial iteration.
 masking is reported from the observed mask; this tracing mode does not certify
 natural DOS timing or a scheduled task's identity.
 
-The collector checks the selected allocation through the MCB chain and the PSP
-parent at each boundary. It checks each decoded instruction against the
-verified load, allowing ordinary data writes elsewhere. Leaving the module,
-self-modification, a changed allocation, process epoch, hidden segment mapping
-or CPU mode stops source capture. It does not silently adopt a new overlay.
-User break/watchpoints remain owned by their caller and stop the capture;
-the internal parent-return breakpoint retains its lifecycle role.
+The collector checks the MCB chain and the parent PSP at each boundary.
+An ordinary real-mode COM/MZ trace can continue after a verified in-place
+reduction of its primary block. The block must still contain the entire
+loaded module and the saved DOS return frame. The original owner, parent,
+mapping and epoch must match. The recorded launch allocation stays intact.
+This check establishes containment, without inferring which DOS call
+changed the allocation. Layers, task views and controls requiring exact
+allocation identity retain their restrictions.
+
+The collector compares each decoded instruction with the verified load
+while allowing ordinary data writes elsewhere. Leaving the module, changing
+the instruction, losing the allocation or epoch, or changing the hidden
+segment mapping or CPU mode ends source capture. User breakpoints and
+watchpoints remain owned by their caller and stop the capture. The internal
+parent-return breakpoint retains its lifecycle role.
 
 Saved artifacts work with `event-trace-query`, `event-search-start`,
 `event-search-refine` and `event-search-results`, including after exit, session
 close and project reopening. Storage rederives original/runtime/canonical bytes
 and checks the ordered original entry receipt, artifact receipt, epoch and
-instruction identity. A current closed-process state cannot invalidate an
-authentic historical capture, and a current live state cannot invent one.
+instruction identity. Each full DOS process checkpoint load records the
+mapping digests before and after replacement. A query follows those records
+in order and binds a trace to the most recent verified load preceding it.
+The reader checks the state manifest and creation order without reopening
+the machine image. A restored virtual-clock trace must agree with that
+load's clock admission. Checkpoints taken with other formats and older
+load records lacking this evidence cannot establish this history.
+
+An authored COM moved its stack and used AH=4Ah to retain 4 KiB. The
+instruction at 010Ch and the following stop at 010Fh were verified on the
+initial run, after a same-session restore and after reopening in a fresh
+session. All three traces were queried again after closing the project.
 Only closed, qualified observation windows can narrow an event search. A final
 unbound boundary may satisfy an explicit runtime predicate, but its open source
 window cannot prove absence of a source event or contribute a false site.

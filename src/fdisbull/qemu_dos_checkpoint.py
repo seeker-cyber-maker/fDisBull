@@ -147,6 +147,12 @@ def _json(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
 
 
+def process_mapping_digest(metadata):
+    """Bind the two launch fields replaced by a full DOS process restore."""
+    return _sha(_json({key: metadata[key] for key in ('checkpoint_restore', 'process_disk')
+                       if key in metadata}))
+
+
 def _source(session):
     with session._checkpoint_source.open('rb') as stream:
         data = stream.read(64 * 1024 * 1024 + 1)
@@ -894,6 +900,7 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
                 bundle['process']['capture_epoch'], private_layer_ids=private_layer_ids)
             session._checkpoint_entry_clean = False
             session._checkpoint_epoch += 1
+            before_mapping = process_mapping_digest(session.metadata)
             session.metadata['process_disk'] = deepcopy(bundle['origin']['process_disk'])
             checkpoint_sha = _sha(data)
             origin_run = metadata.get('origin_run', row['run'])
@@ -905,6 +912,8 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
                           checkpoint_epoch=session._checkpoint_epoch, origin_run=origin_run,
                           capture_epoch=session._runtime_epoch, source_binding_restored=True,
                           host_files_restored=False, process=deepcopy(session._process),
+                          process_mapping_sha256=dict(before=before_mapping,
+                                                      after=process_mapping_digest(session.metadata)),
                           controls=restored_controls, **hint)
             if reconstructed:
                 result['reconstructed_checkpoint'] = True

@@ -2,8 +2,8 @@
 
 A QEMU GDB step is an observed stop interval, not a retirement certificate.
 Each instruction is compared with the original module after DOS relocation and
-loader writes. The binding ends at its initial process epoch, allocation, mode
-or byte boundary; this adapter never guesses an overlay or a scheduled task.
+loader writes. The initial DOS image may occupy a verified smaller primary
+allocation. Its epoch, owner and loaded extent must remain valid at each stop.
 An explicitly bound embedded-LE view uses its own revalidated object namespace.
 """
 from __future__ import annotations
@@ -98,7 +98,8 @@ def _require_active(session, binding, *, source_view='initial-dos'):
         raise ValueError('Source tracing requires the active initial DOS process epoch')
 
 
-def _ownership(session, binding):
+def _ownership(session, binding, *, trace=False):
+    """Keep exact allocation identity for controls. Only tracing can prove a shrink."""
     from .qemu_dos_process import observe_mcbs
     _require_active(session, binding)
     from .qemu_dos_tasks import require_task
@@ -114,12 +115,35 @@ def _ownership(session, binding):
     allocation = process['allocation']
     current = next((block for block in blocks
                     if block['mcb_segment'] == allocation['mcb_segment']), None)
-    if current != allocation:
+    changed = current != allocation
+    if changed and (not trace or current is None or current['owner_psp'] != process['psp_segment']):
         raise ValueError('DOS allocation ownership changed during the source capture')
-    psp = read(process['psp_segment'] * 16, 0x18)
-    if (psp[:2] != b'\xcd\x20'
+    size = 0x32 if changed else 0x18
+    psp = read(process['psp_segment'] * 16, size)
+    if (len(psp) != size or psp[:2] != b'\xcd\x20'
             or struct.unpack_from('<H', psp, 0x16)[0] != process['parent_psp_segment']):
         raise ValueError('DOS PSP or parent identity changed during the source capture')
+    if not changed:
+        return None
+
+    # A smaller primary block alone proves neither its owner nor what DOS
+    # retained. Check the same chain, loaded image and saved stack as restore.
+    from .qemu_dos_checkpoint import _verify_process_allocation
+    from .qemu_dos_project import ordinary, original_view
+    if not original_view(session):
+        raise ValueError('A resized trace requires the original unlayered DOS image')
+    registers = session.registers()
+    _require_active(session, binding)
+    expected, mapping = binding['identity']['process'], binding['mapping']
+    if (session._process is not process or not ordinary(session, registers)
+            or any(process.get(key) != expected[key]
+                   for key in ('psp_segment', 'parent_psp_segment', 'allocation'))
+            or any(process['source_mapping'].get(key) != mapping[key]
+                   for key in ('runtime_base', 'static_base', 'module_size'))):
+        raise ValueError('DOS source identity changed during the resized trace')
+    _verify_process_allocation(expected['allocation'], blocks, expected['psp_segment'],
+                               mapping, psp, registers['cpu_mode'])
+    return registers
 
 
 def _observe(session, binding, sequence, *, clocked=False):
@@ -127,8 +151,9 @@ def _observe(session, binding, sequence, *, clocked=False):
     from .qemu_trace_identity import qualify_instruction
     session._remaining()
     before = _clock_sample(session) if clocked else None
-    _ownership(session, binding)
-    registers = session.registers()
+    registers = _ownership(session, binding, trace=True)
+    if registers is None:
+        registers = session.registers()
     state = registers['address_state']
     if (registers['cpu_mode'] != 'real' or state.get('code_bits') != 16
             or state.get('paging') is not False

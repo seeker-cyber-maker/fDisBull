@@ -124,10 +124,8 @@ def test_dos_register_projection_refuses_an_uncertain_owner_without_retry(mapped
     assert o.register_reads == 1 and not p.requests and not s.closed
 
 
-@pytest.mark.parametrize('fault', [None, 'truncated', 'stack', 'wrong-owner', 'parent', 'growth'])
-def test_register_view_requires_a_verified_shrink_and_saved_stack(mapped_registers, fault):
+def _resize(p, fault):
     import struct
-    s, p = mapped_registers.session, mapped_registers.peer
     # Keep the same primary MCB. DOS has split the final block in place.
     keep = {'truncated':0x10, 'growth':0x1050}.get(fault, 0x100)
     p.ram[0x1fff0:0x1fff5] = struct.pack('<BHH', ord('M'), 0x2001 if fault == 'wrong-owner' else 0x2000, keep)
@@ -136,6 +134,45 @@ def test_register_view_requires_a_verified_shrink_and_saved_stack(mapped_registe
     p.ram[0x2002e:0x20032] = struct.pack('<HH', 0xff0 if fault == 'stack' else 0xf00, 0x2000)
     if fault == 'parent':
         p.ram[0x20016] ^= 1
+
+
+@pytest.mark.parametrize('fault', ['truncated', 'stack', 'wrong-owner', 'parent', 'growth',
+                                   'layer', 'epoch', 'source', 'task'])
+def test_trace_revalidates_a_shrunken_image_at_every_stop(mapped_registers, fault, monkeypatch):
+    from time import monotonic
+    from fdisbull.qemu_dos_trace import _observe, _ownership
+    from fdisbull.qemu_trace_identity import load_trace_binding
+
+    s, p = mapped_registers.session, mapped_registers.peer
+    monkeypatch.setattr(s, '_deadline', monotonic() + 5)
+    binding = load_trace_binding(s.project, s.version['id'], s.metadata)
+    _resize(p, None)
+    # Epoch-only callers, including layer mutation, still require exact blocks.
+    with pytest.raises(ValueError, match='allocation ownership'):
+        _ownership(s, dict(capture_epoch=s._runtime_epoch))
+    initial, _ = _observe(s, binding, 1)
+    assert initial['source_qualification']['qualified']
+    assert s._process['allocation']['paragraphs'] == 0x1000
+    assert s.metadata['process']['allocation'] == s._process['allocation']
+    assert mapped_registers.register_reads == 1
+    _resize(p, fault)
+    if fault == 'layer':
+        monkeypatch.setattr(s, '_layer_active', ['test-layer'], raising=False)
+    elif fault == 'epoch':
+        monkeypatch.setattr(s, '_runtime_epoch', 'next')
+    elif fault == 'source':
+        s._process['source_mapping']['module_size'] += 1
+    elif fault == 'task':
+        monkeypatch.setattr(s, '_dos_task_views', {'foreign': {}}, raising=False)
+    with pytest.raises((ValueError, DebuggerError)):
+        _observe(s, binding, 2)
+    assert not p.requests and not s.closed
+
+
+@pytest.mark.parametrize('fault', [None, 'truncated', 'stack', 'wrong-owner', 'parent', 'growth'])
+def test_register_view_requires_a_verified_shrink_and_saved_stack(mapped_registers, fault):
+    s, p = mapped_registers.session, mapped_registers.peer
+    _resize(p, fault)
     if fault:
         with pytest.raises((ValueError, DebuggerError)):
             s.registers(view='dos')
