@@ -43,8 +43,16 @@ class DOSQemuRPC(WineQemuRPC):
         if method=='state.load':
             path=Path(params.pop('path'))
             if path.is_symlink() or not path.is_file() or not 1<=path.stat().st_size<=64*1024*1024:raise ValueError('Invalid native DOS state input')
-            data=path.read_bytes()
-            return self._bridge('dos.load',dict(params=params,data_base64=base64.b64encode(data).decode(),sha256=hashlib.sha256(data).hexdigest()),timeout_ms=150000)
+            from .debugger import _native_dos_identity_header
+            data = path.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
+            identity = _native_dos_identity_header(params.get('dos_process_identity'), digest)
+            result = self._bridge('dos.load', dict(params=params,
+                data_base64=base64.b64encode(data).decode(), sha256=digest), timeout_ms=150000)
+            # Older guest builds can restore the CPU without reattaching the
+            # selected DOS process. Only an issued, confirmed identity counts.
+            bound = identity is not None and result.get('dos_process_identity_bound') is True
+            return dict(result, dos_process_identity_bound=bound)
         result=self._bridge('dos.rpc',dict(method=method,params=params,timeout_ms=timeout_ms),timeout_ms=timeout_ms+15000)
         if 'rejected' in result:raise DebuggerError(result['rejected'])
         return result['native']

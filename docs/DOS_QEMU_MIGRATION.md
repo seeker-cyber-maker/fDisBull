@@ -116,6 +116,17 @@ its workload. Run metadata records the actual allocation. Forking a saved
 state reuses its recorded allocation when available and retains the normal
 runtime and file identity checks.
 
+On `dosbox-qemu`, a successful load reports `dos_process_identity_bound`.
+It is true only when the saved process identity matches the state bytes
+and the guest confirms that identity. Older guest builds can restore CPU
+and memory without binding the saved process. In that case do not infer a
+program exit from a time boundary. The authored COM rehearsal at 3072 MiB
+observed exit 42 in the first VM, changed the saved exit operand in a second
+VM, and verified AX=4C25h at INT 21h in a third. The legacy Linux build did
+not confirm a restored exit code. Set
+`FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY=1` to require the binding and
+the actual exit 37 on a guest built with the process identity extension.
+
 The work plan keeps three fallback checks separate. `fallback-host` imports
 the staged DOS transport in an isolated interpreter with only the files
 listed by the builder. `fallback-dosbox-qemu` boots a matching private Linux

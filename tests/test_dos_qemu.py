@@ -66,6 +66,47 @@ def test_dos_qemu_memory_selection_reaches_the_vm_launcher(tmp_path, monkeypatch
         assert selected == [configured] and project.debug_runs()['runs'] == []
 
 
+@pytest.mark.parametrize('issued,reported,expected', [
+    (False, None, False), (True, None, False), (False, True, False),
+    (True, False, False), (True, 1, False), (True, True, True),
+])
+def test_dos_guest_load_requires_explicit_confirmation_of_the_saved_process(
+        tmp_path, issued, reported, expected):
+    from fdisbull.dos_qemu import DOSQemuRPC
+
+    path = tmp_path / 'authored.sav'
+    path.write_bytes(b'opaque test state')
+    identity = dict(psp=0x1200, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    params = dict(path=str(path))
+    if issued:
+        params['dos_process_identity'] = identity
+    native = dict(loaded=True)
+    if reported is not None:
+        native['dos_process_identity_bound'] = reported
+
+    def bridge(command, args, **options):
+        assert command == 'dos.load' and args['sha256'] == identity['sha256']
+        assert args['params'] == (dict(dos_process_identity=identity) if issued else {})
+        return native
+
+    rpc = object.__new__(DOSQemuRPC)
+    rpc._bridge = bridge
+    result = rpc.call('state.load', params)
+    assert result['dos_process_identity_bound'] is expected
+    assert result['loaded'] and params['path'] == str(path)
+
+
+def test_dos_guest_load_refuses_stale_identity_before_upload(tmp_path, monkeypatch):
+    from fdisbull.dos_qemu import DOSQemuRPC
+
+    path = tmp_path / 'changed.sav'
+    path.write_bytes(b'changed')
+    rpc = object.__new__(DOSQemuRPC)
+    monkeypatch.setattr(rpc, '_bridge', lambda *args, **kwargs: pytest.fail('unexpected upload'))
+    with pytest.raises(ValueError, match='does not match native state'):
+        rpc.call('state.load', dict(path=str(path), dos_process_identity=dict(psp=0x1200, sha256='0'*64)))
+
+
 def test_real_dos_qemu_selected_memory_preserves_com_save_restore_and_exit(tmp_path, record_property):
     qemu, kernel, runtime = inputs()
     selected = os.environ.get('FDISBULL_DOS_QEMU_MEMORY_MIB')
@@ -80,6 +121,7 @@ def test_real_dos_qemu_selected_memory_preserves_com_save_restore_and_exit(tmp_p
     code = bytes.fromhex('90b82a4ccd21')
     binary.write_bytes(code)
     with Project.create(tmp_path / 'com.fdb', binary, image='com') as project:
+        project.analyze(max_instructions=8)
         with project.debugger(qemu, game, backend='dosbox-qemu', kernel=kernel,
                               initramfs=runtime, memory_mib=memory_mib) as debug:
             vm = debug.rpc.vm
@@ -104,6 +146,64 @@ def test_real_dos_qemu_selected_memory_preserves_com_save_restore_and_exit(tmp_p
             assert guest_exit['requested_exit_code'] == 42 and not guest_exit['resident']
             record_property('bridge_exit_code', guest_exit['requested_exit_code'])
         assert vm.process.poll() == 0
+        parent = project.debug_state_info(saved['artifact'])
+        options = dict(backend='dosbox-qemu', kernel=kernel, initramfs=runtime)
+        # The fork API has no RAM parameter. It must open a new machine with
+        # the parent's allocation and edit only the saved exit-code operand.
+        change = dict(address='1000:0102', expected_hex='2a', data_hex='25')
+        fork = project.debug_fork_state(saved['artifact'], qemu, game, memory=[change], **options)
+        assert fork['run'] != saved['run'] and fork['artifact'] != saved['artifact']
+        assert fork['sha256'] != saved['sha256']
+        metadata = fork['metadata']
+        assert metadata['guest_memory_mib'] == memory_mib
+        assert ('dos_process_identity' in metadata) == ('dos_process_identity' in parent['metadata'])
+        record_property('bridge_fork_memory_mib', metadata['guest_memory_mib'])
+        for key in ('emulator_sha256', 'runtime_inputs', 'source_files', 'files'):
+            assert metadata[key] == parent['metadata'][key]
+        assert metadata['source_files'] == [dict(path=binary.name, sha256=hashlib.sha256(code).hexdigest())]
+        derivation = metadata['derivation']
+        assert derivation['parent_artifact'] == saved['artifact']
+        assert derivation['parent_sha256'] == saved['sha256']
+        assert derivation['guest_execution_during_edits'] is False
+        assert derivation['edits'] == dict(registers=[], memory=[
+            dict(project_address='0x10102', before_hex='2a', after_hex='25', verified=True)])
+        close = project.debug_events(fork['run'])['events'][-1]
+        assert close['operation'] == 'close'
+        assert close['evidence']['closed'] and close['evidence']['process_reaped']
+        assert close['evidence']['process_returncode'] == 0
+
+    # A new project and a third owner must consume the derived bytes. Also
+    # restore the original in that owner to distinguish preserved parent data.
+    with Project(tmp_path / 'com.fdb') as project:
+        assert project.debug_state_info(saved['artifact']) == parent
+        with project.debugger(qemu, game, memory_mib=memory_mib, **options) as receiver:
+            assert receiver.run_id not in (fork['run'], saved['run'])
+            receiver.load_state(saved['artifact'])
+            assert receiver.memory(change['address'], length=1)['hex'] == '2a'
+            restored = receiver.load_state(fork['artifact'])
+            assert receiver.memory(change['address'], length=1)['hex'] == '25'
+            bound = restored['dos_process_identity_bound']
+            assert bound is (metadata.get('dos_process_identity') is not None)
+            record_property('bridge_fork_identity_bound', bound)
+            point = receiver.breakpoint('1000:0104')['breakpoint_id']
+            stopped = receiver.run(timeout_ms=10000, guest_ms=1000, fast_forward=True)
+            assert stopped['outcome'] == 'breakpoint' and not stopped['timed_out']
+            regs = receiver.registers()
+            assert int(regs['ip'], 16) == 0x104 and int(regs['general']['eax'], 16) & 0xffff == 0x4c25
+            record_property('bridge_fork_exit_operand', 37)
+            receiver.delete_breakpoint(point)
+            # An unbound receiver can prove the INT 21h arguments only. A
+            # strict exit run also requires a confirmed saved process identity.
+            if os.environ.get('FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY') == '1':
+                assert bound, 'The guest did not bind the saved DOS process'
+            if bound:
+                result = receiver.run(timeout_ms=10000, guest_ms=1000, fast_forward=True)
+                assert result['outcome'] == 'guest_exit' and not result['timed_out']
+                exit_info = result['session']['stop_reason']['guest_exit']
+                assert exit_info['requested_exit_code'] == 37 and not exit_info['resident']
+                record_property('bridge_fork_exit_code', exit_info['requested_exit_code'])
+        assert receiver.rpc.process.poll() == 0
+        assert project.debug_state_info(saved['artifact']) == parent
     assert binary.read_bytes() == code
 
 
