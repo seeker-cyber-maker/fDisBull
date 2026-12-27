@@ -215,6 +215,30 @@ recipe between DOSBox-X and QEMU. Each engine produces and restores its
 own checkpoint. The test compares both saved 320×200 frames in six-bit
 RGB and checks the guest's stored character and input count.
 
+### Sample a running DOS program
+
+With a stopped real-mode QEMU DOS session using the virtual clock, send
+
+```json
+{"verb":"sample-contexts","params":{"probes":3,"guest_ms":2,"timeout_ms":5000}}
+```
+
+Read the initial observation, then compare consecutive `guest_ns` values.
+This command advances the guest. It takes 1–64 intervals of 1–100 virtual
+milliseconds each under one host deadline of 1–60,000 milliseconds. The
+optional `linear_bytes` value of 1–64 probes the numeric IP as a linear
+address. It ignores CS, so these bytes cannot identify the executing
+instruction. Leave it at zero to skip the read.
+
+Only a verified startup, step or ordinary timer stop allows sampling to
+begin. A breakpoint, data watchpoint, hook, DOS return, unknown stop or
+pending input prevents another interval. Check `status`, `stop` and
+`errors` before taking any further action. A saved action or queued task
+returns `SamplingInterrupted` with the samples collected so far. After
+restoring a slot, a new session may report an unknown stop. Inspect the
+guest before explicitly running it again. A diagnostic `unverified_stop`
+from failed timer cleanup does not authorize a retry.
+
 ### Click a DOS source frame
 
 For a mode 13h game, supply a prepared floppy that loads the supported

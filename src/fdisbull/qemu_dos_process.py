@@ -1594,7 +1594,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             from .qemu_dos_scheduler import after_scheduler_stop
             result = after_scheduler_stop(self,result)
             result['process'] = deepcopy(self._process)
-            if result['outcome'] in ('step', 'breakpoint'):
+            if result['outcome'] in ('step', 'breakpoint', 'watchpoint'):
                 from .qemu_step_rpc import stop_reason
                 qemu_execution_rpc.remember_stop(self, stop_reason(self, result))
         return result

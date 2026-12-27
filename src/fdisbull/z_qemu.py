@@ -43,7 +43,10 @@ def unavailable(session):
     from .z_qemu_mouse import available as mouse_available
 
     disabled = {'serializer-candidates', 'serializer-discovery', 'invoke-native',
-                'capture-native-call', 'invoke-captured-call', 'native-capture-watch', 'sample-contexts'}
+                'capture-native-call', 'invoke-captured-call', 'native-capture-watch'}
+    from .z_qemu_samples import available
+    if not available(session):
+        disabled.add('sample-contexts')
     caps = session.capabilities
     if not mouse_available(session):
         disabled.add('session-click')
@@ -64,6 +67,9 @@ def describe(listing):
     if 'run' in builtins:
         builtins['run'] = ('Advance 1..60000 virtual milliseconds with one timer. '
                            'fast_forward is recorded only. Earlier and competing stops stay visible.')
+    if 'sample-contexts' in builtins:
+        builtins['sample-contexts'] = ('Observe the stopped DOS CPU, then 1..64 intervals of 1..100 virtual ms. '
+            'Stops and pending input prevent continuation. Optional linear_bytes uses the numeric IP only.')
     if 'session-click' in builtins:
         builtins['session-click'] = ('Pass delivery=observed-int33 to run motion, press, hold and release '
                                      'against the retained mode 13h raster. Inspect incomplete clicks.')
@@ -264,7 +270,7 @@ class Plan:
                 raise ValueError('QEMU run is too short to finish the scheduled key release')
             self.pending = False
             self.minimum_ns = 0
-        elif verb in ('session-press', 'session-save', 'session-restore', 'session-click'):
+        elif verb in ('session-press', 'session-save', 'session-restore', 'session-click', 'sample-contexts'):
             if self.pending:
                 raise ValueError('A QEMU key is pending. Advance the guest before ' + verb)
             if verb == 'session-press':

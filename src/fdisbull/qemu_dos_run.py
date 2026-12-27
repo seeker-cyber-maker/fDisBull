@@ -65,6 +65,14 @@ def _run_guest(self, *, guest_ms, timeout_ms, stop_on_hook):
         error.result = native
         raise error
     result = _duration_result(native, run_id, guest_ms, plan)
+    if result['outcome'] == 'guest_time' and getattr(self, '_process', None) is not None:
+        # Keep the historical stop in the same lifetime as session.status.
+        # An observer must not guess why an otherwise idle guest paused.
+        from .qemu_execution_rpc import remember_stop
+        budget = result['clock_budget']
+        remember_stop(self, dict(kind='guest_time', clock_epoch=budget['epoch'],
+            virtual_ns=budget['stopped_ns'],
+            address=dict(space='linear', offset=native['registers']['linear_pc'])))
     result['host_elapsed_ms'] = round((time.monotonic() - started) * 1000, 3)
     return result
 

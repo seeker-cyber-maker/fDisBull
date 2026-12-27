@@ -1821,6 +1821,9 @@ class MachineContext(QemuInspectionMixin, QemuPhysicalInputMixin, QemuScheduledI
                     kind = 'stopped'
                     result.update(outcome=kind, layer_conflict=layer_state)
                     result['session']['stop_reason'].update(kind=kind, breakpoint_ids=[])
+            if kind == 'watchpoint':
+                result['session']['stop_reason'].update(
+                    watched_address=hex(int(watch.group(2), 16)), watch_access=watch_access)
             from .debug_semantics import normalize_stop
             result['stop']=normalize_stop('qemu-machine',result['session']['stop_reason'],outcome=kind)
             if scheduled:delivery=self._input_schedule_after_stop()

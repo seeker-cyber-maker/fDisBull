@@ -35,6 +35,21 @@ def stop_reason(session, native):
         identifier = _user_breakpoint(session, native)
         if identifier is not None:
             reason['breakpoint_id'] = identifier
+    elif (reason['kind'] == 'watchpoint' and stop['kind'] == 'watchpoint'
+          and stop.get('watched_address') is not None and stop.get('watch_access') in ('r', 'w', 'rw')):
+        # The machine also reports coincident execution controls at this PC.
+        # Retain only public data aliases that cover the reported access.
+        watched = int(stop['watched_address'], 16)
+        hooks = {item['breakpoint_id'] for item in getattr(session, '_qemu_hooks', {}).values()}
+        ids = []
+        for identifier in stop['breakpoint_ids']:
+            alias = session.breakpoints.get(identifier)
+            if (identifier not in hooks and alias and alias.get('owner') == 'user'
+                    and alias['access'] == stop['watch_access']
+                    and alias['address'] <= watched < alias['address'] + alias['length']):
+                ids.append(identifier)
+        reason.update(watched_address=stop['watched_address'], watch_access=stop['watch_access'],
+                      breakpoint_ids=ids)
     return reason
 
 

@@ -2030,13 +2030,13 @@
     },
     "z-controller-host": {
       "environment_profile": "host",
-      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_z_controller.py", "tests/test_z_session_click.py", "tests/test_z_controller.py", "tests/test_z_controller_cli.py", "tests/test_z_portable_session.py", "tests/test_z_capture.py", "tests/test_z_queue.py"],
-      "scope": "Preflight captured and queued steps, prevent unconfirmed input replay and preserve other controller profiles."
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_z_controller.py", "tests/test_qemu_z_samples.py", "tests/test_z_session_click.py", "tests/test_z_controller.py", "tests/test_z_controller_cli.py", "tests/test_z_portable_session.py", "tests/test_z_capture.py", "tests/test_z_queue.py"],
+      "scope": "Preflight captured and queued steps, reject inconsistent sampling intervals, prevent unconfirmed input replay and preserve other controller profiles."
     },
     "z-controller-native": {
       "environment_profile": "qemu-z-controller",
-      "argv": ["python", "-m", "pytest", "-q", "--require-qemu-games", "--maxfail=1", "tests/test_qemu_z_controller_native.py"],
-      "scope": "Run the local CLI against ATTT, restore a nested Snake MZ, preserve breakpoint and exit observations and resolve only interrupted keyboard edges without DOSBox-X."
+      "argv": ["python", "-m", "pytest", "-q", "--require-qemu-games", "--maxfail=1", "tests/test_qemu_z_controller_native.py", "tests/test_qemu_z_samples_native.py"],
+      "scope": "Run the local CLI against ATTT, restore a nested Snake MZ, sample virtual intervals, preserve execution and data stops, stop on DOS exit and resolve only interrupted keyboard edges without DOSBox-X."
     },
     "z-controller-mouse": {
       "environment_profile": "qemu-z-mouse",

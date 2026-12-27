@@ -78,6 +78,14 @@ def _observed_selectors(observations):
     return list(candidates.values())
 
 
+def check_sample_options(probes=12, guest_ms=1, timeout_ms=5000, *, linear_bytes=0):
+    for label, value, low, high in (
+            ('probes', probes, 1, 64), ('guest_ms', guest_ms, 1, 100),
+            ('timeout_ms', timeout_ms, 1, 60000), ('linear_bytes', linear_bytes, 0, 64)):
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError(f'{label} must be {low}..{high}')
+
+
 def sample_execution_contexts(session, probes=12, guest_ms=1, timeout_ms=5000, *, linear_bytes=0):
     """Observe short normal-speed intervals without guessing a call-safe selector.
 
@@ -92,11 +100,7 @@ def sample_execution_contexts(session, probes=12, guest_ms=1, timeout_ms=5000, *
     are isolated. The host deadline is checked between RPCs and passed to every
     run; an in-flight transport RPC remains subject to its transport timeout.
     """
-    for label, value, low, high in (
-            ('probes', probes, 1, 64), ('guest_ms', guest_ms, 1, 100),
-            ('timeout_ms', timeout_ms, 1, 60000), ('linear_bytes', linear_bytes, 0, 64)):
-        if type(value) is not int or not low <= value <= high:
-            raise ValueError(f'{label} must be {low}..{high}')
+    check_sample_options(probes, guest_ms, timeout_ms, linear_bytes=linear_bytes)
     started = time.monotonic()
     deadline = started + timeout_ms / 1000
     result = {'format': 'fdisbull-execution-context-samples-1', 'status': 'sampled',

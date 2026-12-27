@@ -64,6 +64,17 @@ def test_invalid_suffix_cannot_arm_a_prefix(owner, suffix):
     assert not response['ok'] and not session.calls and not ctl.recipes_path.exists()
 
 
+@pytest.mark.parametrize('params', [{}, dict(probes=0), dict(guest_ms=False), dict(timeout_ms=60001),
+                                    dict(linear_bytes=65), dict(fast_forward=True)])
+def test_available_sampling_is_checked_before_an_input_prefix(owner, params):
+    ctl, session = owner
+    session.capabilities.update(source_trace_clock=True, dos_process_observation=True)
+    assert 'sample-contexts' in success(ctl, 'list')['builtins']
+    steps = [op('session-press', key='q'), op('sample-contexts', **params)]
+    result = request(ctl, 'capture-action', name='invalid', steps=steps, execute=True)
+    assert not result['ok'] and not session.calls and not ctl.recipes_path.exists()
+
+
 @pytest.mark.parametrize('conflict', ['hook', 'pending', 'save', 'clock'])
 def test_known_timed_run_conflict_cannot_arm_a_recipe_prefix(owner, conflict):
     ctl, session = owner

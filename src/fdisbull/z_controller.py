@@ -1013,8 +1013,12 @@ class ZContext:
 
     def sample_contexts(self, **options):
         self._controller._require_available('sample-contexts')
-        if self._session_backend() == 'rust-dos':
-            from .z_rust_samples import sample_contexts
+        backend = self._session_backend()
+        if backend in ('rust-dos', 'qemu-dos'):
+            if backend == 'qemu-dos':
+                from .z_qemu_samples import sample_contexts
+            else:
+                from .z_rust_samples import sample_contexts
             result = sample_contexts(self.d, **options)
             # Recipes, queue workers and Python wrappers must not treat
             # a retained stop as permission to run their next step.
@@ -1142,6 +1146,10 @@ class ZController:
             return
         if verb in _SAVE_INSPECTORS and self.ctx._session_backend() == 'rust-dos':
             _check_save_request(verb, params, self.ctx.root)
+            return
+        if verb == 'sample-contexts' and self.ctx._session_backend() == 'qemu-dos':
+            from .z_dos import check_sample_options
+            check_sample_options(**params)
             return
         if verb == 'sample-contexts' and self.ctx._session_backend() == 'rust-dos':
             from .z_rust_samples import check_options
@@ -1300,6 +1308,8 @@ class ZController:
         handlers.update({name: getattr(self.ctx, name.replace('-', '_')) for name in _SESSION_VERBS})
         if self.ctx._session_backend() == 'qemu-dos':
             from .z_qemu import release
+            from .z_qemu_samples import sample_contexts
+            handlers['sample-contexts'] = sample_contexts
             handlers['session-release'] = release
             if 'session-raster' in self._builtins():
                 from .z_qemu_mouse import raster

@@ -69,8 +69,10 @@ def test_controller_cli_reloads_one_game_and_restores_blank_board(tmp_path, runt
     steps = [op('list'), op('run', guest_ms=750), op('board'), op('session-status'),
              op('session-save', slot='blank'), op('session-press', key='q'), op('session-keyboard'),
              op('board'), op('run', guest_ms=750), op('session-keyboard'), op('board'),
-             op('session-status'), op('session-restore', slot='blank'), op('session-status'),
-             op('board'), op('close')]
+             op('call', method='execution.timing'), op('sample-contexts', probes=2, guest_ms=3),
+             op('call', method='execution.timing'), op('board'), op('session-status'),
+             op('session-restore', slot='blank'), op('session-status'), op('board'),
+             op('sample-contexts', probes=1), op('close')]
     output = io.StringIO()
 
     class Commands:
@@ -106,17 +108,26 @@ def test_controller_cli_reloads_one_game_and_restores_blank_board(tmp_path, runt
     assert rows[8]['input_delivery']['dispatched_count'] == 2
     assert rows[9]['keyboard']['pending_events'] == rows[9]['keyboard']['owned_keys'] == 0
     assert rows[9]['schedule']['state'] == 'dispatched' and rows[9]['guest_consumed'] is None
-    observations = [rows[i] for i in (2, 7, 10, 14)]
+    begin, sampled, end, after, status, restore, restored_status, blank, held = rows[11:20]
+    assert sampled['status'] == 'sampled' and sampled['completed_probes'] == 2, sampled['errors']
+    assert sampled['observations'][0]['guest_ns'] == begin['virtual_ns']
+    assert sampled['observations'][-1]['guest_ns'] == end['virtual_ns']
+    assert sampled['observations'][-1]['guest_ns'] - sampled['observations'][0]['guest_ns'] >= 6_000_000
+    assert after['board'] == rows[10]['board'] and after['turns'] == 1
+    assert held['status'] == 'stopped' and held['completed_probes'] == 0
+    assert held['stop']['kind'] == 'unknown' and not held['errors']
+    observations = [rows[2], rows[7], rows[10], blank]
     assert [x['board'] for x in observations] == [' ' * 9, ' ' * 9, 'x' + ' ' * 8, ' ' * 9]
     assert [x['turns'] for x in observations] == [0, 0, 1, 0]
     assert [x['version'] for x in observations] == [1, 2, 2, 2]
-    assert [x['reads'] for x in observations] == [1, 2, 3, 4]
+    assert after['reads'] == 4 and [x['reads'] for x in observations] == [1, 2, 3, 5]
     assert all(x['run'] == ready['debugger']['run'] for x in observations)
-    assert rows[3]['session_id'] == rows[11]['session_id'] == rows[12]['previous_session_id']
-    assert rows[12]['session_id'] == rows[13]['session_id'] != rows[3]['session_id']
-    assert rows[12]['disk_restore'] and rows[12]['source_binding_restored']
-    assert not rows[12]['host_files_restored'] and not rows[12]['authored_state_restored']
-    assert rows[4]['sha256'] == rows[12]['sha256'] and rows[4]['artifact'] == rows[12]['artifact']
+    assert rows[3]['session_id'] == status['session_id'] == restore['previous_session_id']
+    assert restore['session_id'] == restored_status['session_id'] != rows[3]['session_id']
+    assert restore['disk_restore'] and restore['source_binding_restored']
+    assert not restore['host_files_restored'] and not restore['authored_state_restored']
+    assert rows[4]['sha256'] == restore['sha256'] and rows[4]['artifact'] == restore['artifact']
+    record_property('sample_times_ns', [row['guest_ns'] for row in sampled['observations']])
     assert rows[-1] == {'closed': True} and digest(source) == runtime['source_sha256']
     record_property('source_sha256', digest(source))
     record_property('turns', [x['turns'] for x in observations])
