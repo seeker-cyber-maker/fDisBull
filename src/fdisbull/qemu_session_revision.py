@@ -25,7 +25,7 @@ _PASSIVE_PUBLIC = frozenset({
     'screenshot', 'capture_surface', 'hooks', 'code', 'capture_code',
     'dos_process_info', 'runtime_memory', 'dos_source_binding', 'observe_int33_mouse',
     'rewind_status', 'cpu_delta_status', 'timeline_status', 'le_rewind_status',
-    'breakpoints_list', 'text_observe', 'workflow_observe',
+    'breakpoints_list', 'text_observe', 'workflow_observe', '_trace_read',
 })
 # These adapters validate the observed token before delegating input.
 # The nested scene_act or scene_click admission records the attempted effect.
@@ -82,6 +82,14 @@ def passive_dispatch(vm, admission, stack):
                     and (arguments is None or type(arguments) is dict and not arguments))
         if operation in _EMPTY_QMP_READS:
             return arguments is None or type(arguments) is dict and not arguments
+        if operation == 'x-fdisbull-trace-read':
+            # Both trace versions read a bounded page without consuming the
+            # ring. Start, stop and malformed requests remain control effects.
+            return (operation in getattr(vm, 'qmp_commands', ())
+                    and type(arguments) is dict
+                    and set(arguments) == {'epoch', 'after-sequence', 'max-events'}
+                    and all(type(value) is int and 0 <= value < 1 << 64 for value in arguments.values())
+                    and 1 <= arguments['max-events'] <= 4096)
         if operation == 'x-fdisbull-plan-frame-key-batch':
             from .qemu_frame_key_batch import strict_plan_request
             return strict_plan_request(arguments)

@@ -1429,9 +1429,11 @@ assert len(events) == end["event_count"]
 `trace.stop` returns the unread tail. To replay the complete saved prefix
 in this process, start at `cursor=None` after stopping and follow
 `next_cursor` until it is null. Each page holds up to 4,096 events.
-Editing a reply leaves the replay unchanged. Use the returned cursors
-unchanged. Starting another capture or replacing the machine invalidates
-earlier cursors. Truncated pages, changing rows and a decreasing total
+Editing a reply leaves the replay unchanged. Passing a cursor to
+`trace.read` preserves the current rewind position and session revision,
+including when the debugger rejects a stale cursor. Starting and stopping
+a trace remain control operations. A new capture or a machine replacement
+invalidates earlier cursors. Truncated pages, changing rows and a decreasing total
 raise an error. Check the stop state before attempting any further action.
 
 For v2, read `event["fetch_context"]["translated_bytes"]`. When `valid`

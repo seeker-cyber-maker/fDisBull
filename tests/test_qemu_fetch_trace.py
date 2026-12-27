@@ -248,6 +248,49 @@ def test_empty_and_growing_trace_keeps_each_cursor_at_the_returned_prefix():
     assert session.call("trace.read", {"cursor": second["cursor"], "limit": 2})["next_cursor"] is None
 
 
+@pytest.mark.parametrize("operation", ["read", "replay", "bad-cursor", "frozen", "start", "stop"])
+def test_trace_public_admission_preserves_history_only_for_reads(operation):
+    from fdisbull.qemu_cpu_deltas import QemuCpuDeltaMixin
+    from fdisbull.qemu_dos_history import QemuDOSHistoryMixin
+    from fdisbull.qemu_session_revision import session_revision
+
+    class GuardedSession(Session, QemuDOSHistoryMixin, QemuCpuDeltaMixin):
+        # Exercise the actual deadline and mutation guards.
+        _trace_start = QemuFetchTraceMixin._trace_start
+        _trace_read = QemuFetchTraceMixin._trace_read
+        _trace_stop = QemuFetchTraceMixin._trace_stop
+
+        def _event(self, name, data):
+            assert name == "cpu-delta-invalidated"
+
+    session = GuardedSession()
+    session._history_bind()
+    start = {"detail": "normal", "instruction_count": 2}
+    if operation != "start":
+        initial = session.call("trace.start", start)
+        session.vm.qmp.dispatch(1)
+        if operation not in ("read", "stop"):
+            session.call("trace.stop")
+    live = session._qemu_history_live = dict(valid=True, cursor="history-1")
+    delta = session._qemu_cpu_delta_history = dict(valid=True, frozen=operation == "frozen", id="cpu-1")
+    revision = session_revision(session.vm)
+    before = revision.snapshot()
+    if operation in ("start", "stop"):
+        session.call("trace." + operation, start if operation == "start" else None)
+        assert not live["valid"] and live["cursor"] is None and not delta["valid"]
+        assert revision.snapshot() != before
+        return
+    cursor = initial["cursor"]
+    if operation == "bad-cursor":
+        with pytest.raises(ValueError, match="ahead"):
+            session.call("trace.read", {"cursor": cursor[:-1] + "2", "limit": 2})
+    else:
+        reply = session.call("trace.read", {"cursor": cursor, "limit": 2})
+        assert [item["sequence"] for item in reply["events"]] == [1]
+    assert live == dict(valid=True, cursor="history-1") and delta["valid"]
+    assert revision.snapshot() == before
+
+
 def _started_v2(count=4):
     session = Session()
     session.vm.qmp.trace_version = 2

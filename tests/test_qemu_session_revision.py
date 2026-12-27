@@ -60,6 +60,25 @@ def test_public_control_admission_changes_revision_even_before_native_dispatch(o
     assert not o.qwire.requests and not o.gwire.requests
 
 
+def test_bound_trace_page_is_passive_only_with_the_precise_read_schema(owned):
+    o = owned
+    o.vm.qmp_commands = {'x-fdisbull-trace-read'}
+    page = {'epoch': 12, 'after-sequence': 1, 'max-events': 4096}
+    before = revision(o)
+    o.qmp.call('x-fdisbull-trace-read', page)
+    assert revision(o) == before
+    for key, bad in [('epoch', True), ('epoch', -1), ('epoch', 1 << 64),
+                     ('after-sequence', -1), ('after-sequence', True), ('max-events', False),
+                     ('max-events', 0), ('max-events', 4097), ('extra', 1)]:
+        before = revision(o)
+        o.qmp.call('x-fdisbull-trace-read', {**page, key: bad})
+        assert revision(o) > before
+    for command in ('x-fdisbull-trace-start', 'x-fdisbull-trace-stop'):
+        before = revision(o)
+        o.qmp.call(command, page)
+        assert revision(o) > before
+
+
 def test_passive_layer_schemas_and_positional_none_are_stable(owned):
     o = owned
     before = revision(o)

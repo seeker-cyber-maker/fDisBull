@@ -77,7 +77,9 @@ def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(
             run = debug.run(timeout_ms=10000)
             assert run["outcome"] == "breakpoint", run
             assert initial["breakpoint_id"] in run["session"]["stop_reason"]["breakpoint_ids"]
+            revision = debug.call("session.status")["state_revision"]
             first_page = debug.call("trace.read", {"cursor": None, "limit": 1})
+            assert debug.call("session.status")["state_revision"] == revision
             assert len(first_page["events"]) == 1 and first_page["next_cursor"], first_page
             old_cursor = first_page["next_cursor"]
             debug.delete_breakpoint(initial["breakpoint_id"])
@@ -113,9 +115,17 @@ def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(
             cold_info = process_record(cold)
             assert bytes.fromhex(cold.memory(
                 com_address(cold_info, 0x100), length=len(PROGRAM), space="physical")["hex"]) == PROGRAM
-            _assert_fresh_inc(cold, cold_info)
+            current = _assert_fresh_inc(cold, cold_info)
+            root = cold.rewind_start(max_steps=2, timeout_ms=60000)
+            assert root["valid"] and root["cursor"]
+            revision = cold.call("session.status")["state_revision"]
+            replay = cold.call("trace.read", {"cursor": current["cursor"], "limit": 2})
+            assert replay["events"][0]["native"]["code-bytes"] == "40"
             with pytest.raises(DebuggerError, match="another capture epoch"):
                 cold.call("trace.read", {"cursor": old_cursor, "limit": 4})
+            live = cold.rewind_status()
+            assert live["valid"] and live["cursor"] == root["cursor"], live.get("invalid_reason")
+            assert cold.call("session.status")["state_revision"] == revision
 
     assert source.read_bytes() == PROGRAM
     assert hashlib.sha256(source.read_bytes()).hexdigest() == source_sha
