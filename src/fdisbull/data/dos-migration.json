@@ -312,7 +312,9 @@
         "tests/test_qemu_mouse_rpc.py",
         "tests/test_qemu_dos_mouse_coordinate_native.py",
         "tests/test_qemu_dos_mouse_native.py",
-        "tests/test_qemu_z_mouse_native.py"
+        "tests/test_qemu_z_mouse_native.py",
+        "tests/test_paired_script_key_recovery_native.py",
+        "tests/test_paired_frame_consumption_native.py"
       ],
       "scope_limits": [
         "Explicit standard and instruction profiles preserve stock QEMU behavior. The opt-in virtual profile requires the fDisBull API1 extension on QEMU10.0.13 and observes QEMU_CLOCK_VIRTUAL directly, separately from query-replay.icount and host time.",
@@ -411,7 +413,8 @@
         "tests/test_qemu_image_native.py",
         "tests/test_qemu_dos_fork.py",
         "tests/test_qemu_dos_fork_native.py",
-        "tests/test_qemu_dos_fork_workspace_native.py"
+        "tests/test_qemu_dos_fork_workspace_native.py",
+        "tests/test_paired_checkpoint_clients_native.py"
       ],
       "scope_limits": [
         "MachineContext advertises save_states=False. DOSBox native sav files are not QEMU VM states; exact backend/profile, disk effects, input, layers, epochs and cold-session restore require a new qualified adapter.",

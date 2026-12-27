@@ -196,25 +196,37 @@ def test_persisted_save_receipt_survives_uncertain_publication_without_retry(rea
     assert s.project.db.execute('SELECT count(*) FROM debug_artifacts').fetchone()[0] == 1
 
 
-@pytest.mark.parametrize('fault', ['version', 'digest', 'controls-epoch', 'process', 'origin', 'foreign-owner'])
+@pytest.mark.parametrize('fault', [
+    'version', 'digest', 'controls-epoch', 'process', 'origin', 'foreign-owner',
+    'same-owner', 'foreign-lock', 'stale-session', 'stale-epoch', 'unconfirmed-stop',
+    'prior-process-live', 'poll-error', 'close-error',
+])
 def test_uncertain_restore_keeps_the_receipt_and_closes_only_its_own_destination(ready, fault, monkeypatch):
     s = ready.session
     saved = _store(s)
     old = s.vm
     new = copy(old)
     new.process = SimpleNamespace(poll=lambda: None)
-    new.session_revision = SessionRevision()
-    new._checkpoint_restored_stopped = True
+    new.session_revision = old.session_revision if fault == 'stale-session' else SessionRevision()
+    new._checkpoint_restored_stopped = fault not in ('unconfirmed-stop', 'close-error')
     new.context = object() if fault == 'foreign-owner' else s
+    if fault == 'foreign-lock':
+        new.lock = object()
     s._checkpoint_epoch = 0
     closed, restored = [], []
 
     def load(session, *args, **kwargs):
         assert session is s and kwargs['expected_sha256'] == saved['sha256']
-        old.process.poll = lambda: 0
-        s.vm = s.rpc = new
+        def poll():
+            if fault == 'poll-error':
+                raise OSError('cannot confirm previous exit')
+            return None if fault == 'prior-process-live' else 0
+
+        old.process.poll = poll
+        s.vm = s.rpc = old if fault == 'same-owner' else new
         s._checkpoint_epoch += 1
-        s._runtime_epoch = s._process['capture_epoch'] = 'restored'
+        if fault != 'stale-epoch':
+            s._runtime_epoch = s._process['capture_epoch'] = 'restored'
         if fault == 'version':
             s.version = dict(s.version, id=-1)
         result = dict(artifact=saved['artifact'], sha256='0'*64 if fault == 'digest' else saved['sha256'],
@@ -225,10 +237,20 @@ def test_uncertain_restore_keeps_the_receipt_and_closes_only_its_own_destination
         restored.append(result)
         return result
 
-    monkeypatch.setattr(s, 'close', lambda: closed.append(s.vm))
+    def close():
+        closed.append(s.vm)
+        if fault == 'close-error':
+            raise OSError('cannot complete cleanup')
+
+    monkeypatch.setattr(s, 'close', close)
     monkeypatch.setattr(checkpoint, 'load_process_state_data', load)
-    with pytest.raises(DebuggerError) as failure:
+    with pytest.raises(OSError if fault == 'poll-error' else DebuggerError) as failure:
         s.call('state.load', dict(session_id=s.session_id, artifact=saved['artifact']))
     assert restored == [failure.value.result]
-    assert closed == ([] if fault == 'foreign-owner' else [new])
+    if fault in ('foreign-owner', 'foreign-lock', 'same-owner'):
+        assert not closed
+    else:
+        assert len(closed) == 1 and closed[0] is new
+    if fault == 'close-error':
+        assert failure.value.machine_cleanup_error == 'OSError'
     assert not s._execution_rpc_busy and s._rpc_deadline is None

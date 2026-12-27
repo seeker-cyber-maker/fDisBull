@@ -130,7 +130,9 @@ def clock_timer_stop_is_ordinary(execution):
     predicate never changes those receipts or promotes an uncertain stop.
     """
     if (type(execution) is not dict or execution.get('outcome') != 'stopped'
-            or execution.get('timed_out') is not False
+            or execution.get('timed_out') is not False or execution.get('breakpoints', []) != []
+            or execution.get('hook_hits') or execution.get('layer_conflict')
+            or execution.get('save_boundary_conflict') or execution.get('coincident_operator_stop')
             or any(key in execution for key in ('native_machine_stop', 'guest_exit', 'guest_tsr'))):
         return False
     # The DOS adapter attaches its still-active process descriptor to every
@@ -149,7 +151,8 @@ def clock_timer_stop_is_ordinary(execution):
     if (type(reason) is not dict or reason.get('kind') != 'stopped'
             or reason.get('breakpoint_ids') != []
             or reason.get('classification_complete', True) is not True
-            or any(key in reason for key in ('guest_exit', 'guest_tsr', 'data_access'))):
+            or any(key in reason for key in ('guest_exit', 'guest_tsr', 'data_access',
+                                             'watch_access', 'watched_address'))):
         return False
     reply = reason.get('native_reply')
     if type(reply) is not str or reply[:3] not in ('T02', 'S02'):
@@ -169,6 +172,18 @@ def clock_timer_stop_is_ordinary(execution):
                 or 'guest_exit' in normalized):
             return False
     return True
+
+
+def clock_timer_allows_continuation(execution):
+    """A timer can finish while a scheduled input still needs its caller."""
+    if not clock_timer_stop_is_ordinary(execution):
+        return False
+    delivery = execution.get('input_delivery')
+    if delivery is None:
+        return True
+    return (isinstance(delivery, dict) and not delivery.get('requires_resolution')
+            and delivery.get('delivery') != 'not_dispatched'
+            and delivery.get('state') not in ('cancelled', 'failed'))
 
 
 def _native_clock(vm, value):

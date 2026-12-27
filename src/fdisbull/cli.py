@@ -1766,6 +1766,31 @@ def public_addresses(value, field=None):
     return value
 
 
+def _dos_checkpoint_failure(request, error):
+    """Expose only the committed artifact reference, never a live binding."""
+    if not isinstance(request, dict):
+        return None
+    method = request.get("method")
+    if method in ("debug-save-state", "debug-save-anchor-stone"):
+        expected = "artifact_persisted"
+    elif method in ("debug-load-state", "debug-load-anchor-stone"):
+        expected = "replacement_verified"
+    else:
+        return None
+    value = getattr(error, "_dos_checkpoint_effect", None)
+    if type(value) is not tuple or len(value) != 3 or value[0] != expected:
+        return None
+    import re
+    _, artifact, digest = value
+    if (type(artifact) is not str or not re.fullmatch("[0-9a-f]{32}", artifact)
+            or type(digest) is not str or not re.fullmatch("[0-9a-f]{64}", digest)):
+        return None
+    failed = any(hasattr(error, key) for key in ("machine_cleanup_error", "new_machine_cleanup_error"))
+    return dict(format="fdisbull-qemu-dos-checkpoint-failure-1", effect=expected,
+                artifact=artifact, sha256=digest, retry_safe=False, live_owner_confirmed=False,
+                cleanup="close_failed" if failed else "close_returned")
+
+
 def _workspace_failure(request, error, observed):
     """Return only recognized file effects, never a raw execution or observer binding."""
     result = _workspace_effects(request, error, observed)
@@ -1980,6 +2005,7 @@ def respond(request, default_project=None, debugger=None):
         # unrelated exceptions keep the previous propagation behavior.
         observed = getattr(e, "result", None)
         workspace_failure = _workspace_failure(request, e, observed)
+        checkpoint_failure = _dos_checkpoint_failure(request, e)
         step_sequence_error = False
         if isinstance(request, dict) and request.get("method") == "debug-step" and isinstance(observed, dict):
             from .qemu_steps import FORMAT as STEP_SEQUENCE_FORMAT
@@ -2056,7 +2082,7 @@ def respond(request, default_project=None, debugger=None):
                                and isinstance(script_result, dict)
                                and script_result.get("format") == "fdisbull-script-result-1")
         if not isinstance(e, (ValueError, TypeError, KeyError, OSError, sqlite3.Error,
-                              OverflowError, AttributeError, RecursionError)) and workspace_failure is None and not (step_sequence_error or movement_error or scene_wait_error or scene_act_error or scene_click_error or spatial_error or checkpoint_script_error or action_script_error or video_frame_error or video_frame_state_error or native_stopped_control_error or coordinate_click_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error):
+                              OverflowError, AttributeError, RecursionError)) and workspace_failure is None and checkpoint_failure is None and not (step_sequence_error or movement_error or scene_wait_error or scene_act_error or scene_click_error or spatial_error or checkpoint_script_error or action_script_error or video_frame_error or video_frame_state_error or native_stopped_control_error or coordinate_click_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error):
             raise
         value = {
             "id": request_id,
@@ -2074,10 +2100,17 @@ def respond(request, default_project=None, debugger=None):
             value["error"]["qualification"] = e.receipt
         if raised_by("execution_trace", "ExecutionTraceError"):
             value["error"]["result"] = e.result
+        if (isinstance(request, dict) and request.get("method") == "debug-screenshot"
+                and raised_by("screenshot_hooks", "ScreenshotHookError") and isinstance(observed, dict)):
+            # Capture can have committed before the postcondition failed. Return
+            # the original attempt, including the stop and layer restoration.
+            value["error"]["result"] = public_addresses(observed)
         if step_sequence_error or agi_execution_error or agi_checkpoint_error or agi_reply_error or agi_guest_save_error:
             value["error"]["result"] = observed
         if workspace_failure is not None:
             value["error"]["result"] = workspace_failure
+        if checkpoint_failure is not None:
+            value["error"]["result"] = checkpoint_failure
         if coordinate_click_error:
             value["error"]["coordinate_click"] = coordinate_click
             if observed is not None:

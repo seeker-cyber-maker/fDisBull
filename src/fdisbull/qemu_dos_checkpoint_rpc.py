@@ -95,12 +95,16 @@ def checkpoint_rpc(session, method, params):
         cleanup_owner = vm if saving else None
         try:
             if not saving:
-                if (current is vm or current.lock is not vm.lock or current.context is not session
-                        or getattr(current, '_checkpoint_restored_stopped', False) is not True
+                if (current is vm or getattr(current, 'lock', None) is not vm.lock
+                        or getattr(current, 'context', None) is not session):
+                    raise DebuggerError('DOS checkpoint restore lacks an owned replacement machine')
+                # From here a failed publication belongs to this replacement.
+                # Even an unchanged epoch or missing stop must close it once.
+                cleanup_owner = current
+                if (getattr(current, '_checkpoint_restored_stopped', False) is not True
                         or vm.process.poll() is None or session.session_id == requested
                         or session._runtime_epoch == prior_epoch):
                     raise DebuggerError('DOS checkpoint restore lacks a verified replacement machine')
-                cleanup_owner = current
             if (session.project is not project or session.version['id'] != version
                     or session.run_id != run):
                 raise DebuggerError('DOS checkpoint lost its project owner')

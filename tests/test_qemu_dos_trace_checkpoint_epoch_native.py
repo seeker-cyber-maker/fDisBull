@@ -12,7 +12,9 @@ import pytest
 
 from fdisbull.dosbox_rpc import DebuggerError
 from fdisbull.project import Project
-from test_qemu_dos_before_fetch_trace_native import _event_offset, qemu_checkpoint_runtime
+from test_qemu_dos_before_fetch_trace_native import (
+    _dispatch_digest, _event_offset, _reason, qemu_checkpoint_runtime,
+)
 from test_qemu_dos_process_native import com_address, launch_options, process_record
 
 
@@ -52,11 +54,36 @@ def _assert_fresh_inc(debug, info, old_epoch=None):
     assert page.get("epoch") == started.get("epoch"), page
     stopped = debug.call("trace.stop")
     assert stopped.get("active") is False, stopped
-    return started
+    return started, page, stopped
+
+
+def _record_pages(record_property, phase, info, pages, stopped=None):
+    def emit(name, value):
+        record_property(phase + "_" + name, value)
+
+    base = com_address(info, 0x100)
+    events = [event for page in pages for event in page["events"]]
+    emit("offsets_hex", ",".join(f"{_event_offset(e, runtime_base=base):x}" for e in events))
+    emit("sequences", ",".join(str(e["sequence"]) for e in events))
+    emit("page_sizes", ",".join(str(len(page["events"])) for page in pages))
+    emit("page_reasons", ",".join(_reason(page) for page in pages))
+    emit("dispatch_sha256", _dispatch_digest(events, base))
+    observed = [bytes.fromhex(e["native"]["code-bytes"]) for e in events
+                if e["native"]["code-bytes-valid"]]
+    emit("translated_count", len(observed))
+    if observed:
+        emit("translated_bytes_sha256", hashlib.sha256(b"".join(observed)).hexdigest())
+    emit("captured_count", pages[-1]["captured_count"])
+    emit("trace_version", pages[-1]["trace_version"])
+    if stopped is not None:
+        emit("inactive", stopped["active"] is False)
+        emit("event_count", stopped["event_count"])
+        emit("dropped_count", stopped["dropped_count"])
+        emit("producer_stop_reason", _reason(stopped))
 
 
 def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(
-        qemu_checkpoint_runtime, tmp_path):
+        qemu_checkpoint_runtime, tmp_path, record_property):
     runtime = qemu_checkpoint_runtime
     source = tmp_path / "TRACE-CHECKPOINT.COM"
     source.write_bytes(PROGRAM)
@@ -98,11 +125,11 @@ def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(
             assert restored_info["capture_epoch"] != info["capture_epoch"]
             assert bytes.fromhex(debug.memory(
                 com_address(restored_info, 0x100), length=len(PROGRAM), space="physical")["hex"]) == PROGRAM
-            with pytest.raises(DebuggerError, match="invalidated by machine replacement"):
+            with pytest.raises(DebuggerError, match="invalidated by machine replacement") as hot_replacement:
                 debug.call("trace.read", {"cursor": old_cursor, "limit": 4})
-            fresh = _assert_fresh_inc(debug, restored_info, old_epoch)
+            fresh, hot_page, hot_stop = _assert_fresh_inc(debug, restored_info, old_epoch)
             assert fresh["epoch"] != first["epoch"]
-            with pytest.raises(DebuggerError, match="another capture epoch"):
+            with pytest.raises(DebuggerError, match="another capture epoch") as hot_rearmed:
                 debug.call("trace.read", {"cursor": old_cursor, "limit": 4})
 
         # An independent owner loading the same artifact starts with no trace
@@ -115,13 +142,13 @@ def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(
             cold_info = process_record(cold)
             assert bytes.fromhex(cold.memory(
                 com_address(cold_info, 0x100), length=len(PROGRAM), space="physical")["hex"]) == PROGRAM
-            current = _assert_fresh_inc(cold, cold_info)
+            current, cold_page, cold_stop = _assert_fresh_inc(cold, cold_info)
             root = cold.rewind_start(max_steps=2, timeout_ms=60000)
             assert root["valid"] and root["cursor"]
             revision = cold.call("session.status")["state_revision"]
             replay = cold.call("trace.read", {"cursor": current["cursor"], "limit": 2})
             assert replay["events"][0]["native"]["code-bytes"] == "40"
-            with pytest.raises(DebuggerError, match="another capture epoch"):
+            with pytest.raises(DebuggerError, match="another capture epoch") as cold_prior:
                 cold.call("trace.read", {"cursor": old_cursor, "limit": 4})
             live = cold.rewind_status()
             assert live["valid"] and live["cursor"] == root["cursor"], live.get("invalid_reason")
@@ -129,3 +156,22 @@ def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(
 
     assert source.read_bytes() == PROGRAM
     assert hashlib.sha256(source.read_bytes()).hexdigest() == source_sha
+
+    for tool in ("qemu", "qemu_img"):
+        record_property(tool + "_executable_sha256", hashlib.sha256(runtime[tool].read_bytes()).hexdigest())
+    record_property("source_sha256", source_sha)
+    record_property("initial_cpu_stop", run["outcome"])
+    _record_pages(record_property, "initial", info, [first_page, before_save])
+    _record_pages(record_property, "after_save", info, [after_save])
+    _record_pages(record_property, "hot", restored_info, [hot_page], hot_stop)
+    _record_pages(record_property, "cold", cold_info, [cold_page], cold_stop)
+    _record_pages(record_property, "cold_replay", cold_info, [replay])
+    record_property("save_retained_epoch", after_save["epoch"] == old_epoch)
+    record_property("save_retained_events", after_save["events"] == before_save["events"])
+    record_property("hot_process_epoch_changed", restored_info["capture_epoch"] != info["capture_epoch"])
+    record_property("hot_trace_epoch_changed", fresh["epoch"] != old_epoch)
+    record_property("cold_replay_matches", replay["events"] == cold_page["events"])
+    record_property("cold_rewind_cursor_unchanged", live["cursor"] == root["cursor"])
+    record_property("hot_replacement_cursor_refused", isinstance(hot_replacement.value, DebuggerError))
+    record_property("hot_rearmed_cursor_refused", isinstance(hot_rearmed.value, DebuggerError))
+    record_property("cold_prior_cursor_refused", isinstance(cold_prior.value, DebuggerError))

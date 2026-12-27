@@ -46,6 +46,17 @@ def _retain_result(error, result):
             error.checkpoint_result = result
 
 
+def _retain_effect(error, result, effect):
+    """Retain the canonical result and a bounded reference for direct clients."""
+    _retain_result(error, result)
+    if not isinstance(result, dict):
+        return
+    artifact, digest = result.get('artifact'), result.get('sha256')
+    if (type(artifact) is str and re.fullmatch('[0-9a-f]{32}', artifact)
+            and type(digest) is str and re.fullmatch('[0-9a-f]{64}', digest)):
+        error._dos_checkpoint_effect = (effect, artifact, digest)
+
+
 def _close_failed(session, error, owner=None):
     owner = session.vm if owner is None else owner
     try:
@@ -94,19 +105,20 @@ def process_save_operation(function):
             result = function(session, *args, **kwargs)
             if session.vm is not owner:
                 error = ValueError('Checkpoint save changed its machine owner')
-                _retain_result(error, result)
+                _retain_effect(error, result, 'artifact_persisted')
                 _close_failed(session, error, owner)
                 raise error
             try:
                 _checkpoint_remaining(session)
             except TimeoutError as error:
-                _retain_result(error, result)
+                _retain_effect(error, result, 'artifact_persisted')
                 _close_failed(session, error, owner)
                 raise
             return result
         except BaseException as error:
-            if any(channel is not None and hasattr(channel, 'socket') and channel.socket is None
-                   for channel, _ in channels):
+            if (not getattr(error, '_dos_checkpoint_effect', None)
+                    and any(channel is not None and hasattr(channel, 'socket') and channel.socket is None
+                            for channel, _ in channels)):
                 _close_failed(session, error, owner)
             raise
         finally:
@@ -593,7 +605,7 @@ def save_process_state(session, name, max_bytes):
         _checkpoint_remaining(session)
         return result
     except BaseException as error:
-        _retain_result(error, result)
+        _retain_effect(error, result, 'artifact_persisted')
         _close_failed(session, error)
         raise
 
@@ -952,7 +964,7 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
                 channel.operation_deadline = previous_serial_deadline
             return result
         except BaseException as error:
-            _retain_result(error, verified_result)
+            _retain_effect(error, verified_result, 'replacement_verified')
             if new is not None:
                 try:new.close()
                 except BaseException as cleanup:error.new_machine_cleanup_error=type(cleanup).__name__

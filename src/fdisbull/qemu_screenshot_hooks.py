@@ -302,6 +302,7 @@ class QemuScreenshotHookMixin:
             raise ValueError('Nested QEMU screenshot hook capture is unsupported')
         started = time.monotonic()
         identity = _identity(self)
+        project, run = self.project, self.run_id
         policy = self.project.debug_screenshot_hooks(version=self.version['id'])
         if not policy['configured'] and advance_source_frames is None:
             return super().screenshot(name, grid=grid, grid_step=grid_step)
@@ -420,18 +421,32 @@ class QemuScreenshotHookMixin:
                 finally:
                     self._screenshot_hooks_running = False
                     self._qemu_surface_hook_evidence = None
+
+            def publish(operation):
+                if self.project is not project or self.run_id != run or project.db.in_transaction:
+                    raise ValueError('Screenshot event no longer has its original independent journal')
+                self._event(operation, deepcopy(report))
+
             report['ok'] = not report['errors']
+            acknowledged = False
             try:
-                self._event('screenshot-hooks', report)
-            except Exception as error:
-                failure('evidence', error)
-                report['ok'] = False
-            if report['ok']:
-                try:
+                publish('screenshot-hooks')
+                acknowledged = True
+                if report['ok']:
                     check()
-                except Exception as error:
-                    failure('completion', error)
-                    report['ok'] = False
+            except Exception as error:
+                failure('completion' if acknowledged else 'evidence', error)
+                report['ok'] = False
+                # A late or unacknowledged write may already have committed.
+                # For this run and attempt the terminal event supersedes that
+                # record if present. Never repeat the capture or its hooks.
+                report['terminal'] = dict(supersedes='screenshot-hooks',
+                    original_event='acknowledged' if acknowledged else 'unconfirmed', retry_safe=False)
+                try:
+                    publish('screenshot-hooks-terminal')
+                except Exception as journal_error:
+                    # Preserve the original failure and leave delivery uncertain.
+                    report['terminal']['publication_error'] = type(journal_error).__name__
             if not report['ok']:
                 raise ScreenshotHookError(report)
             return dict(report['capture'], screenshot_hooks=report)

@@ -1072,7 +1072,10 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
         record = {'index':index,'op':step['op']}
         prior_input_touched = keyboard_touched
         try:
-            if operator_stop and step['op'] not in ('assert', 'registers', 'memory', 'status', 'hooks'):
+            if (operator_stop and step['op'] not in ('assert', 'registers', 'memory', 'status', 'hooks')
+                    and not (operator_stop == 'clock interruption' and step['op'] in (
+                        'keyboard.state', 'input-state', 'clock-observe', 'input-schedule-observe',
+                        'retrace-observe', 'display-observe', 'mouse.observe-int33'))):
                 raise ValueError('Script reached an operator '+operator_stop+
                                  '. Inspect the stop before continuing with a new request')
             remaining = int((deadline-time.monotonic())*1000)
@@ -1262,14 +1265,28 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
                         in ('not_requested','not_dispatched','skipped_initial_match')):
                     keyboard_touched = prior_input_touched
             record['result'] = result
-            if (scene_route or history_route) and step['op'] == 'clock-advance':
-                # A fired timer can coincide with a different stop. Keep that
-                # receipt and leave the guest at the first stop for inspection.
-                from .qemu_clock import clock_timer_stop_is_ordinary
-                if (not clock_timer_stop_is_ordinary(result) or result.get('hook_hits')
-                        or result.get('layer_conflict') or result.get('save_boundary_conflict')):
-                    route = 'Scene' if scene_route else 'History'
-                    raise ValueError(route + ' route clock advance ended early or with a competing stop')
+            if backend in ('qemu-machine', 'qemu-dos') and step['op'] in (
+                    'clock-advance', 'clock-sync-step', 'retrace-wait'):
+                # A host-only sync decision has no guest stop. For real
+                # advances, inspect the nested receipt even if a display
+                # timing change is the outer outcome.
+                from .qemu_clock import clock_timer_allows_continuation
+                direct = step['op'] == 'clock-advance'
+                execution = result if direct else result.get('execution')
+                if (direct or execution is not None) and not clock_timer_allows_continuation(execution):
+                    if scene_route or history_route:
+                        route = 'Scene' if scene_route else 'History'
+                        raise ValueError(route + ' route clock advance ended early or with a competing stop')
+                    operator_stop = 'clock interruption'
+            if backend in ('qemu-machine', 'qemu-dos') and step['op'] == 'memory-rule-run':
+                ticks = params['ticks']
+                if (not isinstance(result, dict) or result.get('complete') is not True
+                        or result.get('outcome') not in ('tick_budget_complete', 'rule_exhausted')
+                        or type(result.get('requested_ticks')) is not int
+                        or type(result.get('completed_ticks')) is not int
+                        or result['requested_ticks'] != ticks or result['completed_ticks'] != ticks
+                        or result.get('clock_stop') is not None or result.get('context_stop') is not None):
+                    raise ValueError('Memory rule stopped before the requested ticks completed')
             if scene_route and step['op'] in QEMU_SCENE_ROUTES:
                 if (step['op'] == 'scene-click' and result.get('input')
                         or step['op'] == 'spatial-action' and result.get('inputs')

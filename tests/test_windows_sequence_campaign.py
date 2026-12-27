@@ -301,3 +301,42 @@ def test_real_win16_bounded_operation_campaign():
     assert retained['cases']==len(observations)
     assert feedback['schema']=='fdisbull-windows-sequence-campaign-2'
     assert all(item['original_reaped'] for item in observations),'Campaign stopped after uncertain guest cleanup'
+
+
+def test_stopped_win16_scene_retains_exception_without_private_observation_fields():
+    from fdisbull.scenes import SceneError
+    from test_win16_native import _record_scene_failure
+    reason = dict(kind='exception', exception_code=0xc0000005, first_chance=1, address='private')
+    result = dict(status='stopped', complete=False, observation='inner', polls=[dict(frame='private')],
+                  host_active_elapsed_ms=27.700208, stop=dict(outcome='exception', run='private',
+                  session=dict(stop_reason=reason)))
+    inner = SceneError(result)
+    outer = SceneError(dict(result, observation='outer', outcome_observation='inner',
+                            input=dict(queued=2, dispatch_outcome='queued', input_id='private')))
+    outer.__cause__ = inner
+    receipt = dict(status='failed', owned_process_reaped=True)
+    _record_scene_failure(receipt, outer)
+    assert receipt == dict(status='failed', owned_process_reaped=True,
+        scene_failure=dict(status='stopped', complete=False, outcome='exception', kind='exception',
+                           exception_code=0xc0000005, first_chance=True, queued_edges=2,
+                           poll_count=1, host_active_elapsed_ms=27.7))
+    assert outer.__cause__ is inner and inner.result is result
+    assert outer.result['input']['queued'] == 2 and outer.result['observation'] == 'outer'
+
+
+@pytest.mark.parametrize('invalid', [True, -1, 2**32, 'unknown', float('nan')])
+def test_win16_unknown_failure_fields_cannot_turn_into_a_public_claim(invalid):
+    from fdisbull.scenes import SceneError
+    from test_win16_native import _record_scene_failure
+    reason = dict(kind='exception', exception_code=invalid, first_chance='yes')
+    result = dict(status='stopped', complete=False, input={'queued': invalid, 'dispatch_outcome': 'queued'},
+                  host_active_elapsed_ms=invalid, polls='unknown',
+                  stop=dict(outcome='exception', session=dict(stop_reason=reason)))
+    receipt = {}
+    _record_scene_failure(receipt, SceneError(result))
+    assert receipt['scene_failure'] == dict(status='stopped', complete=False, outcome='exception', kind='exception')
+    for error in (ValueError(), SceneError(dict(result, status='timeout')),
+                  SceneError(dict(result, stop={})), SceneError(dict(result, complete=True))):
+        other = {}
+        _record_scene_failure(other, error)
+        assert not other

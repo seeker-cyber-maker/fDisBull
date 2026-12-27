@@ -71,6 +71,22 @@ checks the same increment and exit on both backends, then reopens the QEMU
 project. Separate COM and MZ workspace checks resume a file at byte two and
 verify that the next read returns `CD` with the original input path absent.
 
+For direct JSON commands, an error after a full QEMU process checkpoint
+was saved or verified during replacement can carry a
+`fdisbull-qemu-dos-checkpoint-failure-1` record under `error.result`.
+This applies to both state and Anchor Stone spellings. Use `artifact`
+and `sha256` to inspect the existing project entry. The effect is
+`artifact_persisted` or `replacement_verified`. The `cleanup` value reports
+whether close returned or failed. No live owner is confirmed and
+`retry_safe` is false.
+
+The [cold JSON comparison](../tests/test_paired_checkpoint_clients_native.py)
+saves at two distinct TRACK boundaries. New servers reject the other
+engine's artifact before changing state and load the local pair through
+the opposite spellings. The program resumes to BX 0x5679 and exits 37.
+The DOSBox-X session number is process-local. Compare project task and
+capture identities across restarts.
+
 ### Stopped diagnostics
 
 Check `debug.call('agent.capabilities')['diagnostics']` on a stopped, active
@@ -187,6 +203,24 @@ save pending device bytes and held keys together. After restore use the
 new session ID and inspect held state before releasing those keys. Replaying
 the makes would duplicate input. Layouts, typematic timing and rendered
 frame equivalence require separate comparisons.
+
+### Input consumption and partial redraw
+
+In the [saved keyboard route](../tests/test_paired_script_key_recovery_native.py),
+one script arms Ctrl+A. A later script stops at the first BIOS word.
+QEMU allows a passive state check and refuses the next key. The caller
+resolves the unsent releases and explicitly releases A and Ctrl.
+DOSBox-X completes its queued releases. Trace the two original makes,
+the two releases and the eight subsequent events independently in the
+guest. Reissuing the original chord would send duplicate input.
+
+The [paired display test](../tests/test_paired_frame_consumption_native.py)
+sends Shift+A once and verifies the BIOS word before releasing the keys.
+A guest flag holds the application between the top and bottom halves of
+its redraw. Passive probes agree with the retained image at each stage.
+The first stepped frame can reflect a scanout already in progress, so
+compare the entire stable half-painted display and the completed draw
+separately. Frame numbers are local to each run.
 
 ### Stopped mouse state, motion and buttons
 

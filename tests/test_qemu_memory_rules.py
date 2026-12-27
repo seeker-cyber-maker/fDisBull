@@ -79,13 +79,22 @@ def test_ordinary_native_intervals_are_fresh_and_journaled(session):
     assert session._rpc_deadline is None and session.vm.operation_deadline is None
 
 
-@pytest.mark.parametrize('change', ['breakpoint','watchpoint','exit','timeout','unfired'])
+@pytest.mark.parametrize('change', ['breakpoint', 'watchpoint', 'exit', 'timeout', 'unfired',
+                                    'hook_hits', 'layer_conflict', 'save_boundary_conflict',
+                                    'coincident_operator_stop', 'breakpoints', 'watched_address', 'watch_access',
+                                    'input_cancelled', 'input_failed'])
 def test_nonordinary_stop_never_executes_another_tick(session,change):
     if change == 'breakpoint': session.clock_result['session']['stop_reason']['breakpoint_ids'] = [1]
     elif change == 'watchpoint': session.clock_result['session']['stop_reason']['native_reply'] = 'T02watch:100;'
     elif change == 'exit': session.clock_result.update(outcome='guest_exit', guest_exit={'code':0})
     elif change == 'timeout': session.clock_result['timed_out'] = True
-    else: session.clock_result['clock_budget']['deadline_reached'] = False
+    elif change == 'unfired': session.clock_result['clock_budget']['deadline_reached'] = False
+    elif change in ('input_cancelled', 'input_failed'):
+        session.clock_result['input_delivery'] = dict(state=change.removeprefix('input_'), requires_resolution=True)
+    elif change in ('watched_address', 'watch_access'):
+        session.clock_result['session']['stop_reason'][change] = '0x300' if change == 'watched_address' else 'w'
+    else:
+        session.clock_result[change] = [1]
     result = session.memory_rule_run('rule',ticks=3,timeout_ms=1000)
     assert result['outcome'] == 'clock_interrupted' and result['completed_ticks'] == 1
     assert result['clock_stop'] == session.clock_result and session.ticks == 1

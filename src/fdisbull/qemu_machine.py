@@ -1102,6 +1102,7 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
         previous_channels=[]
         installed=False
         result=None
+        trace_arm=None
         try:
             if frame_read is not None and not borrowed_status and not frame_read.install():
                 frame_read=None
@@ -1132,7 +1133,12 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
             vm.operation_deadline=bound
             installed=True
             result=function(self,*args,**kwargs)
+            if function.__name__ == '_trace_start':
+                # Keep the acknowledged owner before callbacks can replace it.
+                trace_arm = self._qemu_fetch_trace
             _machine_async_guard(self)
+            if trace_arm is not None and (self.vm is not vm or self._qemu_fetch_trace is not trace_arm):
+                raise DebuggerError('Trace owner changed after start acknowledgement')
             if time.monotonic()>=bound:
                 error=TimeoutError(label+' exceeded its host deadline')
                 if function.__name__ in ('video_frame_state_observe','stopped_control_arm') and isinstance(result,dict):
@@ -1174,6 +1180,21 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
                 # Admission callbacks can fail after replacing the owner.
                 # Keep the captured binding ahead of any replacement cleanup.
                 preflight_stopped_control_binding(self,native_token)
+            if trace_arm is not None:
+                # Neither a late reply nor a failed ownership check can leave
+                # a live ring whose caller never received its identity.
+                if getattr(error, 'result', None) is None:
+                    error.result = result
+                elif error.result is not result:
+                    error.trace_start_result = result
+                trace_arm['state'] = 'start-uncertain'
+                self._trace_close_uncertain(vm, trace_arm, error, 'start')
+                raise
+            # Trace cleanup already attempted the original owner. A closed
+            # channel is expected here, and a second close could mask its error.
+            if (function.__name__ in ('_trace_start', '_trace_stop')
+                    and getattr(error, 'trace_capture_result', None) is not None):
+                raise
             channels=(tuple(client for _,client,_ in frame_read.clients) if frame_read is not None
                       else (getattr(vm,'qmp',None),getattr(vm,'gdb',None)))
             if not getattr(vm,'_fdisbull_control_quarantine',None) and any(channel is not None and hasattr(channel,'socket') and channel.socket is None

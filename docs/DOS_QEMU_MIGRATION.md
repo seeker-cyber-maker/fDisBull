@@ -1516,6 +1516,19 @@ events = page["events"] + end["events"]
 assert len(events) == end["event_count"]
 ```
 
+Read `producer_stop_reason` separately from the CPU stop. The value is
+`recording` while the ring is active. The producer reports
+`instruction-count` on budget exhaustion and `user-stop` on an explicit
+drain. An older producer can omit the reason, which leaves the field null.
+The final count and producer reason must stay consistent across the drain
+and cached replay. A trace may still be recording when the CPU reaches
+a breakpoint. None of these values certifies instruction retirement.
+
+If a start acknowledgement arrives after the deadline or fails its final
+owner check, keep the acknowledgement and inspect the cleanup evidence.
+The client closes the machine that accepted the request. It never
+reissues the start on a replacement.
+
 `trace.stop` returns the unread tail. To replay the complete saved prefix
 in this process, start at `cursor=None` after stopping and follow
 `next_cursor` until it is null. Each page holds up to 4,096 events.

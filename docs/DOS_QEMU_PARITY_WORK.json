@@ -280,6 +280,16 @@
       ],
       "scope": "Use the same QEMU binary for DOS and layers. Select a DOSBox-X layers build with saved states and register editing, and a frame build with native timelines. Run the supplied DOS programs on both engines."
     },
+    "paired-state-clients": {
+      "extends": [
+        "paired-dos",
+        "dosbox-process-identity"
+      ],
+      "inputs": [
+        "FDISBULL_QEMU_IMG"
+      ],
+      "scope": "Use the same bridge-issued DOS process identity profile for cold state and Anchor Stone loads. Check the stable and layers builds separately."
+    },
     "paired-core-control": {
       "extends": ["paired-dos"],
       "require": {"FDISBULL_REQUIRE_QEMU_CORE_CONTROL": "1"}
@@ -1554,7 +1564,7 @@
       "scope": "Check virtual time and input. A DOS guest_ms interval covers a raw boot and COM execution, breakpoint and hook precedence, a saved route, IRQ1 bytes, DOS exit and resident return. Each result covers its asserted cases."
     },
     "clock-input-legacy": {
-      "environment_profile": "protected-legacy",
+      "environment_profile": "dosbox-paged-identity",
       "argv": [
         "python",
         "-m",
@@ -1566,7 +1576,7 @@
         "tests/test_protected_runtime_native.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Run the listed existing checks; a pass covers only their asserted cases."
+      "scope": "Use the paged layers build for the protected fixture which remaps page zero. The stable client remains a separate frame and input reference."
     },
     "renderer-frame-host": {
       "environment_profile": "host",
@@ -1745,6 +1755,45 @@
         "tests/test_qemu_dos_checkpoint_rpc_native.py"
       ],
       "scope": "One paired COM counter continuation using each backend’s own state. QEMU also reloads after project reopen and resumes COM and MZ private file handles with the input directory unavailable."
+    },
+    "checkpoint-alias-paired": {
+      "environment_profile": "paired-state-clients",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--require-native",
+        "--maxfail=1",
+        "tests/test_paired_checkpoint_clients_native.py"
+      ],
+      "scope": "Use four independent JSON servers and one TRACK program. Reject the other engine’s checkpoint before effects, restore two different positions with the opposite public spellings, verify new project tasks and exit 37."
+    },
+    "input-redraw-paired": {
+      "environment_profile": "paired-keyboard",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--require-native",
+        "--maxfail=1",
+        "tests/test_paired_frame_consumption_native.py"
+      ],
+      "scope": "Observe Shift+A once on an authored mode 13h program. Compare retained pixels before input, at a deliberate half-draw and on completion. Record the first sampled frame separately for each display."
+    },
+    "script-key-recovery-paired": {
+      "environment_profile": "paired-keyboard",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--require-native",
+        "--maxfail=1",
+        "tests/test_paired_script_key_recovery_native.py"
+      ],
+      "scope": "Interrupt a previously armed chord in a saved script. Compare the first BIOS word, explicit resolution, refusal of a subsequent make and twelve guest edges across the original and repeated letters."
     },
     "checkpoint-host": {
       "environment_profile": "host",
@@ -2836,7 +2885,7 @@
         "--require-native",
         "tests/test_qemu_screenshot_source_native.py"
       ],
-      "scope": "Compare every pixel before, during and after layer suspension in Mode 13h, planar Mode 12h and banked VBE 101h on matching authored COM programs. Check the full layout, early breakpoint and stored PNGs."
+      "scope": "Compare every pixel across layer suspension in Mode 13h, planar Mode 12h and banked VBE 101h. Verify the original stop without capture, a failed postcondition after PNG publication, exact layer restoration and retained JSON evidence after reopening."
     },
     "screenshot-game-paired": {
       "environment_profile": "paired-timing",
@@ -3549,7 +3598,8 @@
         "tests/test_qemu_dos_segment_rmw_native.py",
         "tests/test_qemu_dos_segment_ss_native.py",
         "tests/test_qemu_dos_modes_checkpoint_native.py",
-        "tests/support/qemu_dos_irq_fixture.py"
+        "tests/support/qemu_dos_irq_fixture.py",
+        "src/fdisbull/qemu_machine.py"
       ],
       "evidence": "docs/evidence/qemu-segment-ss-2026-11-25/verification.json",
       "depends_on": [
@@ -3610,7 +3660,9 @@
         "src/fdisbull/qemu_keyboard_rpc.py",
         "src/fdisbull/qemu_mouse_rpc.py",
         "src/fdisbull/qemu_dos_control_rpc.py",
-        "src/fdisbull/qemu_frame_keys.py"
+        "src/fdisbull/qemu_frame_keys.py",
+        "src/fdisbull/memory_rules.py",
+        "src/fdisbull/debug_script.py"
       ],
       "depends_on": [
         "core-control"
@@ -3628,7 +3680,11 @@
         "frame-key-client-host",
         "frame-key-client-paired",
         "snake-mouse-native",
-        "snake-mouse-paired"
+        "snake-mouse-paired",
+        "input-redraw-paired",
+        "script-key-recovery-paired",
+        "source-host",
+        "layers-native"
       ],
       "remaining_work": [
         "Compare additional timer sources, speed settings, guest duration limits, layout and input consumption. Stopped execution.timing uses the explicit virtual clock. Instruction counts and wall time cannot supply guest ticks.",
@@ -3686,7 +3742,8 @@
         "native/qemu-vga-unchained-cpu-planes/qemu-10.0.13-fdisbull-vga-unchained-cpu-planes.patch",
         "src/fdisbull/qemu_keyboard_rpc.py",
         "src/fdisbull/qemu_dos_control_rpc.py",
-        "src/fdisbull/qemu_frame_step.py"
+        "src/fdisbull/qemu_frame_step.py",
+        "src/fdisbull/cli.py"
       ],
       "depends_on": [
         "clock-and-physical-input",
@@ -3707,7 +3764,8 @@
         "screenshot-game-paired",
         "screenshot-game-native",
         "screenshot-source-cold",
-        "workspace-timeline-native"
+        "workspace-timeline-native",
+        "input-redraw-paired"
       ],
       "remaining_work": [
         "Scoped local native evidence covers direct Python and JSON frame controls, saved scripts and cold format 6 replay. It verifies latched origin, partial raster continuation, held typematic IRQs, foreign-epoch refusal and the full matched Doom timedemo raster. The retained timed 320x200 profile still needs the wider legacy consumer and mode contracts, including downstream source-depth differences.",
@@ -3817,7 +3875,8 @@
         "screenshot-source-cold",
         "checkpoint-producer-native",
         "sync-pio-native",
-        "sync-pio-checkpoint-native"
+        "sync-pio-checkpoint-native",
+        "checkpoint-alias-paired"
       ],
       "remaining_work": [
         "Complete paired acceptance/disposition for raw, source-bound COM/MZ, owned-machine and LE checkpoints; do not exchange their authority or backend state files.",
@@ -3904,7 +3963,8 @@
         "src/fdisbull/qemu_frame_step.py",
         "src/fdisbull/qemu_video_frame.py",
         "src/fdisbull/qemu_macros.py",
-        "src/fdisbull/qemu_experiments.py"
+        "src/fdisbull/qemu_experiments.py",
+        "src/fdisbull/cli.py"
       ],
       "depends_on": [
         "layers-and-controls",

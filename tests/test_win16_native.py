@@ -23,6 +23,7 @@ from PIL import Image
 import pytest
 
 from fdisbull.project import Project
+from fdisbull.scenes import SceneError
 from fdisbull.windows_ui import WindowsCaptureUnavailable
 from fdisbull.win16_debugger import __file__ as adapter_source_file
 
@@ -46,6 +47,41 @@ def _body_changes(before,after):
             a,b=before.getpixel((x,y)),after.getpixel((x,y))
             if a!=b and a in colors and b in colors:changes.append((x,y,a,b))
     return changes
+
+
+def _record_scene_failure(receipt, error):
+    """Keep the known application stop without requesting any more guest time."""
+    if not isinstance(error, SceneError) or type(error.result) is not dict:
+        return
+    result = error.result
+    if result.get('status') != 'stopped' or result.get('complete') is not False:
+        return
+    stop = result.get('stop')
+    if type(stop) is not dict or stop.get('outcome') != 'exception':
+        return
+    state = stop.get('session')
+    reason = state.get('stop_reason') if type(state) is dict else None
+    if type(reason) is not dict or reason.get('kind') != 'exception':
+        return
+
+    detail = dict(status='stopped', complete=False, outcome='exception', kind='exception')
+    code = reason.get('exception_code')
+    if type(code) is int and 0 <= code <= 0xffffffff:
+        detail['exception_code'] = code
+    first = reason.get('first_chance')
+    if type(first) in (bool, int) and first in (0, 1):
+        detail['first_chance'] = bool(first)
+    queued = result.get('input')
+    if type(queued) is dict and queued.get('dispatch_outcome') == 'queued':
+        count = queued.get('queued')
+        if type(count) is int and 0 <= count <= 65535:
+            detail['queued_edges'] = count
+    if type(result.get('polls')) is list:
+        detail['poll_count'] = len(result['polls'])
+    elapsed = result.get('host_active_elapsed_ms')
+    if type(elapsed) in (float, int) and 0 <= elapsed <= 600000:
+        detail['host_active_elapsed_ms'] = round(elapsed, 3)
+    receipt['scene_failure'] = detail
 
 
 def _fault_number(value):
@@ -396,6 +432,7 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
      receipt['status']='passed';mark('owned-native-vm-closed-original-unchanged')
     except Exception as error:
      receipt.update(status='failed',error=str(error),traceback=traceback.format_exc())
+     _record_scene_failure(receipt, error)
      if session is not None:receipt['owned_process_reaped']=session.rpc.process.poll() is not None
      mark('failure');raise
 

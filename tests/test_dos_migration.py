@@ -211,6 +211,32 @@ def test_history_and_coordinate_witnesses_require_their_actual_guests():
     assert report['default_backend'] == 'dosbox' and not report['default_switch_gate']['eligible']
 
 
+def test_checkpoint_script_key_and_frame_clients_keep_runtime_requirements():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    profiles = plan['environment_profiles']
+    groups = {item['id']: set(item['existing_test_sets']) for item in plan['work_groups']}
+    report = migration_status(details=True)
+    witnesses = {item['id']: set(item['witness_tests']) for item in report['slices']}
+    for name, profile, filename, section, owners in (
+        ('checkpoint-alias-paired', 'paired-state-clients', 'checkpoint_clients', 'checkpoints',
+         ('checkpoint-contract',)),
+        ('input-redraw-paired', 'paired-keyboard', 'frame_consumption', 'clock-media-input',
+         ('clock-and-physical-input', 'coherent-frames')),
+        ('script-key-recovery-paired', 'paired-keyboard', 'script_key_recovery', 'clock-media-input',
+         ('clock-and-physical-input',)),
+    ):
+        choice = plan['test_sets'][name]
+        path = f'tests/test_paired_{filename}_native.py'
+        assert choice['environment_profile'] == profile and path in witnesses[section]
+        assert {'--require-native', '--maxfail=1', path} <= set(choice['argv'])
+        assert all(name in groups[group] for group in owners)
+    assert set(profiles['paired-state-clients']['extends']) == {'paired-dos', 'dosbox-process-identity'}
+    assert 'FDISBULL_QEMU_IMG' in profiles['paired-state-clients']['inputs']
+    assert profiles['paired-keyboard']['require']['FDISBULL_REQUIRE_QEMU_PAIRED_KEYBOARD'] == '1'
+    assert plan['test_sets']['clock-input-legacy']['environment_profile'] == 'dosbox-paged-identity'
+    assert {'source-host', 'layers-native'} <= groups['clock-and-physical-input']
+
+
 def test_unqualified_slices_keep_default_and_fallback_policy_explicit():
     report = migration_status()
     assert report['native_backend'] == 'qemu-dos'

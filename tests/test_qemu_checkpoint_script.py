@@ -631,3 +631,93 @@ def test_json_failure_exports_primary_native_result_and_prefix_without_reexecuti
         assert o.vm.qwire.requests.count('snapshot-save')==1
     finally:
         workspace.sessions.clear();monkeypatch.setattr(o.session,'close',close)
+
+
+@pytest.mark.parametrize('method', [
+    'debug-save-state', 'debug-save-anchor-stone', 'debug-load-state', 'debug-load-anchor-stone',
+])
+@pytest.mark.parametrize('cleanup_error', [False, True])
+def test_direct_checkpoint_failure_returns_only_the_committed_effect(process_checkpoint, monkeypatch,
+                                                                     method, cleanup_error):
+    o = process_checkpoint
+    from fdisbull.output_limits import OutputPolicy, output_policy_context
+    saving = method.startswith('debug-save')
+    params = dict(project=str(o.project.path), run=o.session.run_id, context='machine')
+    stored = []
+    if saving:
+        publish = o.session._artifact
+
+        def late(name, kind, data, metadata):
+            value = publish(name, kind, data, metadata)
+            if kind == 'state':
+                stored.append(value)
+                o.clock.advance(1)
+            return value
+
+        monkeypatch.setattr(o.session, '_artifact', late)
+    else:
+        saved = o.session.save_state()
+        params['artifact'] = saved['artifact']
+        stored.append(saved)
+        event = o.session._event
+
+        def late(operation, value):
+            event(operation, value)
+            if operation == 'load-state':
+                o.clock.advance(1)
+
+        monkeypatch.setattr(o.session, '_event', late)
+    close = o.session.close
+    closes = []
+
+    def finish():
+        closes.append(o.session.vm)
+        close()
+        if cleanup_error:
+            raise OSError('secondary close error')
+
+    monkeypatch.setattr(o.session, 'close', finish)
+    workspace = DebugWorkspace()
+    workspace.sessions[o.session.run_id] = o.session
+    o.session._rpc_deadline = o.clock() + .2
+    try:
+        with output_policy_context(OutputPolicy(4096, artifact_dir=o.directory / 'outputs')):
+            reply = respond(dict(id=12, method=method, params=params), debugger=workspace)
+    finally:
+        workspace.sessions.clear()
+        o.session._rpc_deadline = None
+        monkeypatch.setattr(o.session, 'close', close)
+    assert not reply['ok'] and reply['id'] == 12 and reply['error']['type'] == 'TimeoutError'
+    saved, = stored
+    assert reply['error']['result'] == dict(
+        format='fdisbull-qemu-dos-checkpoint-failure-1',
+        effect='artifact_persisted' if saving else 'replacement_verified',
+        artifact=saved['artifact'], sha256=saved['sha256'], retry_safe=False, live_owner_confirmed=False,
+        cleanup='close_failed' if cleanup_error else 'close_returned')
+    assert 'output' not in reply and len(o.owners) == (1 if saving else 2)
+    assert all(machine.closed for machine in o.owners)
+    assert len(closes) == 1 and closes[0] is o.owners[-1]
+    assert o.vm.qwire.requests.count('snapshot-save') == 1
+    with Project(o.project.path) as reopened:
+        row, = reopened.db.execute("SELECT id,sha256 FROM debug_artifacts WHERE kind='state'").fetchall()
+        assert (row['id'], row['sha256']) == (saved['artifact'], saved['sha256'])
+
+
+def test_unrelated_save_exception_cannot_publish_arbitrary_results(process_checkpoint, monkeypatch):
+    o = process_checkpoint
+    workspace = DebugWorkspace()
+    workspace.sessions[o.session.run_id] = o.session
+
+    def fail(*args, **kwargs):
+        error = ValueError('no published checkpoint')
+        error.result = dict(artifact='1' * 32, sha256='2' * 64, kind='state', metadata={'raw': 'private'})
+        raise error
+
+    monkeypatch.setattr(o.session, 'save_state', fail)
+    try:
+        reply = respond(dict(method='debug-save-state', params=dict(
+            project=str(o.project.path), run=o.session.run_id)), debugger=workspace)
+    finally:
+        workspace.sessions.clear()
+    assert not reply['ok'] and 'result' not in reply['error']
+    assert not o.session.closed and not o.vm.qwire.requests

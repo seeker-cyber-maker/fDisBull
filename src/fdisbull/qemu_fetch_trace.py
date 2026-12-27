@@ -133,6 +133,33 @@ def _same_owner(session, capture, *, source_epoch=True):
             and process.get("capture_epoch") == capture["source_epoch"]))
 
 
+def _producer_status(raw, capture):
+    """Keep the ring's own state separate from the reason for a CPU stop.
+
+    A missing field supplies no reason. Once an inactive page has been
+    observed, neither the terminal count nor its reported cause can change.
+    """
+    active = raw["active"]
+    count = raw.get("captured-count", 0)
+    reason = raw.get("stopped-reason")
+    if active and count == capture["instruction_count"]:
+        raise DebuggerError("QEMU trace producer still active after its instruction budget")
+    if "stopped-reason" in raw:
+        if not isinstance(reason, str) or not reason:
+            raise DebuggerError("QEMU trace producer returned an invalid stop reason")
+        if (active != (reason == "recording")
+                or reason == "instruction-count" and count != capture["instruction_count"]
+                or reason == "user-stop" and count == capture["instruction_count"]):
+            raise DebuggerError("QEMU trace producer stop reason contradicts its state")
+    if "terminal_count" in capture:
+        if (active or capture["terminal_count"] != count
+                or capture["producer_stop_reason"] != reason):
+            raise DebuggerError("QEMU trace producer changed its terminal state")
+    if not active:
+        capture["terminal_count"] = count
+    capture["producer_stop_reason"] = reason
+
+
 def _native_page(session, capture, after, limit, *, stop=False, cleanup=False):
     owner = capture["owner"]
     if not _same_owner(session, owner, source_epoch=not cleanup):
@@ -213,6 +240,7 @@ def _native_page(session, capture, after, limit, *, stop=False, cleanup=False):
     overlap = min(len(normalized), len(capture["events"]) - after)
     if normalized[:overlap] != capture["events"][after:after + overlap]:
         raise DebuggerError("QEMU trace producer changed a retained event")
+    _producer_status(raw, capture)
     return raw, normalized
 
 
@@ -286,6 +314,7 @@ class QemuFetchTraceMixin:
                     or _uint(raw.get("dropped-count", 0), "dropped-count")
                     or raw.get("events", []) != []):
                 raise DebuggerError("QEMU trace producer did not start an empty capture")
+            _producer_status(raw, capture)
             capture.update(state="active", producer_epoch=epoch, capacity=capacity,
                            trace_version=trace_version)
         except BaseException as error:
@@ -298,6 +327,7 @@ class QemuFetchTraceMixin:
         return dict(active=True, detail=detail, instruction_count=instruction_count,
                     trace_id=capture["trace_id"], epoch=epoch, capacity=capacity,
                     trace_version=trace_version, next_sequence=first_sequence,
+                    producer_stop_reason=capture["producer_stop_reason"],
                     cursor=f"qtrace:{capture['trace_id']}:{epoch}:{first_sequence - 1}")
 
     @_trace_operation("QEMU before-fetch trace read")
@@ -341,6 +371,7 @@ class QemuFetchTraceMixin:
         return dict(active=active, events=deepcopy(events), next_cursor=next_cursor,
                     cursor=current_cursor, trace_id=capture["trace_id"],
                     epoch=capture["producer_epoch"], trace_version=capture["trace_version"],
+                    producer_stop_reason=capture["producer_stop_reason"],
                     requested_count=capture["instruction_count"],
                     captured_count=capture["captured_count"],
                     dropped_count=0)
@@ -380,6 +411,7 @@ class QemuFetchTraceMixin:
         return dict(active=False, event_count=final_count, events=deepcopy(cached[unread:]),
                     trace_id=capture["trace_id"], epoch=capture["producer_epoch"],
                     trace_version=capture["trace_version"],
+                    producer_stop_reason=capture["producer_stop_reason"],
                     requested_count=capture["instruction_count"], dropped_count=0)
 
     @staticmethod

@@ -109,6 +109,21 @@ The action returns `frame` and `click`; the frame records `coordinate_grid.targe
 
 Limits are 1 MiB of script JSON, eight nesting levels, 1,000 expanded steps, and a script dispatch budget of at most 600,000 host milliseconds. Bounded run/trace calls use the remaining budget. An already dispatched native serialization or RPC is governed by its own RPC deadline and is not preempted by the script dispatch budget.
 
+## QEMU timing and interrupted memory rules
+
+A saved `memory-rule-run` step must complete exactly the requested number
+of ticks. A rule exhausted on the last requested tick is complete. Early
+exhaustion, a changed context or a competing stop keeps the tick journal
+and ends the script before a later rule can modify the guest.
+
+For `clock-advance`, `clock-sync-step` and `retrace-wait`, check the
+actual execution receipt. A breakpoint, competing event or unresolved
+input can coincide with the timer. A plain timing script may still
+inspect registers, memory, status and input and make assertions. Resume
+or change the guest only with a new request. In composed scene and
+history workflows a competing stop fails the timing step itself.
+Host-only synchronization with no guest execution creates no such stop.
+
 ## Edit a saved machine state and reinject it
 
 `debug-fork-state` is available through JSON, the one-shot CLI, and `project.debug_fork_state`. It launches a separate emulator, restores the source checkpoint, checks **every** expected memory/register value, applies the edits without executing guest instructions, verifies readback, and captures a new native checkpoint. That temporary emulator is closed afterward. A live run in another server is not changed by forking. The original checkpoint remains immutable; the derivative records its parent artifact/hash and before/after edits.

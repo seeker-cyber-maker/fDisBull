@@ -472,10 +472,10 @@ class MemoryRuleSessionMixin:
             progress_id, waiting = _save(self.project, rule, self.run_id, progress_id, waiting, session=self)
             try:
                 if qemu:
-                    from .qemu_clock import clock_timer_stop_is_ordinary
+                    from .qemu_clock import clock_timer_allows_continuation
                     advance = getattr(self, '_clock_advance_with_hooks', self.clock_advance)
                     elapsed = advance(interval_ms * 1_000_000, timeout_ms=max(1, remaining))
-                    ordinary = clock_timer_stop_is_ordinary(elapsed)
+                    ordinary = clock_timer_allows_continuation(elapsed)
                     native_outcome = elapsed.get('outcome') if isinstance(elapsed, dict) else None
                     if not isinstance(native_outcome, str):
                         raise ValueError('Virtual clock slice returned no qualified outcome')

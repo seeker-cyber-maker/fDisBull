@@ -2,6 +2,7 @@
 from base64 import b64encode
 from hashlib import sha256
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import struct
@@ -9,6 +10,9 @@ import struct
 from PIL import Image
 import pytest
 
+from fdisbull.cli import respond
+from fdisbull.debugger import DebugWorkspace
+from fdisbull.output_limits import OutputPolicy, output_policy_context
 from fdisbull.project import Project
 from fdisbull.screenshot_hooks import ScreenshotHookError
 from support.dos_process_fixture import assemble, digest
@@ -16,7 +20,7 @@ from test_qemu_clock_budget_native import clock_disk, clock_runtime
 from test_qemu_dos_mouse_coordinate_native import _settle_boot_events
 from test_qemu_dos_process_native import com_address, launch_options
 from test_qemu_dosbox_keyboard_parity_native import _park
-from test_qemu_dosbox_parity_native import _exit_code, _owned_process
+from test_qemu_dosbox_parity_native import _exit_code, _ip, _owned_process
 
 
 _PROGRAM = r'''
@@ -132,6 +136,97 @@ def _pixels(project, artifact, rgb, page='mode13'):
     return sha256(data).hexdigest()
 
 
+def _public_failures(project, debug, layer, qemu, options, paint, address, red, record_property):
+    """A stopped preparation has no PNG. A failed postcondition retains the new PNG."""
+    workspace = DebugWorkspace()
+    policy = OutputPolicy(1024 * 1024, artifact_dir=Path(project.path).parent / 'outputs')
+    backend = 'qemu' if qemu else 'dosbox'
+
+    def request(method, **params):
+        workspace.sessions[debug.run_id] = debug
+        try:
+            with output_policy_context(policy):
+                reply = respond(dict(id=1, method=method, params=dict(
+                    project=str(project.path), run=debug.run_id, **params)), debugger=workspace)
+                return json.loads(json.dumps(reply, allow_nan=False))
+        finally:
+            workspace.sessions.clear()
+
+    def failed(name, configuration):
+        configured = request('debug-screenshot-hooks', configuration=configuration)
+        assert configured['ok']
+        advance = dict(advance_source_frames=3) if qemu else {}
+        reply = request('debug-screenshot', name=name, **advance)
+        assert not reply['ok'] and reply['error']['type'] == 'ScreenshotHookError'
+        report = reply['error']['result']
+        assert not report['ok'] and report['policy'] == configured['result']['id']
+        assert report['restore'] == dict(ok=True, active=[layer])
+        assert debug.layers()['active'] == [layer]
+        return report
+
+    def screenshots():
+        return [a['id'] for a in project.debug_artifacts(run=debug.run_id)['artifacts']
+                if a['kind'] == 'screenshot']
+
+    before = screenshots()
+    point = debug.breakpoint(address(paint))['breakpoint_id']
+    try:
+        interrupted = failed('public-interrupted.png', options)
+        assert interrupted['capture'] is None and interrupted['post']['ok']
+        assert screenshots() == before and _ip(debug.registers()) == paint
+        if qemu:
+            trace = interrupted['source_preparation']
+            assert not trace['completed'] and point in trace['last_stop']['breakpoint_ids']
+        else:
+            run = interrupted['pre']['steps'][0]['result']
+            assert run['outcome'] == 'breakpoint' and run['session']['stop_reason']['breakpoint_id'] == point
+    finally:
+        debug.delete_breakpoint(point)
+
+    post = failed('public-post-failed.png', dict(options, post=[dict(op='assert', value=0, equals=1)]))
+    assert [e['phase'] for e in post['errors']] == ['post']
+    assert not post['post']['ok'] and post['capture_layers'] == []
+    capture = post['capture']
+    assert screenshots() == before + [capture['artifact']]
+    assert _pixels(project, capture['artifact'], (255, 0, 0)) == red
+    meta = capture['metadata']
+    assert meta['screenshot_hooks']['attempt'] == post['attempt']
+    if qemu:
+        progress = post['source_preparation']
+        assert len(progress['completed']) == 3
+        assert meta['frame_identity'] == progress['completed'][-1]['frame_identity']
+        assert meta['frame_id'] == progress['before']['frame_sequence'] + 3
+        assert meta['completed_source_raster'] and meta['pixel_sha256'] == red
+        assert meta['application_frame_complete'] is None
+    else:
+        assert post['pre']['ok'] and meta['frame_id'] > post['before_frame_id']
+    record_property(backend + '_interrupted_ip', paint)
+    record_property(backend + '_post_failure_frame', meta['frame_id'])
+    record_property(backend + '_post_failure_png_sha256', capture['sha256'])
+    return debug.run_id, interrupted, post
+
+
+def _reopened_failures(project, receipts, red):
+    run, interrupted, post = receipts
+    events = project.debug_events(run, limit=10000)['events']
+    assert len(events) < 10000
+    failures = [event['evidence'] for event in events
+                if event['operation'] == 'screenshot-hooks' and not event['evidence']['ok']
+                and event['evidence']['attempt'] in (interrupted['attempt'], post['attempt'])]
+    assert [event['attempt'] for event in failures] == [interrupted['attempt'], post['attempt']]
+    for saved, public in zip(failures, (interrupted, post), strict=True):
+        assert saved['restore'] == public['restore'] and saved['policy'] == public['policy']
+    assert failures[0]['capture'] is None
+    capture = post['capture']
+    assert failures[1]['capture']['artifact'] == capture['artifact']
+    images = project.debug_artifacts(run=run)['artifacts']
+    assert not any(a['name'] == 'public-interrupted.png' for a in images)
+    stored, = [a for a in images if a['name'] == 'public-post-failed.png']
+    assert stored['id'] == capture['artifact'] and stored['sha256'] == capture['sha256']
+    assert stored['metadata']['frame_id'] == capture['metadata']['frame_id']
+    assert _pixels(project, stored['id'], (255, 0, 0)) == red
+
+
 def _exercise(project, debug, layer, labels, qemu, record_property, page):
     paint, ready, _, done = labels
 
@@ -213,6 +308,12 @@ def _exercise(project, debug, layer, labels, qemu, record_property, page):
     debug.screenshot_hooks(dict(require_fresh_frame=False))
     assert hidden('after.png') == black
     assert debug.layers()['active'] == [layer]
+    receipts = None
+    if page == 'mode13':
+        receipts = _public_failures(project, debug, layer, qemu, options, paint, address, red, record_property)
+        debug.screenshot_hooks(dict(require_fresh_frame=False))
+        assert hidden('after-public-failures.png') == black
+        assert debug.layers()['active'] == [layer]
     # End the layer comparison before sending the ordinary-RAM exit signal.
     assert debug.layers([])['active'] == []
     regs = debug.call('state.get_registers')
@@ -221,7 +322,7 @@ def _exercise(project, debug, layer, labels, qemu, record_property, page):
                                    data_base64=b64encode(b'\x01').decode('ascii')))
     stop = debug.run(timeout_ms=5000, **({} if qemu else {'fast_forward': True}))
     assert _exit_code(stop, qemu=qemu) == 42
-    return image['artifact'], black, red
+    return image['artifact'], black, red, receipts
 
 
 def test_fresh_hook_raster_matches_redraw_and_cleanup_on_both_backends(
@@ -267,9 +368,11 @@ def _compare(tmp_path, clock_runtime, clock_disk, record_property, page):
                 owner = _owned_process(debug, qemu=qemu)
                 samples.append(_exercise(project, debug, layer, labels, qemu, record_property, page))
             assert owner.poll() == 0
-    assert samples[0][1:] == samples[1][1:]
+    assert samples[0][1:3] == samples[1][1:3]
     with Project(db) as project:
-        for artifact, black, red in samples:
+        for artifact, black, red, receipts in samples:
+            if page == 'mode13':
+                _reopened_failures(project, receipts, red)
             assert _pixels(project, artifact, (255, 0, 0), page) == red
         assert project.regions(1)[0].data[:len(code)] == code
     assert binary.read_bytes() == code and digest(clock_disk['image']) == clock_disk['prepared_sha256']

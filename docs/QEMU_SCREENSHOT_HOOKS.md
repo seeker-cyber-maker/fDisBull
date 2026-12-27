@@ -53,6 +53,22 @@ deadline or stale raster prevents a successful capture. Inspect the
 interrupted stop, published image and cleanup outcome. Read a retained
 oversize JSON reply by artifact ID without replaying the command.
 
+### Recover a failed JSON capture
+
+Inspect `error.result` on a failed `debug-screenshot` reply. A stop
+during preparation leaves `capture` null. If the postcondition fails
+after a successful PNG write, `capture.artifact` identifies the image
+already in the project. Check `restore` before using the original layer
+stack. An oversized reply can be exported through its output artifact.
+Requesting another screenshot would start another attempt.
+
+If the native journal write is late or unconfirmed, a
+`screenshot-hooks-terminal` event for the same run and attempt supersedes
+the original `screenshot-hooks` outcome. It records the failure without
+running any phase again. If that event also fails, the caller receives
+`terminal.publication_error`. The saved journal alone may then be
+incomplete.
+
 ## Passive configuration
 
 Native `qemu-dos` sessions can prepare a **stopped QEMU display surface** using

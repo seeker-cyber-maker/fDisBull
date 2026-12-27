@@ -364,3 +364,168 @@ def test_stale_unconfigured_stack_cannot_publish_or_run_cleanup(raster):
     assert report['source_preparation']['unverified_step']['frame_id'] == 1
     assert o.session.vm._fdisbull_control_quarantine and len(o.peer.executions) == 1
     assert o.session.closed or o.peer.vm.closed
+
+
+@pytest.mark.parametrize('failure', ['pre', 'post', 'breakpoint'])
+def test_json_capture_failure_distinguishes_no_frame_from_stored_image(raster, tmp_path, failure):
+    import json
+    from fdisbull.cli import respond
+    from fdisbull.debugger import DebugWorkspace
+    from fdisbull.output_limits import OutputPolicy, output_policy_context
+
+    o = raster
+    o.session.video_frame_start()
+    fail = [dict(op='assert', value='first', equals='second')]
+    configured(o, **({failure: fail} if failure != 'breakpoint' else {}))
+    if failure == 'breakpoint':
+        def interrupt():
+            o.peer.actual = stopped('breakpoint', reply='T05')
+            o.peer.wire.accept(consumed=False)
+        o.peer.dispatch = interrupt
+
+    workspace = DebugWorkspace()
+    workspace.sessions[o.session.run_id] = o.session
+    params = dict(project=str(o.project.path), run=o.session.run_id, advance_source_frames=2)
+    try:
+        with output_policy_context(OutputPolicy(1024 * 1024, artifact_dir=tmp_path / 'outputs')):
+            reply = respond(dict(id=7, method='debug-screenshot', params=params), debugger=workspace)
+    finally:
+        workspace.sessions.clear()
+    assert not reply['ok'] and reply['id'] == 7 and reply['error']['type'] == 'ScreenshotHookError'
+    report = json.loads(json.dumps(reply, allow_nan=False))['error']['result']
+    assert not report['ok'] and report['restore'] == dict(ok=True, active=o.active)
+    assert len(o.peer.executions) == {'pre': 0, 'post': 2, 'breakpoint': 1}[failure]
+    images = [row for row in o.project.debug_artifacts(run=o.session.run_id)['artifacts']
+              if row['kind'] == 'screenshot']
+    if failure == 'post':
+        image, = images
+        assert image['id'] == report['capture']['artifact']
+        assert image['sha256'] == report['capture']['sha256']
+        assert image['metadata']['frame_id'] == 2
+    else:
+        assert report['capture'] is None and not images
+    if failure == 'breakpoint':
+        assert report['source_preparation']['last_stop']['breakpoint_ids'] == [17]
+    else:
+        assert report['errors'][0]['phase'] == ('pre-or-capture' if failure == 'pre' else 'post')
+        assert report[failure]['ok'] is False
+
+
+@pytest.mark.parametrize('fault', ['late', 'before-commit', 'lost-ack', 'terminal-failure', 'changed-run'])
+def test_screenshot_terminal_event_preserves_one_capture_after_publication_failure(
+        raster, monkeypatch, fault):
+    import json
+    import time
+    from fdisbull.project import Project
+
+    o = raster
+    configured(o)
+    o.session.video_frame_start()
+    run = o.session.run_id
+    deadline = time.monotonic() + 5
+    monkeypatch.setattr(o.session, '_rpc_deadline', deadline, raising=False)
+    event = o.session._event
+    attempts = []
+
+    def interrupted(operation, evidence):
+        if operation == 'screenshot-hooks':
+            attempts.append(evidence)
+            if fault == 'before-commit':
+                raise OSError('initial event unavailable')
+            event(operation, evidence)
+            if fault == 'late':
+                # Only the final deadline check sees a late clock.
+                monkeypatch.setattr('fdisbull.qemu_screenshot_hooks.time',
+                                    SimpleNamespace(monotonic=lambda: deadline + 1))
+                return
+            if fault == 'changed-run':
+                monkeypatch.setattr(o.session, 'run_id', 'foreign')
+            raise OSError('initial acknowledgement lost')
+        if operation == 'screenshot-hooks-terminal':
+            assert o.session.run_id == run
+            attempts.append(evidence)
+            if fault == 'terminal-failure':
+                raise OSError('terminal event unavailable')
+        event(operation, evidence)
+
+    monkeypatch.setattr(o.session, '_event', interrupted)
+    with pytest.raises(ScreenshotHookError) as raised:
+        o.session.screenshot('single.png', advance_source_frames=2)
+    report = raised.value.result
+    assert not report['ok'] and report['restore'] == dict(ok=True, active=o.active)
+    assert [e['phase'] for e in report['errors']] == ['completion' if fault == 'late' else 'evidence']
+    assert report['errors'][0]['type'] == ('TimeoutError' if fault == 'late' else 'OSError')
+    assert attempts[0]['ok'] and not attempts[0]['errors'] and 'terminal' not in attempts[0]
+    assert len(attempts) == (1 if fault == 'changed-run' else 2)
+    terminal = report['terminal']
+    assert terminal['supersedes'] == 'screenshot-hooks' and terminal['retry_safe'] is False
+    assert terminal['original_event'] == ('acknowledged' if fault == 'late' else 'unconfirmed')
+    assert len(o.peer.executions) == 2 and o.effects == [o.active[:1], o.active]
+    assert not o.session.closed and o.session._qemu_surface_hook_evidence is None
+    with Project(o.project.path) as reopened:
+        rows = [e for e in reopened.debug_events(run)['events'] if e['operation'].startswith('screenshot-hooks')]
+        if fault != 'before-commit':
+            original = rows.pop(0)
+            assert original['operation'] == 'screenshot-hooks'
+            assert original['evidence'] == json.loads(json.dumps(attempts[0]))
+            assert original['evidence']['attempt'] == report['attempt']
+        if fault in ('terminal-failure', 'changed-run'):
+            assert not rows
+            assert terminal['publication_error'] == ('OSError' if fault == 'terminal-failure' else 'ValueError')
+        else:
+            final, = rows
+            assert final['operation'] == 'screenshot-hooks-terminal'
+            assert final['evidence'] == json.loads(json.dumps(report))
+            assert 'publication_error' not in terminal
+        image, = [a for a in reopened.debug_artifacts(run=run)['artifacts'] if a['kind'] == 'screenshot']
+        assert image['id'] == report['capture']['artifact']
+        assert image['metadata']['screenshot_hooks']['attempt'] == report['attempt']
+        assert image['metadata']['frame_id'] == 2
+
+
+def test_screenshot_error_4096_byte_reply_exports_original_failure_without_replay(raster, tmp_path):
+    import json
+    from fdisbull.cli import respond
+    from fdisbull.debugger import DebugWorkspace
+    from fdisbull.output_limits import OutputPolicy, output_policy_context
+
+    o = raster
+    o.session.video_frame_start()
+    configured(o, post=[dict(op='assert', value='x' * 5000, equals='absent')])
+    workspace = DebugWorkspace()
+    run = o.session.run_id
+    workspace.sessions[run] = o.session
+    request = dict(id=42, method='debug-screenshot', params=dict(
+        project=str(o.project.path), run=run, name='committed.png', advance_source_frames=2))
+    policy = OutputPolicy(4096, artifact_dir=tmp_path / 'outputs')
+    try:
+        with output_policy_context(policy):
+            reply = respond(request, debugger=workspace)
+            assert not reply['ok'] and reply['id'] == 42 and reply['error']['type'] == 'ScreenshotHookError'
+            assert len(policy.render(reply).encode('ascii')) + 1 <= 4096
+            marker = reply['output']
+            assert marker['status'] == 'artifact_required' and marker['complete'] is False
+            assert marker['retry_safe'] is False and marker['execution']['ok'] is False
+            stored = marker['artifact']
+            assert stored['bytes'] > 4096
+            before = o.project.debug_events(run)['events']
+            path = tmp_path / 'failure.json'
+            exported = respond(dict(method='output-export', params=dict(
+                artifact=stored['id'], output=str(path))))
+            assert exported['ok'] and not policy.delivery_failed
+    finally:
+        workspace.sessions.clear()
+    data = path.read_bytes()
+    assert len(data) == stored['bytes'] and sha256(data).hexdigest() == stored['sha256']
+    recovered = json.loads(data)
+    assert not recovered['ok'] and recovered['id'] == 42
+    assert recovered['error']['type'] == 'ScreenshotHookError'
+    report = recovered['error']['result']
+    assert not report['ok'] and report['errors'][0]['phase'] == 'post'
+    assert report['restore'] == dict(ok=True, active=o.active)
+    assert o.project.debug_events(run)['events'] == before and len(o.peer.executions) == 2
+    attempt, = [e['evidence'] for e in before if e['operation'] == 'screenshot-hooks']
+    assert attempt['attempt'] == report['attempt'] and not attempt['ok']
+    image, = [a for a in o.project.debug_artifacts(run=run)['artifacts'] if a['kind'] == 'screenshot']
+    assert image['id'] == report['capture']['artifact'] == attempt['capture']['artifact']
+    assert image['sha256'] == report['capture']['sha256']

@@ -156,6 +156,90 @@ def test_native_periodic_rule_stops_before_next_tick_on_guest_event(tmp_path, st
         assert _history(project, result)[0]['last']['observed_value'] == 7
 
 
+@pytest.mark.parametrize('route', ['rule-again', 'clock-key', 'clock-inspect'])
+def test_saved_rule_or_clock_preserves_first_breakpoint(tmp_path, route, record_property):
+    """The COM increments two independent counters once per loop."""
+    with _case(tmp_path, early=True) as (project, debug, marker, base, rule, path):
+        owner, run = debug.vm.process, debug.run_id
+        initial = project.memory_rule_info(rule)
+        operator = debug.breakpoint(base + marker['early'])['breakpoint_id']
+        if route == 'rule-again':
+            # A second invocation would immediately zero the first counter.
+            steps = [dict(op='memory-rule-run', rule=rule, ticks=ticks, interval_ms=100)
+                     for ticks in (3, 1)]
+        else:
+            steps = [dict(op='clock-advance', delta_ns=100_000_000, **{'as': 'clock'})]
+            if route == 'clock-key':
+                steps.append(dict(op='keyboard.key-down', key='a'))
+            else:
+                steps.extend([dict(op='registers'),
+                              dict(op='assert', value='$clock.outcome', equals='breakpoint')])
+        saved = project.debug_save_script('first-stop.json', dict(
+            format='fdisbull-script-1', backend='qemu-dos', steps=steps))
+        before = debug.clock_observe()
+        report = debug.script(script_id=saved['script_id'], timeout_ms=15000)
+        assert report['script_sha256'] == saved['sha256'] and report['requested_steps'] == len(steps)
+        assert report['ok'] is (route == 'clock-inspect') and report['input_cleanup'] is None
+        first = report['steps'][0]
+        assert first['op'] == steps[0]['op']
+        current = project.memory_rule_info(rule)
+        if route == 'rule-again':
+            assert report['completed_steps'] == 0 and len(report['steps']) == 1
+            assert report['error']['index'] == 0 and not first['ok']
+            result = first['result']
+            assert result['outcome'] == 'clock_interrupted' and result['complete'] is False
+            assert result['requested_ticks'] == 3 and result['completed_ticks'] == 1
+            assert result['progress_artifact'] == current['progress_artifact']
+            progress = current['progress']
+            assert (progress['ticks'], progress['attempts'], progress['applications']) == (1, 1, 1)
+            assert progress['phase'] == 'interrupted' and progress['reason'] == 'clock_interrupted'
+            prior, = _history(project, result)
+            assert prior['last']['observed_value'] == 7 and prior['last']['write_receipt']['verified']
+            stopped = result['clock_stop']
+            assert progress['last']['guest_slice']['clock_stop'] == json.loads(json.dumps(stopped))
+        else:
+            assert current == initial
+            stopped = first['result']
+            if route == 'clock-inspect':
+                assert report['completed_steps'] == 3 and report['steps'][2]['result']['matched']
+                assert report['steps'][1]['result']['linear_pc'] == debug.registers()['linear_pc']
+            else:
+                # The refusal may be attributed to the timer or to the
+                # forbidden operation. Neither path can actually queue a key.
+                assert all('result' not in s for s in report['steps'][1:])
+        assert stopped['outcome'] == 'breakpoint'
+        assert stopped['session']['stop_reason']['breakpoint_ids'] == [operator]
+        clock = budget_receipt(stopped, 100_000_000, before=before, reached=False)
+        assert owner.poll() is None and debug.vm.process is owner and not debug.closed
+        assert debug.clock_observe()['virtual_ns'] == clock['stopped_ns']
+        assert int(debug.registers()['linear_pc'], 0) == base + marker['early']
+        # Exactly 100 guest increments. The rule initializes only counter to
+        # zero on its first tick. A bare clock leaves its initial seven intact.
+        assert _dword(debug, base + marker['iterations']) == 100
+        assert _dword(debug, base + marker['counter']) == (100 if route == 'rule-again' else 107)
+        state = debug.input_state()
+        assert state['valid'] and not state['pending_edges'] and not state['leases']
+        assert debug.delete_breakpoint(operator)['deleted']
+    assert owner.poll() == 0
+    with Project(path) as reopened:
+        assert reopened.memory_rule_info(rule) == current
+        data, pin = reopened.db.execute(
+            "SELECT data,sha256 FROM debug_artifacts WHERE run=? AND id=? AND kind='script-result'",
+            (run, report['artifact'])).fetchone()
+        assert hashlib.sha256(data).hexdigest() == pin
+        assert json.loads(data) == json.loads(json.dumps({k: v for k, v in report.items() if k != 'artifact'}))
+        events = reopened.db.execute(
+            "SELECT operation,evidence FROM debug_events WHERE run=? "
+            "AND operation IN ('machine-clock-advance','keyboard.key_down','input.dispatch')",
+            (run,)).fetchall()
+        assert [row[0] for row in events] == ['machine-clock-advance']
+        assert json.loads(events[0][1])['clock_budget'] == clock
+    record_property('clock_outcome', stopped['outcome'])
+    record_property('clock_deadline_reached', clock['deadline_reached'])
+    record_property('rule_applications', current['progress']['applications'])
+    record_property('completed_steps', report['completed_steps'])
+
+
 @pytest.mark.parametrize('guard', ['nonvirtual', 'active layers'])
 def test_native_rule_preflight_refuses_without_effects(tmp_path, guard):
     with _case(tmp_path, profile=None if guard == 'nonvirtual' else 'virtual') as (project, debug, marker, base, rule, _):

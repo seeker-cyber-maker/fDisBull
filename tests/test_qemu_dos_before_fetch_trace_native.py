@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from contextlib import closing
 import hashlib
+import json
 import os
 from pathlib import Path
 import time
@@ -166,6 +167,54 @@ def _assert_qemu_fetch_context(result, expected_bytes):
                                       source="translated-tb", unavailable_reason=None), event
 
 
+def _dispatch_digest(events, runtime_base):
+    # Hash ordered, guest-relative observations only. Null means no translation.
+    rows = [(event["sequence"], _event_offset(event, runtime_base=runtime_base),
+             event["native"]["origin"], event["fetch_context"]["translated_bytes"]["hex"],
+             event["native"]["code-bytes"]) for event in events]
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
+
+
+def _reason(receipt):
+    reason = receipt.get("producer_stop_reason")
+    if reason in ("recording", "instruction-count", "user-stop"):
+        return reason
+    return "absent" if reason is None else "other"
+
+
+def _record_trace(record_property, backend, result):
+    def emit(name, value):
+        record_property(backend + "_" + name, value)
+
+    events, pages, stopped = result["events"], result["pages"], result["stopped"]
+    base = result["runtime_base"] if backend == "qemu" else None
+    emit("executable_sha256", result["producer_sha256"])
+    emit("source_sha256", result["source_sha256"])
+    emit("guest_code_sha256", hashlib.sha256(result["code"]).hexdigest())
+    emit("offsets_hex", ",".join(f"{_event_offset(e, runtime_base=base):x}" for e in events))
+    emit("sequences", ",".join(str(e["sequence"]) if type(e.get("sequence")) is int
+                               else "absent" for e in events))
+    emit("page_sizes", ",".join(str(len(page["events"])) for page in pages))
+    emit("pagination_complete", pages[-1].get("next_cursor") is None)
+    emit("budget", result["budget"])
+    emit("stop_ip_hex", f"{result['stop_ip']:x}")
+    emit("breakpoint_matched", result["breakpoint_matched"])
+    emit("event_count", stopped["event_count"])
+    emit("inactive", stopped.get("active") is False)
+    emit("dropped_count", stopped.get("dropped_count", "absent"))
+    if backend == "qemu":
+        emit("cpu_breakpoint", result["cpu_breakpoint"])
+        emit("trace_version", result["trace_version"])
+        emit("page_reasons", ",".join(_reason(page) for page in pages))
+        emit("producer_stop_reason", _reason(stopped))
+        if result["trace_version"] == 2:
+            emit("dispatch_sha256", _dispatch_digest(events, base))
+            emit("translated_count", sum(e["fetch_context"]["translated_bytes"]["valid"] for e in events))
+        if result["original_sha256"] is not None:
+            emit("before_mutation_sha256", result["original_sha256"])
+            emit("replay_matches_original", result["original_sha256"] == _dispatch_digest(events, base))
+
+
 def _qemu_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
                 program=PROGRAM, breakpoint_ip=0x106, expected_guest_code=None,
                 stop_early=False):
@@ -185,6 +234,7 @@ def _qemu_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
             started = debug.call("trace.start", {"detail": "normal",
                                                   "instruction_count": budget})
             assert started.get("active") is True, started
+            assert started["producer_stop_reason"] == "recording"
             run = debug.run(timeout_ms=5000)
             assert run["outcome"] != "timeout", run
             registers = debug.registers()
@@ -193,11 +243,15 @@ def _qemu_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
                 assert run["outcome"] == "breakpoint", run
                 assert breakpoint["breakpoint_id"] in run["session"]["stop_reason"]["breakpoint_ids"]
 
+            original_sha256 = None
             if stop_early:
                 first = debug.call("trace.read", {"cursor": started["cursor"], "limit": PAGE_SIZE})
+                assert first["producer_stop_reason"] == "recording"
                 assert [e["sequence"] for e in first["events"]] == [1, 2]
                 stopped = debug.call("trace.stop")
                 assert [e["sequence"] for e in stopped["events"]] == list(range(3, 9))
+                original_sha256 = _dispatch_digest(first["events"] + stopped["events"],
+                                                    com_address(info, 0x100))
                 # Caller modifications must stay private to the returned pages.
                 first["events"][1]["fetch_context"]["translated_bytes"]["hex"] = "ff"
                 stopped["events"][2]["native"]["code-bytes"] = "00"
@@ -212,6 +266,10 @@ def _qemu_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
             return dict(events=events, pages=pages, stopped=stopped,
                         producer_sha256=hashlib.sha256(runtime["qemu"].read_bytes()).hexdigest(),
                         runtime_base=com_address(info, 0x100), code=code,
+                        cpu_breakpoint=run["outcome"] == "breakpoint",
+                        breakpoint_matched=breakpoint["breakpoint_id"] in (
+                            (run.get("session", {}).get("stop_reason") or {}).get("breakpoint_ids") or []),
+                        original_sha256=original_sha256,
                         trace_version=started.get("trace_version"),
                         stop_ip=_num(registers["instruction_pointer"]), budget=budget,
                         source_sha256=hashlib.sha256(binary.read_bytes()).hexdigest())
@@ -276,6 +334,9 @@ def _dosbox_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
         expected_code = program if expected_guest_code is None else expected_guest_code
         assert code == expected_code
         return dict(events=events, pages=pages, stopped=stopped,
+                    breakpoint_matched=(isinstance(stop.get("stop_reason"), dict)
+                                        and stop["stop_reason"].get("breakpoint_id")
+                                        == breakpoint["breakpoint_id"]),
                     capabilities=rpc.capabilities,
                     producer_sha256=hashlib.sha256(runtime["dosbox"].read_bytes()).hexdigest(),
                     runtime_base=cs * 16 + 0x100, code=code,
@@ -283,11 +344,11 @@ def _dosbox_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
                     source_sha256=hashlib.sha256(binary.read_bytes()).hexdigest())
 
 
-def test_native_dosbox_qemu_breakpoint_trace_pagination_parity(paired_runtime, tmp_path):
+def test_native_dosbox_qemu_breakpoint_trace_pagination_parity(paired_runtime, tmp_path, record_property):
     qemu = _qemu_trace(paired_runtime, tmp_path)
     dosbox = _dosbox_trace(paired_runtime, tmp_path)
 
-    _assert_paired_instructions(qemu, dosbox, EXPECTED_OFFSETS,
+    _record_pair(record_property, qemu, dosbox, EXPECTED_OFFSETS,
                                 ["b90300", "40", "e2fd", "40", "e2fd", "40", "e2fd", None])
     qemu_offsets = [_event_offset(event, runtime_base=qemu["runtime_base"])
                     for event in qemu["events"]]
@@ -318,11 +379,14 @@ def test_native_dosbox_qemu_breakpoint_trace_pagination_parity(paired_runtime, t
         assert len(result["events"]) == TRACE_COUNT
         assert len(result["events"]) <= result["budget"]
         assert result["budget"] == TRACE_BUDGET and result["stop_ip"] == 0x106
+    # The CPU reached its operator breakpoint while the ring was recording.
+    assert all(page["producer_stop_reason"] == "recording" for page in qemu["pages"])
+    assert qemu["stopped"]["producer_stop_reason"] == "user-stop"
     assert qemu["pages"][-1].get("captured_count", TRACE_COUNT) == TRACE_COUNT
     assert qemu["pages"][-1].get("requested_count", TRACE_BUDGET) == TRACE_BUDGET
 
 
-def test_native_dosbox_qemu_exact_count_stops_before_third_instruction(paired_runtime, tmp_path):
+def test_native_dosbox_qemu_exact_count_stops_before_third_instruction(paired_runtime, tmp_path, record_property):
     # Isolated from the breakpoint case so a before-fetch ordering difference
     # at a software breakpoint cannot mask exact-count behavior.
     qemu = _qemu_trace(paired_runtime, tmp_path, budget=3, stop_ip=0x104)
@@ -331,7 +395,9 @@ def test_native_dosbox_qemu_exact_count_stops_before_third_instruction(paired_ru
                     for event in qemu["events"]]
     dosbox_offsets = [_event_offset(event) for event in dosbox["events"]]
     assert qemu_offsets == dosbox_offsets == [0x100, 0x103, 0x104]
-    _assert_paired_instructions(qemu, dosbox, qemu_offsets, ["b90300", "40", "e2fd"])
+    assert all(page["producer_stop_reason"] == "instruction-count" for page in qemu["pages"])
+    assert qemu["stopped"]["producer_stop_reason"] == "instruction-count"
+    _record_pair(record_property, qemu, dosbox, qemu_offsets, ["b90300", "40", "e2fd"])
     assert [event.get("native", {}).get("origin") for event in qemu["events"]] == [
         "tcg-dispatch",
     ] * 3
@@ -360,12 +426,27 @@ def _assert_smc_dispatches(qemu):
     assert all(event["observation"]["instruction_completed"] is None for event in qemu["events"])
 
 
-def test_native_qemu_smc_replay_keeps_both_encodings(qemu_trace_runtime, tmp_path):
+def test_native_qemu_smc_replay_keeps_both_encodings(qemu_trace_runtime, tmp_path, record_property):
     qemu = _qemu_trace(qemu_trace_runtime, tmp_path, program=SMC_PROGRAM,
                        breakpoint_ip=0x10b, stop_ip=0x10b,
                        expected_guest_code=SMC_PATCHED_PROGRAM, stop_early=True)
     _assert_smc_dispatches(qemu)
     assert [len(page["events"]) for page in qemu["pages"]] == [2, 2, 2, 2]
+    assert qemu["stopped"]["producer_stop_reason"] == "user-stop"
+    assert all(page["producer_stop_reason"] == "user-stop" for page in qemu["pages"])
+    _record_trace(record_property, "qemu", qemu)
+
+
+def _record_pair(record_property, qemu, dosbox, offsets, expected):
+    matched = _assert_paired_instructions(qemu, dosbox, offsets, expected)
+    _record_trace(record_property, "qemu", qemu)
+    _record_trace(record_property, "dosbox", dosbox)
+    record_property("matched_instruction_count", len(matched) if matched else 0)
+    if matched:
+        # Only the compared instruction prefixes, never adjacent DOSBox window bytes.
+        record_property("matched_offsets_hex", ",".join(f"{offset:x}" for offset, _ in matched))
+        record_property("matched_lengths", ",".join(str(len(data)) for _, data in matched))
+        record_property("matched_bytes_sha256", hashlib.sha256(b"".join(data for _, data in matched)).hexdigest())
 
 
 def _assert_paired_instructions(qemu, dosbox, offsets, expected):
@@ -384,6 +465,7 @@ def _assert_paired_instructions(qemu, dosbox, offsets, expected):
         return
     assert qemu["trace_version"] == 2
     _assert_qemu_fetch_context(qemu, expected)
+    matched = []
     for offset, left, right in zip(offsets, qemu["events"], dosbox["events"], strict=True):
         assert _event_offset(left, runtime_base=qemu["runtime_base"]) == _event_offset(right) == offset
         translated = left["fetch_context"]["translated_bytes"]
@@ -397,9 +479,11 @@ def _assert_paired_instructions(qemu, dosbox, offsets, expected):
         instruction = Decoder(16, window, ip=offset).decode()
         assert not instruction.is_invalid and instruction.len == translated["count"]
         assert window[:instruction.len].hex() == translated["hex"], (offset, left, right)
+        matched.append((offset, window[:instruction.len]))
+    return matched
 
 
-def test_native_dosbox_qemu_smc_translation_bound_bytes_and_context(paired_runtime, tmp_path):
+def test_native_dosbox_qemu_smc_translation_bound_bytes_and_context(paired_runtime, tmp_path, record_property):
     qemu = _qemu_trace(paired_runtime, tmp_path, program=SMC_PROGRAM,
                        breakpoint_ip=0x10b, stop_ip=0x10b,
                        expected_guest_code=SMC_PATCHED_PROGRAM)
@@ -411,4 +495,4 @@ def test_native_dosbox_qemu_smc_translation_bound_bytes_and_context(paired_runti
     assert qemu["code"] == dosbox["code"]
     assert qemu["source_sha256"] == dosbox["source_sha256"]
     assert dosbox["stopped"].get("event_count") == len(SMC_EXPECTED_OFFSETS)
-    _assert_paired_instructions(qemu, dosbox, SMC_EXPECTED_OFFSETS, SMC_TRANSLATED_BYTES)
+    _record_pair(record_property, qemu, dosbox, SMC_EXPECTED_OFFSETS, SMC_TRANSLATED_BYTES)

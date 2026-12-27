@@ -35,7 +35,8 @@ class FakeQMP:
             self.epoch += 1
             self.trace = dict(active=True, count=arguments["instruction-count"], events=[])
             result = dict(epoch=self.epoch, **{"instruction-count": self.trace["count"],
-                "capacity": self.trace["count"], "active": True, "next-sequence": 1})
+                "capacity": self.trace["count"], "active": True, "next-sequence": 1,
+                "stopped-reason": "recording"})
             if self.trace_version == 2:
                 result["trace-version"] = 2
             return result
@@ -53,7 +54,9 @@ class FakeQMP:
             if self.sequence_gap and events:
                 events[0]["sequence"] += 1
             result = {"epoch": self.epoch, "active": self.trace["active"],
-                "stopped-reason": "count" if not self.trace["active"] else None,
+                "stopped-reason": ("recording" if self.trace["active"] else
+                                   "instruction-count" if len(self.trace["events"]) == self.trace["count"]
+                                   else "user-stop"),
                 "instruction-count": self.trace["count"], "captured-count": len(self.trace["events"]),
                 "oldest-sequence": oldest, "next-sequence": next_sequence,
                 "dropped-count": self.drop_count, "events": events}
@@ -490,3 +493,181 @@ def test_machine_replacement_invalidates_old_cursor_and_allows_fresh_capture(mon
     assert fresh["epoch"] == 41
     assert [method for method, _ in old_vm.qmp.calls].count("x-fdisbull-trace-start") == 1
     assert [method for method, _ in replacement.qmp.calls].count("x-fdisbull-trace-start") == 1
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("count,reason", [(1, "user-stop"), (2, "instruction-count")])
+def test_producer_reason_survives_the_unread_tail_and_replay(version, count, reason):
+    session = Session()
+    session.vm.qmp.trace_version = version
+    start = session.call("trace.start", {"detail": "normal", "instruction_count": 2})
+    assert start["producer_stop_reason"] == "recording"
+    session.vm.qmp.dispatch(count)
+    page = session.call("trace.read", {"cursor": start["cursor"], "limit": 1})
+    assert page["producer_stop_reason"] == ("recording" if count == 1 else reason)
+    tail = session.call("trace.stop")
+    assert tail["producer_stop_reason"] == reason
+    calls = len(session.vm.qmp.calls)
+    tail["producer_stop_reason"] = "changed by caller"
+    replay = session.call("trace.read", {"cursor": None, "limit": 2})
+    assert replay["producer_stop_reason"] == reason
+    assert replay["events"] == page["events"] + tail["events"]
+    assert all(item["observation"]["instruction_completed"] is None for item in replay["events"])
+    assert len(session.vm.qmp.calls) == calls
+
+
+def test_absent_producer_reason_is_never_inferred_from_count(monkeypatch):
+    session = Session()
+    original = session.vm.qmp.call
+
+    def legacy(method, arguments):
+        reply = original(method, arguments)
+        reply.pop("stopped-reason")
+        return reply
+
+    monkeypatch.setattr(session.vm.qmp, "call", legacy)
+    start = session.call("trace.start", {"detail": "normal", "instruction_count": 1})
+    session.vm.qmp.dispatch(1)
+    page = session.call("trace.read", {"cursor": None, "limit": 1})
+    tail = session.call("trace.stop")
+    replay = session.call("trace.read", {"cursor": None, "limit": 1})
+    assert all(reply["producer_stop_reason"] is None for reply in (start, page, tail, replay))
+    assert replay["events"] == page["events"]
+
+
+@pytest.mark.parametrize("reason", [False, "", "instruction-count", "user-stop"])
+def test_bad_recording_reason_never_publishes_a_page(monkeypatch, reason):
+    session = Session()
+    session.call("trace.start", {"detail": "normal", "instruction_count": 2})
+    session.vm.qmp.dispatch(1)
+    original = session.vm.qmp.call
+
+    def inconsistent(method, arguments):
+        return {**original(method, arguments), "stopped-reason": reason}
+
+    with monkeypatch.context() as patch:
+        patch.setattr(session.vm.qmp, "call", inconsistent)
+        with pytest.raises(DebuggerError, match="stop reason"):
+            session.call("trace.read", {"cursor": None, "limit": 1})
+    assert not session._qemu_fetch_trace["events"]
+    assert session.call("trace.stop")["event_count"] == 1
+
+
+def test_terminal_reason_cannot_change_during_stop_drain(monkeypatch):
+    session = _started_v2(4097)
+    original = session.vm.qmp.call
+
+    def changed(method, arguments):
+        reply = original(method, arguments)
+        if method == "x-fdisbull-trace-read":
+            reply["stopped-reason"] = "invalidated"
+        return reply
+
+    monkeypatch.setattr(session.vm.qmp, "call", changed)
+    with pytest.raises(DebuggerError, match="changed its terminal state") as failure:
+        session.call("trace.stop")
+    assert failure.value.trace_capture_result["observed_event_count"] == 4096
+    assert session.vm.close_count == 1
+
+
+@pytest.mark.parametrize("close_fails", [False, True])
+def test_late_trace_start_keeps_ack_and_retires_only_the_armed_owner(monkeypatch, close_fails):
+    from fdisbull import operation_budget, qemu_machine
+
+    class Guarded(Session):
+        _trace_start = QemuFetchTraceMixin._trace_start
+
+    session = Guarded()
+    vm = session.vm
+    replacement = Session().vm
+    now = [100.0]
+    clock = SimpleNamespace(monotonic=lambda: now[0])
+    monkeypatch.setattr(qemu_machine, "time", clock)
+    monkeypatch.setattr(operation_budget, "time", clock)
+    session._rpc_deadline = 101.0
+    original = vm.qmp.call
+
+    def late(method, arguments):
+        reply = original(method, arguments)
+        now[0] = 101.0
+        return reply
+
+    def close():
+        vm.close_count += 1
+        vm.qmp.socket = None
+        session.vm = replacement
+        if close_fails:
+            raise OSError("close failed")
+
+    vm.qmp.call, vm.close = late, close
+    with pytest.raises(TimeoutError, match="exceeded its host deadline") as caught:
+        session.call("trace.start", {"detail": "normal", "instruction_count": 2})
+    result = caught.value.result
+    cleanup = caught.value.trace_capture_result
+    assert result["active"] and result["producer_stop_reason"] == "recording"
+    assert result["trace_id"] == cleanup["trace_id"] and result["epoch"] == cleanup["producer_epoch"]
+    assert cleanup["phase"] == "start" and cleanup["state"] == "start-uncertain"
+    assert cleanup["vm_closed"] is (not close_fails)
+    if close_fails:
+        assert cleanup["close_error"]["type"] == "OSError"
+    assert vm.close_count == 1 and replacement.close_count == 0
+    assert [name for name, _ in vm.qmp.calls] == ["x-fdisbull-trace-start"]
+    assert not replacement.qmp.calls and session._rpc_deadline == 101.0
+    assert vm.operation_deadline is vm.qmp.operation_deadline is session._deadline is None
+
+
+@pytest.mark.parametrize("has_reason", [True, False])
+def test_full_capture_cannot_still_be_recording(monkeypatch, has_reason):
+    session = Session()
+    session.call("trace.start", {"detail": "normal", "instruction_count": 1})
+    session.vm.qmp.dispatch(1)
+    original = session.vm.qmp.call
+
+    def inconsistent(method, arguments):
+        reply = original(method, arguments)
+        reply["active"] = True
+        if has_reason:
+            reply["stopped-reason"] = "recording"
+        else:
+            reply.pop("stopped-reason")
+        return reply
+
+    with monkeypatch.context() as patch:
+        patch.setattr(session.vm.qmp, "call", inconsistent)
+        with pytest.raises(DebuggerError, match="instruction budget"):
+            session.call("trace.read", {"cursor": None, "limit": 1})
+    assert session._qemu_fetch_trace["events"] == []
+    assert session.call("trace.stop")["producer_stop_reason"] == "instruction-count"
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_trace_start_post_dispatch_guard_keeps_the_first_owner(monkeypatch, replace):
+    from fdisbull import qemu_machine
+
+    class Guarded(Session):
+        _trace_start = QemuFetchTraceMixin._trace_start
+
+    session = Guarded()
+    vm, replacement = session.vm, Session().vm
+    closed = []
+    problem = RuntimeError("guard failed after producer acknowledgement")
+
+    def guard(context, *args, **kwargs):
+        if vm.qmp.trace is not None:
+            if replace:
+                context.vm = replacement
+                context._qemu_fetch_trace = None
+            raise problem
+
+    monkeypatch.setattr(qemu_machine, "_machine_async_guard", guard)
+    vm.close = lambda: closed.append(vm)
+    with pytest.raises(RuntimeError) as caught:
+        session.call("trace.start", {"detail": "normal", "instruction_count": 2})
+    assert caught.value is problem
+    assert len(closed) == 1 and closed[0] is vm
+    assert problem.result["active"] and problem.result["producer_stop_reason"] == "recording"
+    assert problem.result["trace_id"] == problem.trace_capture_result["trace_id"]
+    assert problem.trace_capture_result["vm_closed"] and problem.trace_capture_result["phase"] == "start"
+    assert [name for name, _ in vm.qmp.calls] == ["x-fdisbull-trace-start"]
+    assert not replacement.qmp.calls and replacement.close_count == 0
+    assert session._deadline is vm.operation_deadline is vm.qmp.operation_deadline is None
