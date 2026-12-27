@@ -245,8 +245,9 @@ def test_shared_and_distinct_source_changes_reopen_only_affected_groups(review_g
     # Use the reviewed hashes as the baseline even on a newer source tree.
     originals = {'tests/fixtures/frame_capture.S': records[reviews.MOUSE]['inputs']['frame_fixture']}
     for record in records.values():
-        for name, value in record['test_hashes'].items():
-            assert originals.setdefault(name, value) == value
+        for key in ('test_hashes', 'native_inputs'):
+            for name, value in record.get(key, {}).items():
+                assert originals.setdefault(name, value) == value
     monkeypatch.setattr(reviews, '_file', lambda root, path: originals[path])
     current, errors, stale = reviews.check_surfaces(inv, root=root, plan=plan)
     expected = _methods_except()
@@ -455,3 +456,111 @@ def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, mon
     assert (after['default_switch_gate']['unqualified_surfaces']
             == before['default_switch_gate']['unqualified_surfaces'] + len(reviews.GROUPS[group]))
     assert not after['default_switch_gate']['eligible'] and not after['dosbox_removal_permitted']
+
+
+@pytest.mark.parametrize(('group', 'key', 'path', 'change'), [
+    (reviews.TRACE, 'pair', ('operator', 'qemu_translated_count'), '8'),
+    (reviews.TRACE, 'replay', ('epoch', 'hot_replacement_cursor_refused'), 'False'),
+    (reviews.TIMING, 'chord-stable', ('qemu_explicit_releases',), '0'),
+    (reviews.TIMING, 'layers', ('rule-again', 'rule_applications'), '2'),
+    (reviews.TIMING, 'snake', ('stale_mouse_refusals',), '0'),
+    (reviews.FRAMES, 'held-stable', ('bios', 'released', 'count'), 2),
+    (reviews.FRAMES, 'draw-layers', ('qemu_guest_consumed',), '0'),
+    (reviews.FRAMES, 'video-stable', ('restored_video_rgba_sha256',), '0' * 64),
+    (reviews.HOOKS, 'cold', ('planar', 'epoch_continuation', 'file_and_key'), '00'),
+    (reviews.HOOKS, 'compare', ('mode13', 'qemu_interrupted_ip'), '285'),
+    (reviews.HOOKS, 'independent', ('key_events_before_after',), '1,2'),
+    (reviews.BLOCKS, 'native', ('regions', 'score_rounds_text_bytes'), '28,1,6'),
+    (reviews.BLOCKS, 'native', ('sessions', 'independent_score_runs'), '1'),
+])
+def test_rehashed_observations_cannot_replace_guest_results(review_groups, group, key, path, change):
+    inv, _, groups, records = review_groups
+    proof = records[group]
+    facts = cursor = proof['observations'][key]
+    for name in path[:-1]:
+        cursor = cursor[name]
+    assert cursor[path[-1]] != change
+    cursor[path[-1]] = change
+    proof['runs'][key]['observations_sha256'] = reviews.digest(facts)
+    _bind(inv, groups[group], proof)
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert errors and not stale and current == _methods_except(group)
+
+
+@pytest.mark.parametrize(('group', 'run', 'field'), [
+    (reviews.TIMING, 'keyboard-stable', 'dosbox'),
+    (reviews.FRAMES, 'renderer', 'cold_imports_sha256'),
+    (reviews.HOOKS, 'source-host', 'test_update'),
+    (reviews.HOOKS, 'cold', 'server_imports_sha256'),
+    (reviews.BLOCKS, 'native', 'servers'),
+    (reviews.TRACE, 'pair', 'observations_sha256'),
+])
+def test_installed_review_requires_runtime_and_owner_identity(review_groups, group, run, field):
+    inv, _, groups, records = review_groups
+    proof = records[group]
+    proof['runs'][run].pop(field)
+    _bind(inv, groups[group], proof)
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert errors and not stale and current == _methods_except(group)
+
+
+@pytest.mark.parametrize(('group', 'record'), [
+    (reviews.CONTROLS, 'movement_attempts'),
+    (reviews.WORKSPACE, 'prior_register_refusal'),
+    (reviews.MOUSE, 'prior_mouse_timeout'),
+    (reviews.TIMING, 'prior_mouse_timeout'),
+    (reviews.TIMING, 'separate_legacy_attempt'),
+])
+def test_refresh_retains_previous_attempts(review_groups, group, record):
+    inv, _, groups, records = review_groups
+    proof = records[group]
+    proof.pop(record)
+    _bind(inv, groups[group], proof)
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert errors and not stale and current == _methods_except(group)
+
+
+def test_changed_native_inputs_distinguish_shared_and_local_owners(review_groups, monkeypatch):
+    inv, plan, groups, records = review_groups
+    expected = {'tests/fixtures/frame_capture.S': records[reviews.MOUSE]['inputs']['frame_fixture']}
+    for proof in records.values():
+        for key in ('test_hashes', 'native_inputs'):
+            for path, value in proof.get(key, {}).items():
+                assert expected.setdefault(path, value) == value
+    monkeypatch.setattr(reviews, '_file', lambda root, path: expected[path])
+    for path, owners in (
+        ('tests/fixtures/frame_capture.S', {reviews.FRAMES, reviews.MOUSE}),
+        ('tests/fixtures/dos_block_regions.asm', {reviews.BLOCKS}),
+        (next(iter(records[reviews.TRACE]['native_inputs'])), {reviews.TRACE}),
+        ('tests/test_qemu_screenshot_source.py', {reviews.FRAMES, reviews.HOOKS}),
+    ):
+        before = expected[path]
+        expected[path] = '0' * 64
+        current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
+        assert not errors and stale.keys() == owners and current == _methods_except(*owners)
+        expected[path] = before
+
+
+def test_installed_service_data_is_part_of_the_review(review_groups, monkeypatch):
+    inv, _, _, _ = review_groups
+    read = reviews._file
+    monkeypatch.setattr(reviews, '_file',
+                        lambda root, path: '0' * 64 if path == 'dos_guest/score_service.asm' else read(root, path))
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert current == _methods_except(reviews.BLOCKS) and not errors
+    assert stale == {reviews.BLOCKS: 'changed src/fdisbull/dos_guest/score_service.asm'}
+
+
+@pytest.mark.parametrize('group', sorted(reviews.OBSERVED_GROUPS))
+def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeypatch, group):
+    inv, _, _, records = review_groups
+    monkeypatch.setattr(migration, '_inventory', lambda: inv)
+    report = migration.migration_status(details=True)
+    review = report['surface_reviews']
+    scope = review['scopes'][group]
+    assert set(scope['methods']) == reviews.GROUPS[group].keys()
+    assert scope['evidence_sha256'] == reviews.digest(records[group])
+    assert set(review['current']) == _methods_except()
+    assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(review['current'])
+    assert len(report['default_switch_gate']['unqualified_campaigns']) == 7
+    assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']

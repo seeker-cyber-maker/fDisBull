@@ -286,10 +286,16 @@ def test_diagnostic_rpc_consumers_remain_unqualified_until_dispositioned():
     ('debugger.execute_command', 'diagnostic', 'core-control'),
     ('debug.output.read', 'diagnostic', 'core-control'),
 ])
-def test_local_client_declares_a_paired_check_without_qualification(method, family, group):
-    row = migration_status(surface=method)['rpc_methods'][0]
+def test_local_client_only_qualifies_under_its_reviewed_profile(method, family, group):
+    report = migration_status(surface=method)
+    row, = report['rpc_methods']
     assert f"QemuDOSProcessSession.call('{method}')" in row['native_route']
-    assert row['qualification'] == 'unqualified' and row['current_status'] == 'partial'
+    scope = report['surface_reviews']['scopes'].get(group)
+    assert row['current_status'] == 'partial'
+    if group in ('coherent-frames', 'clock-and-physical-input') and scope:
+        assert method in scope['methods'] and row['qualification'] == 'qualified'
+    else:
+        assert row['qualification'] == 'unqualified'
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     section = next(g for g in plan['work_groups'] if g['id'] == group)
     assert method in section['surface_ids']
@@ -338,7 +344,7 @@ def test_persistent_fetch_checks_separate_native_replay_and_stable_comparison():
                for arg in paired['argv'])
     group = next(g for g in plan['work_groups'] if g['id'] == 'trace-events')
     assert {'trace-fetch-native', 'trace-fetch-paired'} <= set(group['existing_test_sets'])
-    assert group['qualification'] == 'unqualified'
+    assert group['qualification'] == 'qualified' and group['review_sha256']
     campaigns = {item['id']: item['existing_test_sets'] for item in plan['required_campaigns']}
     assert 'trace-fetch-native' in campaigns['cold-restore-and-epoch']
     assert 'trace-fetch-paired' in campaigns['dosbox-fallback-rehearsal']
@@ -354,7 +360,7 @@ def test_score_service_discovery_and_selection_match_the_inventory():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     section, = [g for g in plan['work_groups'] if row['id'] in g['surface_ids']]
     assert section['id'] == 'planned-block-services'
-    assert section['qualification'] == 'unqualified'
+    assert section['qualification'] == 'qualified' and section['review_sha256']
     for suffix in ('lab', 'host', 'native'):
         assert 'block-services-' + suffix in section['existing_test_sets']
 
@@ -395,7 +401,7 @@ def test_independent_games_do_not_replace_either_reference_or_fallback():
     assert {'tests/test_qemu_dos_game_parity_native.py', 'tests/test_qemu_dos_workloads_native.py'} <= set(paired['argv'])
 
 
-def test_retained_raster_reviews_cover_only_observed_coordinate_clicks():
+def test_retained_raster_and_coordinate_clicks_have_independent_reviews():
     report = migration_status(details=True)
     rows = {row.get('method'): row for key in ('rpc_methods', 'public_methods')
             for row in report[key]}
@@ -403,15 +409,21 @@ def test_retained_raster_reviews_cover_only_observed_coordinate_clicks():
     verified = report['surface_reviews']['scopes'].get('coordinate-mouse')
     if verified:
         assert set(verified['methods']) == clicks and verified['scope'] == 'observed-int33-mode-13h'
+    frames = report['surface_reviews']['scopes'].get('coherent-frames')
+    if frames:
+        assert frames['scope'] == 'retained-rasters-and-frame-input'
+        assert not clicks.intersection(frames['methods'])
     for method in clicks | {'debug-frame-probe', 'frame.step', 'video.probe'}:
         assert rows[method]['current_status'] == 'partial'
-        expected = 'qualified' if verified and method in clicks else 'unqualified'
+        scope = verified if method in clicks else frames
+        expected = 'qualified' if scope and method in scope['methods'] else 'unqualified'
         assert rows[method]['qualification'] == expected
         assert rows[method]['native_route']
     extras = {row['id']: row for row in report['extra_surfaces']}
     for name in ('python-frame-rgba', 'remote-tool-consumers'):
         assert extras[name]['status'] == 'partial' and extras[name]['native_route']
-        assert extras[name].get('qualification', 'unqualified') == 'unqualified'
+        expected = 'qualified' if name == 'python-frame-rgba' and frames else 'unqualified'
+        assert extras[name].get('qualification', 'unqualified') == expected
     assert report['default_backend'] == 'dosbox'
     assert report['default_switch_gate']['eligible'] is False
 
@@ -642,12 +654,16 @@ def test_dos_process_execution_inventory_links_scoped_routes_and_paired_gate():
 
 
 def test_dos_keyboard_rpc_profiles_have_separate_host_and_bios_evidence():
-    from fdisbull.qemu_keyboard_rpc import METHODS
+    from fdisbull.qemu_keyboard_rpc import FRAME_EDGES, METHODS
     report = migration_status(details=True)
     methods = {row['method']: row for row in report['rpc_methods']}
     for name in (*METHODS, 'agent.capabilities'):
         assert f"QemuDOSProcessSession.call('{name}')" in methods[name]['native_route']
-        assert methods[name]['qualification'] == 'unqualified'
+        group = 'coherent-frames' if name == FRAME_EDGES else 'clock-and-physical-input'
+        scope = report['surface_reviews']['scopes'].get(group)
+        expected = 'qualified' if scope and name in scope['methods'] else 'unqualified'
+        assert methods[name]['qualification'] == expected
+    assert methods['agent.capabilities']['qualification'] == 'unqualified'
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     for group in ('core-control', 'clock-and-physical-input'):
         rows = next(g for g in plan['work_groups'] if g['id'] == group)
@@ -687,10 +703,17 @@ def test_standalone_interrupt_and_mouse_checks_do_not_require_a_legacy_executabl
 
 def test_mouse_client_calls_are_scoped_to_pinned_driver_evidence():
     from fdisbull.qemu_mouse_rpc import METHODS
+    report = migration_status(details=True)
+    calls = {row['method']: row for row in report['rpc_methods']}
+    timing = report['surface_reviews']['scopes'].get('clock-and-physical-input')
     for method in METHODS:
-        row, = migration_status(surface=method)['rpc_methods']
+        row = calls[method]
         assert f"QemuDOSProcessSession.call('{method}')" in row['native_route']
-        assert 'CuteMouse' in row['native_route'] and row['qualification'] == 'unqualified'
+        assert 'CuteMouse' in row['native_route']
+        if timing:
+            assert method in timing['methods'] and row['qualification'] == 'qualified'
+        else:
+            assert row['qualification'] == 'unqualified'
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     for group in ('coordinate-mouse', 'clock-and-physical-input', 'hardware-driver-campaigns'):
         item = next(g for g in plan['work_groups'] if g['id'] == group)

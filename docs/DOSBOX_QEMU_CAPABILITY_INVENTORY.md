@@ -25,9 +25,9 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**103 surfaces and seven campaigns remain open**. The 42 bounded decisions
-cover 27 public methods, one local RPC and fourteen native workspace
-commands. Windows remains open after a Win16 guest exception.
+**71 surfaces and seven campaigns remain open**. The 74 bounded decisions
+cover 41 public methods, 17 local RPCs and 16 additional operations.
+Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
 `debug-tracking` and `debug-step`.
@@ -48,7 +48,7 @@ contract](QEMU_RUNTIME_MEMORY.md) requires explicit witnesses and a live
 owner. The decision covers ordinary physical and unpaged linear RAM.
 It grants no source, allocation, task or layer authority.
 
-The current decision uses staged build `e3fe5676`. Both
+The current decision uses staged build `72fccdaa`. Both
 DOSBox-X references agreed with QEMU on the Five Dice and Snake
 observations and on a separate cooperative program's guarded edits.
 Direct and restored JSON sessions ran persisted scripts. An independent
@@ -63,7 +63,7 @@ does not run or certify other binaries.
 
 ### Keyboard controls and host models on December 27, 2026
 
-The installed `e3fe5676` selections support three additional contracts.
+The installed `72fccdaa` selections support three additional contracts.
 
 | Public operation | Reviewed behavior | Exclusions |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ sealed file status, lists and reads, staged edits, full process seals,
 exclusive exports and keeps, attested output, the four provenance commands
 and the two keep policy commands.
 
-On staged build `e3fe5676`, the same six programs ran on QEMU and the
+On staged build `72fccdaa`, the same six programs ran on QEMU and the
 stable and layers builds of DOSBox-X. Two COM/MZ searches kept independent
 directory cursors. Save updates, a temporary replacement, and a FreeCOM
 copy and reopen produced the same guest-visible bytes. Four additional
@@ -110,7 +110,7 @@ additional evidence only.
 
 ### Rewind, timelines and experiments on December 27, 2026
 
-Independent review at `e3fe5676` covers nineteen [history methods](DOS_QEMU_MIGRATION.md#native-dos-checkpoint-histories)
+Independent review at `72fccdaa` covers nineteen [history methods](DOS_QEMU_MIGRATION.md#native-dos-checkpoint-histories)
 across eight selections. Rewind restores the stopped CPU. Selective undo
 remains frozen until full recovery. Timeline rewind restores key ownership
 without a second press. The two trial arms recover the baseline even after
@@ -125,17 +125,48 @@ the admitted full, delta and private-file profiles on the recorded inputs.
 ### Coordinate clicks on December 27, 2026
 
 The [three coordinate routes](DOS_QEMU_CONTROL_CLIENT.md#coordinate-clicks-and-interrupted-holds)
-are reviewed at `e3fe5676` for the explicit `observed-int33` profile with
+are reviewed at `72fccdaa` for the explicit `observed-int33` profile with
 the pinned CuteMouse driver and real-mode 320×200 mode 13h. The guest
 observed exactly one press and release per button for ordinary clicks
 and when the script stopped during a press, hold or release. DOSBox-X
 schedules the release. QEMU requires caller recovery while a held button
 is still owned. Prepared disks have individual identities.
 
-The same protected-memory case stopped at PSP validation on the stable
-reference. The paged layers build passed it. This is a separate limitation
+At `e3fe5676` the protected-memory case stopped at PSP validation on
+the stable reference. The paged layers build passed it again at `72fccdaa`. This is a separate limitation
 of the stable reference. The review leaves other drivers, modes, held-button
 restore and application compatibility open.
+
+### Staged decisions on December 27, 2026
+
+The guest selections use `72fccdaa`. Two host suites were checked again
+at `90a590cf` after their reporting assertions moved into the inventory
+suite. Only tests changed. The 1,047 installed files across the three
+packages were identical. Their host records identify the second build.
+Several decisions rely on the same run. Adding their test totals would
+double count those cases.
+
+| Reviewed operations | What the guests and clients established | Limits |
+| --- | --- | --- |
+| Five trace operations | The three-event count stop and eight-event breakpoint stop retain different reasons. Revisited instructions keep both encodings. Replacement owners reject the original cursors. | Live reads check source identity. The stopped cache is historical after process exit. Cleanup can stop the original producer after source loss. Pre-dispatch breakpoint bytes, unknown context and retirement remain unknown. |
+| Sixteen clock and physical input operations | Two BIOS ticks measured 110 ms on each reference and QEMU. Interrupted Ctrl+A preserved two initial edges. Both routes reached four after recovery and twelve overall, with four BIOS words. An early breakpoint prevented another memory-rule tick. | QEMU required two caller releases. DOSBox-X finished its scheduled releases. Queueing by itself proves no guest consumption. The reviewed driver and timing profiles remain bounded. |
+| Nine frame operations | The same Shift+A reached the BIOS once. The two references and QEMU agreed on initial, partial and completed redraws. Replacement owners restored a retained image, rejected stale access and reproduced the next image. | A completed raster can contain unfinished application drawing. Frame numbers are local to the producer. In the default scanline comparison QEMU uses phase 0 and DOSBox-X phase 1. The review establishes neither atomic CPU and image capture nor general display timing. |
+| Screenshot hooks | Passive policy storage stays separate from explicit capture preparation. A breakpoint interrupted preparation before PNG creation. A later cleanup failure preserved a completed PNG. Three fresh controller pairs checked mode 13h, VGA planar and banked VBE, including the file cursor and keyboard word. | Snake changed video configuration during redraw. The caller resumed without another key and observed the new stream. The playfield matched, with different software pointer and full-raster observations. |
+| Cooperative block services | The authored COM used the original, selected and cancelled outcomes. Two sessions kept independent requests. Restoring a partial join required new work. A committed reply survived restoration. Two regions accumulated 13 and 28 and displayed the total 41. | One active request per session, one guest reply slot, scalar score and CP437 text. This QEMU addition covers cooperating COM programs. DOSBox-X has no matching protocol. Its controls are the original guest calculation and the independent lab checks. Protected mode, other response types and general program substitution remain open. |
+
+Three unsuccessful attempts remain part of these decisions.
+
+- DOSBox-X stable reached the requested movement threshold, then used
+  659 ms of guest time for a 500 ms cleanup allowance. Its last sample
+  preceded cleanup, so release remained unknown. It settled in 254 ms
+  in isolation. Layers took 290 ms and QEMU took 125 ms on both attempts.
+- A register read refused a changed session before a workspace breakpoint.
+  The session ended with no kept file. Its exact trigger remains unknown.
+  The identical 60-case selection passed in isolation.
+- A QEMU cursor observation reached its deadline before the next read
+  after five motions. No click occurred. The unchanged three-case
+  selection passed in isolation and with the layers build. This leaves
+  timing under load unproven.
 
 ### Windows shared-core regression on December 27, 2026
 

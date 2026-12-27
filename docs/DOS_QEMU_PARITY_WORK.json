@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 42,
+    "qualified_surfaces_added": 74,
     "qualified_campaigns_added": 0,
     "test_references_are_not_results": true
   },
@@ -3543,7 +3543,7 @@
         "A binding names exact source or runtime range, mapping and lifetime; mutation validates the preimage and refuses foreign/retired authority before writes.",
         "Same authorized inputs have paired observable outcomes; historical bindings remain readable but cannot regain live mutation authority."
       ],
-      "review_sha256": "47e7c91966bde500716e0e880e28b81a2081211e0922e3de6d20878503fa04d9"
+      "review_sha256": "54d8fd7c0740578a098d40b938c774b6b4984389f25d9895705182d1baba082d"
     },
     {
       "id": "trace-events",
@@ -3555,7 +3555,7 @@
         "trace.start",
         "trace.stop"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "implemented_bounded_traces_and_persistent_qemu_before_fetch_rpc",
       "source_paths": [
         "src/fdisbull/qemu_dos_trace.py",
@@ -3623,7 +3623,8 @@
         "Persistent trace cursors remain bound to the native producer epoch and owned machine/source epoch; bounded pages preserve sequence continuity and explicit loss/failure evidence.",
         "Unknown completion, unavailable per-event bytes/mode/source identity, and unbound endpoints remain unknown; trace events do not manufacture retirement or absence.",
         "The final candidate identity and paired/native results are read back on the same exact executable before qualification changes."
-      ]
+      ],
+      "review_sha256": "703e5580f4b9023956b6a89e226dd0164f371fcbda3d47a537985885bf0e5b6f"
     },
     {
       "id": "clock-and-physical-input",
@@ -3646,7 +3647,7 @@
         "input.mouse.move",
         "input.mouse.state"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "implemented_scoped_native_timers_and_input",
       "source_paths": [
         "src/fdisbull/qemu_clock.py",
@@ -3694,7 +3695,8 @@
         "One shrinking host deadline and one declared guest clock; original earlier/coincident stop wins without replay.",
         "Guest BIOS/IRQ or application state independently observes every required press/type/release; retained-prefix and held-lease recovery is correct.",
         "Queue, arm, run, cancellation and persistence failure semantics agree through Python, JSON and saved scripts."
-      ]
+      ],
+      "review_sha256": "a9ceab21caba439d4b9fcfb7458ddf27b29d4ce36583a1c103a313d25687fcd5"
     },
     {
       "id": "coherent-frames",
@@ -3710,7 +3712,7 @@
         "video.probe",
         "video.screenshot"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "implemented_scoped_retained_source_frame_adapter_wider_legacy_contract_incomplete",
       "source_paths": [
         "src/fdisbull/qemu_display.py",
@@ -3777,7 +3779,8 @@
         "Bracket retained pixels, producing frame/mode identity, actual stopped session revision, native clock and input ownership under one owner. Refuse stale or mixed brackets; do not claim atomic image/CPU equivalence or application drawing completion.",
         "Authored delayed and raster-sensitive drawing distinguish input delivery, guest consumption, renderer completion and application drawing. An accepted complete renderer snapshot may contain unfinished application drawing; scanline sampling differences need an explicit paired disposition.",
         "Python/JSON/scripts and cold histories preserve exact pixel/key identity and reject foreign epochs."
-      ]
+      ],
+      "review_sha256": "670308cb39b2f6386ffb80e794262030bd98d0b7c5b4a23bfab0f8139d7fdfa5"
     },
     {
       "id": "coordinate-mouse",
@@ -3825,7 +3828,7 @@
         "The same requested coordinate lands on the same qualified target on both backends; stale frame/mode and unsupported driver state fail before input.",
         "Timed click failure preserves delivered prefix and reconciles held buttons without hidden replay."
       ],
-      "review_sha256": "e35fa8fb11c8645b9dec038e972a875c501ede8f7821577829bdfb9d2b98cfe9"
+      "review_sha256": "fb4f134809b7ccf2f730593214c18ae7037bb0afafea0e2cffc9bc3c49eb2d8e"
     },
     {
       "id": "checkpoint-contract",
@@ -3951,7 +3954,7 @@
       "surface_ids": [
         "debug-screenshot-hooks"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "stopped_surface_hooks_and_explicit_source_raster_preparation",
       "source_paths": [
         "src/fdisbull/screenshot_hooks.py",
@@ -3989,7 +3992,8 @@
       ],
       "minimum_acceptance": [
         "Only a completed admitted preparation action can qualify the resulting coherent image; errors retain the original stop/evidence and restore or invalidate controls."
-      ]
+      ],
+      "review_sha256": "ad5b21358db8082f8c8ecb2133badb8b841dd9f50f757fe8f57fd458a2343233"
     },
     {
       "id": "histories-and-trials",
@@ -4052,7 +4056,7 @@
         "Cold restart reconstructs exact retained bytes and fresh identities; key ownership returns without reinjection; storage caps include retained/reconstructed payloads.",
         "Each trial starts from the same full baseline and recovers it at the end; missing or misaligned observations cannot prove equality."
       ],
-      "review_sha256": "6dd6b2927bed7436f3bda9a2c392cad2362bcb1da7b1be6069efc9f64d8d2209"
+      "review_sha256": "42ac95ad40f3aa4b38a51790fbbf989b84c148f1ae39460e4e3ffa2942ab0e0a"
     },
     {
       "id": "workspace-files",
@@ -4113,7 +4117,7 @@
         "Original host files remain unchanged until explicit exclusive export; partial export, disk-full, stale preimage and unsupported handle state are observable.",
         "Proven create/overwrite/seek/truncate/rename and safe-stop keep policy retain exact operation authority and do not run inside suppressed script/trial/history contexts."
       ],
-      "review_sha256": "548b116fa016b8927c9a297f92289e39511412041623d7d81a654cc6b819af43"
+      "review_sha256": "b64d3d61572131cf0c1509cb88ab8a49c96a1efa038122e932a30f0a0f69e467"
     },
     {
       "id": "macro-movement-proof",
@@ -4158,7 +4162,7 @@
         "Actions use admitted native primitives once, reconcile holds, preserve original stop and evidence, and never claim an unmet postcondition.",
         "Successful macro composition does not by itself qualify movement, proof, scenes or completed-frame semantics."
       ],
-      "review_sha256": "55bea44692a700c9f3967b7bb6da8c6808c5d28849fcaf9048c4a470e237012c"
+      "review_sha256": "0215657a7a695e5ef4999a862434e6661320f1290e1f3098469fe7b60c03c3d0"
     },
     {
       "id": "scene-workflows",
@@ -4339,7 +4343,7 @@
       "surface_ids": [
         "udl-uil-block-services"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "bounded_cooperative_dos_com_score_and_text_response",
       "source_paths": [
         "src/fdisbull/common_uil.py",
@@ -4364,11 +4368,12 @@
         "block-services-native"
       ],
       "remaining_work": [
-        "Review the cooperative COM profile and its source correspondence independently. Two requests may be pending in separate guests. A session still owns one active request and one guest response slot. Other response types, multiple requests within one program and protected-mode delivery remain open. See docs/QEMU_DOS_BLOCK_SERVICES.md."
+        "The decision is limited to the pinned cooperative COM score profile. Keep other response types, protected mode, external effects and overlapping requests in one program open. No DOSBox-X protocol exists for this addition. See docs/QEMU_DOS_BLOCK_SERVICES.md."
       ],
       "minimum_acceptance": [
         "Region priority/mask/epoch, original/replacement effect authority, pending services, joins, cancellation, duplicate notification and restore identity are independently exercised."
-      ]
+      ],
+      "review_sha256": "29161e7a2bd3034e707fbba0d9584a56fb6e7fd370359b2feb7508c8c5de0708"
     },
     {
       "id": "hardware-driver-campaigns",
