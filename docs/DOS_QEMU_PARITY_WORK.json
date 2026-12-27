@@ -2208,9 +2208,11 @@
         "pytest",
         "-q",
         "--maxfail=1",
-        "tests/test_qemu_dos_block_services_native.py"
+        "tests/test_qemu_dos_block_services_native.py",
+        "tests/test_qemu_dos_block_services_sessions_native.py",
+        "tests/test_qemu_dos_block_regions_native.py"
       ],
-      "scope": "Build the supplied SCORE.COM and exercise three guest decisions, selective text joins, checkpoint ownership, duplicate refusal and guest-visible CP437 under Python and JSON. Requires native DOS process checkpoints."
+      "scope": "Build the supplied SCORE.COM and a separate two-region COM. Check score and CP437 effects, selective joins, simultaneous requests in separate guests, cross-session refusals and fresh-server recovery before and after a committed response. Requires DOS process checkpoints and NASM."
     },
     "block-services-lab": {
       "environment_profile": "host",
@@ -4144,7 +4146,7 @@
         "block-services-native"
       ],
       "remaining_work": [
-        "Review the cooperative COM profile and source correspondence independently. The declared stop and response slot require explicit guest participation. Extend to more programs, concurrent requests and other effect types before wider qualification. See docs/QEMU_DOS_BLOCK_SERVICES.md."
+        "Review the cooperative COM profile and its source correspondence independently. Two requests may be pending in separate guests. A session still owns one active request and one guest response slot. Other response types, multiple requests within one program and protected-mode delivery remain open. See docs/QEMU_DOS_BLOCK_SERVICES.md."
       ],
       "minimum_acceptance": [
         "Region priority/mask/epoch, original/replacement effect authority, pending services, joins, cancellation, duplicate notification and restore identity are independently exercised."

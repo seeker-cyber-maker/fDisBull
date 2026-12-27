@@ -138,6 +138,7 @@ DOS_DEBUGGER_SOURCES = (
     "tests/fixtures/near_label.asm",
     "tests/fixtures/near_orbit.asm",
     "tests/fixtures/near_tally.asm",
+    "tests/fixtures/dos_block_regions.asm",
 )
 REQUIRED_SOURCE_FILES += DOS_DEBUGGER_SOURCES
 REQUIRED_SOURCE_FILES += ("src/fdisbull/data/dinopark-e55-terminal.json",)

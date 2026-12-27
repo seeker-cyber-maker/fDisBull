@@ -195,6 +195,7 @@ SOURCE_PATTERNS = (
     ("tests/fixtures", "near_label.asm"),
     ("tests/fixtures", "near_orbit.asm"),
     ("tests/fixtures", "near_tally.asm"),
+    ("tests/fixtures", "dos_block_regions.asm"),
     ("tests", "macos_capture_fixture.swift"),
     ("tests", "memory_shell_checks.mjs"),
     ("tests", "*.mjs"),

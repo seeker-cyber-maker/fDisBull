@@ -466,6 +466,8 @@
         "tests/test_qemu_screenshot_hooks_native.py",
         "tests/test_qemu_dos_block_services.py",
         "tests/test_qemu_dos_block_services_native.py",
+        "tests/test_qemu_dos_block_services_sessions_native.py",
+        "tests/test_qemu_dos_block_regions_native.py",
         "tests/test_qemu_workspace_output.py",
         "tests/test_qemu_workspace_handles_native.py",
         "tests/test_qemu_workspace_handles_reference.py"
@@ -1989,9 +1991,11 @@
         "tests/test_udc_layers.py",
         "tests/test_common_uil.py",
         "tests/test_qemu_dos_block_services.py",
-        "tests/test_qemu_dos_block_services_native.py"
+        "tests/test_qemu_dos_block_services_native.py",
+        "tests/test_qemu_dos_block_services_sessions_native.py",
+        "tests/test_qemu_dos_block_regions_native.py"
       ],
-      "native_route": "QemuDOSProcessSession.block_service() and debug-block-service. Cooperative COM requests select an original action or an immutable scalar UIL package. The guest consumes a typed score and CP437 reply. Host tickets expire on restore. Other programs, effects and arbitrary region replacement remain unqualified.",
+      "native_route": "QemuDOSProcessSession.block_service() and debug-block-service. Cooperative COM requests select an original action or an immutable scalar UIL package. The guest consumes a typed score and CP437 reply. Concurrent guests keep their requests independent. Restoring a partial join requires fresh host work. An answered slot keeps its guest effect without accepting a duplicate. A second COM selects two regions and accumulates the score. One slot per session, CP437 text and unsigned scalar operations only.",
       "qualification": "unqualified"
     },
     {

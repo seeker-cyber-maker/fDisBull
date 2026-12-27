@@ -929,6 +929,7 @@ REQUIRED_TEST_HELPERS |= {
     "tests/fixtures/near_label.asm",
     "tests/fixtures/near_orbit.asm",
     "tests/fixtures/near_tally.asm",
+    "tests/fixtures/dos_block_regions.asm",
     "tests/test_macos_capture.py",
     "tests/test_macos_session.py",
     "tests/macos_capture_fixture.swift",

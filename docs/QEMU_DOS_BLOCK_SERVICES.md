@@ -168,5 +168,30 @@ bounded host checks. The corresponding native file exercises the packaged
 COM under QEMU, including checkpoints before and after a committed reply
 and an independent JSON server. The `block-services-native` selection in
 [DOS_QEMU_PARITY_WORK.json](DOS_QEMU_PARITY_WORK.json) requires the native
-DOS boot, copy and checkpoint inputs plus NASM. These checks do not change
-the qualification, fallback or retirement policy.
+DOS boot, copy and checkpoint inputs plus NASM.
+
+### Requests in separate sessions
+
+Two SCORE.COM guests can each wait for one request on the same JSON server.
+The test joins different events in each guest and checks both reply slots.
+Swapping a session, ticket or notification must leave both requests unchanged.
+One guest applies the score and CP437 text. The other cancels. Their counters
+and reopened journals must agree with those decisions.
+
+A separate test saves at two different points. Restarting after a partial
+join requires a new ticket and fresh notifications. Restarting after a
+committed reply preserves the typed bytes. A second commit must refuse,
+and only the guest applies the pending result.
+
+### A program with two regions
+
+The [two-region fixture](../tests/fixtures/dos_block_regions.asm) requests
+an original addition in region 11, then a UIL product in region 29. A
+disabled region and an expired selection must leave the reply empty.
+The guest accumulates 13 and 28, displays the two totals and six CP437
+bytes, and exits with 41. Neither controller response changes the guest
+counters before execution resumes.
+
+The fixed request trailer has one reply slot. These cases cover separate
+sessions and successive requests in one program. Multiple outstanding
+requests in a single guest and other effect types remain open.
