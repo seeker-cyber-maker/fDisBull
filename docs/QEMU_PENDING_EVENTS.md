@@ -7,6 +7,46 @@ model is `stopped-pending-qmp-events-v1`; its boundary is
 `matching-response-event-batch`. It does not establish an event-free stream,
 discarded history, event causation order, or atomic frame/CPU observation.
 
+## Debug stop publication
+
+A single stopped CPU may still have a stop request pending on another
+thread. A GDB trap reply or `query-status` alone cannot establish the
+event boundary. The optional [QEMU stop acknowledgement
+patch](../native/qemu-debug-stop-ack/README.md) waits for the existing CPU
+acknowledgement before notifying the debugger on the affected fixed-clock
+path. If the initial status still fails, the JSON workspace closes the new
+project and its machine before returning the error and keeps existing runs.
+
+### Local ordering experiment on 2026-12-27
+
+The program entered at IP 0100h with a single 486 vCPU under the virtual
+clock and precise retrace. Each launch used the same 54-byte authored COM
+and original FreeDOS image, a fresh helper identity and a private disk.
+The measurement build recorded the pause request, CPU acknowledgement,
+notification, GDB send and first pending-event check under the QEMU lock.
+The observed numbers below are sequence positions in each process.
+
+| Producer and scheduling | Runs | Request | CPU acknowledgement | Notification | GDB send | First check |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Original, normal | 6 | 9 | 12 | 10 | 11 | 13, accepted |
+| Original, delayed | 1 | 9 | Still outstanding | 10 | 11 | 12, refused |
+| Patched, delayed | 3 | 9 | 10 | 11 | 12 | 13, accepted |
+| Patched, normal | 6 | 9 | 10 | 11 | 12 | 13, accepted |
+
+The delay affected only the second debug wakeup, after the entry trap,
+for 225 ms with the QEMU lock released. The CPU was already stopped in all
+runs. In the delayed original, the latest acknowledgement was position 7
+from a previous stop. The CPU guard was the first predicate to refuse. The
+workspace returned no handle and reaped its machine. All 15 successful
+launches preserved their matching event batch, including one RTC change
+each. All 16 processes exited with code zero.
+
+This reproduces a mechanism for the earlier refusal. Its original error
+combined multiple predicates, so that individual historical event cannot be
+attributed conclusively. The normal builds omit the delay and trace.
+This experiment observes initial status only and has no bearing on the
+separate counted-step controller decision.
+
 ## Native ownership and eligibility
 
 The native patch targets QEMU 10.0.13 with the recovered FDisBull Build03

@@ -5010,6 +5010,26 @@ index dd7ed8b..f9b5f36 100644
  
  	//**********************************************
  	//**********************************************
+diff --git a/src/hardware/vga_memory.cpp b/src/hardware/vga_memory.cpp
+index f8e55af..8429ffe 100644
+--- a/src/hardware/vga_memory.cpp
++++ b/src/hardware/vga_memory.cpp
+@@ -3015,6 +3015,15 @@ void *VGA_PageHandler_Func[16] =
+ 	//(void *) &vgaph.lfbchanges,
+ 	(void *) &vgaph.mmio,
+ 	(void *) &vgaph.empty,
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++	// Keep the first eight save IDs stable. A missing handler is encoded
++	// as 0xff and leaves the receiving machine's VGA aperture in place.
++	(void *) &vgaph.cvga,
++	(void *) &vgaph.cvga_slow,
++	(void *) &vgaph.cvga_et4000_slow,
++	(void *) &vgaph.map_slow,
++	(void *) &vgaph.uvga_fast,
++#endif
+ };
+ 
+ void POD_Save_VGA_Memory( std::ostream& stream )
 diff --git a/src/ints/mouse.cpp b/src/ints/mouse.cpp
 index 84ada2d..e0e39d3 100644
 --- a/src/ints/mouse.cpp

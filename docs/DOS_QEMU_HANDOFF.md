@@ -1,5 +1,32 @@
 # DOSBox-X to QEMU: migration plan and handoff log
 
+## Entry stops and fresh console or graphics restores (2026-12-27)
+
+The optional [QEMU producer change](../native/qemu-debug-stop-ack/README.md)
+waits for the CPU to acknowledge a breakpoint pause before announcing it to
+debugger clients in single-thread, fixed-clock TCG. A delayed wake reproduced
+the [original class of event refusal](QEMU_PENDING_EVENTS.md#debug-stop-publication).
+The same delay on three new runs with this change preserved the event batch.
+Normal Mac and Linux builds exclude the delay. The ordinary `debug-stop-native`
+set checks the first public event read across the three clock profiles.
+
+For explicit DOSBox-X fallback, use the [layers bridge](../experimental/dosbox-x/layers/README.md)
+and [both console deltas](../native/dosbox-console-wait/README.md#optional-echoed-input-on-the-layers-build).
+Keep old saves with their producer. Create new states for these cases.
+
+| Cut | Before | Observed with the indicated changes |
+| --- | --- | --- |
+| Snake, fresh text-mode recipient | All 16 A000 page tags were FF and all 64,000 indices read FF | VGA handler ID 11 on all pages. Indexed bytes matched before advancing the guest. The next rendered frame, play and exit matched. |
+| Five Dice, DOSBox-X idle IRET | A return into a synthetic STOP needed the old C++ stack. Resumed total stayed at 25. | The saved guest return led to the INT 21h slot and then IP 01C6h. The total reached 37 with scores 25/12/0 and exit 0. |
+| Five Dice, FreeDOS idle interrupt | The earlier QEMU-only check stopped before the DOS read. | The new check verified both interrupt frames before resuming the read on a new QEMU process. It matched the uninterrupted score, display and exit. |
+| Tic-Tac-Toe, DOSBox-X winning continuation | Text mode changed to 40 columns on the old callback path. | The same paired fallback set passed all four cases with the combined console build. |
+
+The new direct checks supplement the existing guest-instruction and
+prepared-graphics tests. The FreeDOS frame check uses the pinned 1.4 kernel.
+Other kernel layouts, hooked console returns, old saves missing page tags
+and general cross-version portability remain outside these results.
+The counted debugger campaign and retirement review remain open.
+
 ## Local 0.35 integration and fallback checks (2026-12-27)
 
 Use the test sets in [the work plan](DOS_QEMU_PARITY_WORK.json). Keep the

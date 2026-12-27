@@ -84,6 +84,39 @@ The original comparison checks the same text observations and game state
 through win, reload, replay, reset and normal exit on both backends. It
 does not compare frame timing or require identical rendered pixels.
 
+## Optional echoed input on the layers build
+
+Five Dice uses the DOS echoed character service AH=01h. At the console
+idle IRET, a fresh process cannot recover the host callback stack of the
+earlier build. [The echo extension](echo-manifest.json) admits this service
+through the existing guarded wait. It preserves the original DOS handler
+for the actual read, Ctrl+C checks and stdout echo.
+
+Start from a clean copy of the pinned upstream source. Use the **layers**
+bridge with process identity and VGA handler IDs, then apply the two console
+changes in this order. Set `root` to the absolute fDisBull checkout path.
+
+```sh
+git apply "$root/experimental/dosbox-x/layers/headless-agent.patch"
+delta="$root/native/dosbox-console-wait"
+git apply "$delta/dosbox-x-029bd65c-console-wait.patch"
+git apply "$delta/dosbox-x-029bd65c-echo-read.patch"
+```
+
+Check the input and resulting digests at each stage. The first console
+delta's four file preimages match the layers tree. The echo extension
+changes only `src/dos/dos.cpp`. Build a separate executable from this tree.
+Do not combine the stable and layers bridge patches.
+
+Select that build with `FDISBULL_DOSBOX` for the `direct-restore-legacy`
+and `fallback-paired` sets. The direct checks verify a single echo and
+the returned character after a same-process or fresh-process load. They
+also require correct redirected and extended keys, unchanged guest idle
+vectors, the original Five Dice score and exit after a guest-stack return,
+and the original Snake display on a recipient still in text mode.
+Checkpoints created with a host-only return retain that limitation. Keep
+each state bound to the binary that wrote it.
+
 ## Separate live WAV option for the audio comparison
 
 The console change does not modify recording. For a separate comparison

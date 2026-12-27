@@ -1,0 +1,30 @@
+{
+  "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
+  "default": false,
+  "files": [
+    {
+      "after": {
+        "bytes": 233226,
+        "sha256": "21e879193171ad716168ea456d5e8f920f9f08b9459e13f4ba2e81ab61ecb02c"
+      },
+      "before": {
+        "bytes": 233208,
+        "sha256": "cee3823a1666d8bff5101a60a771c9a264cc53a16f1d280de491c03d39b3518d"
+      },
+      "path": "src/dos/dos.cpp"
+    }
+  ],
+  "format": "fdisbull-dosbox-console-echo-1",
+  "layers_sha256": "1b9af0a0ae03eab164babeee3c2d661c18a6c34accf50155fc2a5b7c86465888",
+  "patch": {
+    "bytes": 520,
+    "path": "dosbox-x-029bd65c-echo-read.patch",
+    "sha256": "af91a27358b7fb14292982b8eb81e67aeec27bd11124341fb2f8bdcd754af6a1"
+  },
+  "requires": {
+    "bytes": 4995,
+    "path": "dosbox-x-029bd65c-console-wait.patch",
+    "sha256": "fb3f3f900cfe201accc0c9631cd4e069e93926cde159ce0086ae159628dbf742"
+  },
+  "scope": "Apply after the layers build and the 07h/08h console wait patch. Only direct AH=01h eligibility changes."
+}

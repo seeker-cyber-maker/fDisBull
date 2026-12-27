@@ -209,6 +209,11 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     assert plan['audit']['public_methods_absent'] == len(report['public_methods']) - len(present)
     control = next(group for group in plan['work_groups'] if group['id'] == 'core-control')
     assert {'debug-step', 'execution.step'} <= set(control['surface_ids'])
+    assert 'debug-stop-native' in control['existing_test_sets']
+    initial = plan['test_sets']['debug-stop-native']
+    assert initial['environment_profile'] == 'debug-stop'
+    assert initial['argv'][-1] == 'tests/test_qemu_debug_stop_ack_native.py'
+    assert plan['environment_profiles']['debug-stop']['require'] == {'FDISBULL_REQUIRE_QEMU_DEBUG_STOP_ACK': '1'}
     legacy = plan['test_sets']['public-step-legacy']
     assert legacy['environment_profile'] == 'dosbox-trace'
     assert 'tests/test_dos_step.py' in legacy['argv']
@@ -444,7 +449,11 @@ def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     campaign = next(g for g in plan['required_campaigns'] if g['id'] == 'dosbox-fallback-rehearsal')
     assert campaign['qualification'] == 'unqualified'
-    for name in ('fallback-host', 'fallback-paired', 'fallback-dosbox-qemu'):
+    direct = plan['test_sets']['direct-restore-legacy']
+    assert direct['environment_profile'] == 'dosbox-direct-restore'
+    assert 'tests/test_dosbox_direct_restore_native.py' in direct['argv']
+    assert 'tests/test_qemu_five_dice_idle_native.py' in plan['test_sets']['real-game-qemu-only']['argv']
+    for name in ('fallback-host', 'fallback-paired', 'fallback-dosbox-qemu', 'direct-restore-legacy'):
         assert name in campaign['existing_test_sets']
         spec = plan['test_sets'][name]
         assert all((ROOT / p).is_file() for p in spec['argv'] if p.startswith('tests/'))

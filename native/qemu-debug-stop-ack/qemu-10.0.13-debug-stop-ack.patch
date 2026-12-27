@@ -1,0 +1,95 @@
+--- a/system/cpus.c
++++ b/system/cpus.c
+@@ -42,6 +42,7 @@
+ #include "hw/nmi.h"
+ #include "system/replay.h"
+ #include "system/runstate.h"
++#include "system/tcg.h"
+ #include "system/cpu-timers.h"
+ #include "system/whpx.h"
+ #include "hw/boards.h"
+@@ -287,6 +288,29 @@
+     return vm_was_suspended;
+ }
+
++static void pause_vcpus(bool wait_for_debug_ack);
++
++/*
++ * cpu_handle_guest_debug() has already marked the trapped CPU stopped.
++ * cpu_pause() still posts a stop request to the vCPU thread. For a live
++ * single-thread TCG trap with a fixed clock, publish the debug stop only
++ * after the thread acknowledges that request in qemu_cpu_stop().
++ */
++static bool debug_stop_needs_ack(RunState state)
++{
++#ifdef CONFIG_TCG
++    CPUState *cpu = first_cpu;
++
++    return state == RUN_STATE_DEBUG && replay_mode == REPLAY_MODE_NONE &&
++           tcg_enabled() && !qemu_tcg_mttcg_enabled() &&
++           icount_enabled() == ICOUNT_PRECISE && cpu && !CPU_NEXT(cpu) &&
++           cpu->created && !cpu->unplug && cpu->stopped &&
++           !qemu_cpu_is_self(cpu);
++#else
++    return false;
++#endif
++}
++
+ static int do_vm_stop(RunState state, bool send_stop)
+ {
+     int ret = 0;
+@@ -297,7 +321,7 @@
+         runstate_set(state);
+         cpu_disable_ticks();
+         if (oldstate == RUN_STATE_RUNNING) {
+-            pause_all_vcpus();
++            pause_vcpus(debug_stop_needs_ack(state));
+         }
+         vm_state_notify(0, state);
+         if (send_stop) {
+@@ -607,12 +631,13 @@
+     qemu_cpu_kick(cpu);
+ }
+
+-static bool all_vcpus_paused(void)
++static bool all_vcpus_paused(bool wait_for_debug_ack)
+ {
+     CPUState *cpu;
+
+     CPU_FOREACH(cpu) {
+-        if (!cpu->stopped) {
++        if (!cpu->stopped || (wait_for_debug_ack && cpu->stop &&
++                              cpu->created && !cpu->unplug)) {
+             return false;
+         }
+     }
+@@ -620,7 +645,7 @@
+     return true;
+ }
+
+-void pause_all_vcpus(void)
++static void pause_vcpus(bool wait_for_debug_ack)
+ {
+     CPUState *cpu;
+
+@@ -634,7 +659,7 @@
+      */
+     replay_mutex_unlock();
+
+-    while (!all_vcpus_paused()) {
++    while (!all_vcpus_paused(wait_for_debug_ack)) {
+         qemu_cond_wait(&qemu_pause_cond, &bql);
+         CPU_FOREACH(cpu) {
+             qemu_cpu_kick(cpu);
+@@ -644,6 +669,11 @@
+     bql_unlock();
+     replay_mutex_lock();
+     bql_lock();
++}
++
++void pause_all_vcpus(void)
++{
++    pause_vcpus(false);
+ }
+
+ void resume_all_vcpus(void)

@@ -1,0 +1,11 @@
+--- a/src/dos/dos.cpp
++++ b/src/dos/dos.cpp
+@@ -1058,7 +1058,7 @@
+ }
+
+ static bool AgentDirectRead() {
+-    if (!agent_dos21 || (reg_ah != 0x07 && reg_ah != 0x08) ||
++    if (!agent_dos21 || (reg_ah != 0x01 && reg_ah != 0x07 && reg_ah != 0x08) ||
+         cpu.pmode || cpu.code.big || cpu.stack.big || reg_sp < 32 || reg_sp > 0xfffa ||
+         DOS_BreakFlag || DOS_BreakConioFlag || DOS_BreakINT23InProgress || DOS_IS_IN_HMA() ||
+         SegValue(cs) != RealSeg(agent_dos21) || reg_eip != RealOff(agent_dos21) + 5u ||

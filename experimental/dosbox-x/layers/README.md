@@ -5,9 +5,23 @@ correction](../../../docs/DOS_PAUSE_QUIESCENCE_FIX.md) as the stable patch.
 An agent stop now returns from the normal loop before further PIC/timer work;
 continue, runwatch and both frame-step boundaries keep their existing paths.
 The patch retains the console and protected-mode shutdown fixes.
-A clean replay verified all 39 resulting source files.
+A clean replay verified all 40 resulting source files.
 Native qualification requires a fresh build; prior executable/state identities
 remain bound to their historical source and evidence.
+
+## VGA memory in saved states
+
+The debugger build keeps VGA page handler IDs 3 through 10 and adds IDs 11
+through 15 for the chained VGA, slow mapped and fast unchained handlers.
+The memory table keeps its original length. Other builds keep their previous
+table when either the debugger or the agent is disabled.
+
+An old checkpoint that stored 0xff for a VGA page lacks the handler identity.
+Loading it retains the receiving machine's handler on pages 0xa0 through 0xff.
+The new table cannot recover that missing information. Older builds also
+lack entries for IDs 11 through 15. Keep each checkpoint with its exact
+producing executable. The project checks the executable hash before loading.
+Create a fresh checkpoint with the candidate to test the new IDs.
 
 ## DOS process identity across checkpoint restores
 
@@ -25,6 +39,11 @@ rebuilt layers executable, set `FDISBULL_DOSBOX` to its absolute path and run
 the strict identity suite from the repository root.
 
     FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY=1 python -B -m pytest -q --require-native --maxfail=1 tests/test_dos_guest_exit.py
+
+The [optional console changes](../../../native/dosbox-console-wait/README.md#optional-echoed-input-on-the-layers-build)
+also keep selected real-mode DOS idle returns on the guest stack. They
+are separate from this 40-file layers patch. Use the combined build for
+the direct restore and game fallback checks.
 
 ## Earlier changes
 

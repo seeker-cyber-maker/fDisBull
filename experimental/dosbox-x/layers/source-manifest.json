@@ -1,7 +1,7 @@
 {
   "feature": "Bounded automatic frame stepping and physical frame input; complete native keyboard state and frame ownership restoration",
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "acdbedca050bdc1468c0bda2860d3dbb0c54dc54ffa65d098cc1eb7b4ead2453",
+  "patch_sha256": "1b9af0a0ae03eab164babeee3c2d661c18a6c34accf50155fc2a5b7c86465888",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -169,6 +169,11 @@
       "size": 364224
     },
     {
+      "path": "src/hardware/vga_memory.cpp",
+      "sha256": "764f6937bde51756330dc5a99b2a9b472fdfd2122666d61c61475f79edd1df6d",
+      "size": 117223
+    },
+    {
       "path": "src/ints/mouse.cpp",
       "sha256": "e5c9fc067fc93d48c1f0e07349ecfbc388b0fa98049b88be2cce2d7cc7131164",
       "size": 112813
@@ -200,7 +205,7 @@
     }
   ],
   "legacy_0_10_backend_sha256": "e749b6e50775de2807c2515f83e455dc705cdf6ddcdfb257e781f215d987865a",
-  "source_replay_files_verified": 39,
+  "source_replay_files_verified": 40,
   "source_patch_scope": "complete patch against declared upstream baseline; not incremental over 0.10",
   "initial_macos_emulator_sha256": "0876e686d6a85f8c1b790db03314b81f471f5a5791dcad4929b90b63a1ebeced",
   "initial_build_platform": "macOS ARM64; normal CPU core; heavy debugger",
@@ -303,5 +308,27 @@
     "native_regression": "tests/test_dosbox_pause_native.py",
     "native_verification": "Pending a rebuilt exact producer; previous stock stopped-clock failures remain preserved",
     "verification_document": "docs/DOS_PAUSE_QUIESCENCE_FIX.md"
+  },
+  "vga_page_handlers": {
+    "source": "src/hardware/vga_memory.cpp",
+    "guard": "C_DEBUG && C_DOSBOX_AGENT",
+    "memory_handler_ids": {
+      "map": 3,
+      "tandy": 4,
+      "uvga": 5,
+      "pcjr": 6,
+      "herc": 7,
+      "lfb": 8,
+      "mmio": 9,
+      "empty": 10,
+      "cvga": 11,
+      "cvga_slow": 12,
+      "cvga_et4000_slow": 13,
+      "map_slow": 14,
+      "uvga_fast": 15
+    },
+    "legacy": "IDs 3 through 10 retain their meanings. Prior 0xff entries could not identify the old VGA handler.",
+    "compatibility": "Use the exact producing executable for native checkpoints. New IDs 11 through 15 refer to slots left empty by older builds.",
+    "scope": "Source table mapping. Native checkpoint behavior requires separate verification."
   }
 }
