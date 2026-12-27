@@ -659,7 +659,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             self.capabilities['scene_click_scope'] = ('Scene-1 pixels, exact raster and CuteMouse 2.1b4. '
                 'Explicit position_cursor=true permits up to 32 observed motion packets. '
                 'Check the landing before pressing. With position_cursor=true, handle_popups=true '
-                'permits one declared pixel popup under the same packet and time limits.')
+                'permits one unique pixel match among declared popups under the same packet and time limits.')
             self.capabilities['runtime_scene_observation'] = bool(self.capabilities.get('virtual_clock_budget'))
             self.capabilities['runtime_scene_wait'] = bool(self.capabilities.get('virtual_clock_budget'))
             self.capabilities['runtime_scene_act'] = bool(self.capabilities.get('virtual_clock_budget')

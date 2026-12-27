@@ -97,12 +97,12 @@ class _BoundScene:
             raise ValueError('Frame interaction process or scene catalog changed')
         self.remaining()
 
-    def observe(self, target=None, *, outcome=None):
+    def observe(self, target=None, *, outcome=None, popup_outcome=False):
         s = self.session
         self.stable()
         before = s.clock_observe()
         self.stable()
-        observed = self.handle._observe(target, extra=outcome)
+        observed = self.handle._observe(target, extra=outcome, popup_outcome=popup_outcome)
         self.stable()
         if observed.get('error'):
             raise ValueError('Native frame observation failed: ' + observed['error'])
@@ -185,19 +185,26 @@ def _popup_plan(bound, selected, selection):
     from .scenes import region
 
     doc = bound.handle.info['definition']
-    if len(doc['handlers']) != 1:
-        raise ValueError('Native popup handling requires one declared handler')
-    handler, = doc['handlers']
-    if (handler['action']['kind'] != 'click' or not points(handler['when'])
-            or not points(handler['outcome'])):
-        raise ValueError('Expected a popup click with pixel guards and a pixel postcondition')
-    validate_coordinate_click(*handler['point'], delivery='observed-int33', **selection,
-                              button=handler['action'].get('button', 'left'),
-                              hold_ms=handler['action'].get('hold_ms', 80))
+    handlers = {}
+    locations = set()
+    if not doc['handlers']:
+        raise ValueError('Native popup handling requires a declared handler')
+    for candidate in doc['handlers']:
+        point = tuple(candidate['point']) if candidate['action']['kind'] == 'click' else None
+        if point is None or not points(candidate['when']) or not points(candidate['outcome']):
+            raise ValueError('Expected a popup click with pixel guards and a pixel postcondition')
+        if candidate['name'] in handlers or point in locations:
+            raise ValueError('Popup handlers require distinct names and click points')
+        validate_coordinate_click(*point, delivery='observed-int33', **selection,
+                                  button=candidate['action'].get('button', 'left'),
+                                  hold_ms=candidate['action'].get('hold_ms', 80))
+        handlers[candidate['name']] = candidate
+        locations.add(point)
     for obj in doc['objects']:
-        if region(obj['area'], doc['width'], doc['height']).getpixel(tuple(handler['point'])):
+        mask = region(obj['area'], doc['width'], doc['height'])
+        if any(mask.getpixel(point) for point in locations):
             raise ValueError('Popup point overlaps a named action area')
-    observed, clock = _observe_click(bound, selected, handler)
+    observed, clock = bound.observe(selected['id'], popup_outcome=True)
     if (_pending(bound.session, clock)
             or any(observed['frame'][key] != value for key, value in selection.items())):
         raise ValueError('Popup handling requires the exact stopped frame')
@@ -205,7 +212,9 @@ def _popup_plan(bound, selected, selection):
         if observed.get('initial_outcome') is not False:
             raise ValueError('Scene target outcome already matched before popup preflight')
         return None
-    if not _ready(observed, handler):
+    matches = observed['handlers']
+    handler = handlers.get(matches[0]) if len(matches) == 1 else None
+    if handler is None or not _ready(observed, handler):
         raise ValueError('Popup identity or initial outcome is ambiguous or unavailable')
 
     cursor, landing, counts = _preflight(bound.session, *handler['point'], selection['mode_id'],

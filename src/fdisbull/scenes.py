@@ -550,7 +550,7 @@ class SceneHandle:
 
     def object(self, target):return SceneObject(self,target)
 
-    def _observe(self, target=None, extra=None, baseline=None):
+    def _observe(self, target=None, extra=None, baseline=None, *, popup_outcome=False):
         d=self.session;p=d.project
         # Reverify persisted manifest/evidence on each operation, never a cached
         # availability result, including across load_state/camera/layer changes.
@@ -599,6 +599,15 @@ class SceneHandle:
             for handler in doc['handlers']:
                 value=evaluate(handler['when']);missing_required|=value is None
                 if value is True:result['handlers'].append(handler['name'])
+            if len(result['handlers']) == 1:
+                # Choose from this frame. A duplicate name must never turn a
+                # match for the second declaration into a click on the first.
+                active = [h for h in doc['handlers'] if h['name'] == result['handlers'][0]]
+                if len(active) != 1:
+                    result['conflicts'].append(dict(kind='handler-identity', name=result['handlers'][0]))
+                elif popup_outcome:
+                    # _predicates already included every outcome in the probe.
+                    extra = active[0]['outcome']
             refs=list(before_refs(selected['outcome'])) if selected else []
             if extra is not None:refs+=list(before_refs(extra))
             for handler in doc['handlers']:

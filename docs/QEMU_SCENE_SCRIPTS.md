@@ -84,7 +84,7 @@ the two owners in the restored run.
   selection fails. The default requires the cursor already at the target.
   Explicit `position_cursor=true` permits calibrated movement within the
   scene's guest budget and 32-packet limit. Each motion is rechecked before
-  a press. With motion enabled, `handle_popups=true` permits one declared
+  a press. With motion enabled, `handle_popups=true` permits one uniquely matched
   [popup click](QEMU_SCENE_INTERACTION.md#dismiss-one-declared-popup-before-the-target).
   The script checks both paths before its first effect. Compact click
   evidence is refused.

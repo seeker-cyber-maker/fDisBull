@@ -1502,7 +1502,7 @@
       "slice": "workflows",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.scene_click() Scene-1 observed-int33 click with exact frame identity and either a positioned cursor or explicit calibrated position_cursor movement. Recheck the landing and scene after motion. With position_cursor and handle_popups enabled, dismiss at most one declared pixel popup, confirm its disappearance and recheck the object. Both journeys share time and packet limits.",
+      "native_route": "QemuDOSProcessSession.scene_click() Scene-1 observed-int33 click with exact frame identity and either a positioned cursor or explicit calibrated position_cursor movement. Recheck the landing and scene after motion. With position_cursor and handle_popups enabled, select at most one uniquely recognized pixel popup from up to 16 alternative controls, confirm its disappearance and recheck the object. Both journeys share time and packet limits.",
       "qualification": "unqualified"
     },
     {

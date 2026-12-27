@@ -58,6 +58,74 @@ def replace(o):
     o.args['scene'] = o.saved['id']
 
 
+def alternatives(o):
+    # The first declared button is inactive. Its outcome already matches.
+    inactive = dict(pixels=dict(samples=[dict(x=4, y=1, rgb=[255, 255, 255])]))
+    o.colors[4] = 0
+    o.doc['handlers'].insert(0, dict(name='retry', point=[157, 85], when=inactive,
+        action=dict(kind='click', hold_ms=12), outcome={'not': deepcopy(inactive)}))
+
+
+@pytest.mark.parametrize('route', ['public', 'saved'])
+def test_select_only_the_recognized_popup_on_the_admitted_frame(popup, route):
+    o = popup
+    alternatives(o)
+    replace(o)
+    if route == 'saved':
+        report = saved(o.project, o.session, dict(o.args, op='scene-click'))
+        assert report['ok']
+        result = report['steps'][0]['result']
+    else:
+        reply = public(o, 'debug-scene-click', **o.args)
+        assert reply['ok'], reply
+        result = reply['result']
+    assert result['complete'] and result['popup']['name'] == 'continue'
+    first = o.project.debug_scene_observation(result['popup']['observation'])['result']
+    assert first['handler_name'] == 'continue' and first['positioning']['landing']['position'] == [310, 84]
+    assert o.edges == [1, 0, 1, 0] and not o.writes
+
+
+@pytest.mark.parametrize('fault', ['two', 'duplicate-name', 'same-point', 'target-area', 'invalid-inactive'])
+def test_ambiguous_popup_catalog_rejects_the_entire_script_before_input(popup, fault):
+    o = popup
+    alternatives(o)
+    hidden, actual = o.doc['handlers']
+    if fault == 'two':
+        o.colors[4] = 255
+    elif fault == 'duplicate-name':
+        hidden['name'] = actual['name']
+    elif fault == 'same-point':
+        hidden['point'] = list(actual['point'])
+    elif fault == 'target-area':
+        hidden['point'] = [159, 88]
+    else:
+        hidden['action'] = dict(kind='press', key='enter')
+    replace(o)
+    with pytest.raises(ValueError):
+        o.session.script(script(canary(), dict(o.args, op='scene-click')))
+    assert not o.runs and not o.deltas and not o.edges and not o.deliveries and not o.writes
+
+
+@pytest.mark.parametrize('change_at', ['motion', 'dismissal'])
+def test_new_popup_never_replaces_the_admitted_control_or_starts_another_click(popup, change_at):
+    o = popup
+    alternatives(o)
+    replace(o)
+    update = o.after
+
+    def switch(result):
+        update(result)
+        if change_at == 'motion' or len(o.edges) == 2:
+            o.colors[2], o.colors[4] = 255, 255
+    o.after = switch
+    with pytest.raises(SceneError) as error:
+        o.session.scene_click(**o.args)
+    result = error.value.result
+    assert result['popup']['name'] == 'continue' and not result['complete']
+    assert result['input'] is None and o.edges == ([] if change_at == 'motion' else [1, 0])
+    assert not o.session.input_state()['leases'] and not o.writes
+
+
 def test_public_popup_requires_two_observed_releases_and_durable_evidence(popup):
     o = popup
     reply = public(o, 'debug-scene-click', **o.args)
@@ -82,6 +150,19 @@ def test_public_popup_requires_two_observed_releases_and_durable_evidence(popup)
         new = check(persisted['before_observation'])
         assert new['frame']['frame_id'] == first['after']['frame']['frame_id']
         assert new['availability']['ready'] is True and new['initial_outcome'] is False
+
+
+def test_duplicate_popup_name_is_ambiguous_even_if_only_one_guard_matches(popup):
+    from fdisbull.scenes import SceneHandle
+
+    o = popup
+    alternatives(o)
+    o.doc['handlers'][0]['name'] = 'continue'
+    replace(o)
+    observed = SceneHandle(o.session, o.saved['id'])._observe('door')
+    assert observed['handlers'] == ['continue'] and observed['status'] == 'ambiguous'
+    assert observed['conflicts'] == [dict(kind='handler-identity', name='continue')]
+    assert not o.runs and not o.deltas and not o.edges and not o.deliveries
 
 
 def test_no_popup_runs_only_the_object(popup):

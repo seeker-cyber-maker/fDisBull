@@ -3755,7 +3755,7 @@
         "real-game-qemu-only"
       ],
       "remaining_work": [
-        "The explicit scene-1 popup profile checks one known handler and one target in an authored DOS application. Compare additional drivers, dialogs with multiple controls, collisions and application-level recovery after an interrupted click.",
+        "The scene-1 popup profile compares two alternative controls and refuses simultaneous matches. A targeted QEMU recovery after the guest consumed the dismissal reached the object without repeating the popup. Compare additional drivers, layouts and changes during redraw. Other dialogs and automatic replay remain outside scope.",
         "Extend the positioned scene-1 workflow and text checks beyond the authored door and the interrupted original Snake action. Require private evidence for each interruption and review post-redraw recovery separately from clean click completion. Compare additional movement paths and richer progression in real games. Workflow clicks still exclude popup handling. Story guards, multi-field placement, room transitions and wider script composition remain open. Keep policy and restore epochs explicit."
       ],
       "minimum_acceptance": [

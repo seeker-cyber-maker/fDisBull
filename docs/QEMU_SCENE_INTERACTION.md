@@ -85,11 +85,17 @@ guest's internal interpretation remains unknown without separate evidence.
 
 ## Dismiss one declared popup before the target
 
-Use this option only when one scene-1 handler describes a known modal
-control. Its `when` and `outcome` must each use pixels, its action must be a
-click, and its point must lie outside the named object masks. The containing
-scene must still match. An unsupported handler, a stale frame or ambiguous
-recognition prevents dispatch.
+A scene can declare up to 16 alternative popup controls. Each needs a
+distinct name and click point, a pixel guard in `when` and a pixel
+postcondition in `outcome`. Every point must be outside all named object
+masks. The click planner validates every declaration, including inactive
+controls, before moving.
+
+Only one guard may match the selected frame. The planner checks that
+handler's postcondition on the same frame, then checks its identity again
+during positioning. Two matches, a changed control, a stale frame or an
+unsupported declaration stop the action. Declaration order never breaks
+a tie. With no matching guard, a ready object can be clicked directly.
 
 ```python
 frame = debug.frame_probe([])
@@ -133,6 +139,14 @@ An uncertain transport or publication failure after dispatch quarantines
 the original owner. Never replay a click merely to retrieve evidence.
 `debug-scene-observation` retrieves stored observations by ID. They describe
 historical facts and confer no live authority.
+
+The paired two-control check in `tests/test_qemu_scene_popup_native.py`
+uses the guest's own button log. It verifies each alternative and rejects
+two matches with zero guest edges. In the QEMU recovery case the guest
+has consumed both dismissal edges when a user breakpoint interrupts the
+operation. After confirming neutral input, the caller advances to a new
+display and explicitly requests the target alone with `handle_popups=False`.
+The earlier stop remains recorded. The old frame is refused.
 
 The host tests use an authored peer. The optional native tests in
 `tests/test_qemu_scene_interaction_native.py` exercise an authored DOS

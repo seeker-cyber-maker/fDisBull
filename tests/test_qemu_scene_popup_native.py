@@ -40,6 +40,16 @@ org 100h
     mov ax,0bh
     int 33h
     xor si,si
+%ifdef TWO_CONTROLS
+    mov byte [es:90 * 320 + 163],15
+    mov byte [es:87 * 320 + 157],15
+%if RETRY
+    mov byte [es:324],15
+%endif
+%if !CONTINUE
+    mov byte [es:322],15
+%endif
+%endif
 ready:
     nop
 poll:
@@ -59,11 +69,19 @@ poll:
     cmp si,8
     jb poll
     ja second
-    cmp dword [points],(90 << 16) | 326
+%ifndef POPUP_POSITION
+    %define POPUP_POSITION ((90 << 16) | 326)
+%endif
+    cmp dword [points],POPUP_POSITION
     jne poll
-    cmp dword [points+4],(90 << 16) | 326
+    cmp dword [points+4],POPUP_POSITION
     jne poll
     mov byte [es:322],15
+%ifdef TWO_CONTROLS
+    mov byte [es:324],0
+    mov byte [es:90 * 320 + 163],0
+    mov byte [es:87 * 320 + 157],0
+%endif
 dismissed:
     nop
     jmp poll
@@ -97,15 +115,21 @@ def _definition(reference, mode):
     return doc
 
 
-def _program(tmp_path, nasm):
-    code = assemble(tmp_path, 'popup-click', PROGRAM, nasm)
+def _program(tmp_path, nasm, *, controls=None):
+    flags = ''
+    if controls is not None:
+        flags = (f'%define TWO_CONTROLS 1\n%define RETRY {int(controls != "continue")}\n'
+                 f'%define CONTINUE {int(controls != "retry")}\n')
+        if controls == 'retry':
+            flags += '%define POPUP_POSITION ((87 << 16) | 314)\n'
+    code = assemble(tmp_path, 'popup-click', flags + PROGRAM, nasm)
     assert code[-12:-8] == b'POP1'
     binary = tmp_path / 'POPUP.COM'
     binary.write_bytes(code)
     return binary, struct.unpack('<4H', code[-8:])
 
 
-@pytest.mark.parametrize('route', ['direct', 'script', 'interrupt'])
+@pytest.mark.parametrize('route', ['direct', 'script', 'interrupt', 'recover'])
 def test_native_popup_then_target(tmp_path, clock_runtime, clock_disk, mouse_inputs, route, record_property):
     disk = prepare_mouse_disk(clock_disk['image'], tmp_path / 'mouse-boot.img',
                               mouse_inputs['driver'], clock_runtime['mcopy'])
@@ -136,7 +160,7 @@ def test_native_popup_then_target(tmp_path, clock_runtime, clock_disk, mouse_inp
             assert blocked.value.result['status'] == 'blocked'
             assert debug.clock_observe()['virtual_ns'] == sample['clock']['virtual_ns']
             args['handle_popups'] = True
-            if route == 'interrupt':
+            if route in ('interrupt', 'recover'):
                 point = debug.breakpoint(com_address(info, dismissed))
                 with pytest.raises(SceneError) as early:
                     debug.scene_click(**args)
@@ -153,8 +177,10 @@ def test_native_popup_then_target(tmp_path, clock_runtime, clock_disk, mouse_inp
                 result = debug.scene_click(**args)
             first = project.debug_scene_observation(result['popup']['observation'])['result']
             observed = struct.unpack('<9H', read_bytes(debug, com_address(info, report), 18))
-            assert observed == (EXPECTED if route != 'interrupt' else (2, 326, 90, 326, 90, 0, 0, 0, 0))
-            if route != 'interrupt':
+            if route in ('interrupt', 'recover'):
+                assert observed == (2, 326, 90, 326, 90, 0, 0, 0, 0)
+            else:
+                assert observed == EXPECTED
                 assert result['complete'] and result['popup']['complete']
                 assert first['input']['effect'] == result['input']['effect'] == 'press_and_release_observed'
                 assert first['positioning']['landing']['position'] == [326, 90]
@@ -162,6 +188,25 @@ def test_native_popup_then_target(tmp_path, clock_runtime, clock_disk, mouse_inp
                 assert first['after']['predicate_matched'] and result['after']['predicate_matched']
                 assert 0 < first['guest_elapsed_ns'] < result['guest_elapsed_ns'] <= 1_600_000_000
             assert not debug.input_state()['leases'] and not debug.input_state()['pending_edges']
+            if route == 'recover':
+                # The guest consumed the dismissal before the breakpoint.
+                # Deliberately resume to a fresh display, then request only the
+                # target. Never repeat the interrupted two-click operation.
+                interrupted = result['observation']
+                for _ in range(2):
+                    assert debug.video_frame_advance()['advance_completed']
+                current = debug.frame_probe([])
+                assert current['frame_id'] > args['frame_id']
+                with pytest.raises(ValueError, match='exact current retained raster'):
+                    debug.scene_click(**dict(args, handle_popups=False))
+                assert struct.unpack('<9H', read_bytes(debug, com_address(info, report), 18)) == observed
+                result = debug.scene_click(**dict(args, handle_popups=False, frame_id=current['frame_id']))
+                assert result['complete'] and 'popup' not in result
+                assert result['input']['effect'] == 'press_and_release_observed'
+                assert project.debug_scene_observation(interrupted)['result']['status'] == 'stopped'
+                observed = struct.unpack('<9H', read_bytes(debug, com_address(info, report), 18))
+                assert observed == EXPECTED
+                assert not debug.input_state()['leases'] and not debug.input_state()['pending_edges']
             assert debug._fair_play and debug._spatial_mode == 'physical'
             owner = debug.vm.process
         assert owner.poll() is not None
@@ -201,3 +246,85 @@ def test_dosbox_popup_reference(tmp_path, record_property):
     record_property('dosbox_sha256', digest(dosbox))
     record_property('guest_edges', json.dumps(observed))
     record_property('status', result['status'])
+
+
+def _two_controls(reference, mode):
+    doc = _definition(reference, mode)
+    black = dict(pixels=dict(samples=[dict(x=4, y=1, rgb=[0, 0, 0])]))
+    doc['handlers'].insert(0, dict(name='retry', point=[157, 87], when={'not': black},
+                                  action=dict(kind='click', hold_ms=12), outcome=black))
+    return doc
+
+
+@pytest.mark.parametrize('active', ['continue', 'retry', 'both'])
+def test_paired_dialog_uses_only_one_visible_handler(
+        tmp_path, clock_runtime, clock_disk, mouse_inputs, active, record_property):
+    """Observe the chosen control inside the same polling DOS application."""
+    dosbox = os.environ.get('FDISBULL_DOSBOX')
+    if not dosbox:
+        if os.environ.get('FDISBULL_REQUIRE_QEMU_MOUSE') == '1':
+            pytest.fail('Select DOSBox-X for the paired dialog comparison')
+        pytest.skip('Select DOSBox-X for the paired dialog comparison')
+    disk = prepare_mouse_disk(clock_disk['image'], tmp_path / 'mouse-boot.img',
+                              mouse_inputs['driver'], clock_runtime['mcopy'])
+    game = tmp_path / 'game'
+    game.mkdir()
+    binary, (ready, _, _, report) = _program(game, clock_runtime['nasm'], controls=active)
+    source = digest(binary)
+    readings = []
+    for qemu in (False, True):
+        engine = 'qemu' if qemu else 'dosbox'
+        executable = str(clock_runtime['executable']) if qemu else dosbox
+        options = (launch_options(clock_runtime, disk, qemu_clock='virtual', qemu_retrace='precise',
+                                  spatial_mode='physical', fair_play=True)
+                   if qemu else {'backend': 'dosbox'})
+        with Project.create(tmp_path / (engine + '.fdb'), binary, image='com') as project:
+            project.analyze(max_instructions=4096)
+            with project.debugger(executable, game, **options) as debug:
+                if qemu:
+                    owner = debug.vm.process
+                    info = debug.dos_process_info()
+                    _park(debug, com_address(info, ready), qemu=True)
+                    _settle_boot_events(debug)
+                    debug.video_frame_start()
+                    assert debug.video_frame_advance()['advance_completed']
+                    sample = debug.observe_int33_mouse()
+                    raster = sample['raster']
+                    shot = debug.capture_video_frame('modal.png', stream=raster['stream'],
+                                                     frame_id=raster['frame_id'])
+                    args = dict(delivery='observed-int33', session_id=raster['session_id'],
+                                mode_id=raster['mode_id'], frame_id=raster['frame_id'], position_cursor=True)
+                    mode = raster['mode_id']
+                else:
+                    owner = debug.rpc.process
+                    _park(debug, debug.static_base + ready - 0x100, qemu=False)
+                    debug.run(guest_ms=70, timeout_ms=5000, fast_forward=True)
+                    shot = debug.screenshot('modal.png')
+                    mode, args = shot['metadata']['mode_id'], {}
+                scene = project.debug_save_scene('room', _two_controls(shot['artifact'], mode))
+                args.update(scene=scene['id'], object='door', handle_popups=True, slice_ms=20)
+                if active == 'both':
+                    with pytest.raises(ValueError, match='ambiguous'):
+                        debug.scene_click(**args)
+                    if qemu:
+                        assert debug.clock_observe()['virtual_ns'] == sample['clock']['virtual_ns']
+                        assert debug.observe_int33_mouse()['position'] == sample['position']
+                else:
+                    result = debug.scene_click(**args)
+                    assert result['complete'] and result['status'] == 'matched'
+                    if qemu:
+                        assert result['popup']['name'] == active and result['popup']['complete']
+                        stored = project.debug_scene_observation(result['popup']['observation'])['result']
+                        assert stored['handler_name'] == active and stored['after']['handlers'] == []
+                if qemu:
+                    data = read_bytes(debug, com_address(info, report), 18)
+                    assert not debug.input_state()['leases'] and not debug.input_state()['pending_edges']
+                else:
+                    data = bytes.fromhex(debug.memory(debug.static_base + report - 0x100, length=18)['hex'])
+                readings.append(struct.unpack('<9H', data))
+            assert owner.poll() == 0
+        assert digest(binary) == source and digest(disk['image']) == disk['prepared_sha256']
+    expected = {'continue': EXPECTED, 'retry': (4, 314, 87, 314, 87, 340, 96, 340, 96), 'both': (0,) * 9}
+    assert readings[0] == readings[1] == expected[active]
+    record_property('application_sha256', source)
+    record_property('guest_edges', json.dumps(readings[1]))
