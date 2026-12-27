@@ -344,6 +344,40 @@ def test_persistent_fetch_checks_separate_native_replay_and_stable_comparison():
     assert 'trace-fetch-paired' in campaigns['dosbox-fallback-rehearsal']
 
 
+# Keep inventory decisions outside the behavioral suites they qualify.
+def test_score_service_discovery_and_selection_match_the_inventory():
+    report = migration_status(surface='udl-uil-block-services')
+    row, = report['extra_surfaces']
+    assert row['status'] == 'partial'
+    assert 'debug-block-service' in row['native_route'] and not report['default_switch_gate']['eligible']
+    assert (row['qualification'] == 'qualified') == (row['id'] in report['surface_reviews']['current'])
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    section, = [g for g in plan['work_groups'] if row['id'] in g['surface_ids']]
+    assert section['id'] == 'planned-block-services'
+    assert section['qualification'] == 'unqualified'
+    for suffix in ('lab', 'host', 'native'):
+        assert 'block-services-' + suffix in section['existing_test_sets']
+
+
+def test_screenshot_selection_and_operation_status_match_the_inventory():
+    for surface in ('debug-screenshot', 'debug-screenshot-hooks'):
+        report = migration_status(surface=surface)
+        row, = report['public_methods']
+        assert 'advance_source_frames' in row['native_route']
+        assert (row['qualification'] == 'qualified') == (surface in report['surface_reviews']['current'])
+        assert not report['default_switch_gate']['eligible']
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    groups = {entry['id']: entry for entry in plan['work_groups']}
+    for group in ('screenshot-hooks', 'coherent-frames'):
+        for kind in ('host', 'paired', 'cold'):
+            name = 'screenshot-source-' + kind
+            assert name in groups[group]['existing_test_sets']
+            args = plan['test_sets'][name]['argv']
+            assert all((ROOT / p).is_file() for p in args if p.startswith('tests/'))
+    cold = next(item for item in plan['required_campaigns'] if item['id'] == 'cold-restore-and-epoch')
+    assert 'screenshot-source-cold' in cold['existing_test_sets'] and cold['qualification'] == 'unqualified'
+
+
 def test_independent_games_do_not_replace_either_reference_or_fallback():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     games = next(item for item in plan['required_campaigns'] if item['id'] == 'real-game-comparison')

@@ -13,26 +13,15 @@ def handoff():
     return dict(region=7, sequence=1, inputs=[7, 5])
 
 
-def test_installed_example_and_discovery_preserve_the_qualification_boundary():
+def test_installed_score_example_and_command_are_available():
     from importlib.resources import files
     import json
-    from pathlib import Path
     from fdisbull.cli import METHODS
-    from fdisbull.dos_migration import migration_status
 
     root = files('fdisbull')
     assert json.loads(root.joinpath('data/dos-score-service.json').read_text()) == score_package()
     assert "db 'FDBUIL1',0" in root.joinpath('dos_guest/score_service.asm').read_text()
     assert 'debug-block-service' in METHODS
-    report = migration_status(surface='udl-uil-block-services')
-    row, = report['extra_surfaces']
-    assert row['status'] == 'partial' and row['qualification'] == 'unqualified'
-    assert 'debug-block-service' in row['native_route'] and not report['default_switch_gate']['eligible']
-    plan = json.loads((Path(__file__).resolve().parents[1] / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
-    section, = [g for g in plan['work_groups'] if row['id'] in g['surface_ids']]
-    assert section['qualification'] == 'unqualified'
-    for suffix in ('lab', 'host', 'native'):
-        assert 'block-services-' + suffix in section['existing_test_sets']
 
 
 @pytest.fixture

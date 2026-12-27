@@ -326,26 +326,10 @@ def test_interrupted_script_keeps_failed_result_and_cancels_the_suffix(raster):
 
 
 def test_agent_discovery_distinguishes_passive_and_explicit_source_capture():
-    from pathlib import Path
-    import json
     from fdisbull.cli import METHODS
-    from fdisbull.dos_migration import migration_status
 
-    root = Path(__file__).resolve().parents[1]
     assert 'advance_source_frames' in METHODS['debug-screenshot']
-    for surface in ('debug-screenshot', 'debug-screenshot-hooks'):
-        row, = migration_status(surface=surface)['public_methods']
-        assert 'advance_source_frames' in row['native_route'] and row['qualification'] == 'unqualified'
-    plan = json.loads((root / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
-    for entry in plan['work_groups']:
-        if entry['id'] in ('screenshot-hooks', 'coherent-frames'):
-            for kind in ('host', 'paired', 'cold'):
-                name = 'screenshot-source-' + kind
-                assert name in entry['existing_test_sets']
-                args = plan['test_sets'][name]['argv']
-                assert all((root / p).is_file() for p in args if p.startswith('tests/'))
-    cold = next(item for item in plan['required_campaigns'] if item['id'] == 'cold-restore-and-epoch')
-    assert 'screenshot-source-cold' in cold['existing_test_sets'] and cold['qualification'] == 'unqualified'
+    assert 'advance_source_frames' not in METHODS['debug-screenshot-hooks']
 
 
 def test_stale_unconfigured_stack_cannot_publish_or_run_cleanup(raster):
