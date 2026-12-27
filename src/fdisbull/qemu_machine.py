@@ -1510,6 +1510,9 @@ class MachineContext(QemuInspectionMixin, QemuPhysicalInputMixin, QemuScheduledI
     def _resume_dispatch_started(self):
         """A process context may retain its owner before uncertain dispatch."""
 
+    def _send_resume(self, qmp):
+        qmp.call('cont')
+
     @machine_control_operation
     def resume(self, *, timeout_ms=30000):
         vm, qmp = self.vm, self.vm.qmp
@@ -1548,7 +1551,7 @@ class MachineContext(QemuInspectionMixin, QemuPhysicalInputMixin, QemuScheduledI
         self._resume_dispatch_started()
         current()
         self._automatic_internal_pending=None
-        qmp.call('cont')
+        self._send_resume(qmp)
         current()
         vm.machine_stopped=False
         return self.status()

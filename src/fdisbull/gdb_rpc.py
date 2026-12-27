@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import re
+import select
 import socket
 import threading
 import time
@@ -10,6 +11,38 @@ import xml.etree.ElementTree as ET
 
 from .debug_errors import DebuggerError
 from .qemu_observation_authority import check_transport, memory_request, reply_limit, transport_operation
+
+
+class _IncompletePacket(Exception):
+    """A nonblocking stop observation needs more bytes."""
+
+
+class _PendingContinue:
+    def __init__(self, remote):
+        self.channel = remote.socket
+        self.lock = remote.lock
+        self.busy = True
+
+    def check(self, remote):
+        if (remote.socket is not self.channel or remote.lock is not self.lock
+                or getattr(remote, '_continue', None) is not self):
+            raise DebuggerError('GDB continue lost its original channel')
+
+    def abort(self, remote):
+        if remote.socket is self.channel:
+            remote.close()
+        else:
+            if getattr(remote, '_continue', None) is self:
+                remote._continue = None
+            self.channel.close()
+
+
+def _channel(remote):
+    channel = check_transport(remote)
+    pending = getattr(remote, '_continue', None)
+    if pending is not None:
+        pending.check(remote)
+    return channel
 
 
 class GDBRemote:
@@ -64,17 +97,28 @@ class GDBRemote:
         remaining=deadline-time.monotonic()
         if remaining<=0:raise TimeoutError('GDB response deadline expired')
         if self._cursor==len(self._buffer):
-            channel=check_transport(self)
+            channel=_channel(self)
             channel.settimeout(remaining)
-            check_transport(self)
+            _channel(self)
             self._buffer=channel.recv(65536);self._cursor=0
-            check_transport(self)
+            _channel(self)
             if not self._buffer:raise DebuggerError('QEMU GDB channel closed')
         value=self._buffer[self._cursor];self._cursor+=1
         return value
 
-    def _packet(self,deadline):
-        check_transport(self)
+    def _available_byte(self, deadline):
+        if time.monotonic() >= deadline:
+            raise TimeoutError('GDB stop observation deadline expired')
+        if self._cursor == len(self._buffer):
+            channel = _channel(self)
+            reader = getattr(channel, 'reader', channel)
+            if not select.select([reader], [], [], 0)[0]:
+                raise _IncompletePacket
+        return self._byte(deadline)
+
+    def _packet(self,deadline,*,poll=False):
+        read = self._available_byte if poll else self._byte
+        _channel(self)
         limit=reply_limit(self,self.limit)
         # execute() interrupts on a deadline, then continues reading the same
         # stop reply. Keep framing state across that timeout: a fragment such
@@ -82,7 +126,7 @@ class GDBRemote:
         while True:
             state=getattr(self,'_packet_state',None)
             if state is None:
-                first=self._byte(deadline)
+                first=read(deadline)
                 if first==ord('+'):continue
                 if first==ord('-'):raise DebuggerError('GDB rejected packet; request not replayed')
                 if first!=ord('$'):raise DebuggerError('Invalid GDB packet prefix')
@@ -90,22 +134,22 @@ class GDBRemote:
                 self._packet_state=state
             raw=state['raw']
             while state['payload']:
-                value=self._byte(deadline)
+                value=read(deadline)
                 if value==ord('#'):
                     state['payload']=False
                     break
                 raw.append(value)
                 if len(raw)>limit:raise DebuggerError('GDB packet exceeds budget')
             while len(state['checksum'])<2:
-                state['checksum'].append(self._byte(deadline))
+                state['checksum'].append(read(deadline))
             try:checksum=int(state['checksum'],16)
             except ValueError as error:raise DebuggerError('Invalid GDB checksum') from error
             if sum(raw)%256!=checksum:raise DebuggerError('GDB checksum mismatch; request not replayed')
             self._packet_state=None
             try:
-                channel=check_transport(self)
+                channel=_channel(self)
                 channel.settimeout(max(.001,deadline-time.monotonic()))
-                check_transport(self)
+                _channel(self)
                 channel.sendall(b'+')
             except (OSError,TimeoutError) as error:
                 # An uncertain write is not a receive deadline. Interrupting
@@ -131,7 +175,7 @@ class GDBRemote:
             return bytes(result)
 
     def _send(self,command,deadline):
-        check_transport(self)
+        _channel(self)
         raw=self._command(command)
         encoded=bytearray()
         for value in raw:
@@ -140,18 +184,78 @@ class GDBRemote:
         packet=b'$'+encoded+b'#'+f'{sum(encoded)%256:02x}'.encode()
         remaining=deadline-time.monotonic()
         if remaining<=0:raise TimeoutError('GDB operation deadline expired before dispatch')
-        channel=check_transport(self)
+        channel=_channel(self)
         channel.settimeout(remaining)
-        check_transport(self)
+        _channel(self)
         channel.sendall(packet)
 
     @contextmanager
-    def _locked(self,deadline):
+    def _locked(self,deadline,*,pending=None):
         remaining=deadline-time.monotonic()
-        if remaining<=0 or not self.lock.acquire(timeout=remaining):
+        lock = self.lock
+        if remaining<=0 or not lock.acquire(timeout=remaining):
             raise TimeoutError('GDB operation deadline expired while waiting for the channel')
-        try:yield
-        finally:self.lock.release()
+        try:
+            if self.lock is not lock or getattr(self, '_continue', None) is not pending:
+                raise ValueError('GDB channel reserved for the original continue')
+            yield
+        finally:
+            lock.release()
+
+    def begin_continue(self, deadline):
+        """Send one continue and reserve the next stop. No lock survives this call."""
+        with transport_operation(self, 'gdb-execute', b'c', None, deadline) as control:
+            with self._locked(control.deadline):
+                pending = _PendingContinue(self)
+                try:
+                    if self._cursor != len(self._buffer) or getattr(self, '_packet_state', None) is not None:
+                        raise DebuggerError('GDB continue found unclaimed packet data')
+                    self._continue = pending
+                    control.dispatch()
+                    self._send(b'c', control.deadline)
+                    if self._byte(control.deadline) != ord('+'):
+                        raise DebuggerError('GDB continue not acknowledged')
+                    pending.check(self)
+                    pending.busy = False
+                    return pending
+                except BaseException as error:
+                    try:
+                        pending.abort(self)
+                    except BaseException as cleanup:
+                        error.gdb_cleanup_error = type(cleanup).__name__
+                    raise
+
+    def poll_continue(self, pending, deadline):
+        """Consume available bytes only. A partial reply never interrupts execution."""
+        if not isinstance(pending, _PendingContinue) or getattr(self, '_continue', None) is not pending:
+            raise ValueError('No matching GDB continue reply')
+        with transport_operation(self, 'gdb-stop', b'stop', None, deadline) as control:
+            with self._locked(control.deadline, pending=pending):
+                if pending.busy:
+                    raise ValueError('GDB continue reply already being observed')
+                pending.busy = True
+                try:
+                    pending.check(self)
+                    control.dispatch()
+                    try:
+                        reply = self._packet(control.deadline, poll=True)
+                    except _IncompletePacket:
+                        pending.check(self)
+                        return None
+                    control.reply = reply
+                    pending.check(self)
+                    if not re.fullmatch(rb'(?:[SWX][0-9a-fA-F]{2}|T[0-9a-fA-F]{2}[^\x00-\x1f\x7f-\xff]*)', reply):
+                        raise DebuggerError('Invalid GDB continue stop packet')
+                    self._continue = None
+                    return reply
+                except BaseException as error:
+                    try:
+                        pending.abort(self)
+                    except BaseException as cleanup:
+                        error.gdb_cleanup_error = type(cleanup).__name__
+                    raise
+                finally:
+                    pending.busy = False
 
     def request(self,command,timeout_ms=10000):
         deadline=self._operation_end(timeout_ms)
@@ -197,9 +301,9 @@ class GDBRemote:
                         # operation budget only to interrupt and observe that same
                         # stop reply; it cannot authorize another execution request.
                         recovery_deadline=time.monotonic()+5
-                        channel=check_transport(self)
+                        channel=_channel(self)
                         channel.settimeout(5)
-                        check_transport(self)
+                        _channel(self)
                         channel.sendall(b'\x03')
                         reply=self._packet(recovery_deadline);control.reply=reply
                         return reply,True
@@ -325,6 +429,7 @@ class GDBRemote:
     def close(self):
         from .qemu_frame_read import close_frame_read_channel
         if close_frame_read_channel(self):return
+        self._continue = None
         authority=getattr(self,'_observation_authority',None)
         if authority is not None:authority.invalidate('GDB channel closed')
         channel=self.socket if authority is None else authority.original_channel(self)

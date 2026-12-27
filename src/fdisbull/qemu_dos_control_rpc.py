@@ -50,6 +50,7 @@ def _capabilities(session, params):
         raise ValueError('agent.capabilities accepts only the optional session_id')
     caps = deepcopy(session.capabilities)
     from .qemu_breakpoint_rpc import image_available
+    from .qemu_dos_async_controls import available as async_controls
     image = image_available(session)
     keyboard = qemu_keyboard_rpc.available(caps)
     mouse = qemu_mouse_rpc.available(caps, session.vm.machine_configuration)
@@ -69,6 +70,7 @@ def _capabilities(session, params):
                 video=video,
                 breakpoints=dict(execution=image, data_access=image, once=image, data_length=1,
                                  once_kinds=['execution'] if image else [],
+                                 async_persistent=async_controls(session),
                                  execution_space='segmented', data_space='linear',
                                  scope='stopped real-mode process with a verified live source image'),
                 layers=dict(methods=['layers.configure'] if qemu_dos_layer_rpc.available(session) else [],

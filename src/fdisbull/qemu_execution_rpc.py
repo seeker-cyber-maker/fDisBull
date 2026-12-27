@@ -55,6 +55,7 @@ class _Operation:
         self._native = (vm.process, vm.lock, vm.session_revision,
                         getattr(vm.qmp, 'socket', None), getattr(vm.gdb, 'socket', None))
         self.epoch = session._runtime_epoch
+        self.controls = self.dispatch_context = None
         self.start = 'op-' + uuid.uuid4().hex
         self.pause = None
         self.result = None
@@ -95,7 +96,13 @@ class _Operation:
             reason = (dict(kind='pause') if paused and native == 'paused'
                       else dict(kind='stopped', native_status=native))
             state = 'stopped'
+        if self.controls is not None:
+            observed = self.controls.complete(session, status, returned is not None)
+            if observed is not None:
+                reason = observed
         self.result = dict(_identity(status), state=state, stop_reason=reason)
+        if self.controls is not None:
+            self.result['native_stop'] = deepcopy(self.controls.receipt)
         remember_stop(session, reason)
 
 
@@ -169,7 +176,7 @@ def observe_status(function):
                 result = function(session, *args, **kwargs)
                 if getattr(session, '_execution_rpc', None) is not op:
                     raise DebuggerError('DOS execution operation changed during stop')
-                if result['state'] != 'running':
+                if result['state'] != 'running' and not result.get('awaiting_stop_reply'):
                     op.complete(session, result, context.get('pause_sent', False))
                 else:
                     op.check(session)
@@ -227,22 +234,25 @@ def execution_rpc(session, method, params):
             if getattr(session, '_layer_active', None):
                 raise ValueError('Clear active layers before asynchronous DOS execution')
             op = _Operation(session)
+            from .qemu_dos_async_controls import select_controls
+            op.controls = select_controls(session)
             session._starting_execution_rpc = op
             try:
                 status = session.resume()
             finally:
                 session._starting_execution_rpc = None
-            if status['state'] == 'running':
-                if (session._dos_async_pending is None
-                        or session._dos_async_pending.get('execution_owner') is not op):
-                    raise DebuggerError('Continue lost its original pending DOS operation')
-                try:
+            context, op.dispatch_context = op.dispatch_context, None
+            try:
+                if status['state'] == 'running':
+                    if context is None or session._dos_async_pending is not context:
+                        raise DebuggerError('Continue lost its original pending DOS operation')
                     op.check(session)
-                except BaseException as error:
-                    _retire(session, session._dos_async_pending, error, status)
-                    raise
-            else:
-                op.complete(session, status, False)
+                else:
+                    op.complete(session, status, False)
+            except BaseException as error:
+                if context is not None and context['dispatched']:
+                    _retire(session, context, error, status)
+                raise
             session._execution_rpc = op
             return dict(_identity(status), state='running', operation_id=op.start)
 
@@ -284,6 +294,8 @@ def _wait(session, vm, owner, deadline, identifier, timeout_ms):
             op.check(session)
             remaining = until - time.monotonic()
             if remaining <= 0:
+                if status.get('awaiting_stop_reply'):
+                    return dict(_identity(status), running=True, awaiting_stop_reply=True, native_running=False)
                 return dict(_identity(status), running=True)
             deadline = min(deadline, _bound(session, vm))
             delay = min(0.01, remaining, deadline - time.monotonic())

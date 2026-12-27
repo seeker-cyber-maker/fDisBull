@@ -18,7 +18,7 @@ context and the bytes at a single stop.
 | `memory.read`, `memory.write` | [Stopped conventional RAM](QEMU_MEMORY_RPC.md) with explicit segmented, linear or physical addressing. Writes compare a prior SHA-256 and verify the native receipt and readback. |
 | `breakpoints.create`, `breakpoints.list`, `breakpoints.delete` | [Persistent or one-shot execution breakpoints and persistent one-byte data watches](QEMU_DOS_BREAKPOINT_RPC.md) in the verified real-mode DOS image. The list preserves the native address and adds the original `rpc_address` for owned requests. |
 | `execution.step` | [One into or over step](QEMU_PAIRED_DOS_STEPS.md). A verified real-mode stop supplies DOS register fields from the step's own snapshot. |
-| `execution.continue`, `execution.pause`, `execution.wait` | [One operation pair](QEMU_EXECUTION_RPC.md) with verified asynchronous return. Remove user breakpoints before asynchronous execution. |
+| `execution.continue`, `execution.pause`, `execution.wait` | [One operation pair](QEMU_EXECUTION_RPC.md) with verified asynchronous return. With `breakpoints.async_persistent`, the client also accepts its own persistent real-mode execution and one-byte data controls. |
 | `debugger.execute_command`, `debug.output.read` | Fixed stopped queries and ordered output in the current VM. See [diagnostics](#stopped-diagnostics) below. |
 | `execution.timing` | [Read the virtual clock](#stopped-guest-time) on a stopped process with the explicit virtual profile. |
 | `layers.configure` | [Select project source layers](CODE_LAYERS.md#select-a-qemu-dos-project-stack) by ordered ID, current `session_id` and `expected_generation`. |

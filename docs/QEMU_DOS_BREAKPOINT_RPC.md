@@ -80,6 +80,16 @@ reported a separate plain trap at the same PC on the next continue after
 one single-stepped watch. It remains a distinct `stopped` event. Inspect it
 before continuing. The client does not automatically resume the guest.
 
+## Continue to a persistent point
+
+While the child is stopped, check `agent.capabilities` for
+`breakpoints.async_persistent`. Use [the execution operation ID](QEMU_EXECUTION_RPC.md)
+to collect the first stop, even if the child stops immediately. Delete a
+hit point before continuing if you no longer want it. A pause and a
+breakpoint can race. Check the returned `stop_reason` for the actual outcome.
+One-shot controls and points created directly on the machine still require
+a bounded run.
+
 ## Ownership
 
 Create returns the canonical address, requested kind, once flag and opaque

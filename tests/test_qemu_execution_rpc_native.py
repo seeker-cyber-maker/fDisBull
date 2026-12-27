@@ -84,3 +84,65 @@ def test_operation_pair(tmp_path, parity_inputs, scenario, record_property):
     record_property('authored_com_sha256', digest(binary))
     record_property('qemu_sha256', digest(parity_inputs['qemu']))
     record_property('dosbox_sha256', digest(parity_inputs['dosbox']))
+
+
+def _client_controls(debug, qemu):
+    segment = _word(debug.registers(), 'cs')
+    watched = segment * 16 + 0x120
+    location = dict(space='segmented', segment=f'0x{segment:04X}', offset='0x00000103')
+    first = debug.call('breakpoints.create', dict(kind='execution', once=False,
+                                                  address=location))['breakpoint_id']
+    data = debug.call('breakpoints.create', dict(kind='w', once=False, address=dict(
+        space='linear', offset=f'0x{watched:08X}')))['breakpoint_id']
+
+    def arrive():
+        start = debug.call('execution.continue')
+        event = _wait(debug, start, 5000)
+        assert event['state'] == 'stopped' and not event.get('running')
+        assert event == _wait(debug, start, 0)
+        return event['stop_reason']
+
+    stopped = arrive()
+    assert stopped['kind'] == 'breakpoint' and stopped['breakpoint_id'] == first
+    assert _ip(debug.registers()) == 0x103
+    original = _memory_bytes(debug, watched, 1, qemu=qemu)
+    assert original == b'\0'
+    assert debug.call('breakpoints.delete', dict(breakpoint_id=first))['deleted']
+    stop = arrive()
+    if qemu:
+        assert stop['kind'] == 'watchpoint' and stop['breakpoint_ids'] == [data]
+        assert int(stop['watched_address'], 16) == watched
+    else:
+        assert stop['data_access']['access'] == 'w' and int(stop['data_access']['address'], 16) == watched
+    changed = _memory_bytes(debug, watched, 1, qemu=qemu)
+    assert changed == b'\x34'
+    assert debug.call('breakpoints.delete', dict(breakpoint_id=data))['deleted']
+    start = debug.call('execution.continue')
+    result = _wait(debug, start, 5000)
+    assert result['state'] == 'exited' and result['stop_reason']['kind'] == 'guest_exit'
+    code = result['stop_reason']['guest_exit']['code' if qemu else 'requested_exit_code']
+    assert code == 37
+    return original.hex(), changed.hex(), code
+
+
+def test_paired_continue_to_execution_and_data_controls(tmp_path, parity_inputs, record_property):
+    code = bytes.fromhex('b83412 a22001 90 b8254c cd21').ljust(33, b'\0')
+    source = tmp_path / 'CONTROL.COM'
+    source.write_bytes(code)
+    observed = []
+    with Project.create(tmp_path / 'both.fdb', source, image='com') as project:
+        project.analyze(max_instructions=16)
+        for qemu in (False, True):
+            session = (_launch_qemu(project, parity_inputs, tmp_path) if qemu else
+                       project.debugger(str(parity_inputs['dosbox']), tmp_path))
+            with session as debug:
+                child = _owned_process(debug, qemu=qemu)
+                observed.append(_client_controls(debug, qemu))
+            assert child.poll() is not None and source.read_bytes() == code
+    assert observed[0] == observed[1] == ('00', '34', 37)
+    assert digest(parity_inputs['boot_image']) == parity_inputs['boot_sha256']
+    assert digest(parity_inputs['boot']['image']) == parity_inputs['boot']['prepared_sha256']
+    record_property('observed', observed[0])
+    record_property('source_sha256', digest(source))
+    record_property('qemu_sha256', digest(parity_inputs['qemu']))
+    record_property('dosbox_sha256', digest(parity_inputs['dosbox']))

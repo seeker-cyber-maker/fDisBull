@@ -639,7 +639,8 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             self.capabilities['execution_operation_ids'] = True
             self.capabilities['execution_operation_ids_scope'] = (
                 'Local execution.continue, pause and wait for one active DOS process. '
-                'Only the latest pair is retained. Bounded run required with user breakpoints.')
+                'Only the latest pair is retained. Persistent DOS client points can use the '
+                'single-CPU stop channel. Other breakpoints require a bounded run.')
             self.capabilities['native_stopped_window'] = supported() and 'screendump' in vm.qmp_commands
             self.capabilities['native_stopped_window_scope'] = (
                 'macOS AppKit, local Apple clang and a desktop session required. '
@@ -1283,6 +1284,8 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             raise DebuggerError('DOS asynchronous process owner or helper identity changed')
         if context.get('execution_owner') is not None:
             context['execution_owner'].check_owner(self)
+        if context.get('client_controls') is not None and self._process['state'] == 'active':
+            context['client_controls'].check(self)
         if vm.process is not None and vm.process.poll() is not None:
             raise DebuggerError('DOS asynchronous machine exited before stop observation')
         if any(channel is None or (hasattr(channel, 'socket') and channel.socket is None)
@@ -1368,7 +1371,20 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
         expected_code = self._helper[offset:offset+4]
         if len(expected_code) != 4 or self._read(expected['address'], 4) != expected_code:
             raise ValueError('DOS resume helper return code differs from its staged identity')
+        client = context.get('client_controls')
+        if client is not None:
+            client.check(self)
+            return frozenset(client.records)
         return frozenset((identifier,))
+
+    def _send_resume(self, qmp):
+        context = getattr(self, '_dos_async_pending', None) or {}
+        client = context.get('client_controls')
+        if client is None:
+            return super()._send_resume(qmp)
+        self._async_owner_current(context)
+        client.issue(self)
+        self._async_owner_current(context)
 
     def _resume_dispatch_started(self):
         self._execution_rpc = None
@@ -1392,18 +1408,31 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             return observed
         if self._process['state'] != 'active':
             return MachineDebugSession.resume(self)
+        from .qemu_save_stop import safe_stop_enabled
+        if safe_stop_enabled(self):
+            raise ValueError('Use a bounded run while a DOS save stop is armed')
         owner = self.vm
         context = dict(vm=owner, qmp=owner.qmp, remote=owner.gdb,
             project=self.project, run=self.run_id, process=self._process,
             serial=self._channel, ready=deepcopy(self._ready), ready_bytes=self._ready_bytes,
             nonce=self._nonce, helper=self._helper, breakpoint=self._return_breakpoint,
             dispatched=False, execution_owner=getattr(self, '_starting_execution_rpc', None))
+        context['client_controls'] = getattr(context['execution_owner'], 'controls', None)
+        if context['execution_owner'] is not None:
+            context['execution_owner'].dispatch_context = context
         if context['remote'] is None:
             raise ValueError('DOS resume requires its retained private GDB control')
         self._dos_async_pending = context
         try:
             self._stopped()
-            return MachineDebugSession.resume(self)
+            result = MachineDebugSession.resume(self)
+            # An acknowledgment can race QMP's old stopped state. Do not
+            # complete initial admission until running or a stop is observed.
+            while result.get('awaiting_stop_reply'):
+                self._async_owner_current(context)
+                time.sleep(.001)
+                result = self.status()
+            return result
         except BaseException as error:
             if context['dispatched'] or self.vm is not owner:
                 self._close_async_failure(error, context, 'failed DOS asynchronous resume')
@@ -1427,7 +1456,11 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             except BaseException as retirement:
                 error.dos_process_tracking_retirement_error = type(retirement).__name__
         try:
-            owner.close()
+            client = context.get('client_controls')
+            if client is None:
+                owner.close()
+            else:
+                client.close_original()
         except BaseException as cleanup:
             error.dos_process_cleanup_error = type(cleanup).__name__
 
@@ -1435,21 +1468,42 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
         from .qemu_machine import _machine_registers, _tracking
         from .debug_semantics import normalize_stop
         self._async_owner_current(context)
+        client = context.get('client_controls')
+        if client is not None:
+            if not client.collect(self, result):
+                self._async_owner_current(context)
+                return result
+            self._async_owner_current(context)
+            # The initial QMP state may belong to the pause before the
+            # continue. Corroborate this packet before reading registers.
+            fresh = context['qmp'].call('query-status')
+            self._async_owner_current(context)
+            if (type(fresh) is not dict or fresh.get('running') is not False
+                    or fresh.get('status') not in ('debug', 'paused')):
+                raise DebuggerError('GDB stop is not corroborated by a stopped DOS machine')
+            result['native_state'] = fresh
+            status_owner = pending_status_owner(self)
+            if status_owner is not None:
+                status_owner.observe_native(fresh)
         context['vm'].machine_stopped = True
         registers = _machine_registers(context['vm'], context['remote'], qmp=context['qmp'])
         self._async_owner_current(context)
         expected_pc = context['ready']['helper_segment']*16+context['ready']['exit_wait_ip']
-        if (registers['linear_pc'] == hex(expected_pc)
-                and (registers['cpu_mode'] == 'real' or self._process.get('v86_context'))):
-            # QMP continue does not promise a GDB stop packet. Preserve the
-            # actual native state and unknown trigger, then qualify DOS return
-            # separately using the complete nonce-bound memory/serial reports.
-            reason = dict(kind='stopped', address=hex(expected_pc), breakpoint_ids=[],
-                          native_reply=None, classification_complete=False,
-                          native_state=deepcopy(result['native_state']))
-            stop = dict(context='machine', outcome='stopped', timed_out=False,
+        parent = (registers['linear_pc'] == hex(expected_pc)
+                  and (registers['cpu_mode'] == 'real' or self._process.get('v86_context')))
+        if client is not None:
+            client.observe(self, result, registers, paused=context.get('pause_sent', False), parent=parent)
+        if parent:
+            # QMP-only execution has no guaranteed GDB packet. Both routes
+            # need matching DOS memory and serial reports from the parent.
+            reason = (deepcopy(result['native_stop']) if client is not None else
+                      dict(kind='stopped', address=hex(expected_pc), breakpoint_ids=[],
+                           native_reply=None, classification_complete=False,
+                           native_state=deepcopy(result['native_state'])))
+            stop = dict(context='machine', outcome=reason['kind'], timed_out=False,
                         session=dict(state='stopped', stop_reason=reason), registers=registers,
-                        breakpoints=[], stop=normalize_stop('qemu-machine', reason, outcome='stopped'))
+                        breakpoints=list(reason['breakpoint_ids']),
+                        stop=normalize_stop('qemu-machine', reason, outcome=reason['kind']))
             result['process_stop'] = stop
             self._resume_breakpoint_exemptions()
             if (getattr(self, '_dos_scheduler', None) or {}).get('enabled'):
@@ -1648,10 +1702,13 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             require_original_revision()
             if context is not None:
                 self._async_owner_current(context)
-                if type(result['native_state'].get('running')) is not bool:
+                if (type(result['native_state'].get('running')) is not bool
+                        or (result['native_state'].get('status') == 'running') != result['native_state']['running']):
                     raise DebuggerError('DOS asynchronous control lacks native running state')
                 if context['dispatched'] and not result['native_state']['running']:
                     result = self._observe_async_stop(result, context)
+                elif context.get('client_controls') is not None:
+                    context['client_controls'].first_missing = None
             require_original_revision()
             result['process'] = deepcopy(self._process)
             stopped = getattr(self, '_dos_async_stop', None)

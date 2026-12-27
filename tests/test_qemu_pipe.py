@@ -49,6 +49,125 @@ def remote(channel):
     return result
 
 
+@pytest.mark.parametrize('cut', [0, 1, 5, -2, -1, None])
+def test_reserved_gdb_continue_retains_fragments_without_interrupt_or_retry(cut):
+    client, server = channel_pair()
+    gdb = remote(client)
+    reply = b'T05thread:p01.01;watch:20120;'
+    wire = packet(reply)
+    sent, release = threading.Event(), threading.Event()
+    received = []
+    faults = []
+
+    def peer():
+        try:
+            received.append(read_packet(server))
+            server.sendall(b'+' + packet(b'O4142') + wire[:cut])
+            sent.set()
+            received.append(server.recv(1))
+            assert release.wait(5)
+            if cut is not None:
+                server.sendall(wire[cut:])
+            received.append(server.recv(1))
+            received.append(read_packet(server))
+            server.sendall(b'+' + packet(b'1234'))
+            received.append(server.recv(1))
+        except BaseException as error:
+            faults.append(error)
+        finally:
+            server.close()
+
+    worker = threading.Thread(target=peer)
+    worker.start()
+    try:
+        end = time.monotonic() + 4
+        owner = gdb.begin_continue(end)
+        assert sent.wait(1)
+        with pytest.raises(ValueError):
+            gdb.request('g')
+        with pytest.raises(ValueError):
+            gdb.execute('s', 100)
+        with pytest.raises(ValueError):
+            gdb.begin_continue(end)
+        with pytest.raises(ValueError):
+            gdb.poll_continue(object(), end)
+        if cut is not None:
+            for _ in range(2):
+                assert gdb.poll_continue(owner, end) is None
+        release.set()
+        observed = None
+        while observed is None and time.monotonic() < end:
+            observed = gdb.poll_continue(owner, end)
+        assert observed == reply and gdb.console == ['AB']
+        with pytest.raises(ValueError):
+            gdb.poll_continue(owner, end)
+        assert gdb.request('g') == b'1234'
+    finally:
+        release.set()
+        client.close()
+        worker.join(5)
+    assert not faults and not worker.is_alive()
+    assert received == [packet(b'c'), b'+', b'+', packet(b'g'), b'+']
+
+
+@pytest.mark.parametrize('reply', [b'-', b'+$T05#00', b'+$T', b'+' + packet(b'OK')])
+def test_uncertain_reserved_continue_retires_the_stream_without_replay(reply):
+    client, server = channel_pair()
+    gdb = remote(client)
+    sent = []
+
+    def peer():
+        try:
+            sent.append(read_packet(server))
+            server.sendall(reply)
+        finally:
+            server.close()
+
+    worker = threading.Thread(target=peer)
+    worker.start()
+    end = time.monotonic() + 2
+    try:
+        with pytest.raises((DebuggerError, OSError)):
+            owner = gdb.begin_continue(end)
+            while gdb.poll_continue(owner, end) is None:
+                assert time.monotonic() < end
+        assert gdb.socket is None
+    finally:
+        client.close()
+        worker.join(3)
+    assert not worker.is_alive() and sent == [packet(b'c')]
+
+
+@pytest.mark.parametrize('on_ack', [True, False])
+def test_reserved_continue_never_touches_a_replacement_channel(on_ack, monkeypatch):
+    channel, peer = channel_pair()
+    other, untouched = channel_pair()
+    gdb = remote(channel)
+    original = channel.recv
+    try:
+        def swap(size):
+            data = original(size)
+            gdb.socket = other
+            return data
+
+        if on_ack:
+            monkeypatch.setattr(channel, 'recv', swap)
+        end = time.monotonic() + 2
+        peer.sendall(b'+')
+        with pytest.raises(DebuggerError):
+            handle = gdb.begin_continue(end)
+            monkeypatch.setattr(channel, 'recv', swap)
+            peer.sendall(packet(b'T05thread:1;'))
+            gdb.poll_continue(handle, end)
+        assert read_packet(peer) == packet(b'c')
+        assert channel.closed and not other.closed and gdb.socket is other
+        other.sendall(b'live')
+        assert untouched.recv(4) == b'live'
+    finally:
+        for item in (channel, peer, other, untouched):
+            item.close()
+
+
 def test_pipe_deadline_and_close_are_bounded():
     client, server = channel_pair()
     try:

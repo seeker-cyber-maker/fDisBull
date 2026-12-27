@@ -31,9 +31,29 @@ Direct `status()` and `pause()` observations also resolve the pending pair.
 Only the latest pair survives, local to that machine and DOS process lifetime.
 A new dispatch, restore or closed session invalidates the IDs.
 
-Asynchronous control requires the private DOS return control, with user
-breakpoints, hooks, queued input and active layers absent. Use bounded
-`run()` to execute with breakpoints. A verified DOS helper report supplies
+The session always retains its private DOS return control. Direct
+`resume()` still requires it to be the only point. With no user points,
+the local client also uses QMP and may have no GDB stop packet.
+
+When `agent.capabilities` reports `breakpoints.async_persistent`, a stopped
+single-CPU real-mode child can use `execution.continue` with
+[persistent local controls](QEMU_DOS_BREAKPOINT_RPC.md). All user points
+must be current execution breakpoints or one-byte data watches created
+by this client's `breakpoints.create`. Keep hooks, active layers, automatic
+runtime tracking, an armed save stop and queued or scheduled input out of
+this run. Use bounded `run()` for one-shot points and direct machine controls.
+
+One continue reserves the GDB connection for one stop. A zero-duration
+wait can report `running=true`, `native_running=false` and
+`awaiting_stop_reply=true` together. The operation is pending while the
+machine is stopped. Poll the same ID. If the packet is still absent five
+seconds after the first such observation, a subsequent poll closes the
+original owner. A received packet is checked against fresh QMP state
+before reading the CPU. The reply preserves `native_stop` separately
+from `stop_reason`. A pause at an armed address alone cannot identify
+a breakpoint. A data stop must match both the byte and access class.
+
+A verified DOS helper report supplies
 `guest_exit` or `guest_tsr` with the parent's observed AH=4Dh code and
 termination type. DOSBox-X records the request at DOS termination. These
 values answer different questions. QEMU omits `requested_exit_code`.
@@ -85,6 +105,12 @@ Use the `paired-dos-execution` profile in
 DOSBox-X binary, QEMU with the required virtual clock and retrace support,
 FreeDOS disk, firmware, mcopy and NASM. Run the listed native cases serially
 under the host VM admission procedure. Check the test counts and skips.
+
+The paired control case stops before a store, observes the stored byte
+change from 00h to 34h and then verifies a normal exit with code 37.
+The QEMU-only `dos-async-controls-native` cases repeat those observations
+on pipe and Unix socket transports with a second unused point still
+armed at exit. A separate pause case checks a spinning child left 55h in RAM.
 
 The loop writes 1234h, increments the word once and spins at 010Ah.
 Both engines must retain 1235h after polling and pausing.

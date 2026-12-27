@@ -71,6 +71,8 @@
         "tests/test_qemu_once_rpc_native.py",
         "tests/test_qemu_execution_rpc.py",
         "tests/test_qemu_execution_rpc_native.py",
+        "tests/test_qemu_dos_async_controls.py",
+        "tests/test_qemu_dos_async_controls_native.py",
         "tests/test_qemu_step_rpc.py",
         "tests/test_qemu_step_over.py",
         "tests/test_qemu_step_transfer.py",
@@ -754,7 +756,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('execution.continue') for a stopped active COM/MZ child. One local operation pair with private DOS return control only. Use bounded run with user breakpoints.",
+      "native_route": "QemuDOSProcessSession.call('execution.continue') for a stopped active COM/MZ child. One local operation pair with private return control. A single real-mode CPU also accepts persistent local execution and one-byte data points. One-shot and direct machine controls require bounded execution.",
       "qualification": "unqualified"
     },
     {
@@ -762,7 +764,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('execution.pause') for the pending continue. Acknowledgement yields a second ID. Wait observes the original stop or an earlier verified DOS return.",
+      "native_route": "QemuDOSProcessSession.call('execution.pause') for the pending continue. The second ID refers to the same first stop, including a racing client trap or verified DOS return.",
       "qualification": "unqualified"
     },
     {
@@ -786,7 +788,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('execution.wait') polls the latest pair. Pending timeouts leave execution running. Verified return reports the parent AH=4Dh result and cooperative revision. A scoped session.stop has its own terminal operation receipt on the closed session.",
+      "native_route": "QemuDOSProcessSession.call('execution.wait') polls the latest pair. A pending operation can be awaiting its GDB reply on a stopped CPU. Persistent client points require a fresh matching QMP state. Verified return reports the parent AH=4Dh result and cooperative revision. A scoped session.stop has its own terminal operation receipt on the closed session.",
       "qualification": "unqualified"
     },
     {

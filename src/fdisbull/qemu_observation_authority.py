@@ -83,6 +83,19 @@ def _ranges(vm, values):
     return tuple(result)
 
 
+def capture_cleanup_owner(vm, context):
+    """Keep only resources owned before a multi-part control or observation."""
+    process = vm.process
+    return dict(process=process, stdin=getattr(process, 'stdin', None),
+        stdout=getattr(process, 'stdout', None), qmp=vm.qmp, qmp_socket=vm.qmp.socket,
+        gdb=vm.gdb, gdb_socket=vm.gdb.socket,
+        channels=tuple(getattr(vm, '_channels', ())), temporary=getattr(vm, 'temporary', None),
+        qemu_image_proof=getattr(vm, '_qemu_image_proof', None),
+        admission_guest_pidfd=getattr(vm, '_admission_guest_pidfd', None),
+        close_observer=getattr(vm, 'close_observer', None), context=context,
+        context_process=getattr(getattr(vm, 'context', None), '_process', None), closed=False)
+
+
 class ObservationLease:
     def __init__(self, authority, context, deadline, ram_ranges, native_control_token=None):
         self.authority, self.context = authority, context
@@ -94,15 +107,7 @@ class ObservationLease:
                            self.vm.qmp.socket, self.vm.gdb.socket,
                            getattr(context, 'project', None))
         self.state = _state(context, self.vm)
-        process = self.vm.process
-        self.cleanup_owner = dict(process=process, stdin=getattr(process, 'stdin', None),
-            stdout=getattr(process, 'stdout', None), qmp=self.vm.qmp, qmp_socket=self.vm.qmp.socket,
-            gdb=self.vm.gdb, gdb_socket=self.vm.gdb.socket,
-            channels=tuple(getattr(self.vm, '_channels', ())), temporary=getattr(self.vm, 'temporary', None),
-            qemu_image_proof=getattr(self.vm, '_qemu_image_proof', None),
-            admission_guest_pidfd=getattr(self.vm, '_admission_guest_pidfd', None),
-            close_observer=getattr(self.vm, 'close_observer', None), context=context,
-            context_process=getattr(getattr(self.vm, 'context', None), '_process', None), closed=False)
+        self.cleanup_owner = capture_cleanup_owner(self.vm, context)
         self.reason = None
         self.events = []
         self.ended = False
