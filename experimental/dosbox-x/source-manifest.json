@@ -1,6 +1,6 @@
 {
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "67c78a61cd3aa576fde0728edba341053717f6a3037f294d2c05e7aaf71a8bdc",
+  "patch_sha256": "b5f72115d8310e636b2ef6e963dfa09c5126940a2f7635a3ef3efed4925a5f9e",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -34,8 +34,8 @@
     },
     {
       "path": "include/agent/agent_bridge.h",
-      "sha256": "bf07375fd187bcf89c9f95c2da4dbd1220e767c765a2c11916a5e5b6979ecc68",
-      "size": 1505
+      "sha256": "4770b425104291207b9b584fb4a1aab2e85300cc8dd032023b72e6b6abf95ff1",
+      "size": 1710
     },
     {
       "path": "include/agent/agent_protocol.h",
@@ -84,8 +84,8 @@
     },
     {
       "path": "src/agent/debugger/debugger_adapter.cpp",
-      "sha256": "cd33f6077a401abf94caf15168a643881e26ef17c4e5f38645130525b25ca7d6",
-      "size": 25282
+      "sha256": "e0380f33317640d3bb49ab63ceeb23a2de38950ed7b569506d1891d49accf5ba",
+      "size": 26552
     },
     {
       "path": "src/agent/protocol/agent_protocol.cpp",
@@ -114,8 +114,8 @@
     },
     {
       "path": "src/debug/debug.cpp",
-      "sha256": "994453372b546da4e315ec0a8c9f0b7ade3af7d425298a8f7247709f9be7f09d",
-      "size": 230473
+      "sha256": "2c56862aa1d54dd80fc42fba354b1a4782ef436e0fed05ea6a717b76d592f2ab",
+      "size": 230587
     },
     {
       "path": "src/debug/debug_gui.cpp",
@@ -129,8 +129,8 @@
     },
     {
       "path": "src/dosbox.cpp",
-      "sha256": "ebbf44f50db5e973420cc594f68b02a777d2d97e91dd68c7db68c10ccfb19d31",
-      "size": 343274
+      "sha256": "c69141980af6f0fa62739da49d9a7007f1ed9561bfe72e22b00e7ab04f2e0814",
+      "size": 346262
     },
     {
       "path": "src/gui/render.cpp",
@@ -211,7 +211,7 @@
   },
   "verification_scope_note": "Source replay hashes are retained here. Runtime qualification and limitations are recorded separately in repository verification documents.",
   "keyboard_held_leases": "source merged; see verification record for tested scope",
-  "source_replay_files_verified": 36,
+  "source_replay_files_verified": 38,
   "dos_guest_exit": {
     "capability": "lifecycle.dos_guest_exit",
     "normal_stop": "guest_exit",
@@ -235,5 +235,17 @@
       "pending VGA resize"
     ],
     "guest_phase_restore": "Preserve loaded PIC queue/controllers/ticks/CPU cycle budgets and VGA draw/drift fields across mandatory host renderer repair"
+  },
+  "dos_console_stop": {
+    "scope": "Explicit stop in a nested DOS callback on the selected DEBUGBOX target",
+    "completion": "Require restored shell PSP and consumption of its INT 21h return callback. Wait for shell readiness before certifying the stop.",
+    "guest_exit": false,
+    "regression": "tests/test_dos_guest_exit.py"
+  },
+  "dos_protected_stop": {
+    "scope": "Explicit stop of a protected-mode program launched directly by the DOS shell in real mode",
+    "completion": "Validate the selected DOS process against its shell parent with guest paging disabled. Restore a 16-bit shell context before DOS cleanup.",
+    "guest_exit": false,
+    "regression": "tests/test_dos_guest_exit.py"
   }
 }

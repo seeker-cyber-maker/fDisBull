@@ -1,7 +1,7 @@
 {
   "feature": "Bounded automatic frame stepping and physical frame input; complete native keyboard state and frame ownership restoration",
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "0521dea481d1da97a34a869e7897b90bbe52c9d80e085bfa978dc381159f3bab",
+  "patch_sha256": "0a1e91a22ce109137bbe21710454b707ab021e19299da2b5803abdb530d24f27",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -35,8 +35,8 @@
     },
     {
       "path": "include/agent/agent_bridge.h",
-      "sha256": "bf07375fd187bcf89c9f95c2da4dbd1220e767c765a2c11916a5e5b6979ecc68",
-      "size": 1505
+      "sha256": "4770b425104291207b9b584fb4a1aab2e85300cc8dd032023b72e6b6abf95ff1",
+      "size": 1710
     },
     {
       "path": "include/agent/agent_protocol.h",
@@ -90,8 +90,8 @@
     },
     {
       "path": "src/agent/debugger/debugger_adapter.cpp",
-      "sha256": "2a6ac38b07ff987632660008045a8c5b1cd9cdc8716bbb4a7d85f394949ab458",
-      "size": 25456
+      "sha256": "2be7823d18137410b864c9155cb27399dc1d8abc7ea86c6de1c05760cff39ceb",
+      "size": 26726
     },
     {
       "path": "src/agent/protocol/agent_protocol.cpp",
@@ -120,8 +120,8 @@
     },
     {
       "path": "src/debug/debug.cpp",
-      "sha256": "38ad875c90003b5b167e871caf806c13cdfb04a26c724bb2a24949edd54a3563",
-      "size": 234866
+      "sha256": "f16899ddd3d79cc7eceda27a80abb23e4780cff9a83f2710e2d2f257ca6cf935",
+      "size": 234980
     },
     {
       "path": "src/debug/debug_gui.cpp",
@@ -135,8 +135,8 @@
     },
     {
       "path": "src/dosbox.cpp",
-      "sha256": "ebbf44f50db5e973420cc594f68b02a777d2d97e91dd68c7db68c10ccfb19d31",
-      "size": 343274
+      "sha256": "c69141980af6f0fa62739da49d9a7007f1ed9561bfe72e22b00e7ab04f2e0814",
+      "size": 346262
     },
     {
       "path": "src/gui/render.cpp",
@@ -200,7 +200,7 @@
     }
   ],
   "legacy_0_10_backend_sha256": "e749b6e50775de2807c2515f83e455dc705cdf6ddcdfb257e781f215d987865a",
-  "source_replay_files_verified": 37,
+  "source_replay_files_verified": 39,
   "source_patch_scope": "complete patch against declared upstream baseline; not incremental over 0.10",
   "initial_macos_emulator_sha256": "0876e686d6a85f8c1b790db03314b81f471f5a5791dcad4929b90b63a1ebeced",
   "initial_build_platform": "macOS ARM64; normal CPU core; heavy debugger",
@@ -277,5 +277,17 @@
       "pending VGA resize"
     ],
     "guest_phase_restore": "Preserve loaded PIC queue/controllers/ticks/CPU cycle budgets and VGA draw/drift fields across mandatory host renderer repair"
+  },
+  "dos_console_stop": {
+    "scope": "Explicit stop in a nested DOS callback on the selected DEBUGBOX target",
+    "completion": "Require restored shell PSP and consumption of its INT 21h return callback. Wait for shell readiness before certifying the stop.",
+    "guest_exit": false,
+    "regression": "tests/test_dos_guest_exit.py"
+  },
+  "dos_protected_stop": {
+    "scope": "Explicit stop of a protected-mode program launched directly by the DOS shell in real mode",
+    "completion": "Validate the selected DOS process against its shell parent with guest paging disabled. Restore a 16-bit shell context before DOS cleanup.",
+    "guest_exit": false,
+    "regression": "tests/test_dos_guest_exit.py"
   }
 }

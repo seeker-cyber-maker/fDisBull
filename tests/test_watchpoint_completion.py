@@ -24,12 +24,19 @@ def test_real_rep_watch_reports_access_without_claiming_whole_completion(tmp_pat
     with Project.create(database,program) as project:
         project.analyze(max_instructions=20)
         with project.debugger(Path(backend).resolve(strict=True),tmp_path) as session:
-            session.breakpoint('1000:8100',access='w')
+            # The core may yield between any two MOVSW iterations. Watch the
+            # final write of the short copy to require a completed transfer.
+            # Keep the first write of the long copy as the partial control.
+            watch=0x8100 if partial else 0x8100+2*(count-1)
+            session.breakpoint(f'1000:{watch:04x}',access='w')
             stopped=session.run(timeout_ms=5000)
             registers=session.registers()
             remaining=int(registers['general']['ecx'],16)
             pc=int(registers['instruction_pointer'],16)
             assert stopped['stop']['trigger']=='watchpoint'
+            access=stopped['session']['stop_reason']['data_access']
+            assert access['access']=='w' and access['length']==2
+            assert int(access['address'],16)==int(access['instruction']['segment'],16)*16+watch
             copied=count-remaining
             prefix=bytes.fromhex('1122334455667788')[:min(copied,4)*2]
             assert session.memory('1000:8100',length=8)['hex']==prefix.ljust(8,b'\0').hex()

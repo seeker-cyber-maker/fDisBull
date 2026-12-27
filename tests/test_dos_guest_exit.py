@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from fdisbull.dosbox_rpc import DOSBoxRPC
 from fdisbull.project import Project
 from test_dos_loader import mz_file
 from native_fixture import prepare_native_fixture
@@ -79,6 +80,94 @@ def test_pause_and_explicit_session_close_are_not_dos_guest_exit(tmp_path,emulat
         assert closed['state']=='exited' and closed['process_reaped']
         assert closed['stop_reason']['kind']=='program_exit'
         assert 'guest_exit' not in closed['stop_reason']
+
+
+@pytest.mark.parametrize('read', [
+    'b401',                     # character with echo
+    'b407',                     # character without echo
+    'b408',                     # character with break checking
+    'b8080c',                   # flush, then read without echo
+    'ba4001b40a',               # buffered line at DS:0140
+    '31dbb90100ba4001b43f',     # one byte from handle zero
+])
+def test_explicit_stop_during_dos_console_read(tmp_path, emulator, read):
+    # Mark entry to the read, then mark completion only if it returns.
+    code = bytes.fromhex('c606300101' + read + 'cd21c606310101ebfe')
+    path = create_project(tmp_path, code.ljust(0x40, b'\0') + bytes([8]) + bytes(10))
+    with Project(path) as project:
+        with project.debugger(emulator, tmp_path) as debug:
+            assert debug.run(guest_ms=150, timeout_ms=4000)['outcome'] == 'guest_time'
+            assert debug.memory('1000:0130', length=2)['hex'] == '0100'
+        receipt = debug.close()
+        assert receipt['closed'] and receipt['process_reaped']
+        assert receipt['process_returncode'] == 0 and receipt['guest_stop_complete']
+        assert receipt['guest_stop']['stop_reason']['kind'] == 'program_exit'
+        assert 'guest_exit' not in receipt['guest_stop']['stop_reason']
+
+
+def test_shell_restarts_after_stopping_running_console_read(tmp_path, emulator):
+    _check_shell_restart(tmp_path, emulator, paged=False)
+
+
+def test_shell_restarts_after_stopping_paged_guest(tmp_path, emulator):
+    _check_shell_restart(tmp_path, emulator, paged=True)
+
+
+def _check_shell_restart(tmp_path, emulator, *, paged):
+    # Reuse the same emulator so a lost DEBUGBOX return cannot be hidden by
+    # reaping it and starting a fresh process.
+    if paged:
+        from test_protected_mode_native import assemble_fixture
+
+        target = assemble_fixture(tmp_path)
+    else:
+        target = tmp_path / 'WAIT.COM'
+        target.write_bytes(bytes.fromhex('b8080ccd21ebfe'))
+    (tmp_path / 'QUIT.COM').write_bytes(bytes.fromhex('b82a4ccd21'))
+    with DOSBoxRPC(emulator, tmp_path) as rpc:
+        def start(command):
+            result = rpc.call('session.start', {
+                'target': {'command': command, 'arguments': []},
+                'mounts': [{'drive': 'C', 'host_path': str(tmp_path)}],
+                'break_at': 'entry',
+            })
+            return result['session_id']
+
+        def execute(session_id, method, timeout_ms):
+            request = rpc.call(method, {'session_id': session_id})
+            return rpc.call('execution.wait', {
+                'session_id': session_id, 'operation_id': request['operation_id'],
+                'timeout_ms': timeout_ms,
+            })
+
+        first = start(target.name)
+        assert execute(first, 'execution.continue', 150)['running']
+        if paged:
+            # The fixture remaps page zero and waits for a host write. Never
+            # release it back to real mode before asking for explicit stop.
+            paused = execute(first, 'execution.pause', 3000)
+            assert paused['stop_reason']['kind'] == 'pause'
+            registers = rpc.call('state.get_registers', {'session_id': first})
+            assert registers['cpu_mode'] == 'protected'
+            context = registers['address_context']
+            assert context['paging_enabled'] is True
+            assert context['code_bits'] == context['stack_bits'] == 32
+        stopped = execute(first, 'session.stop', 3000)
+        assert not stopped.get('running') and stopped.get('state') == 'exited', stopped
+        assert stopped['stop_reason']['kind'] == 'program_exit'
+        assert 'guest_exit' not in stopped['stop_reason']
+        second = start('QUIT.COM')
+        assert second != first
+        registers = rpc.call('state.get_registers', {'session_id': second})
+        assert registers['cpu_mode'] == 'real'
+        context = registers['address_context']
+        assert context['paging_enabled'] is False
+        assert context['code_bits'] == context['stack_bits'] == 16
+        exited = execute(second, 'execution.continue', 3000)
+        assert exited['state'] == 'exited'
+        assert exited['stop_reason']['kind'] == 'guest_exit'
+        assert exited['stop_reason']['guest_exit']['requested_exit_code'] == 42
+    assert rpc.process.returncode == 0
 
 
 def test_remapped_int20_that_returns_is_not_process_exit(tmp_path,emulator):

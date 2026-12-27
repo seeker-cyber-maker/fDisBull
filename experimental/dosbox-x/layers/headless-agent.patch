@@ -859,10 +859,10 @@ index 6829395..3f31b94 100644
  AH_TEMPLATE(HAVE_D3D9_H,[Define to 1 to use Direct3D 9 display output support])
  AC_ARG_ENABLE(d3d9,AC_HELP_STRING([--enable-d3d9],[Enable Direct3D 9 support]),enable_d3d9=$enableval,enable_d3d9=no)
 diff --git a/include/agent/agent_bridge.h b/include/agent/agent_bridge.h
-index e11bf5a..ca0c8ce 100644
+index e11bf5a..d630d7e 100644
 --- a/include/agent/agent_bridge.h
 +++ b/include/agent/agent_bridge.h
-@@ -31,6 +31,7 @@ private:
+@@ -31,13 +31,20 @@ private:
  };
  
  typedef std::function<void(std::uint16_t segment, std::uint32_t instruction_pointer)> DebuggerStopListener;
@@ -870,8 +870,12 @@ index e11bf5a..ca0c8ce 100644
  
  EmulationThreadQueue& AGENT_EmulationQueue();
  void AGENT_BridgeAttachToCurrentThread();
-@@ -38,6 +39,8 @@ std::size_t AGENT_BridgePump();
+ std::size_t AGENT_BridgePump();
  void AGENT_BridgeShutdown();
++// Only the emulation thread can enter or finish a DEBUGBOX target.
++void AGENT_MarkTargetMachine(std::uint16_t psp);
++std::uint16_t AGENT_RealModeTargetPsp();
++void AGENT_MarkShellReturn(std::uint16_t psp);
  void AGENT_SetDebuggerStopListener(DebuggerStopListener listener);
  void AGENT_NotifyDebuggerStopped(std::uint16_t segment, std::uint32_t instruction_pointer);
 +void AGENT_SetGuestExitListener(GuestExitListener listener);
@@ -1270,10 +1274,20 @@ index d087ecc..e285d95 100644
  {
      if (error == NULL)
 diff --git a/src/agent/debugger/debugger_adapter.cpp b/src/agent/debugger/debugger_adapter.cpp
-index 465f7e7..eee6a09 100644
+index 465f7e7..d8367b9 100644
 --- a/src/agent/debugger/debugger_adapter.cpp
 +++ b/src/agent/debugger/debugger_adapter.cpp
-@@ -241,8 +241,7 @@ bool DebuggerAdapter::Continue(std::string* error) const
+@@ -15,6 +15,9 @@ extern bool ParseCommand(char* str);
+ extern char appname[];
+ extern char appargs[];
+ extern bool dos_program_running;
++void CPU_Snap_Back_To_Real_Mode();
++void CPU_Snap_Back_Restore();
++void CPU_Snap_Back_Forget();
+ #endif
+ 
+ #include <cctype>
+@@ -241,8 +244,7 @@ bool DebuggerAdapter::Continue(std::string* error) const
  
  #if C_DEBUG
      DEBUG_AgentClearLastBreakpoint();
@@ -1283,7 +1297,7 @@ index 465f7e7..eee6a09 100644
          return true;
  
      if (error != NULL)
-@@ -253,6 +252,11 @@ bool DebuggerAdapter::Continue(std::string* error) const
+@@ -253,6 +255,11 @@ bool DebuggerAdapter::Continue(std::string* error) const
  #endif
  }
  
@@ -1295,7 +1309,7 @@ index 465f7e7..eee6a09 100644
  bool DebuggerAdapter::Pause(std::string* error) const
  {
      if (!RequireAvailable(error) || !RequireEmulationThread(error))
-@@ -331,6 +335,7 @@ bool DebuggerAdapter::StartTargetAtEntry(const std::string& command,
+@@ -331,6 +338,7 @@ bool DebuggerAdapter::StartTargetAtEntry(const std::string& command,
      std::string debugbox_command = "DEBUGBOX " + command;
      for (std::vector<std::string>::const_iterator it = arguments.begin(); it != arguments.end(); ++it)
          debugbox_command += " " + *it;
@@ -1303,7 +1317,7 @@ index 465f7e7..eee6a09 100644
      dos.errorcode = 0;
      first_shell->DoCommand(&debugbox_command[0]);
      if (dos.errorcode != 0) {
-@@ -370,6 +375,14 @@ bool DebuggerAdapter::GetRegisters(RegisterSnapshot* registers, std::string* err
+@@ -370,6 +378,14 @@ bool DebuggerAdapter::GetRegisters(RegisterSnapshot* registers, std::string* err
      registers->instruction_pointer = reg_eip;
      registers->flags = static_cast<std::uint32_t>(reg_flags);
      registers->cpu_mode = !cpu.pmode ? "real" : ((reg_flags & FLAG_VM) ? "v86" : "protected");
@@ -1318,7 +1332,7 @@ index 465f7e7..eee6a09 100644
      return true;
  #else
      return false;
-@@ -491,6 +504,17 @@ bool DebuggerAdapter::CreateBreakpoint(const BreakpointKind kind,
+@@ -491,6 +507,17 @@ bool DebuggerAdapter::CreateBreakpoint(const BreakpointKind kind,
                  *error = "Debugger rejected the execution breakpoint";
              return false;
          }
@@ -1336,7 +1350,7 @@ index 465f7e7..eee6a09 100644
      } else {
  #if C_HEAVY_DEBUG
          if (once) {
-@@ -652,7 +676,11 @@ bool DebuggerAdapter::ReadTrace(std::vector<TraceSample>* samples,
+@@ -652,7 +679,11 @@ bool DebuggerAdapter::ReadTrace(std::vector<TraceSample>* samples,
          sample.registers.ss = it->ss;
          sample.registers.instruction_pointer = it->instruction_pointer;
          sample.registers.flags = it->flags;
@@ -1349,6 +1363,60 @@ index 465f7e7..eee6a09 100644
          sample.instruction = Trim(it->instruction);
          sample.analysis = Trim(it->analysis);
          samples->push_back(sample);
+@@ -709,7 +740,39 @@ bool DebuggerAdapter::TerminateTarget(std::string* error) const
+         return false;
+ 
+ #if C_DEBUG
+-    DOS_Terminate(dos.psp(), false, 0);
++    // A stopped extender can leave paging, a guest IDT and 32-bit segment
++    // caches active. DOS_Terminate reads DOS kernel memory and returns to a
++    // 16-bit shell. Use the emulator's real-mode transition before that walk,
++    // only for the real-mode target launched directly by our built-in shell.
++    if (cpu.pmode && !(reg_flags & FLAG_VM)) {
++        const std::uint16_t owner = AGENT_RealModeTargetPsp();
++        if (!owner || dos_kernel_disabled || !IsShellReady()) {
++            if (error)
++                *error = "Protected target has no active real-mode DOS launch";
++            return false;
++        }
++        CPU_Snap_Back_To_Real_Mode();
++        if (dos.psp() != owner || DOS_PSP(owner).GetParent() != DOS_ShellGetPSP()) {
++            CPU_Snap_Back_Restore();
++            if (error)
++                *error = "Protected target no longer owns the shell's DOS process";
++            return false;
++        }
++        CPU_Snap_Back_Forget();
++        CPU_SetCPL(0);
++    }
++
++    const std::uint16_t target_psp = dos.psp();
++    try {
++        DOS_Terminate(target_psp, false, 0);
++    } catch (int code) {
++        if (code != 7)
++            throw;
++        if (error != NULL)
++            *error = "DOS target cleanup interrupted by corrupt MCB chain (DOS error 7)";
++        // No successful stop certificate follows a partially completed memory walk.
++        return false;
++    }
+ 
+     // Keep the externally initiated exit equivalent to DOS INT 21h/AH=4Ch.
+     // DOS_Terminate owns PSP/vector restoration; the interrupt handler owns
+@@ -731,8 +794,11 @@ bool DebuggerAdapter::TerminateTarget(std::string* error) const
+     reg_ip = return_instruction_pointer;
+     reg_flags = (reg_flags & 0xffff0000u) | return_flags;
+ 
+-    if (DEBUG_AgentResumeAfterTerminate())
++    if (DEBUG_AgentResumeAfterTerminate()) {
++        if (target_psp && target_psp != dos.psp() && dos.psp() == DOS_ShellGetPSP())
++            AGENT_MarkShellReturn(target_psp);
+         return true;
++    }
+     if (error != NULL)
+         *error = "Debugger did not resume the DOS shell after target termination";
+     return false;
 diff --git a/src/agent/protocol/agent_protocol.cpp b/src/agent/protocol/agent_protocol.cpp
 index a315ca1..4f17576 100644
 --- a/src/agent/protocol/agent_protocol.cpp
@@ -3394,7 +3462,7 @@ index e582cc0..80944d7 100644
  		switch (core.opcode_index+Fetchb()) {
  		#include "core_normal/prefix_none.h"
 diff --git a/src/debug/debug.cpp b/src/debug/debug.cpp
-index 36c909c..6c0bb8e 100644
+index 36c909c..44e6fe6 100644
 --- a/src/debug/debug.cpp
 +++ b/src/debug/debug.cpp
 @@ -45,6 +45,7 @@ using namespace std;
@@ -3615,7 +3683,16 @@ index 36c909c..6c0bb8e 100644
  	DrawData();
  	DrawCode();
      DrawInput();
-@@ -6185,6 +6282,9 @@ void DBGBlock::set_data_view(unsigned int view) {
+@@ -6128,6 +6225,8 @@ void DEBUG_CheckExecuteBreakpoint(uint16_t seg, uint32_t off)
+ 		CBreakpoint* const entry_breakpoint = CBreakpoint::AddBreakpoint(seg,off,true);
+ 		entry_breakpoint->Activate(true);
+         CBreakpoint::ActivateBreakpointsExceptAt(SegPhys(cs)+reg_eip);
++		if (debugger_box_depth && dosbox_agent::AGENT_IsSession())
++			dosbox_agent::AGENT_MarkTargetMachine(dos.psp());
+ 		agent_entry_breakpoint_sequence.fetch_add(1, std::memory_order_relaxed);
+ #  else
+         CBreakpoint::AddBreakpoint(seg, off, true);
+@@ -6185,6 +6284,9 @@ void DBGBlock::set_data_view(unsigned int view) {
  }
  
  void DEBUG_SetupConsole(void) {
@@ -3625,7 +3702,7 @@ index 36c909c..6c0bb8e 100644
  	if (dbg.win_main == NULL) {
          LOG(LOG_MISC, LOG_DEBUG)("DEBUG_SetupConsole initializing GUI");
  
-@@ -6505,6 +6605,69 @@ struct TLogInst {
+@@ -6505,6 +6607,69 @@ struct TLogInst {
  
  TLogInst logInst[LOGCPUMAX];
  #if defined(C_DOSBOX_AGENT)
@@ -3695,7 +3772,7 @@ index 36c909c..6c0bb8e 100644
  static bool agent_trace_active = false;
  static uint32_t agent_trace_remaining = 0;
  #endif
-@@ -6617,6 +6780,12 @@ static void DEBUG_AgentCaptureTraceEvent(void)
+@@ -6617,6 +6782,12 @@ static void DEBUG_AgentCaptureTraceEvent(void)
  	event.gs = inst.s_gs;
  	event.ss = inst.s_ss;
  	event.flags = inst.flags;
@@ -3708,7 +3785,7 @@ index 36c909c..6c0bb8e 100644
  	event.instruction = inst.dline;
  	event.analysis = inst.res;
  	agent_trace_events.push_back(event);
-@@ -6664,6 +6833,19 @@ void DEBUG_HeavyWriteLogInstruction(void) {
+@@ -6664,6 +6835,19 @@ void DEBUG_HeavyWriteLogInstruction(void) {
  
  bool DEBUG_HeavyIsBreakpoint(void) {
  #if defined(C_DOSBOX_AGENT)
@@ -3728,7 +3805,7 @@ index 36c909c..6c0bb8e 100644
  	const bool agent_trace_was_active = agent_trace_active;
      if (agent_trace_active) {
  		DEBUG_AgentCaptureTraceEvent();
-@@ -6725,6 +6907,18 @@ void DEBUG_StopLog(void) {
+@@ -6725,6 +6909,18 @@ void DEBUG_StopLog(void) {
  }
  
  #endif // HEAVY DEBUG
@@ -3796,7 +3873,7 @@ index 6ba9ffa..2d72e6a 100644
  	if ((!(CPU_AutoDetermineMode>>CPU_AUTODETERMINE_SHIFT)) || (cpu.pmode)) return;
  
 diff --git a/src/dosbox.cpp b/src/dosbox.cpp
-index 53895a2..b523884 100644
+index 53895a2..9249729 100644
 --- a/src/dosbox.cpp
 +++ b/src/dosbox.cpp
 @@ -54,6 +54,7 @@
@@ -3831,6 +3908,112 @@ index 53895a2..b523884 100644
                  /* now is the time to check for the NMI (Non-maskable interrupt) */
                  CPU_Check_NMI();
  
+@@ -741,6 +757,71 @@ void DOSBOX_SetNormalLoop() {
+ volatile int runmachine_recursion = 0;
+ #endif
+ 
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++namespace {
++// A blocking DOS console read invokes CALLBACK_RunRealInt inside the
++// DEBUGBOX machine. Terminating the target there puts the shell's INT 21h
++// return trampoline in that *inner* machine. Returning to the suspended
++// read would restore a stale CS:IP and strand the shell indefinitely.
++struct AgentMachine;
++thread_local AgentMachine* agent_machine = nullptr;
++
++struct AgentMachine {
++    AgentMachine* const outer = agent_machine;
++    AgentMachine* return_to = nullptr;
++    std::uint16_t target_psp = 0;
++    bool real_mode_entry = false;
++    bool entry_echo = false;
++
++    AgentMachine() { agent_machine = this; }
++    AgentMachine(const AgentMachine&) = delete;
++    AgentMachine& operator=(const AgentMachine&) = delete;
++    ~AgentMachine() { agent_machine = outer; }
++};
++
++// Unwind only after the normal decoder has consumed the shell's stop
++// callback. An ordinary pause, a guest exit or a failed stop cannot arm it.
++struct AgentShellReturn { const AgentMachine* owner; };
++
++// CALLBACK_Init lays out six bytes per real interrupt (CD nn, FE 38 id).
++// DEBUGBOX launches through INT 21h. Its completed return advances by four.
++constexpr unsigned shell_callback = CB_MAX * CB_SIZE + 0x21u * 6u + 2u;
++constexpr unsigned shell_callback_end = shell_callback + 4u;
++} // namespace
++
++void dosbox_agent::AGENT_MarkTargetMachine(const std::uint16_t psp)
++{
++    if (agent_machine) {
++        agent_machine->target_psp = psp;
++        agent_machine->real_mode_entry = !cpu.pmode;
++        agent_machine->entry_echo = dos.echo;
++    }
++}
++
++std::uint16_t dosbox_agent::AGENT_RealModeTargetPsp()
++{
++    for (auto* frame = agent_machine; frame; frame = frame->outer) {
++        if (frame->target_psp)
++            return frame->real_mode_entry ? frame->target_psp : 0;
++    }
++    return 0;
++}
++
++void dosbox_agent::AGENT_MarkShellReturn(const std::uint16_t psp)
++{
++    if (!agent_machine || SegValue(cs) != CB_SEG ||
++        reg_ip != CB_SOFFSET + shell_callback)
++        return;
++    for (auto* frame = agent_machine; frame; frame = frame->outer) {
++        if (frame->target_psp != psp)
++            continue;
++        if (frame != agent_machine)
++            agent_machine->return_to = frame;
++        break;
++    }
++}
++#endif
++
+ void DOSBOX_RunMachine(void){
+     Bitu ret;
+ #if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
+@@ -755,9 +836,30 @@ void DOSBOX_RunMachine(void){
+         LOG_MSG("RunMachine recursion");
+ #endif
+ 
+-    do {
+-        ret=(*loop)();
+-    } while (!ret);
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++    AgentMachine frame;
++    const bool allow_fault = dosbox_allow_nonrecursive_page_fault;
++    try {
++#endif
++        do {
++            ret=(*loop)();
++        } while (!ret);
++#if defined(C_DEBUG) && defined(C_DOSBOX_AGENT)
++        if (frame.return_to && ret == CBRET_STOP && SegValue(cs) == CB_SEG &&
++            reg_ip == CB_SOFFSET + shell_callback_end)
++            throw AgentShellReturn{frame.return_to};
++    } catch (const AgentShellReturn& returned) {
++        last_callback = p_last_callback;
++        dosbox_allow_nonrecursive_page_fault = allow_fault;
++        if (returned.owner != &frame) {
++#ifdef DEBUG_RECURSION
++            --runmachine_recursion;
++#endif
++            throw;
++        }
++        dos.echo = frame.entry_echo;
++    }
++#endif
+ 
+ #ifdef DEBUG_RECURSION
+     if (--runmachine_recursion < 0)
 diff --git a/src/gui/render.cpp b/src/gui/render.cpp
 index 82e2ae2..6ff3be1 100644
 --- a/src/gui/render.cpp
@@ -7526,27 +7709,6 @@ index 0000000..31561fd
 +    except (OSError, ValueError, RuntimeError) as error:
 +        print(f"headless-agent: {error}", file=sys.stderr)
 +        raise SystemExit(1)
-diff --git a/src/agent/debugger/debugger_adapter.cpp b/src/agent/debugger/debugger_adapter.cpp
---- a/src/agent/debugger/debugger_adapter.cpp
-+++ b/src/agent/debugger/debugger_adapter.cpp
-@@ -737,7 +737,16 @@
-         return false;
- 
- #if C_DEBUG
--    DOS_Terminate(dos.psp(), false, 0);
-+    try {
-+        DOS_Terminate(dos.psp(), false, 0);
-+    } catch (int code) {
-+        if (code != 7)
-+            throw;
-+        if (error != NULL)
-+            *error = "DOS target cleanup interrupted by corrupt MCB chain (DOS error 7)";
-+        // No successful stop certificate follows a partially completed memory walk.
-+        return false;
-+    }
- 
-     // Keep the externally initiated exit equivalent to DOS INT 21h/AH=4Ch.
-     // DOS_Terminate owns PSP/vector restoration; the interrupt handler owns
 diff --git a/src/shell/shell.cpp b/src/shell/shell.cpp
 --- a/src/shell/shell.cpp
 +++ b/src/shell/shell.cpp
