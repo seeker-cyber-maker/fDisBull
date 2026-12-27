@@ -303,7 +303,7 @@ def test_step_help_names_the_supported_interrupts():
     help_text = respond({"id": 1, "method": "help", "params": {"method": "debug-step"}})
     assert help_text["ok"]
     detail = help_text["result"]["methods"]["debug-step"]
-    for service in ("INT 10h", "INT 16h AH=01h", "printable front key or arrow",
+    for service in ("Jcc", "JCXZ", "JMP", "C3 RET", "INT 10h", "INT 16h AH=01h", "printable front key or arrow",
                     "INT 16h AH=00h", "INT 1Ah AH=00h", "INT 33h"):
         assert service in detail
 

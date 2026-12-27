@@ -184,6 +184,50 @@ def test_keyboard_read_at_the_bios_ring_boundary(tmp_path, video_runtime, case):
     _keyboard_case(tmp_path / "qemu", video_runtime, True, check, image=image)
 
 
+@pytest.mark.parametrize("operator_stop", [False, True])
+def test_mapped_branch_script_stops_at_the_first_competing_point(tmp_path, video_runtime, operator_stop):
+    # XOR AX,AX leaves ZF set. MOV CX,0 makes JCXZ take the branch. JNZ
+    # must fall through while the same flags are live. Both wrong paths exit 1.
+    image = bytes.fromhex("31c0 b90000 e302 eb17 0f851300 eb02 9090 b8254c cd21")
+    image = image.ljust(0x20, b"\x90") + bytes.fromhex("b8014c cd21")
+
+    def check(debug, entry, base, reach, qemu):
+        assert debug.capabilities["near_transfer_step_over"] == "real16-dos-near-transfer-v1"
+        reach(0x105)
+        initial = _points(debug)
+        if operator_stop:
+            operator = debug.breakpoint(base + 0x109)["breakpoint_id"]
+        armed = _points(debug)
+        script = {"format": "fdisbull-script-1", "backend": "qemu-dos",
+                  "steps": [{"op": "step", "mode": "over"}, {"op": "step", "mode": "over"}]}
+        saved = debug.project.debug_save_script("branches.json", script)
+        report = debug.script(script_id=saved["script_id"], timeout_ms=10000)
+        first, second = _script_results(report, saved, operator_stop)
+        assert first["kind"] == "transfer" and first["control"] is None and _points(debug) == armed
+        assert first["before"]["transfer"]["operation"] == "jcxz"
+        assert first["before"]["transfer"]["expected_taken"] is True
+        assert first["before"]["transfer"]["expected_ip"] == 0x109
+        if operator_stop:
+            assert first["outcome"] == "breakpoint" and not first["step_over_completed"] and second is None
+            assert first["native_result"]["breakpoints"] == [operator] and _ip(debug.registers()) == 0x109
+            assert "transfer" in str(report["error"]).lower()
+            debug.delete_breakpoint(operator)
+            reply = debug.call("execution.step", {"mode": "over"})
+            assert reply["step_over_completed"]
+            second = reply["native_result"]
+        else:
+            assert first["step_over_completed"] and first["after"]["ip"] == 0x109
+        assert second["step_over_completed"] and second["before"]["transfer"]["operation"] == "jcc"
+        assert second["before"]["transfer"]["expected_taken"] is False
+        assert second["after"]["ip"] == _ip(debug.registers()) == 0x10d
+        jump = debug.step(mode="over")
+        assert jump["step_over_completed"] and jump["after"]["ip"] == _ip(debug.registers()) == 0x111
+        assert _points(debug) == initial
+        assert _exit_code(debug.run(timeout_ms=10000), qemu=True) == 37
+
+    _keyboard_case(tmp_path / "qemu", video_runtime, True, check, image=image)
+
+
 # Seed one pending midnight in this disposable guest, read with CF set,
 # store AL, then read again. The program never alters the tick counter.
 _CLOCK = bytes.fromhex(

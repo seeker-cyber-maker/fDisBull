@@ -1,4 +1,4 @@
-"""Bounded real-mode CALL and DOS interrupt return stops.
+"""Bounded real-mode CALL, near transfer and DOS interrupt stops.
 
 The supported CALL is an unprefixed E8 rel16 in ordinary conventional RAM.
 An owned fallthrough stop with the original CS, SS and SP is evidence of a
@@ -11,6 +11,7 @@ import time
 import uuid
 
 from .debug_errors import DebuggerError
+from .qemu_step_transfer import MODEL as TRANSFER_MODEL
 
 
 FORMAT = 'fdisbull-machine-step-over-1'
@@ -346,10 +347,81 @@ def _interrupt_identity(session, context, number):
     return observed
 
 
+def _mapped_instructions(session, context, source, cpu, sites, profile):
+    from .qemu_trace_identity import load_trace_binding, qualify_instruction
+    try:
+        binding = load_trace_binding(session.project, session.version['id'], session.metadata)
+    except ValueError as error:
+        raise _AdmissionRefusal(str(error)) from error
+    _owner_current(session, context)
+    if (binding['capture_epoch'] != source['capture_epoch']
+            or binding['identity']['psp_segment'] != source['psp_segment']
+            or binding['identity']['parent_psp_segment'] != source['parent_psp_segment']
+            or binding['identity']['process']['allocation'] != source['allocation']):
+        raise _AdmissionRefusal(profile + ' source differs from the current DOS process')
+    for linear, data in sites:
+        site = qualify_instruction(binding, linear, data, segment=cpu['cs']['selector'],
+                                   offset=linear - cpu['cs']['base'])
+        if not site['qualified']:
+            raise _AdmissionRefusal(profile + ' needs original mapped code at all sites')
+
+
+def _transfer_bank(session, registers):
+    from .qemu_register_rpc import projected_registers
+    try:
+        bank = projected_registers(registers, session=session)
+    except DebuggerError as error:
+        raise _AdmissionRefusal(str(error)) from error
+    return int(bank['flags'], 16) & 0xffff, int(bank['general']['ecx'], 16) & 0xffff
+
+
+def _dos_transfer(session, context, registers, entry, code):
+    """Validate all potential instruction sites before a single native step."""
+    from .qemu_step_transfer import predict
+    cpu, source = entry['cpu'], entry['source']
+    if source is None:
+        raise _AdmissionRefusal('Near transfer step-over needs an active DOS source binding')
+    if any(getattr(session, name, None) for name in ('_automatic_internal_pending',
+            '_automatic_runtime_tracker', '_qemu_hook_pending', '_qemu_hooks')):
+        raise _AdmissionRefusal('Near transfer requires no implicit steps or hooks')
+    flags, cx = _transfer_bank(session, registers)
+    popped = None
+    if code == b'\xc3':
+        # A RET pops from SS:SP. The slot below SP belongs to a future push.
+        slot = cpu['ss']['base'] + cpu['sp']
+        allocation = source['allocation']
+        if cpu['sp'] > 0xfffc or not allocation['start'] <= slot < slot + 2 <= allocation['end']:
+            raise _AdmissionRefusal('Near RET would wrap or leave the current DOS allocation')
+        word = _read(session, context, slot, 2)
+        popped = int.from_bytes(word, 'little')
+        entry['return_slot'] = dict(address=slot, before_hex=word.hex())
+    try:
+        plan = predict(code, cpu['ip'], cpu['sp'], flags, cx, popped)
+    except ValueError as error:
+        raise _AdmissionRefusal(str(error)) from error
+    sites = [(cpu['linear'], code)]
+    destinations = [('target', plan['target_ip'])]
+    if plan['operation'] in ('jcc', 'jcxz'):
+        destinations.append(('fallthrough', cpu['ip'] + len(code)))
+    for name, ip in destinations:
+        address = cpu['cs']['base'] + ip
+        _span(address, 1)
+        _, data = _instruction(session, context, cpu, address, ip)
+        if any(address < other + len(raw) and other < address + len(data) for other, raw in sites):
+            raise _AdmissionRefusal('Near transfer has overlapping instruction sites')
+        entry[name] = dict(address=address, ip=ip, bytes=data.hex())
+        sites.append((address, data))
+    if popped is not None and any(slot < site + len(data) and site < slot + 2 for site, data in sites):
+        raise _AdmissionRefusal('Near RET stack word aliases decoded code')
+    _source_sites(source, cpu, [(address, len(data)) for address, data in sites])
+    _mapped_instructions(session, context, source, cpu, sites, 'DOS near transfer')
+    entry.update(kind='transfer', transfer=plan)
+    return entry
+
+
 def _dos_interrupt(session, context, registers, entry, code):
     """Qualify a stopped INT and its return using the live DOS process."""
     from .qemu_register_rpc import projected_registers
-    from .qemu_trace_identity import load_trace_binding, qualify_instruction
 
     cpu, source = entry['cpu'], entry['source']
     if source is None:
@@ -385,21 +457,7 @@ def _dos_interrupt(session, context, registers, entry, code):
     if slot < address + 15 and cpu['linear'] < slot + 6:
         raise _AdmissionRefusal('DOS INT frame overlaps the instruction or return window')
     _source_sites(source, cpu, sites, stack_size=6)
-    try:
-        binding = load_trace_binding(session.project, session.version['id'], session.metadata)
-    except ValueError as error:
-        raise _AdmissionRefusal(str(error)) from error
-    _owner_current(session, context)
-    if (binding['capture_epoch'] != source['capture_epoch']
-            or binding['identity']['psp_segment'] != source['psp_segment']
-            or binding['identity']['parent_psp_segment'] != source['parent_psp_segment']
-            or binding['identity']['process']['allocation'] != source['allocation']):
-        raise _AdmissionRefusal('DOS INT source differs from the current DOS process')
-    for linear, data in ((cpu['linear'], code), (address, following)):
-        site = qualify_instruction(binding, linear, data, segment=cpu['cs']['selector'],
-                                   offset=linear - cpu['cs']['base'])
-        if not site['qualified']:
-            raise _AdmissionRefusal('DOS INT needs original mapped code at both sites')
+    _mapped_instructions(session, context, source, cpu, [(cpu['linear'], code), (address, following)], 'DOS INT')
     identity = _interrupt_identity(session, context, number)
     if number == 0x16 and ax >> 8 == 0:
         # A legacy read may block or discard unsupported keys. Admit only
@@ -438,6 +496,9 @@ def _entry(session, context):
                                    size=len(code)), fallthrough=None, callee=None)
     if len(code) == 2 and code[0] == 0xcd and code[1] in INTERRUPT_MODELS:
         return _dos_interrupt(session, context, registers, result, code)
+    if instruction.flow_control in (FlowControl.CONDITIONAL_BRANCH, FlowControl.UNCONDITIONAL_BRANCH,
+                                    FlowControl.RETURN):
+        return _dos_transfer(session, context, registers, result, code)
     if not call:
         if instruction.flow_control != FlowControl.NEXT:
             raise _AdmissionRefusal('Unsupported control-transfer instruction in step mode over')
@@ -540,6 +601,29 @@ def observe_step_over_guest_return(session, result):
         if not _live_result(result):
             raise DebuggerError('Step-over source retirement lacks an authoritative DOS return')
         context['guest_exit'] = True
+
+
+def _transfer_identity(session, context, result):
+    from .qemu_step_transfer import expected_cpu
+    before = context['entry']
+    current = _registers(session, context)
+    if current != result['registers']:
+        return None, 'stopped transfer register receipt changed'
+    cpu = _cpu(current)
+    cpu['flags'], cpu['cx'] = _transfer_bank(session, current)
+    if cpu != expected_cpu(before['cpu'], before['transfer']):
+        return cpu, 'Near transfer stopped outside its predicted CPU context'
+    if _source(session, context) != before['source']:
+        return cpu, 'Near transfer source or allocation changed'
+    for site in (before['instruction'], before['target'], before['fallthrough']):
+        if site is not None:
+            data = bytes.fromhex(site['bytes'])
+            if _read(session, context, site['address'], len(data)) != data:
+                return cpu, 'Near transfer instruction bytes changed'
+    slot = before.get('return_slot')
+    if slot and _read(session, context, slot['address'], 2).hex() != slot['before_hex']:
+        return cpu, 'Near RET stack word changed'
+    return cpu, None
 
 
 def _return_identity(session, context, result):
@@ -646,6 +730,8 @@ def execute_step_over(session, *, timeout_ms=10000):
     def envelope(completed=False):
         interrupt = entry is not None and entry['kind'] == 'interrupt'
         model = interrupt_profile(entry['interrupt'])[0] if interrupt else MODEL
+        if entry is not None and entry['kind'] == 'transfer':
+            model = TRANSFER_MODEL
         return dict(format=FORMAT, model=model, mode='over', count=1,
             outcome=result.get('outcome') if isinstance(result, dict) else 'error',
             timed_out=result.get('timed_out') if isinstance(result, dict) else None,
@@ -654,7 +740,9 @@ def execute_step_over(session, *, timeout_ms=10000):
             before=deepcopy(entry), after=deepcopy(returned),
             control=deepcopy(released or context.get('control')), reason=reason,
             instruction_completed=None,
-            completion='verified BIOS keyboard read, one head advance, returned AX and original flags'
+            completion='verified mapped near transfer, predicted PC and stack at one native stop'
+                       if completed and model == TRANSFER_MODEL
+                       else 'verified BIOS keyboard read, one head advance, returned AX and original flags'
                        if completed and model == KEYBOARD_READ_MODEL
                        else 'verified BIOS keyboard poll, cursors, front word and returned flags'
                        if completed and model == KEYBOARD_MODEL
@@ -721,9 +809,12 @@ def execute_step_over(session, *, timeout_ms=10000):
             context['guest_exit'] = _live_result(result)
             _owner_current(session, context, allow_process_exit=context['guest_exit'])
             completed = _native_stop(result, 'step', []) if entry['kind'] == 'native-step' else False
-            if needs_return and _native_stop(result, 'breakpoint', [context['control']['breakpoint_id']]):
+            transfer = entry['kind'] == 'transfer'
+            if ((transfer and _native_stop(result, 'step', []))
+                    or (needs_return and _native_stop(result, 'breakpoint', [context['control']['breakpoint_id']]))):
                 try:
-                    returned, reason = _return_identity(session, context, result)
+                    verify = _transfer_identity if transfer else _return_identity
+                    returned, reason = verify(session, context, result)
                 except _AdmissionRefusal as error:
                     reason = str(error)
                 completed = reason is None

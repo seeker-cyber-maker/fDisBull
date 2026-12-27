@@ -687,9 +687,11 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 self.capabilities['execution_step_rpc_modes'] = ['into']
             else:
                 from .qemu_step_over import (
-                    CLOCK_MODEL, KEYBOARD_MODEL, KEYBOARD_READ_MODEL, MOUSE_MODEL, VIDEO_MODEL,
+                    CLOCK_MODEL, KEYBOARD_MODEL, KEYBOARD_READ_MODEL, MOUSE_MODEL, TRANSFER_MODEL, VIDEO_MODEL,
                     clock_read_profile, keyboard_status_profile,
                 )
+                self.capabilities.update(near_transfer_step_over=TRANSFER_MODEL,
+                    near_transfer_step_over_scope='mapped real16 unprefixed direct Jcc, JCXZ, JMP or C3 RET, count=1')
                 if clock_read_profile(self._vectors_before):
                     self.capabilities.update(clock_interrupt_step_over=CLOCK_MODEL,
                         clock_interrupt_step_over_scope='mapped real16 INT 1Ah AH=00h at F000:FE6E, stable ticks, zero or one pending midnight')

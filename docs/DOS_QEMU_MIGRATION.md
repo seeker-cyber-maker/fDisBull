@@ -241,10 +241,12 @@ This counted `into` route does not establish guest-time control or legacy
 reply-schema parity. Explicit `mode='over', count=1` now supplies a separate
 [bounded real-mode CALL fallthrough contract](QEMU_CALL_STEP_OVER_GATE.md).
 Its canonical successful CALL outcome remains a native breakpoint; scripts
-use its explicit `step_over_completed` field. The five-case
-[native counted-step gate proposal](QEMU_STEP_COUNT_GATE.md)
-must be admitted and run separately; host peer tests do not qualify a native
-tuple. All migration qualifications and default policy remain unchanged.
+use its explicit `step_over_completed` field. For [mapped branches and
+near returns](QEMU_PAIRED_DOS_STEPS.md#direct-jumps-and-near-returns), the
+debugger checks the predicted destination and stack against the single native
+stop. The [separately reviewed counted run](QEMU_STEP_COUNT_GATE.md)
+passed on e7087c0e. That result applies only to its recorded build and runtime.
+All migration qualifications and default policy remain unchanged.
 
 ### Observe and wait on explicit runtime-memory scenes
 

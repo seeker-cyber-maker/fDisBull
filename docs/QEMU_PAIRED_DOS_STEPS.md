@@ -29,6 +29,38 @@ could otherwise change observed code before the callee runs. Host tests in
 `tests/test_qemu_step_over.py` cover partial overlaps, aliased segments and
 adjacent non-overlapping bytes. This check only covers the three decoded sites.
 
+## Direct jumps and near returns
+
+Choose `step(mode="over")` on the original mapped COM or MZ instruction
+when `near_transfer_step_over` is `real16-dos-near-transfer-v1`. This is a
+single request with one native step and no private breakpoint. It accepts
+unprefixed short and near Jcc, JCXZ, short and near JMP and a plain C3 RET.
+The same profile is available to `execution.step` and saved scripts.
+
+Before dispatch, QEMU checks the original instructions at the source and
+each possible destination. It predicts the destination from FLAGS or CX.
+For C3 it reads the two bytes **at** SS:SP, checks the current allocation
+and expects SP to increase by two. A wrapping stack or displacement, a
+self-target, overlapping instructions, TF, LOOP, a prefix, a far transfer,
+an indirect jump or an active hook prevents dispatch.
+
+Inspect `before.transfer.expected_ip`, `expected_sp`, `expected_taken`
+and the actual CPU in `after`. A verified step requires a plain native
+step stop, the predicted PC and stack, unchanged flags and CX, and the same
+process, source bytes and address context. A near return also rechecks
+the original stack word. A breakpoint at the predicted target keeps its
+own ID and leaves `step_over_completed` false. The saved script stops
+there. The evidence cannot prove instruction retirement or establish
+how the return word originally reached the stack.
+
+In original Snake, JNZ at 0367h falls through to 0369h when no key is
+waiting. The following near jump leads to 0413h. The guest restores its
+registers and returns from 041Ch to 0050h. With a queued arrow the same
+JNZ instead reaches 036Ch before the read. The paired case checks these
+positions and the actual stack on both engines. A QEMU-only COM also tests
+a saved JCXZ and a near JNZ with and without a user stop at the first
+destination.
+
 ## Stepping over VGA BIOS calls
 
 Use `debug.step(mode="over")` on the original real-mode DOS program at
@@ -181,7 +213,7 @@ one mode per request. Counted stepping remains on the direct API.
 
 QEMU delegates once to its bounded step implementation. It reports the
 first outcome as `stop_reason.kind` and keeps the complete step receipt in
-`native_result`. For CALLs and interrupts, check `step_over_completed` even when the stop
+`native_result`. For transfers, CALLs and interrupts, check `step_over_completed` even when the stop
 is a breakpoint. Only a single identified user execution breakpoint gets
 `stop_reason.breakpoint_id`. Private and shared trap IDs remain in the
 native evidence. No asynchronous operation ID is issued.

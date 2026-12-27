@@ -54,6 +54,11 @@ def _verified_read(result, response):
 
 
 def _verified_over(result, native, response):
+    from .qemu_step_transfer import MODEL as TRANSFER_MODEL, verified
+    if result['kind'] != result['before'].get('kind'):
+        return False
+    if result['kind'] == 'transfer' or result.get('model') == TRANSFER_MODEL or 'transfer' in result['before']:
+        return _native_stop(native, 'step', []) and verified(result, response)
     if result['kind'] == 'native-step':
         return _native_stop(native, 'step', [])
     control = result.get('control')

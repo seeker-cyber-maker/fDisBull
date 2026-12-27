@@ -399,6 +399,53 @@ def _snake_send(debug, key, *, qemu):
     _idle_keyboard(debug, 'qemu-dos' if qemu else 'dosbox')
 
 
+def _snake_transfer(debug, *, qemu, ip, destination, taken, rpc=False):
+    """Follow the guest's branch or stacked near return, using one machine stop."""
+    from test_qemu_dosbox_parity_native import _ip, _word
+    before = debug.registers()
+    assert _ip(before) == ip
+    flags = _word(before, 'flags', 'eflags', 'rflags')
+    ss = _word(before, 'ss')
+    sp = _word(before, 'sp', 'esp', 'rsp')
+    if ip == 0x367:
+        assert bool(flags & 0x40) is not taken
+    if ip == 0x41c:
+        assert _physical(debug, ss * 16 + sp, 2, qemu=qemu) == bytes.fromhex('5000')
+    if qemu and rpc:
+        reply = debug.call('execution.step', {'mode': 'over'})
+        assert reply['step_over_completed'] and reply['stop_reason']['kind'] == 'step'
+        assert _ip(reply['registers']) == destination
+        result = reply['native_result']
+    else:
+        result = debug.step(mode='over', timeout_ms=5000)
+    assert result['outcome'] == 'step' and not result['timed_out']
+    if qemu:
+        assert result['model'] == 'real16-dos-near-transfer-v1'
+        assert result['control'] is None and result['step_over_completed']
+        assert result['instruction_completed'] is None and result['native_result']['breakpoints'] == []
+        plan = result['before']['transfer']
+        assert plan['expected_ip'] == result['after']['ip'] == destination
+        assert plan['expected_taken'] is taken
+        assert result['after']['sp'] == plan['expected_sp'] == sp + (2 if ip == 0x41c else 0)
+    else:
+        assert result['completed'] and result['steps'] == 1
+    after = debug.registers()
+    assert _ip(after) == destination and _word(after, 'cs') == _word(before, 'cs')
+    assert _word(after, 'ss') == ss and _word(after, 'sp', 'esp', 'rsp') == sp + (2 if ip == 0x41c else 0)
+    assert _word(after, 'flags', 'eflags', 'rflags') == flags
+
+
+def _snake_idle_return(debug, *, qemu):
+    _snake_park(debug, 0x367, qemu=qemu)
+    empty = _snake_queue(debug, qemu=qemu)
+    assert empty[2] is None
+    _snake_transfer(debug, qemu=qemu, ip=0x367, destination=0x369, taken=False)
+    _snake_transfer(debug, qemu=qemu, ip=0x369, destination=0x413, taken=True, rpc=True)
+    _snake_park(debug, 0x41c, qemu=qemu)
+    _snake_transfer(debug, qemu=qemu, ip=0x41c, destination=0x50, taken=True)
+    assert _snake_queue(debug, qemu=qemu) == empty
+
+
 def _snake_poll_route(debug, *, qemu):
     from test_qemu_dosbox_parity_native import _ip, _word
 
@@ -438,6 +485,7 @@ def _snake_poll_route(debug, *, qemu):
         assert _ip(regs) == 0x367 and _word(regs, 'eax', 'rax') == scan << 8
         assert not (_word(regs, 'flags', 'eflags', 'rflags') & 0x40)
         assert _snake_queue(debug, qemu=qemu) == raw and count() == 2 * i
+        _snake_transfer(debug, qemu=qemu, ip=0x367, destination=0x36c, taken=True, rpc=not i % 2)
         park(0x36e)
         assert _snake_queue(debug, qemu=qemu) == raw
         if qemu:
@@ -545,6 +593,7 @@ def _snake_arrows(path, runtime, *, qemu, reopen=False):
         with launch(project) as debug:
             owner = _owned_process(debug, qemu=qemu)
             _snake_initial_clock(debug, qemu=qemu)
+            _snake_idle_return(debug, qemu=qemu)
             _snake_park(debug, 0x5ed, qemu=qemu)
             _snake_send(debug, 'up', qemu=qemu)
             if reopen:

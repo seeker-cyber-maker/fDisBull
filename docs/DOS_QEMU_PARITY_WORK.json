@@ -1141,7 +1141,7 @@
     "dos-interrupt-native": {
       "environment_profile": "dos-bios-interrupt",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_interrupt_native.py"],
-      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Verify the clock read, carry and consumption of one pending midnight. Preserve the first BIOS breakpoint when a saved script is interrupted. Reopen a checkpoint with a buffered key and verify status and the saved single-key read without another press. Check wrap, unchanged flags, an interrupted read, and empty and multiple key refusals."
+      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Verify the clock read, carry and consumption of one pending midnight. Compare a saved branch script with a user stop on the first destination. Preserve the first BIOS breakpoint when a saved script is interrupted. Reopen a checkpoint with a buffered key and verify status and the saved single-key read without another press. Check wrap, unchanged flags, an interrupted read, and empty and multiple key refusals."
     },
     "mouse-interaction-native": {
       "environment_profile": "native-application-mouse",
@@ -1168,8 +1168,8 @@
     },
     "dos-execution-host": {
       "environment_profile": "host",
-      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_execution_rpc.py", "tests/test_qemu_step_rpc.py", "tests/test_qemu_dos_async_resume.py", "tests/test_qemu_step_over.py", "tests/test_dos_execute_breakpoint_boundary.py", "tests/test_paired_public_call.py"],
-      "scope": "Single dispatch, deadlines, event completion, owner loss, step projection, CALL stack overlap and DOS execute fetch limits."
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_execution_rpc.py", "tests/test_qemu_step_rpc.py", "tests/test_qemu_dos_async_resume.py", "tests/test_qemu_step_over.py", "tests/test_qemu_step_transfer.py", "tests/test_dos_execute_breakpoint_boundary.py", "tests/test_paired_public_call.py"],
+      "scope": "Single dispatch, deadlines, event completion, owner loss, step projection, CALL stack overlap, predicted direct branches and near returns, and DOS execute fetch limits."
     },
     "dos-execution-paired-native": {
       "environment_profile": "paired-dos-execution",
@@ -2222,7 +2222,7 @@
         "tests/test_qemu_dos_workloads_native.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Compare the original game observations. Check Snake's first clock store against each machine's own BIOS clock. The Snake BIOS status and read case checks all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
+      "scope": "Compare the original game observations. Check Snake's first clock store against each machine's own BIOS clock. Snake checks both outcomes of its keyboard branch, the idle near jump and return, all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
     },
     "doom-gameplay-paired": {
       "environment_profile": "private-doom-gameplay",
@@ -3098,6 +3098,8 @@
         "src/fdisbull/qemu_execution_rpc.py",
         "src/fdisbull/debug_dos_step.py",
         "src/fdisbull/qemu_step_rpc.py",
+        "src/fdisbull/qemu_step_over.py",
+        "src/fdisbull/qemu_step_transfer.py",
         "src/fdisbull/qemu_steps.py",
         "src/fdisbull/qemu_keyboard_rpc.py",
         "src/fdisbull/qemu_diagnostic_rpc.py",
@@ -3134,7 +3136,7 @@
       ],
       "remaining_work": [
         "Extend the local client beyond real mode and the selected QEMM read-only cases. Compare remote consumers, other reply fields, running controls and guest timing. See docs/QEMU_EXECUTION_RPC.md.",
-        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. The INT 16h AH=01h profile checks empty, printable and four enhanced arrow inputs, including a reopened K press and a queued Up in Snake. Other enhanced keys, keyboard handlers and blocking reads remain separate. Extend other control flow and keep the independently owned counted campaign separate. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
+        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. The INT 16h AH=01h profile checks empty, printable and four enhanced arrow inputs, including a reopened K press and a queued Up in Snake. AH=00h requires one recognized queued word. Empty or multiple reads and other enhanced keys and handlers stay separate. Mapped direct Jcc, JCXZ, JMP and C3 RET check the predicted stop against the original source. Far and indirect transfers and LOOP remain separate. The five counted cases and audit passed only on the separately reviewed e7087c0e build. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
         "Extend paired tracking beyond the real-mode COM and the separate quarantine controls. An ordinary QEMU DOS process uses process epochs and reports no automatic tracker.",
         "Review the stopped diagnostic client on both DOSBox-X profiles. Compare additional consumers, parsed register formats and failures across lifetimes. Engine text, process-log byte cursors and remote output transport remain separate. See docs/DOS_QEMU_CONTROL_CLIENT.md.",
         "The scoped stop closes the entire owned QEMU machine. Stopping one guest program while keeping the rest of a live machine is separate. See docs/QEMU_EXECUTION_RPC.md."

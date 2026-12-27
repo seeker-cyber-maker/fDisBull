@@ -16,7 +16,9 @@ real-mode 16-bit code and stack context. Caller, callee, fallthrough and return
 slot must be nonwrapping ordinary conventional RAM. An active DOS process also
 requires its current PSP, MCB allocation, capture epoch and mapped source bytes.
 Ordinary `NEXT` instructions use one native step under the same explicit result
-envelope. The DOS adapter also admits [two mapped VGA BIOS calls](QEMU_PAIRED_DOS_STEPS.md#stepping-over-vga-bios-calls)
+envelope. The DOS adapter also verifies [direct branches and near returns](QEMU_PAIRED_DOS_STEPS.md#direct-jumps-and-near-returns),
+[keyboard status and one queued key](QEMU_PAIRED_DOS_STEPS.md#reading-exactly-one-buffered-key),
+a BIOS tick read, [two mapped VGA BIOS calls](QEMU_PAIRED_DOS_STEPS.md#stepping-over-vga-bios-calls)
 and a [pinned DOS mouse query](QEMU_PAIRED_DOS_STEPS.md#stepping-over-a-dos-mouse-query)
 under separate models. Other control transfers, REP/HLT, far/indirect/prefixed
 CALLs, protected/V86/64-bit modes and active layers/task views refuse.
