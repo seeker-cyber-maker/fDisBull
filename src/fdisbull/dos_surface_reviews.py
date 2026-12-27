@@ -6,6 +6,7 @@ the owning work group, its pytest selections, profiles and test helpers.
 from __future__ import annotations
 
 from collections import Counter
+from functools import cache
 import hashlib
 from importlib.machinery import PathFinder
 from importlib.util import find_spec
@@ -357,9 +358,11 @@ def _file(root, relative):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def module_digest(modules, root=None):
+def module_digest(modules, root=None, *, read=None):
     """Check flat package sources and the selected import, without importing it."""
     _check(type(modules) is dict and modules.keys() == ROOTS.keys(), 'incomplete package set')
+    if read is None:
+        read = _file
     hashes = {}
     for name, names in modules.items():
         _check(type(names) is list and '__init__' in names and names == sorted(set(names))
@@ -382,7 +385,7 @@ def module_digest(modules, root=None):
                 _current(getattr(loaded, '__file__', None) == str(path)
                          and getattr(getattr(loaded, '__spec__', None), 'origin', None) == str(path),
                          f'different loaded {module}')
-            hashes[f'{name}/{path.name}'] = _file(parent, path.name)
+            hashes[f'{name}/{path.name}'] = read(parent, path.name)
     return digest(hashes)
 
 
@@ -1019,7 +1022,7 @@ def _service_outcomes(facts, inputs):
            'wrong unit, restore, session or region evidence')
 
 
-def _source(plan, group, root, proof):
+def _source(plan, group, root, proof, read):
     name = group['id']
     methods = GROUPS[name]
     runs = _PROFILES[name][3]
@@ -1036,14 +1039,14 @@ def _source(plan, group, root, proof):
             expected.update(BLOCK_FIXTURES)
         _check(proof['native_inputs'].keys() == expected, 'incomplete native inputs')
         for path, pin in proof['native_inputs'].items():
-            _current(_file(root, path) == pin, f'changed {path}')
+            _current(read(root, path) == pin, f'changed {path}')
         for path in group['source_paths']:
             if path.startswith('src/fdisbull/') and path.endswith('.py'):
                 _check(Path(path).stem in proof['modules']['fdisbull'], f'unreviewed implementation {path}')
     if name in (HISTORIES, MOUSE) or name in OBSERVED_GROUPS:
         _check(sets == set(group['existing_test_sets']), 'unreviewed selection')
     if name == MOUSE:
-        _current(_file(root, 'tests/fixtures/frame_capture.S') == proof['inputs']['frame_fixture'],
+        _current(read(root, 'tests/fixtures/frame_capture.S') == proof['inputs']['frame_fixture'],
                  'changed renderer fixture')
     _current(selection(plan, group, sets) == proof['selection_sha256'], 'changed selection or profile')
     for key, tests in selections.items():
@@ -1051,7 +1054,7 @@ def _source(plan, group, root, proof):
                     if arg.startswith('tests/')}
         _check(selected == proof['runs'][key]['files'].keys(), f'different selected sources {key}')
     for path, pin in proof['test_hashes'].items():
-        _current(_file(root, path) == pin, f'changed {path}')
+        _current(read(root, path) == pin, f'changed {path}')
 
 
 def check_surfaces(inventory, *, root=None, plan=None):
@@ -1078,6 +1081,9 @@ def check_surfaces(inventory, *, root=None, plan=None):
     public = {row.get('method') for row in inventory['public_methods']}
     extras = {row.get('id') for row in inventory['extra_surfaces']}
     rpc = {row.get('method') for row in inventory['rpc_methods']}
+    # Several decisions use the same source. Read its bytes once per report.
+    # Resolve origins on every check and retain nothing for the next request.
+    read = cache(_file)
     for group, methods in GROUPS.items():
         if group not in reviews and not claimed.intersection(methods):
             continue
@@ -1102,15 +1108,15 @@ def check_surfaces(inventory, *, root=None, plan=None):
                 owner = groups[group]
                 _check(owner.get('qualification') == 'qualified' and owner.get('review_sha256') == pin,
                        'work plan review mismatch')
-                _source(plan, owner, root, proof)
-            _current(module_digest(proof['modules'], root) == proof['modules_sha256'],
+                _source(plan, owner, root, proof, read)
+            _current(module_digest(proof['modules'], root, read=read) == proof['modules_sha256'],
                      'changed implementation')
             if group == BLOCKS and root is None:
                 parent = Path(find_spec('fdisbull').origin).parent
                 _check(proof['native_inputs'].keys() == BLOCK_FIXTURES, 'incomplete service fixtures')
                 for path in BLOCK_FIXTURES:
                     if path.startswith('src/fdisbull/'):
-                        _current(_file(parent, path.removeprefix('src/fdisbull/')) == proof['native_inputs'][path],
+                        _current(read(parent, path.removeprefix('src/fdisbull/')) == proof['native_inputs'][path],
                                  f'changed {path}')
             _check(pin == _REVIEWED[group], 'changed independent review')
             verified.update(methods)

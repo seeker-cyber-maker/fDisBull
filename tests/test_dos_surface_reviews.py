@@ -115,6 +115,31 @@ def test_reviewed_inputs_become_stale_together(ledger, change):
     assert not current.intersection(reviews.RAM_METHODS) and not errors and reviews.RAM in stale
 
 
+def test_a_report_reads_shared_files_once_and_sees_the_next_change(ledger, monkeypatch):
+    inv, _, _, _ = ledger
+    real = reviews._file
+    calls = []
+    altered = False
+
+    def read(parent, relative):
+        path = parent / relative
+        calls.append(path)
+        value = real(parent, relative)
+        if altered and parent.name == 'fdisbull' and relative == 'cli.py':
+            return '0' * 64
+        return value
+
+    monkeypatch.setattr(reviews, '_file', read)
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert current == _methods_except() and not errors and not stale
+    assert calls and len(calls) == len(set(calls))
+    calls.clear()
+    altered = True
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert not errors and not current and stale.keys() == reviews.GROUPS.keys()
+    assert sum(p.name == 'cli.py' and p.parent.name == 'fdisbull' for p in calls) == 1
+
+
 def test_missing_and_shadowed_module_never_imported(tmp_path):
     modules = {name: ['__init__'] for name in reviews.ROOTS}
     modules['fdisbull'].append('debug_script')
@@ -143,7 +168,7 @@ def test_filtered_status_and_counts_reopen_together(ledger, monkeypatch):
     monkeypatch.setattr(migration, '_inventory', lambda: inv)
     matches = True
 
-    def current(modules, root=None):
+    def current(modules, root=None, *, read=None):
         assert root is None
         if modules != proof['modules']:
             return next(r['modules_sha256'] for r in inv['surface_reviews'].values() if r['modules'] == modules)
@@ -204,7 +229,7 @@ def review_groups(ledger, monkeypatch):
     # Isolate review linkage from the installed machine or an unrelated
     # change on a development branch. Origin checks have separate coverage.
     pins = {reviews.digest(r['modules']): r['modules_sha256'] for r in records.values()}
-    monkeypatch.setattr(reviews, 'module_digest', lambda modules, root=None: pins[reviews.digest(modules)])
+    monkeypatch.setattr(reviews, 'module_digest', lambda modules, root=None, *, read=None: pins[reviews.digest(modules)])
     return inv, plan, groups, records
 
 

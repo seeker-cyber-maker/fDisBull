@@ -245,6 +245,41 @@ def test_checkpoint_script_key_and_frame_clients_keep_runtime_requirements():
     assert {'source-host', 'layers-native'} <= groups['clock-and-physical-input']
 
 
+def test_exact_surface_and_slice_discovery_fit_the_default_wire_budget(tmp_path):
+    from fdisbull.output_limits import DEFAULT_INLINE_BYTES, OutputPolicy, output_policy_context
+
+    all_rows = migration_status(details=True)
+    sections = ('rpc_methods', 'public_methods', 'extra_surfaces')
+    policy = OutputPolicy(DEFAULT_INLINE_BYTES, artifact_dir=tmp_path / 'unused')
+
+    def lookup(**filters):
+        frame = dict(id='m' * 254, method='dos-migration', params=dict(details=True, **filters))
+        encoded = policy.render(respond(frame))
+        assert len(encoded.encode('ascii')) + 1 <= DEFAULT_INLINE_BYTES
+        response = json.loads(encoded)
+        assert response['ok'] and response['id'] == frame['id']
+        result = response['result']
+        assert result.get('format') == all_rows['format'], filters
+        assert result['inventory_counts'] == all_rows['inventory_counts']
+        assert result['default_switch_gate'] == all_rows['default_switch_gate']
+        return result
+
+    with output_policy_context(policy):
+        slices = {item['id']: item for item in all_rows['slices']}
+        for key, expected in slices.items():
+            result = lookup(slice=key)
+            assert result['slices'] == [expected]
+            for group in sections:
+                assert result[group] == [entry for entry in all_rows[group] if entry['slice'] == key]
+        for group in sections:
+            for row in all_rows[group]:
+                key = row.get('method', row.get('id'))
+                result = lookup(surface=key)
+                assert result['slices'] == [slices[row['slice']]], key
+                assert result[group] == [row] and not any(result[g] for g in sections if g != group)
+    assert not (tmp_path / 'unused').exists()
+
+
 def test_unqualified_slices_keep_default_and_fallback_policy_explicit():
     report = migration_status()
     assert report['native_backend'] == 'qemu-dos'
