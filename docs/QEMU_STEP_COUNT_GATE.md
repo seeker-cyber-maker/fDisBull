@@ -1,5 +1,47 @@
 # Finite native counted-step gate
 
+## Linux arm64 verification on 2026-12-27
+
+The separately authorized run on `e7087c0e7de3bc98238b1c9faecd22304b6dffb9`
+passed all five cases in 24.897 seconds with no skips or errors. The
+ownership and dependency audit also passed. It used a raw floppy, one
+486 CPU, 32 MiB, the standard clock and the unchanged first-failure
+bounds below. The two prior failures are preserved separately.
+
+| Case | Observed PCs in order | Dispatches | Ordinary steps | Terminal stop |
+| --- | --- | ---: | ---: | --- |
+| Python | 7C32h, 7C33h, 7C2Eh | 3 | 3 | Step |
+| JSON | 7C32h, 7C33h, 7C2Eh | 3 | 3 | Step |
+| Saved script | 7C32h, 7C33h, 7C2Eh | 3 | 3 | Step |
+| User breakpoint | 7C32h, 7C33h | 2 | 1 | Breakpoint |
+| Write watchpoint | 7C32h | 1 | 0 | Watchpoint |
+
+All five QEMU processes exited with code zero. The reviewer verified
+33 evidence files, including all ten boot and QEMU logs. The worker
+reported 579 module names from 573 files. All 66 observed executable
+mappings matched the reviewed list, including the separately verified
+FriBidi library loaded by Pillow. The shared core came from the same
+project export.
+
+| Identity | Value |
+| --- | --- |
+| Controller source, local review branch | `ca4449ca31695f76c26e5908da0de8ab1532271d` |
+| Reviewed configuration and inputs, SHA-256 | `c238af2fcdadbd0abf384fdbce5a943d6ee50370022a17d15e52fe0ceb9e29f8` |
+| QEMU executable, SHA-256 | `5e1b501e61c1110d63713deffabad38db6d6f4857a7f9d29e9f9d0e9eeccecdc` |
+| Controller result, SHA-256 | `715679fe875310bdd863569e1ab9b85228df7275ad3a80b7898abe6c130eee56` |
+| JUnit, SHA-256 | `5e4d9ca33cbfc582648f2b7534346614ce3a9fdf3df7cbea0cf1e320b70e03f2` |
+
+The run at `2d2a7496` stopped at process ownership preflight before
+starting a guest. At `96e06a78`, all five guest cases passed, but the
+audit found an unreviewed FriBidi mapping and the worker returned 125.
+That attempt lacks a live digest for this mapping and remains failed.
+The new controller pins this dependency during preparation and checks the
+loaded file independently during the run. Each approval covered one run.
+
+This result applies only to the stated revision and runtime. The endpoints
+do not establish instruction retirement, the exact watchpoint access phase,
+precise-clock behavior or a change to the DOS backend default.
+
 ## Recorded native execution
 
 The historical corrected attempt 02 passed all five authored raw single-vCPU

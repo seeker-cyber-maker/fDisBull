@@ -59,7 +59,9 @@ The new direct checks supplement the existing guest-instruction and
 prepared-graphics tests. The FreeDOS frame check uses the pinned 1.4 kernel.
 Other kernel layouts, hooked console returns, old saves missing page tags
 and general cross-version portability remain outside these results.
-The counted debugger campaign and retirement review remain open.
+The [separate counted debugger campaign](QEMU_STEP_COUNT_GATE.md#linux-arm64-verification-on-2026-12-27)
+passed on `e7087c0e` under the reviewed Linux arm64 controller. Later
+revisions have their own evidence. The retirement review remains open.
 
 ## Local 0.35 integration and fallback checks (2026-12-27)
 
@@ -68,7 +70,9 @@ results for different executables and guest images separate.
 
 * `legacy-process-identity` requires a bridge that carries the selected
   process identity through a cold restore. `public-step-legacy` requires the
-  layers build for execution bytes. The earlier layers build lacked process
+  layers build for guarded instruction overlays. The stable agent can now
+  supply real-mode instruction bytes independently for `trace-stable`
+  with the [new capability](EXECUTION_EVENT_SEARCH.md). The earlier layers build lacked process
   identity. With the identity port the local arm64 layers build passed the
   26 identity cases. `layers-identity-legacy` also restored plain and stacked
   states into a new process with a conflicting execution layer. RAM returned
