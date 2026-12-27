@@ -570,6 +570,8 @@
         "tests/test_qemu_movement_review.py",
         "tests/test_qemu_movement_native.py",
         "tests/test_qemu_macro_run_paired_native.py",
+        "tests/test_qemu_macro_stop_paired_native.py",
+        "tests/test_qemu_move_stop_paired_native.py",
         "tests/test_qemu_model_proof_paired_native.py",
         "tests/test_qemu_movement_game_native.py",
         "tests/test_movement.py",

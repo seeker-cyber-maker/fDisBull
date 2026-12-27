@@ -2497,6 +2497,15 @@
       "execution": "not_run_by_this_reconciliation",
       "scope": "Actual Linux guest DOSBox-in-QEMU COM selection and restore, structural MZ, layer, mouse and lifecycle cases. Use a memory size compatible with the selected initramfs. The fork checks the inherited allocation, the edited exit operand and any confirmed process identity. A legacy unbound receiver cannot establish a restored guest exit."
     },
+    "application-interruptions-paired": {
+      "environment_profile": "paired-timing",
+      "argv": [
+        "python", "-m", "pytest", "-q", "--require-native", "--maxfail=1",
+        "tests/test_qemu_macro_stop_paired_native.py",
+        "tests/test_qemu_move_stop_paired_native.py"
+      ],
+      "scope": "Interrupt saved macros on ATTT's keyboard return and held movement at the first guest IRQ. Preserve the original stop, observe one execution and no cleanup advance, verify both native owners reaped and reopen the records. Select each reference build separately."
+    },
     "application-actions-paired": {
       "environment_profile": "paired-dos",
       "argv": [
@@ -3956,6 +3965,7 @@
         "clock-input-native",
         "histories-native",
         "application-actions-paired",
+        "application-interruptions-paired",
         "macro-host",
         "macro-native",
         "proof-host",
@@ -3965,7 +3975,7 @@
       "remaining_work": [
         "The original Five Dice comparison adds a timed keyboard hold and reroll through public commands and a saved script. Reject a known impossible virtual interval before input. Review its evidence alongside partial input and the earlier ATTT moves.",
         "Original Snake adds a physical N key through a public move and a saved script, with a pause witness, tick and draw counts, and release checks. An independent host model of the counter tests both a matching and a wrong prediction. Geometry, map progress, other controls and assisted play require separate evidence. No model fidelity is inferred.",
-        "Extend partial-input and ownership loss cases to further compound actions. Keep positive movement, blocked movement, early interruption and cleanup claims distinct."
+        "Paired saved-script interruptions stop after the first key in ATTT and at the first keyboard IRQ during held movement. Keep positive movement, blocked movement and terminal cleanup distinct. Deliberate transport and owner loss use host failure injection. Wider scene and navigation actions require separate evidence."
       ],
       "minimum_acceptance": [
         "Actions use admitted native primitives once, reconcile holds, preserve original stop and evidence, and never claim an unmet postcondition.",

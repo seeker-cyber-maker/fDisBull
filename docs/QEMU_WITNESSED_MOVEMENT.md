@@ -119,6 +119,16 @@ journal with both movement artifacts and checks the public JSON address
 format against the stored script. These counters describe this application
 only. They do not certify map geometry or renderer frame boundaries.
 
+### First keyboard interrupt
+
+The paired interruption selection saves a movement script for an
+authored COM program and stops at its first keyboard IRQ. Both engines
+must preserve the same application stop and end their owners. The test
+requires exactly one movement run, zero cleanup guest milliseconds and
+no later script steps. QEMU reports the invalidated key lease. The
+DOSBox-X reference records the pending input before shutdown. Device
+reset during shutdown is separate from an observed guest release.
+
 ## Evidence scope
 
 The original authored COM fixture owns IRQ1, records actual make/break bytes, and counts

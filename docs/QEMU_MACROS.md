@@ -78,6 +78,13 @@ normally. The final score key may reach the application stop before its
 release. The test checks any pending release separately and never resends
 the key. Both macro reports must be readable on reopening the project.
 
+The `application-interruptions-paired` selection stops an original ATTT
+window after DOS returns the first Q key, before that input can change
+the board. Both engines must report the breakpoint and one physical
+request. A pending release remains at the stop. The test checks the
+engine's cleanup receipt, verifies shutdown and reopens the report.
+No second macro input or later saved-script step may run.
+
 ## Evidence and scope
 
 Results use `fdisbull-macro-result-1` with `backend: qemu-dos`. They retain the
