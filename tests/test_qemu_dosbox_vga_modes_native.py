@@ -17,6 +17,7 @@ from fdisbull.project import Project
 from fdisbull.qemu_video_checkpoint import LATCH_PROFILE
 from fdisbull.screenshot_codecs import decode_screenshot
 from support.dos_process_fixture import assemble, digest
+from support.dos_vga_pages import BANKED_PAGE, PALETTE_DATA, PLANAR_SETUP
 from test_paired_video_frame_native import PROFILE
 from test_qemu_clock_budget_native import clock_disk, clock_runtime, park
 from test_qemu_dos_process_native import com_address, launch_options, process_record
@@ -25,41 +26,14 @@ from test_qemu_dos_process_native import com_address, launch_options, process_re
 _DAC = [((0, 14, 49, 63)[(index & 1) + (2 if index & 8 else 0)],
          63 if index & 2 else 0, 63 if index & 4 else 0) for index in range(16)]
 _RGB = [bytes((value << 2) | (value >> 4) for value in color) for color in _DAC]
-_SOURCE = r'''
+_SOURCE = rf'''
 bits 16
 org 100h
     call text_page
 first:
     cmp byte [advance],1
     jne first
-    mov ax,12h
-    int 10h
-    call palette
-    mov ax,0a000h
-    mov es,ax
-    xor bx,bx
-.plane:
-    mov dx,3c4h
-    mov al,2
-    out dx,al
-    inc dx
-    mov cx,bx
-    mov al,1
-    shl al,cl
-    out dx,al
-    xor di,di
-    mov al,[pattern+bx]
-    mov cx,239*80
-    rep stosb
-    not al
-    mov cx,240*80
-    rep stosb
-    mov al,[last_row+bx]
-    mov cx,80
-    rep stosb
-    inc bx
-    cmp bx,4
-    jb .plane
+{PLANAR_SETUP}
 planar:
     cmp byte [advance],2
     jne planar
@@ -72,74 +46,7 @@ last:
     jmp last
 
 banked_page:
-    push ds
-    pop es
-    mov di,vbe_info
-    mov ax,4f01h
-    mov cx,101h
-    int 10h
-    cmp ax,4fh
-    jne .fault
-    push cs
-    pop ds
-    cmp word [vbe_info+6],64
-    jne .fault
-    cmp word [vbe_info+8],0a000h
-    jne .fault
-    cmp word [vbe_info+16],640
-    jne .fault
-    cmp word [vbe_info+18],640
-    jne .fault
-    cmp word [vbe_info+20],480
-    jne .fault
-    cmp byte [vbe_info+25],8
-    jne .fault
-    cmp word [vbe_info+4],0
-    je .fault
-    mov ax,64
-    xor dx,dx
-    div word [vbe_info+4]
-    test dx,dx
-    jnz .fault
-    mov [bank_step],ax
-    mov ax,4f02h
-    mov bx,101h
-    int 10h
-    cmp ax,4fh
-    jne .fault
-    call palette
-    mov word [bank],0
-.window:
-    mov ax,[bank]
-    mul word [bank_step]
-    mov dx,ax
-    mov ax,4f05h
-    xor bx,bx
-    int 10h
-    cmp ax,4fh
-    jne .fault
-    push cs
-    pop ds
-    mov ax,0a000h
-    mov es,ax
-    xor di,di
-    mov al,[bank]
-    inc al
-    mov ah,al
-    mov cx,32768
-    cmp word [bank],4
-    jne .fill
-    mov cx,(640*480-4*65536)/2
-.fill:
-    rep stosw
-    inc word [bank]
-    cmp word [bank],5
-    jb .window
-    ret
-.fault:
-    mov ax,4c01h
-    int 21h
-
+{BANKED_PAGE}
 text_page:
     mov ax,3
     int 10h
@@ -164,41 +71,7 @@ text_page:
     ret
 
 palette:
-    push cs
-    pop ds
-    cld
-    mov dx,3dah
-    in al,dx
-    mov dx,3c0h
-    xor bx,bx
-.attribute:
-    mov al,bl
-    out dx,al
-    out dx,al
-    inc bl
-    cmp bl,16
-    jb .attribute
-    mov al,14h
-    out dx,al
-    xor al,al
-    out dx,al
-    mov al,20h
-    out dx,al
-    mov dx,3c8h
-    xor al,al
-    out dx,al
-    inc dx
-    mov si,colors
-    mov cx,48
-    rep outsb
-    ret
-
-pattern: db 55h,33h,0fh,0ffh
-last_row: db 0aah,55h,0,0ffh
-advance: db 0
-bank_step: dw 0
-bank: dw 0
-vbe_info: times 256 db 0
+{PALETTE_DATA}
 db 'VGA3'
 dw first,planar,banked,last,advance
 '''
@@ -216,24 +89,28 @@ def _samples(image):
     return [dict(x=x, y=y, rgb=list(rgb.getpixel((x, y)))) for x, y in _points(rgb.size)]
 
 
-def _check_pixels(image, page):
-    rgb = image.convert('RGB')
-    width, height = rgb.size
+def _expected_pixels(page, width, height, colors=_RGB):
     if page == 'planar':
         assert (width, height) == (640, 480)
-        up = b''.join(_RGB[index] for index in range(8, 16)) * 80
-        down = b''.join(_RGB[index] for index in range(7, -1, -1)) * 80
-        end = (_RGB[9] + _RGB[10]) * 320
+        up = b''.join(colors[index] for index in range(8, 16)) * 80
+        down = b''.join(colors[index] for index in range(7, -1, -1)) * 80
+        end = (colors[9] + colors[10]) * 320
         expected = up * 239 + down * 240 + end
     elif page == 'banked':
         assert (width, height) == (640, 480)
-        expected = (b''.join(_RGB[index] * 65536 for index in range(1, 5))
-                    + _RGB[5] * (640 * 480 - 4 * 65536))
+        expected = (b''.join(colors[index] * 65536 for index in range(1, 5))
+                    + colors[5] * (640 * 480 - 4 * 65536))
     else:
         assert width in (640, 720) and height == 400
         shift = 0 if page == 'first' else 3
-        line = b''.join(_RGB[(column + shift) & 7] * (width // 80) for column in range(80))
+        line = b''.join(colors[(column + shift) & 7] * (width // 80) for column in range(80))
         expected = line * 400
+    return expected
+
+
+def _check_pixels(image, page):
+    rgb = image.convert('RGB')
+    expected = _expected_pixels(page, *rgb.size)
     actual = rgb.tobytes()
     assert actual == expected, dict(page=page, size=rgb.size, expected=sha256(expected).hexdigest(),
                                     actual=sha256(actual).hexdigest())

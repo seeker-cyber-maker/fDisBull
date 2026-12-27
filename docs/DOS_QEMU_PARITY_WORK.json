@@ -2696,7 +2696,7 @@
         "--require-native",
         "tests/test_qemu_screenshot_source_native.py"
       ],
-      "scope": "Use a layer-capable DOSBox-X build and the native QEMU clock and raster extensions. Compare black, red and black across all Mode 13h pixels, read back stored PNGs and retain the first QEMU breakpoint."
+      "scope": "Compare every pixel before, during and after layer suspension in Mode 13h, planar Mode 12h and banked VBE 101h on matching authored COM programs. Check the full layout, early breakpoint and stored PNGs."
     },
     "screenshot-source-cold": {
       "environment_profile": "source-workspace",
@@ -2708,7 +2708,7 @@
         "--maxfail=1",
         "tests/test_qemu_screenshot_cold_native.py"
       ],
-      "scope": "Two JSON servers, one FreeDOS file and checkpoint. Test Shift, a RAM layer, frame identity, continued file read and DOS exit under new ownership with the original directory unavailable."
+      "scope": "Two JSON servers, one FreeDOS file and checkpoint. Test Shift, a RAM layer, continued file read and DOS exit under new ownership with the original directory unavailable. Require the same completed raster in 320 by 200, planar VGA and banked VBE."
     },
     "screenshot-hooks-host": {
       "environment_profile": "host",
@@ -3761,7 +3761,7 @@
       ],
       "remaining_work": [
         "The new raster uses a literal count on the capture call. Assess broader run and wait preparation independently. Stored policies must never acquire implicit execution.",
-        "Compare other graphics modes, application redraws, input timing and failures beyond the authored Mode 13h program. See docs/QEMU_SCREENSHOT_HOOKS.md."
+        "Extend the authored Mode 13h redraw and Mode 12h and VBE 101h palette comparisons to other layouts and application-driven redraws. Compare input timing and additional interrupted captures. See docs/QEMU_SCREENSHOT_HOOKS.md."
       ],
       "minimum_acceptance": [
         "Only a completed admitted preparation action can qualify the resulting coherent image; errors retain the original stop/evidence and restore or invalidate controls."

@@ -36,6 +36,11 @@ rows from before preparation. The selected raster must start and sample
 after the stopped pre-hook boundary. Each advance requires the next frame
 number on the same owned stream and an actual frame stop. The PNG retains
 the selected frame identity, state revision, sample times and RGB hash.
+Each completed preparation step also records its `raster_mode` with profile,
+mode identifier, width, height and any explicit scanout layout. A change
+during preparation or a disagreement with the final PNG metadata stops
+publication. A late publication failure closes the uncertain owner. Check
+the restore result before using the original layer stack again.
 The grid is derived from that PNG. A new raster can still depict a partly
 drawn game screen. Game completion, CPU/image atomicity and DOSBox-X phase
 equivalence remain unknown.
@@ -122,23 +127,29 @@ Its collection without a selected runtime is not native qualification.
 `tests/test_qemu_screenshot_source.py` uses host peers to exercise stream,
 time, input, cleanup and artifact guards. The native paired check in
 `tests/test_qemu_screenshot_source_native.py` runs the same authored COM
-under both emulators. It compares every pixel of three Mode 13h captures
-and checks an earlier QEMU breakpoint, exact restoration, normal exit and
-readback after project reopen. DOSBox-X uses a bounded guest-time pre-hook.
-QEMU uses an explicit three-raster request. The comparison is limited to
-the observed output and cleanup on these profiles.
+under both emulators. Mode 13h redraws the full 320 by 200 screen. The
+`vga-640x480` profile adds planar Mode 12h and banked VBE 101h. The guest
+uses all four planes or five bank windows to paint a pattern, then changes
+one palette entry as the layer is suspended and restored. The tests decode
+each PNG and compare every pixel against the expected pattern, including
+the unchanged colors. They also compare both emulators, verify project
+reopen and check that an earlier QEMU breakpoint interrupts capture without
+publishing an image. DOSBox-X uses a bounded guest-time pre-hook. QEMU uses
+three explicit raster advances. The comparison covers visible output and
+cleanup, without assuming synchronized rendering.
 
 The independent FreeDOS case in `tests/test_qemu_screenshot_cold_native.py`
 uses two JSON servers and no DOSBox selector. An authored COM opens a
 four-byte file, reads `AB` and repaints the screen. At the checkpoint,
-a RAM layer masks the color, Shift is held and a later breakpoint is armed.
+a RAM layer masks the color or palette entry, Shift is held and a later
+breakpoint is armed.
 The first server continues and exits. The second server reopens the project
 without the original directory and restores the saved generation. It compares
-registers, virtual time, the retained black frame and key ownership before
-running. The next capture must be red at the same time and frame number
+registers, virtual time, the retained masked image and key ownership before
+running. The next capture must show the same red pixels, time and frame number
 as in the first process. Both runs must reach the saved stop with `ABCD`
 and one uppercase A, then release the keys and exit 37. The test reads
 large screenshot responses back by artifact ID and verifies the PNGs offline.
-This covers one Mode 13h program on the selected FreeDOS profile. Other
+The three authored layouts run on the selected FreeDOS profile. Other
 drivers, user interfaces, external tools and general restore equivalence
 need separate evidence.

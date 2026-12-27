@@ -455,6 +455,9 @@
         "tests/test_qemu_dos_cascade_guards_native.py",
         "tests/test_qemu_screenshot_hooks.py",
         "tests/test_qemu_screenshot_hooks_review.py",
+        "tests/test_qemu_screenshot_source.py",
+        "tests/test_qemu_screenshot_source_native.py",
+        "tests/test_qemu_screenshot_cold_native.py",
         "tests/test_qemu_screenshot_hooks_native.py",
         "tests/test_qemu_dos_block_services.py",
         "tests/test_qemu_dos_block_services_native.py",
@@ -1561,7 +1564,7 @@
       "slice": "clock-media-input",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "QEMU stores the stopped display by default. With an observing VGA stream, debug-screenshot accepts advance_source_frames=2..128 to execute explicitly and save a completed source raster. Earlier stops interrupt the request. Application drawing completion remains unknown.",
+      "native_route": "QEMU stores the stopped display by default. With an observing VGA stream, debug-screenshot accepts advance_source_frames=2..128 to execute explicitly and save a completed source raster. Earlier stops interrupt the request. Each step and the final image must agree on raster size, profile, mode and layout. Application drawing completion remains unknown.",
       "qualification": "unqualified"
     },
     {

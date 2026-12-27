@@ -54,6 +54,8 @@ def test_two_explicit_advances_retain_new_pixels_and_restore_stack(raster):
     assert [r['frame_identity']['frame_id'] for r in progress['completed']] == [1, 2]
     assert progress['before']['stream'] == started['stream'] == meta['frame_identity']['stream']
     assert progress['completed'][-1]['first_sample_ns'] > progress['before']['observed_ns']
+    for sample in progress['completed']:
+        assert sample['raster_mode'] == {k: meta[k] for k in ('frame_profile', 'mode_id', 'width', 'height')}
     assert meta['frame_id'] == 2 and meta['completed_source_raster'] is True
     assert meta['pixel_sha256'] == sha256(o.peer.wire.rgb).hexdigest()
     assert meta['completed_guest_frame'] is None and meta['application_frame_complete'] is None
@@ -157,7 +159,8 @@ def test_pre_failure_never_executes_and_post_failure_retains_published_capture(r
     assert report['restore']['active'] == o.active
 
 
-@pytest.mark.parametrize('field', ['stream', 'mode', 'sample', 'retained-pixels'])
+@pytest.mark.parametrize('field', ['stream', 'mode', 'sample', 'retained-pixels', 'scanout',
+                                   'layout', 'profile', 'width', 'height', 'mode-id'])
 def test_source_identity_and_sampling_must_survive_until_publication(raster, field):
     o = raster
     o.session.video_frame_start()
@@ -173,6 +176,16 @@ def test_source_identity_and_sampling_must_survive_until_publication(raster, fie
                 result['frame_identity']['configuration_generation'] += 1
             elif field == 'sample':
                 result['native_advance']['frame']['first-sample-ns'] = 0
+            elif field == 'scanout':
+                result['native_advance']['frame']['scanout-layout'] = 'vga-mode12'
+            elif field == 'layout':
+                result['scanout_layout'] = 'vbe-banked-101'
+            elif field == 'profile':
+                result['frame_profile'] = 'different'
+            elif field in ('width', 'height'):
+                result[field] += 1
+            elif field == 'mode-id':
+                result['mode_id'] += 1
             else:
                 result['native_advance']['frame']['pixel-sha256'] = '00' * 32
         return result
@@ -181,6 +194,39 @@ def test_source_identity_and_sampling_must_survive_until_publication(raster, fie
     with pytest.raises(ScreenshotHookError) as failure:
         o.session.screenshot(advance_source_frames=2)
     assert failure.value.result['capture'] is None and len(o.peer.executions) == 2
+    assert not o.project.db.execute('SELECT count(*) FROM debug_artifacts').fetchone()[0]
+
+
+@pytest.mark.parametrize('change', ['width', 'profile', 'layout', 'native-type'])
+def test_publication_rejects_a_different_scanout_even_after_valid_steps(raster, change, monkeypatch):
+    from fdisbull import qemu_screenshot_source as source
+
+    o = raster
+    o.session.video_frame_start()
+    configured(o)
+    bind = source.bind_source
+
+    def changed(metadata, evidence):
+        if change == 'width':
+            metadata['width'] += 1
+            metadata['frame']['width'] += 1
+        elif change == 'native-type':
+            metadata['frame']['height'] = float(metadata['height'])
+        elif change == 'profile':
+            metadata['frame_profile'] = 'different'
+        else:
+            metadata['scanout_layout'] = metadata['frame']['scanout-layout'] = 'vga-mode12'
+        bind(metadata, evidence)
+
+    monkeypatch.setattr(source, 'bind_source', changed)
+    with pytest.raises(ScreenshotHookError) as raised:
+        o.session.screenshot(advance_source_frames=2)
+    assert len(o.peer.executions) == 2 and raised.value.result['capture'] is None
+    # The video publisher closes the original owner for uncertain output.
+    # Do not report an unobserved layer restore or dispatch more guest work.
+    assert raised.value.result['restore'] == dict(ok=False)
+    assert o.session.closed or o.peer.vm.closed
+    assert o.session.vm._fdisbull_control_quarantine
     assert not o.project.db.execute('SELECT count(*) FROM debug_artifacts').fetchone()[0]
 
 

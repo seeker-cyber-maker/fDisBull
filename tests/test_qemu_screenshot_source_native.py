@@ -57,16 +57,82 @@ dw paint, ready, color, done
 '''
 
 
-def _pixels(project, artifact, rgb):
+def _palette_parts(page):
+    """Draw the paired VGA fixture once, then let the guest update only index 1."""
+    from support.dos_vga_pages import BANKED_PAGE, PALETTE_DATA, PLANAR_SETUP
+    from test_qemu_dosbox_vga_modes_native import _DAC
+
+    assert page in ('planar', 'banked')
+    setup = PLANAR_SETUP if page == 'planar' else '    call banked_page'
+    colors = ','.join(str(component) for color in _DAC for component in color)
+    paint = """    mov al,[color]
+    cmp al,[previous]
+    je .painted
+    mov [previous],al
+    mov dx,3c8h
+    mov al,1
+    out dx,al
+    inc dx
+    mov al,[color]
+    neg al
+    and al,63
+    out dx,al
+    xor al,al
+    out dx,al
+    out dx,al
+.painted:"""
+    support = f"""banked_page:
+{BANKED_PAGE}
+palette:
+{PALETTE_DATA}
+colors: db {colors}
+previous: db 0ffh"""
+    return setup, paint, support
+
+
+def _palette_program(page):
+    setup, paint, support = _palette_parts(page)
+    return f"""
+bits 16
+org 100h
+{setup}
+paint:
+{paint}
+ready:
+    cmp byte [done],0
+    je paint
+    mov ax,3
+    int 10h
+    mov ax,4c2ah
+    int 21h
+{support}
+color: db 1
+done: db 0
+db 'HOK1'
+dw paint,ready,color,done
+"""
+
+
+def _expected_raster(page, rgb):
+    if page == 'mode13':
+        return bytes(rgb) * 64000
+    from test_qemu_dosbox_vga_modes_native import _RGB, _expected_pixels
+    colors = list(_RGB)
+    colors[1] = bytes(rgb)
+    return _expected_pixels(page, 640, 480, colors)
+
+
+def _pixels(project, artifact, rgb, page='mode13'):
     png, = project.db.execute('SELECT data FROM debug_artifacts WHERE id=?', (artifact,)).fetchone()
     with Image.open(BytesIO(png)) as image:
-        assert image.format == 'PNG' and image.size == (320, 200)
+        assert image.format == 'PNG'
+        assert image.size == ((320, 200) if page == 'mode13' else (640, 480))
         data = image.convert('RGB').tobytes()
-    assert data == bytes(rgb) * 64000
+    assert data == _expected_raster(page, rgb)
     return sha256(data).hexdigest()
 
 
-def _exercise(project, debug, layer, labels, qemu, record_property):
+def _exercise(project, debug, layer, labels, qemu, record_property, page):
     paint, ready, _, done = labels
 
     def address(offset):
@@ -89,7 +155,7 @@ def _exercise(project, debug, layer, labels, qemu, record_property):
         else:
             debug.run(guest_ms=100, timeout_ms=5000, fast_forward=True)
             image = debug.screenshot(name, hooks=False)
-        return _pixels(project, image['artifact'], (0, 0, 0))
+        return _pixels(project, image['artifact'], (0, 0, 0), page)
 
     black = hidden('before.png')
     options = dict(require_fresh_frame=not qemu, suspend_layers=[layer],
@@ -121,7 +187,8 @@ def _exercise(project, debug, layer, labels, qemu, record_property):
     assert report['policy'] == policy['id'] and report['capture_layers'] == []
     assert report['ok'] and report['post']['ok'] and report['restore'] == dict(ok=True, active=[layer])
     assert debug.layers()['active'] == [layer]
-    red = _pixels(project, image['artifact'], (255, 0, 0))
+    red = _pixels(project, image['artifact'], (255, 0, 0), page)
+    assert black != red
     if qemu:
         progress = meta['screenshot_hooks']['source_preparation']
         assert report['source_preparation'] == progress and len(progress['completed']) == 3
@@ -130,6 +197,14 @@ def _exercise(project, debug, layer, labels, qemu, record_property):
         assert meta['frame_identity'] == progress['completed'][-1]['frame_identity']
         assert meta['frame']['first-sample-ns'] > before['observed_ns']
         assert meta['completed_source_raster'] and meta['pixel_sha256'] == red
+        if page != 'mode13':
+            layout = 'vga-mode12' if page == 'planar' else 'vbe-banked-101'
+            assert meta['frame']['scanout-layout'] == layout
+            assert meta['scanout_layout'] == layout
+            for sample in progress['completed']:
+                assert sample['raster_mode'] == dict(scanout_layout=layout, width=640, height=480,
+                                                    mode_id=meta['mode_id'], frame_profile=meta['frame_profile'])
+            record_property('source_hook_layout', layout)
         assert meta['completed_guest_frame'] is None and meta['application_frame_complete'] is None
         record_property('source_hook_frame_ids', ','.join(str(i['frame_identity']['frame_id'])
                                                         for i in progress['completed']))
@@ -151,13 +226,24 @@ def _exercise(project, debug, layer, labels, qemu, record_property):
 
 def test_fresh_hook_raster_matches_redraw_and_cleanup_on_both_backends(
         tmp_path, clock_runtime, clock_disk, record_property):
+    _compare(tmp_path, clock_runtime, clock_disk, record_property, 'mode13')
+
+
+@pytest.mark.parametrize('page', ['planar', 'banked'])
+def test_fresh_hook_palette_across_high_resolution_layouts(
+        tmp_path, clock_runtime, clock_disk, record_property, page):
+    _compare(tmp_path, clock_runtime, clock_disk, record_property, page)
+
+
+def _compare(tmp_path, clock_runtime, clock_disk, record_property, page):
     selected = os.environ.get('FDISBULL_DOSBOX')
     if not selected:
         if os.environ.get('FDISBULL_REQUIRE_QEMU_CLOCK') == '1':
             pytest.fail('Select DOSBox-X for the screenshot hook comparison')
         pytest.skip('Select the paired DOS screenshot runtimes')
     dosbox = Path(selected).resolve(strict=True)
-    code = assemble(tmp_path, 'paint', _PROGRAM, clock_runtime['nasm'])
+    program = _PROGRAM if page == 'mode13' else _palette_program(page)
+    code = assemble(tmp_path, 'paint', program, clock_runtime['nasm'])
     assert code[-12:-8] == b'HOK1'
     labels = struct.unpack('<4H', code[-8:])
     binary, db = tmp_path / 'PAINT.COM', tmp_path / 'paint.fdb'
@@ -174,14 +260,17 @@ def test_fresh_hook_raster_matches_redraw_and_cleanup_on_both_backends(
         for qemu in (False, True):
             options = (launch_options(clock_runtime, clock_disk, qemu_clock='virtual',
                                       qemu_retrace='precise') if qemu else dict(backend='dosbox'))
+            if qemu and page != 'mode13':
+                options.update(qemu_video_source_profile='vga-640x480',
+                               qemu_checkpoint_tool=os.environ['FDISBULL_QEMU_IMG'])
             with project.debugger(str(clock_runtime['executable'] if qemu else dosbox), tmp_path, **options) as debug:
                 owner = _owned_process(debug, qemu=qemu)
-                samples.append(_exercise(project, debug, layer, labels, qemu, record_property))
+                samples.append(_exercise(project, debug, layer, labels, qemu, record_property, page))
             assert owner.poll() == 0
     assert samples[0][1:] == samples[1][1:]
     with Project(db) as project:
         for artifact, black, red in samples:
-            assert _pixels(project, artifact, (255, 0, 0)) == red
+            assert _pixels(project, artifact, (255, 0, 0), page) == red
         assert project.regions(1)[0].data[:len(code)] == code
     assert binary.read_bytes() == code and digest(clock_disk['image']) == clock_disk['prepared_sha256']
     record_property('source_hook_black_sha256', samples[0][1])
