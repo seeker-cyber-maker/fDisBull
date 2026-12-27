@@ -1415,6 +1415,24 @@ An invalid return report closes the machine and invalidates the binding without
 inventing a successful termination. The protocol corroborates guest state;
 it is not authentication against a guest that controls its own memory.
 
+The paired checkpoint selections in the [work plan](DOS_QEMU_PARITY_WORK.json)
+use separate native saves for each backend. Both selections require a
+DOSBox-X build with saved process identity support.
+
+- `checkpoint-input-paired` saves at an idle BIOS keyboard poll. The
+  original owner and a fresh interpreter each verify the key, marker and
+  selected program exit 37.
+- `checkpoint-tsr-paired` runs a child through EXEC. The child stays resident
+  via AH=31h or INT 27h. The parent waits at the INT 60h instruction before
+  calling the handler. Each continuation checks the child's interrupt
+  vector, handler bytes, PSP and memory allocation. The returned AX is
+  6A5Bh, the marker becomes BEEFh and the selected parent exits 17. The
+  low byte of the INT 27h termination status is unspecified.
+
+These observations cover the two authored programs with the tested stable
+and layers builds. They do not establish interchangeability of the saves or
+the behavior of other resident programs.
+
 Process entry accepts observed real mode and a selected QEMM V86 guest at
 verified DOS EXEC boundaries. The latter supplies initial loader evidence,
 stopped observations and parent return. It cannot retain a live source range,

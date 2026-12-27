@@ -325,12 +325,27 @@ counter:
     return code, {"park_ip": park, "counter_ip": counter}
 
 
-def nested_exec(directory, nasm, *, resident=False):
+def nested_exec(directory, nasm, *, resident=False, checkpoint=False):
     """Run an authored child and optionally call its retained INT 60h hook."""
-    code = assemble(directory, "nested-exec", f"%define RESIDENT_CHILD {int(resident)}\n" + r"""
+    if checkpoint and not resident:
+        raise ValueError("The pre-handler checkpoint requires a resident child")
+    options = f"%define RESIDENT_CHILD {int(resident)}\n%define CHECKPOINT {int(checkpoint)}\n"
+    code = assemble(directory, "nested-exec", options + r"""
 bits 16
 org 100h
     nop
+%if CHECKPOINT
+    ; Let initial display resizing finish before the one-way EXEC path.
+    ; Wait for three changes of the BIOS tick counter, including low-word wrap.
+    mov ax,40h
+    mov es,ax
+    mov bx,[es:6ch]
+settle:
+    mov ax,[es:6ch]
+    sub ax,bx
+    cmp ax,3
+    jb settle
+%endif
     push cs
     pop ds
     push cs
@@ -356,6 +371,7 @@ org 100h
     mov [child_status],ax
 %if RESIDENT_CHILD
     mov ax,1234h
+before_handler:
     int 60h
 %endif
     mov word [marker],0beefh
@@ -381,14 +397,23 @@ marker:
 child_status:
     dw 0
     times 700h-($-$$) db 0
+%if CHECKPOINT
+    dw before_handler
+%endif
     db 'SYM1'
     dw after_child,marker,child_status
 """, nasm)
     if code[-10:-6] != b"SYM1":
         raise ValueError("Authored EXEC symbol footer is missing")
     after_child, marker, child_status = struct.unpack_from("<HHH", code, len(code) - 6)
-    return code, {"after_child_ip": after_child, "marker_ip": marker,
-                  "child_status_ip": child_status}
+    symbols = {"after_child_ip": after_child, "marker_ip": marker,
+               "child_status_ip": child_status}
+    if checkpoint:
+        before_handler, = struct.unpack_from("<H", code, len(code) - 12)
+        if code[before_handler - 0x100:before_handler - 0x100 + 2] != b"\xcd\x60":
+            raise ValueError("Authored EXEC checkpoint must precede INT 60h")
+        symbols["before_handler_ip"] = before_handler
+    return code, symbols
 
 
 def character_driver(directory, nasm):

@@ -131,6 +131,7 @@
         "tests/test_dos_process_image.py",
         "tests/test_qemu_mz_process_paired_native.py",
         "tests/test_paired_dos_completion_boundary_native.py",
+        "tests/test_paired_tsr_checkpoint_native.py",
         "tests/test_qemu_dos_process.py",
         "tests/test_qemu_dos_process_native.py",
         "tests/test_qemu_dos_process_lifecycle.py",
@@ -367,6 +368,8 @@
         "tests/test_anchor_stone_cli.py",
         "tests/test_debugger.py",
         "tests/test_dos_qemu.py",
+        "tests/test_paired_com_checkpoint_input_native.py",
+        "tests/test_paired_tsr_checkpoint_native.py",
         "tests/test_protected_runtime.py",
         "tests/test_protected_runtime_native.py",
         "tests/test_qemu_checkpoint.py",
@@ -1708,7 +1711,7 @@
       "slice": "trace-events",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.trace (raw) / QemuDOSProcessSession.trace (verified COM/MZ or explicit source_view=embedded-le with stopped LE revalidation); bounded observations, not streaming before-fetch capture.",
+      "native_route": "MachineDebugSession.trace (raw) / QemuDOSProcessSession.trace (verified COM/MZ or explicit source_view=embedded-le with stopped LE revalidation); bounded observations. Unlayered DOS captures admit verified in-place allocation shrink and recheck ordered full process restores on reopen. Streaming before-fetch capture is separate.",
       "qualification": "unqualified"
     },
     {
@@ -1856,13 +1859,14 @@
         "tests/test_qemu_dos_process_native.py",
         "tests/test_qemu_mz_process_paired_native.py",
         "tests/test_paired_dos_completion_boundary_native.py",
+        "tests/test_paired_tsr_checkpoint_native.py",
         "tests/test_qemu_execution_rpc_native.py",
         "tests/test_qemu_dos_process_lifecycle.py",
         "tests/test_jemmex_runtime.py",
         "tests/test_qemu_jemmex_native.py",
         "tests/test_qemu_jemmex_paired.py"
       ],
-      "native_route": "debug-dos-process / QemuDOSProcessSession.dos_process_info; verified parent return and observed retained MCB/IVT state The explicit jemmex-freedos profile binds one FreeDOS and JemmEx NORAM configuration for V86 application launch, resident returns, read-only stopped inspection and owned machine recovery. No active source binding or QPI is inferred."
+      "native_route": "debug-dos-process / QemuDOSProcessSession.dos_process_info; verified parent return and observed retained MCB/IVT state, including fresh interpreter re-entry before the retained handler. The explicit jemmex-freedos profile binds one FreeDOS and JemmEx NORAM configuration for V86 application launch, resident returns, read-only stopped inspection and owned machine recovery. No active source binding or QPI is inferred."
     },
     {
       "id": "remote-tool-consumers",

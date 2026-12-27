@@ -242,6 +242,21 @@
       "pytest_flag": "--require-qemu-games",
       "note": "Explicit virtual-clock DOS QEMU, prepared FreeDOS component and the three repository game fixtures. No DOSBox selectors. The paired comparison remains a separate set."
     },
+    "paired-dos-checkpoint-input": {
+      "extends": ["paired-dos"],
+      "inputs": [],
+      "require": {
+        "FDISBULL_REQUIRE_PAIRED_COM_CHECKPOINT_INPUT": "1",
+        "FDISBULL_REQUIRE_DOSBOX_COLD_COM_GUEST_EXIT": "1"
+      },
+      "note": "Use a DOSBox-X build that issues and confirms the saved process identity. Repeat on stable and layers."
+    },
+    "paired-dos-checkpoint-tsr": {
+      "extends": ["paired-dos"],
+      "inputs": ["NASM"],
+      "require": {"FDISBULL_REQUIRE_PAIRED_TSR_CHECKPOINT": "1"},
+      "note": "Use a DOSBox-X build that confirms the saved parent, and QEMU with full process checkpoints and virtual clock support. Repeat on stable and layers."
+    },
     "paired-dos": {
       "extends": [
         "native-dos",
@@ -1661,6 +1676,16 @@
       ],
       "scope": "Project-only checkpoint requests, owner transitions, changed artifacts, invalid metadata and post-save failure receipts."
     },
+    "checkpoint-input-paired": {
+      "environment_profile": "paired-dos-checkpoint-input",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_paired_com_checkpoint_input_native.py"],
+      "scope": "Authored BIOS keyboard poll. Compare same-session and fresh-owner input, marker and verified selected-process exit on each backend."
+    },
+    "checkpoint-tsr-paired": {
+      "environment_profile": "paired-dos-checkpoint-tsr",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_paired_tsr_checkpoint_native.py"],
+      "scope": "Capture the selected parent before INT 60h following a resident child. Compare the handler, allocation, parent exit and fresh-owner cleanup for AH=31h and INT 27h."
+    },
     "checkpoint-client-paired": {
       "environment_profile": "paired-dos",
       "argv": [
@@ -2451,7 +2476,7 @@
         "tests/test_dos_qemu.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Actual Linux guest DOSBox-in-QEMU COM selection and restore, structural MZ, layer, mouse and lifecycle cases. Use a memory size compatible with the selected initramfs."
+      "scope": "Actual Linux guest DOSBox-in-QEMU COM selection and restore, structural MZ, layer, mouse and lifecycle cases. Use a memory size compatible with the selected initramfs. The fork checks the inherited allocation, the edited exit operand and any confirmed process identity. A legacy unbound receiver cannot establish a restored guest exit."
     },
     "macro-host": {
       "environment_profile": "host",
@@ -3245,6 +3270,7 @@
       "existing_test_sets": [
         "dos-execution-host",
         "dos-execution-paired-native",
+        "checkpoint-tsr-paired",
         "source-host",
         "core-native",
         "protected-source-native",
@@ -3257,7 +3283,7 @@
         "protected-mode-legacy"
       ],
       "remaining_work": [
-        "Extend paired relocation, PSP and MCB checks beyond the authored large MZ. Extend nested EXEC and selected TSR cases beyond AH=31h and INT 27h. Complete SYS and protected-source observations and distinguish source bytes from allocation and task lifetime.",
+        "Extend paired relocation, PSP and MCB checks beyond the authored large MZ. Extend the nested EXEC and resident-child comparisons beyond the pre-handler restore cases for AH=31h and INT 27h. Complete SYS and protected-source observations and distinguish source bytes from allocation and task lifetime.",
         "Extend the separate private QEMM and DESQview campaigns beyond their declared disk, program and stopped boundaries. FDBTASK1 and authored protected-mode witnesses remain separate."
       ],
       "minimum_acceptance": [
@@ -3611,6 +3637,8 @@
         "checkpoint-script-native",
         "checkpoint-client-host",
         "checkpoint-client-paired",
+        "checkpoint-input-paired",
+        "checkpoint-tsr-paired",
         "screenshot-source-cold",
         "checkpoint-producer-native",
         "sync-pio-native",
@@ -4186,6 +4214,7 @@
       "existing_test_sets": [
         "core-native",
         "core-paired",
+        "checkpoint-tsr-paired",
         "legacy-process-identity",
         "debug-stop-native",
         "public-call-paired",
@@ -4204,7 +4233,7 @@
         "docs/DOS_QEMU_HANDOFF.md#paired-dos-lifecycle-and-fallback-rehearsal-2026-11-23"
       ],
       "missing_checks": [
-        "The paired native batch covers normal/high-load MZ relocation, PSP/MCB, nested EXEC/TSR, and an authored CONFIG.SYS character driver with real raw input. Direct JSON and saved scripts now cover a nonresident nested child, a callable AH=31h resident child and a callable INT27h child at the selected parent's return, including child status, handler result where applicable and parent exit. Vector, handler and MCB observations remain in paired direct Python because DOSBox public debug-memory is source-mapped rather than an arbitrary raw-memory read. Complete the broader core, source, trace and layer group obligations before campaign qualification."
+        "The paired native batch covers normal/high-load MZ relocation, PSP/MCB, nested EXEC/TSR, and an authored CONFIG.SYS character driver with real raw input. Direct JSON and saved scripts now cover a nonresident nested child, a callable AH=31h resident child and a callable INT27h child at the selected parent's return, including child status, handler result where applicable and parent exit. Vector, handler and MCB observations remain in paired direct Python because DOSBox public debug-memory is source-mapped rather than an arbitrary raw-memory read. The two resident cases also compare the retained interrupt handler after reopening a checkpoint in a fresh interpreter on each backend. Complete the broader core, source, trace and layer group obligations before campaign qualification."
       ],
       "accept": [
         "Original COM and MZ enter with independently verified bytes/registers, complete child/parent/TSR outcomes, source isolation and cleanup.",
@@ -4609,6 +4638,8 @@
         "z-controller-native",
         "z-controller-paired",
         "checkpoint-client-paired",
+        "checkpoint-input-paired",
+        "checkpoint-tsr-paired",
         "video-client-paired",
         "guest-doctor-native",
         "screenshot-source-cold",
