@@ -17,7 +17,8 @@ slot must be nonwrapping ordinary conventional RAM. An active DOS process also
 requires its current PSP, MCB allocation, capture epoch and mapped source bytes.
 Ordinary `NEXT` instructions use one native step under the same explicit result
 envelope. The DOS adapter also admits [two mapped VGA BIOS calls](QEMU_PAIRED_DOS_STEPS.md#stepping-over-vga-bios-calls)
-under a separate model. Other control transfers, REP/HLT, far/indirect/prefixed
+and a [pinned DOS mouse query](QEMU_PAIRED_DOS_STEPS.md#stepping-over-a-dos-mouse-query)
+under separate models. Other control transfers, REP/HLT, far/indirect/prefixed
 CALLs, protected/V86/64-bit modes and active layers/task views refuse.
 
 The CALL installs one private fallthrough alias without consuming the public

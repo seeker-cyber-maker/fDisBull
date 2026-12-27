@@ -299,6 +299,41 @@ def test_video_int_admission_precedes_control_and_run(video_int, fault):
     assert m.vm._active_step_over is None and m._step_over_context is None
 
 
+@pytest.mark.parametrize('fault', ['reset', 'high-byte', 'vector', 'mode', 'driver', 'dispatch', 'query'])
+def test_int33_step_requires_native_query_and_resident_code(video_int, monkeypatch, fault):
+    from fdisbull import qemu_int33_mouse as mouse
+    from fdisbull.qemu_video_frame_state import _refuse
+
+    m = video_int
+    m.ax = {'reset': 0, 'high-byte': 0x103}.get(fault, 3)
+    m.ram[CALL+1] = 0x33
+    m.binding['project_bytes'] = m.binding['expected_bytes'] = bytes(m.ram[BASE+0x100:BASE+0x107])
+    # The synthetic peer models only the driver's identity ranges.
+    driver = bytes(mouse._DRIVER_SIZE)
+    base = 0x17000
+    m.ram[0xcc:0xd0] = bytes.fromhex('5e0b0017')
+    m.ram[0x449] = 0x13
+    if fault == 'vector':
+        m.ram[0xcc] = 0
+    elif fault == 'mode':
+        m.ram[0x449] = 3
+    elif fault == 'dispatch':
+        m.ram[base+0xb1a] = 1
+    elif fault == 'query':
+        m.ram[base+0x952] = 1
+
+    def load_driver(context, vm):
+        if fault == 'driver':
+            _refuse('unsupported_driver_source', 'Missing pinned driver')
+        return driver, 'a' * 64
+
+    monkeypatch.setattr(mouse, '_driver_source', load_driver)
+    with pytest.raises(ValueError, match='INT 33h|INT33|pinned driver'):
+        m.step(mode='over', timeout_ms=100)
+    assert not m.vm.closed and not m.breakpoints and not m.events
+    assert m.remote.calls == [] and m.remote.requests == []
+
+
 @pytest.mark.parametrize('change', [None, 'ip', 'cs', 'flags', 'vector', 'epoch', 'next'])
 def test_video_int_requires_unchanged_frame_and_vector_on_the_first_return(video_int, change):
     m = video_int

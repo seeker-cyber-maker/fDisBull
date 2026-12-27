@@ -82,7 +82,7 @@ def _resident_ranges(vector):
     ]
 
 
-def _decode(driver, base, selected):
+def _resident_code(driver, base, selected):
     if selected[_BIOS_VIDEO_MODE] != b'\x13':
         _refuse('unsupported_video_mode', 'INT33 observation requires BIOS video mode 13h')
     spans = []
@@ -94,6 +94,26 @@ def _decode(driver, base, selected):
         spans.append(dict(purpose=purpose, address=base + offset, file_offset=file_offset,
                           length=size, sha256=_sha(wanted)))
 
+    return spans
+
+
+def query_step_identity(session, vm, vector, read):
+    """Check the resident service behind an INT 33h step on the caller's stopped owner.
+
+    This observes the program, vector and video mode only. Coordinates and
+    button state belong to the guest return, not to this admission check.
+    """
+    base, _, _, _ = _resident_ranges(vector)
+    driver, boot_hash = _driver_source(session, vm)
+    selected = {_BIOS_VIDEO_MODE: read(_BIOS_VIDEO_MODE, 1)}
+    for _, offset, size in _CODE:
+        selected[base + offset] = read(base + offset, size)
+    _resident_code(driver, base, selected)
+    return dict(driver_sha256=_DRIVER_SHA256, boot_image_sha256=boot_hash)
+
+
+def _decode(driver, base, selected):
+    spans = _resident_code(driver, base, selected)
     coordinates = selected[base + 0xa4]
     maximum = struct.unpack_from('<hh', coordinates)
     raw = struct.unpack_from('<hh', coordinates, 0xb0 - 0xa4)

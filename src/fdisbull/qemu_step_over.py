@@ -1,4 +1,4 @@
-"""Bounded real-mode CALL and DOS video INT return stops.
+"""Bounded real-mode CALL and DOS interrupt return stops.
 
 The supported CALL is an unprefixed E8 rel16 in ordinary conventional RAM.
 An owned fallthrough stop with the original CS, SS and SP is evidence of a
@@ -16,6 +16,8 @@ from .dosbox_rpc import DebuggerError
 FORMAT = 'fdisbull-machine-step-over-1'
 MODEL = 'real16-direct-near-call-v1'
 VIDEO_MODEL = 'real16-dos-video-int10-v1'
+MOUSE_MODEL = 'real16-dos-int33-position-v1'
+INTERRUPT_MODELS = {0x10: (VIDEO_MODEL, 'video-step-over'), 0x33: (MOUSE_MODEL, 'mouse-step-over')}
 _OWNER = 'call-step-over'
 _RAM_START, _RAM_END = 0x500, 0xa0000
 
@@ -33,7 +35,7 @@ def validate_step_mode(mode, count):
 
 def require_no_step_over(vm, operation):
     if getattr(vm, '_active_step_over', None) is not None:
-        raise ValueError('Resolve CALL step-over before ' + operation)
+        raise ValueError('Resolve step-over before ' + operation)
 
 
 def step_over_vm(session):
@@ -57,16 +59,16 @@ def step_over_stopped(session):
     status = context['qmp'].call('query-status')
     _owner_current(session, context)
     if not isinstance(status, dict) or type(status.get('running')) is not bool:
-        raise DebuggerError('CALL step-over lacks an actual native running-state receipt')
+        raise DebuggerError('Machine step-over lacks an actual native running-state receipt')
     if status['running']:
-        raise _AdmissionRefusal('Pause the original machine before CALL step-over')
+        raise _AdmissionRefusal('Pause the original machine before step-over')
     context['vm'].machine_stopped = True
     if context['remote'] is None:
         remote = context['vm'].debugger()
         # Only this explicitly captured owner may create the first channel.
         context['remote'] = remote
         if remote is None:
-            raise DebuggerError('CALL step-over did not establish its native debugger')
+            raise DebuggerError('Machine step-over did not establish its native debugger')
         _owner_current(session, context)
     return context['remote']
 
@@ -77,29 +79,29 @@ def admit_step_over(session):
     from .qemu_video_control import require_no_video_frame_fence
     vm = session.vm
     require_no_step_over(vm, 'another step-over')
-    require_no_video_frame_fence(vm, 'CALL step-over')
+    require_no_video_frame_fence(vm, 'Machine step-over')
     admit_step_sequence_input(session)
     if getattr(vm, '_active_frame_fence', None) is not None:
-        raise ValueError('Resolve the renderer-frame fence before CALL step-over')
+        raise ValueError('Resolve the renderer-frame fence before step-over')
     if getattr(vm, '_active_clock_budget', None) is not None:
-        raise ValueError('Resolve the clock budget before CALL step-over')
+        raise ValueError('Resolve the clock budget before step-over')
     sync = getattr(vm, '_clock_sync', None)
     if sync is not None and sync.get('state') != 'stopped':
-        raise ValueError('Stop host clock synchronization before CALL step-over')
+        raise ValueError('Stop host clock synchronization before step-over')
     if any(getattr(session, name, None) for name in ('_layer_active', '_layer_exec',
             '_layer_ram_applied', '_dos_task_binding', '_dos_task_monitor',
             '_dos_task_views', '_dos_scheduler', '_le_source')):
-        raise ValueError('CALL step-over requires ordinary RAM without active layers or task/source views')
+        raise ValueError('Machine step-over requires ordinary RAM without active layers or task/source views')
     project = getattr(session, 'project', None)
     if project is not None and project.db.in_transaction:
-        raise ValueError('CALL step-over requires a project outside a caller-owned transaction')
+        raise ValueError('Machine step-over requires a project outside a caller-owned transaction')
 
 
 def _remaining(vm):
     bound = getattr(vm, 'operation_deadline', None)
     amount = int((bound - time.monotonic()) * 1000) if bound is not None else 0
     if amount < 1:
-        raise TimeoutError('CALL step-over host deadline expired')
+        raise TimeoutError('Machine step-over host deadline expired')
     return amount
 
 
@@ -109,13 +111,13 @@ def _number(value, name):
     except ValueError:
         result = None
     if type(result) is not int or result < 0:
-        raise _AdmissionRefusal('CALL step-over lacks observed ' + name)
+        raise _AdmissionRefusal('Machine step-over lacks observed ' + name)
     return result
 
 
 def _span(address, length):
     if not _RAM_START <= address < address + length <= _RAM_END:
-        raise _AdmissionRefusal('CALL step-over requires unwrapped ordinary conventional RAM')
+        raise _AdmissionRefusal('Machine step-over requires unwrapped ordinary conventional RAM')
 
 
 def _read(session, context, address, length, *, ordinary=True):
@@ -127,10 +129,10 @@ def _read(session, context, address, length, *, ordinary=True):
     try:
         data = context['remote'].memory(address, length, space='physical')
     except ValueError as error:
-        raise DebuggerError('CALL memory transport failed') from error
+        raise DebuggerError('Step-over memory transport failed') from error
     _owner_current(session, context)
     if type(data) is not bytes or len(data) != length:
-        raise DebuggerError('Incomplete stopped CALL memory observation')
+        raise DebuggerError('Incomplete stopped step-over memory observation')
     return data
 
 
@@ -149,7 +151,7 @@ def _cpu(registers):
             or state.get('paging') is not False
             or state.get('register_context_match') is not True
             or state.get('machine_vcpus') != 1):
-        raise _AdmissionRefusal('CALL step-over requires one observed unpaged real-mode 16-bit code/stack context')
+        raise _AdmissionRefusal('Machine step-over requires one observed unpaged real-mode 16-bit code/stack context')
     values, segments = registers.get('registers', {}), state.get('segments', {})
     observed = {}
     for name in ('cs', 'ss'):
@@ -161,14 +163,14 @@ def _cpu(registers):
         attributes = _number(descriptor.get('attributes'), name + ' attributes')
         if (selector != selected or selector > 0xffff or base != selector * 16
                 or limit != 0xffff or attributes & 0x600000):
-            raise _AdmissionRefusal('CALL step-over requires ordinary observed real-mode segment caches')
+            raise _AdmissionRefusal('Machine step-over requires ordinary observed real-mode segment caches')
         observed[name] = dict(selector=selector, base=base, limit=limit, attributes=attributes)
     ip = _number(registers.get('instruction_pointer'), 'IP')
     linear = _number(registers.get('linear_pc'), 'linear PC')
     sp = next((values[name] for name in ('rsp', 'esp', 'sp') if name in values), None)
     sp = _number(sp, 'SP')
     if ip > 0xffff or linear != observed['cs']['base'] + ip or not 2 <= sp <= 0xfffe:
-        raise _AdmissionRefusal('CALL step-over has an unsupported code or stack offset')
+        raise _AdmissionRefusal('Machine step-over has an unsupported code or stack offset')
     _span(linear, 1)
     _span(observed['ss']['base'] + sp - 2, 2)
     return dict(**observed, ip=ip, linear=linear, sp=sp,
@@ -199,9 +201,9 @@ def _source(session, context):
         raise _AdmissionRefusal(str(error)) from error
     _owner_current(session, context)
     if getattr(session, '_process', None) is not process:
-        raise DebuggerError('DOS process owner changed during CALL source observation')
+        raise DebuggerError('DOS process owner changed during step-over source observation')
     if not isinstance(process, dict) or process.get('state') != 'active':
-        raise _AdmissionRefusal('CALL step-over requires the active DOS process source epoch')
+        raise _AdmissionRefusal('Machine step-over requires the active DOS process source epoch')
     return dict(capture_epoch=process['capture_epoch'], psp_segment=process['psp_segment'],
                 parent_psp_segment=process['parent_psp_segment'],
                 allocation=deepcopy(process['allocation']),
@@ -220,14 +222,14 @@ def _source_sites(source, cpu, sites, *, stack_size=2):
     for address, length in sites:
         if not any(row['runtime_address'] <= address
                    and address + length <= row['runtime_address'] + row['length'] for row in ranges):
-            raise _AdmissionRefusal('CALL code is outside the current DOS source mapping')
+            raise _AdmissionRefusal('Step-over code is outside the current DOS source mapping')
 
 
 def _instruction(session, context, cpu, address, ip):
     from iced_x86 import Decoder
     count = min(15, 0x10000 - ip, _RAM_END - address)
     if count < 1:
-        raise _AdmissionRefusal('CALL instruction crosses the supported code boundary')
+        raise _AdmissionRefusal('Step-over instruction crosses the supported code boundary')
     raw = _read(session, context, address, count)
     instruction = Decoder(16, raw, ip=ip).decode()
     if instruction.is_invalid:
@@ -235,35 +237,62 @@ def _instruction(session, context, cpu, address, ip):
     return instruction, raw[:instruction.len]
 
 
-def _video_interrupt(session, context, registers, entry):
-    """Admit only original DOS video calls with an observed option-ROM vector."""
+def _interrupt_identity(session, context, number):
+    def read(address, size):
+        return _read(session, context, address, size, ordinary=False)
+
+    vector = read(number * 4, 4)
+    handler = int.from_bytes(vector[2:], 'little') * 16 + int.from_bytes(vector[:2], 'little')
+    observed = dict(vector=number, vector_hex=vector.hex(), handler=handler)
+    if number == 0x10:
+        if not 0xc0000 <= handler < 0xf0000:
+            raise _AdmissionRefusal('Video INT vector is outside the supported option ROM range')
+    elif number == 0x33:
+        from .qemu_int33_mouse import query_step_identity
+        from .qemu_video_frame_state import VideoFrameStateRefusal
+        try:
+            observed.update(query_step_identity(session, context['vm'], vector, read))
+        except VideoFrameStateRefusal as error:
+            raise _AdmissionRefusal(str(error)) from error
+    else:
+        raise _AdmissionRefusal('Unsupported interrupt in step mode over')
+    return observed
+
+
+def _dos_interrupt(session, context, registers, entry, code):
+    """Qualify a stopped INT and its return using the live DOS process."""
+    from .qemu_register_rpc import projected_registers
     from .qemu_trace_identity import load_trace_binding, qualify_instruction
 
     cpu, source = entry['cpu'], entry['source']
     if source is None:
-        raise _AdmissionRefusal('Video INT step-over needs an active DOS source binding')
-    from .qemu_register_rpc import projected_registers
+        raise _AdmissionRefusal('DOS INT step-over needs an active DOS source binding')
     try:
         bank = projected_registers(registers, session=session)
     except DebuggerError as error:
         raise _AdmissionRefusal(str(error)) from error
     ax = int(bank['general']['eax'], 16) & 0xffff
     flags = int(bank['flags'], 16) & 0xffff
-    if (ax != 0x13 and ax >> 8 != 0x0f) or flags & 0x100:
-        raise _AdmissionRefusal('Video INT step-over requires mode 13h or a mode query, with TF clear')
+    number = code[1]
+    if flags & 0x100:
+        raise _AdmissionRefusal('DOS INT step-over requires a clear trap flag')
+    if number == 0x10 and ax != 0x13 and ax >> 8 != 0x0f:
+        raise _AdmissionRefusal('INT 10h step-over requires mode 13h or a mode query')
+    if number == 0x33 and ax != 3:
+        raise _AdmissionRefusal('INT 33h step-over requires the position and button query AX=0003h')
     ip = cpu['ip'] + 2
     if ip > 0xffff or cpu['sp'] < 6:
-        raise _AdmissionRefusal('Video INT return or stack frame would wrap')
+        raise _AdmissionRefusal('DOS INT return or stack frame would wrap')
     address = cpu['cs']['base'] + ip
     if any(p['address'] == address and p['kind'] == 1 for p in session.breakpoints.values()):
-        raise _AdmissionRefusal('Video INT return point conflicts with an existing execution point')
+        raise _AdmissionRefusal('DOS INT return point conflicts with an existing execution point')
     _, following = _instruction(session, context, cpu, address, ip)
     slot = cpu['ss']['base'] + cpu['sp'] - 6
     _span(slot, 6)
     sites = [(cpu['linear'], 2), (address, len(following))]
     # Keep the same full 15-byte continuation window as the DOSBox adapter.
     if slot < address + 15 and cpu['linear'] < slot + 6:
-        raise _AdmissionRefusal('Video INT frame overlaps the instruction or return window')
+        raise _AdmissionRefusal('DOS INT frame overlaps the instruction or return window')
     _source_sites(source, cpu, sites, stack_size=6)
     try:
         binding = load_trace_binding(session.project, session.version['id'], session.metadata)
@@ -274,18 +303,15 @@ def _video_interrupt(session, context, registers, entry):
             or binding['identity']['psp_segment'] != source['psp_segment']
             or binding['identity']['parent_psp_segment'] != source['parent_psp_segment']
             or binding['identity']['process']['allocation'] != source['allocation']):
-        raise _AdmissionRefusal('Video INT source differs from the current DOS process')
-    for linear, data in ((cpu['linear'], b'\xcd\x10'), (address, following)):
+        raise _AdmissionRefusal('DOS INT source differs from the current DOS process')
+    for linear, data in ((cpu['linear'], code), (address, following)):
         site = qualify_instruction(binding, linear, data, segment=cpu['cs']['selector'],
                                    offset=linear - cpu['cs']['base'])
         if not site['qualified']:
-            raise _AdmissionRefusal('Video INT needs original mapped code at both sites')
-    vector = _read(session, context, 0x40, 4, ordinary=False)
-    handler = int.from_bytes(vector[2:], 'little') * 16 + int.from_bytes(vector[:2], 'little')
-    if not 0xc0000 <= handler < 0xf0000:
-        raise _AdmissionRefusal('Video INT vector is outside the supported option ROM range')
+            raise _AdmissionRefusal('DOS INT needs original mapped code at both sites')
+    identity = _interrupt_identity(session, context, number)
     expected = b''.join(value.to_bytes(2, 'little') for value in (ip, cpu['cs']['selector'], flags))
-    entry.update(kind='interrupt', interrupt=dict(vector=0x10, ax=ax, vector_hex=vector.hex(), handler=handler),
+    entry.update(kind='interrupt', interrupt=dict(identity, ax=ax),
                  fallthrough=dict(address=address, ip=ip, bytes=following.hex()),
                  return_slot=dict(address=slot, before_hex=_read(session, context, slot, 6).hex(),
                                   expected_hex=expected.hex()))
@@ -303,8 +329,8 @@ def _entry(session, context):
     result = dict(kind='call' if call else 'native-step', cpu=cpu, source=source,
                   instruction=dict(address=cpu['linear'], ip=cpu['ip'], bytes=code.hex(),
                                    size=len(code)), fallthrough=None, callee=None)
-    if code == b'\xcd\x10':
-        return _video_interrupt(session, context, registers, result)
+    if code in (b'\xcd\x10', b'\xcd\x33'):
+        return _dos_interrupt(session, context, registers, result, code)
     if not call:
         if instruction.flow_control != FlowControl.NEXT:
             raise _AdmissionRefusal('Unsupported control-transfer instruction in step mode over')
@@ -349,7 +375,7 @@ def _owner_current(session, context, *, allow_process_exit=False,
             or not allow_process_exit and getattr(session, '_runtime_epoch', None) != owner['runtime_epoch']
             or getattr(vm, '_active_step_over', None) != owner
             or getattr(session, '_step_over_context', None) is not context):
-        raise DebuggerError('CALL step-over original owner or source epoch changed')
+        raise DebuggerError('Machine step-over original owner or source epoch changed')
     if check_deadline:
         _remaining(vm)
 
@@ -376,7 +402,7 @@ def _live_result(result):
     if (not isinstance(result, dict) or type(result.get('outcome')) is not str
             or type(result.get('timed_out')) is not bool
             or not isinstance(result.get('session'), dict)):
-        raise DebuggerError('CALL execution did not retain a complete native stop receipt')
+        raise DebuggerError('Step-over execution did not retain a complete native stop receipt')
     session = result['session']
     stop = session.get('stop_reason', {})
     guest = result['outcome'] in ('guest_exit', 'guest_tsr')
@@ -388,14 +414,14 @@ def _live_result(result):
                 or not isinstance(process.get('termination'), dict)
                 or not isinstance(stop, dict) or stop.get('kind') != result['outcome']
                 or not isinstance(native_stop, dict)):
-            raise DebuggerError('CALL execution lacks authoritative DOS return evidence')
+            raise DebuggerError('Step-over execution lacks authoritative DOS return evidence')
         stop = native_stop
     native = stop.get('native_reply') if isinstance(stop, dict) else None
     if (session.get('state') != 'stopped' or type(native) is not str
             or re.match(r'^[TS][0-9a-fA-F]{2}', native) is None
             or stop.get('classification_complete', True) is not True
             or not isinstance(result.get('registers'), dict)):
-        raise DebuggerError('CALL execution did not establish an actual stopped native owner')
+        raise DebuggerError('Step-over execution did not establish an actual stopped native owner')
     return guest
 
 
@@ -405,7 +431,7 @@ def observe_step_over_guest_return(session, result):
     if context is not None:
         _owner_current(session, context, allow_process_exit=True)
         if not _live_result(result):
-            raise DebuggerError('CALL source retirement lacks an authoritative DOS return')
+            raise DebuggerError('Step-over source retirement lacks an authoritative DOS return')
         context['guest_exit'] = True
 
 
@@ -418,18 +444,20 @@ def _return_identity(session, context, result):
     expected = dict(before['cpu'], ip=before['fallthrough']['ip'],
                     linear=before['fallthrough']['address'])
     if cpu != expected:
-        return cpu, 'CALL returned with a different code, stack or address context'
+        return cpu, 'Step-over returned with a different code, stack or address context'
     if _source(session, context) != before['source']:
-        return cpu, 'CALL returned with a different source/allocation identity'
+        return cpu, 'Step-over returned with a different source/allocation identity'
     for item in (before['instruction'], before['fallthrough']):
         if _read(session, context, item['address'], len(bytes.fromhex(item['bytes']))).hex() != item['bytes']:
-            return cpu, 'CALL or fallthrough instruction bytes changed'
+            return cpu, 'Stopped or fallthrough instruction bytes changed'
     slot = before['return_slot']
     if before['kind'] == 'interrupt':
-        if _read(session, context, 0x40, 4, ordinary=False).hex() != before['interrupt']['vector_hex']:
-            return cpu, 'Video INT vector changed'
+        interrupt = before['interrupt']
+        observed = _interrupt_identity(session, context, interrupt['vector'])
+        if dict(observed, ax=interrupt['ax']) != interrupt:
+            return cpu, 'DOS INT vector or driver changed'
         if _read(session, context, slot['address'], 6).hex() != slot['expected_hex']:
-            return cpu, 'Video INT frame differs from the saved IP, CS or FLAGS'
+            return cpu, 'DOS INT frame differs from the saved IP, CS or FLAGS'
     elif _read(session, context, slot['address'], 2).hex() != slot['expected_hex']:
         return cpu, 'CALL return stack slot does not retain the expected fallthrough'
     return cpu, None
@@ -442,14 +470,14 @@ def _cleanup(session, context):
     _owner_current(session, context, allow_process_exit=context.get('guest_exit', False))
     identifier, record = control['breakpoint_id'], context['control_record']
     if session.breakpoints.get(identifier) != record:
-        raise DebuggerError('CALL fallthrough control changed before cleanup')
+        raise DebuggerError('Step-over fallthrough control changed before cleanup')
     aliases = {key: deepcopy(row) for key, row in session.breakpoints.items()
                if key != identifier and (row['kind'], row['address'], row['length']) ==
                (record['kind'], record['address'], record['length'])}
     session.delete_breakpoint(identifier)
     _owner_current(session, context, allow_process_exit=context.get('guest_exit', False))
     if identifier in session.breakpoints or any(session.breakpoints.get(key) != row for key, row in aliases.items()):
-        raise DebuggerError('CALL cleanup did not preserve existing breakpoint aliases')
+        raise DebuggerError('Step-over cleanup did not preserve existing breakpoint aliases')
     return dict(control, released=True, disposition='alias-preserved' if aliases else 'native-removed')
 
 
@@ -459,7 +487,7 @@ def execute_step_over(session, *, timeout_ms=10000):
     vm = session.vm
     process = getattr(vm, 'process', None)
     if process is None or not callable(getattr(process, 'poll', None)) or process.poll() is not None:
-        raise ValueError('CALL step-over requires its live original native process owner')
+        raise ValueError('Machine step-over requires its live original native process owner')
     owner = dict(token=uuid.uuid4().hex, run=session.run_id,
                  runtime_epoch=getattr(session, '_runtime_epoch', None),
                  native_pid=getattr(process, 'pid', None))
@@ -469,8 +497,9 @@ def execute_step_over(session, *, timeout_ms=10000):
     stage, owner_exited, healthy_refusal = 'admission', False, False
 
     def envelope(completed=False):
-        video = entry is not None and entry['kind'] == 'interrupt'
-        return dict(format=FORMAT, model=VIDEO_MODEL if video else MODEL, mode='over', count=1,
+        interrupt = entry is not None and entry['kind'] == 'interrupt'
+        model = INTERRUPT_MODELS[entry['interrupt']['vector']][0] if interrupt else MODEL
+        return dict(format=FORMAT, model=model, mode='over', count=1,
             outcome=result.get('outcome') if isinstance(result, dict) else 'error',
             timed_out=result.get('timed_out') if isinstance(result, dict) else None,
             step_over_completed=completed, kind=entry['kind'] if entry else None, owner=deepcopy(owner),
@@ -478,7 +507,7 @@ def execute_step_over(session, *, timeout_ms=10000):
             before=deepcopy(entry), after=deepcopy(returned),
             control=deepcopy(released or context.get('control')), reason=reason,
             instruction_completed=None,
-            completion='verified video INT fallthrough and original frame' if completed and video
+            completion='verified DOS INT fallthrough and original frame' if completed and interrupt
                        else 'verified CALL fallthrough and original stack' if completed and entry['kind']=='call'
                        else 'observed native step stop' if completed else 'interrupted or unverified')
 
@@ -489,7 +518,7 @@ def execute_step_over(session, *, timeout_ms=10000):
             entry = _entry(session, context)
             needs_return = entry['kind'] in ('call', 'interrupt')
             if needs_return and len(session.breakpoints) >= 256:
-                raise _AdmissionRefusal('CALL fallthrough control exceeds the machine breakpoint budget')
+                raise _AdmissionRefusal('Step-over fallthrough control exceeds the machine breakpoint budget')
         except _AdmissionRefusal as error:
             _owner_current(session, context)
             healthy_refusal = True
@@ -503,8 +532,12 @@ def execute_step_over(session, *, timeout_ms=10000):
             raise DebuggerError('Stopped step-over instruction or source identity changed before arm')
         stage = 'arm'
         if needs_return:
-            label = 'video-step-over' if entry['kind'] == 'interrupt' else _OWNER
-            prefix = 'machine-int10-over-' if entry['kind'] == 'interrupt' else 'machine-call-over-'
+            if entry['kind'] == 'interrupt':
+                vector = entry['interrupt']['vector']
+                label = INTERRUPT_MODELS[vector][1]
+                prefix = f'machine-int{vector:02x}-over-'
+            else:
+                label, prefix = _OWNER, 'machine-call-over-'
             point = session._create_machine_breakpoint(entry['fallthrough']['address'], access='x', length=1,
                 owner=label + ':' + owner['token'], identifier=prefix + owner['token'])
             identifier = point['breakpoint_id']
@@ -542,7 +575,7 @@ def execute_step_over(session, *, timeout_ms=10000):
                     reason = str(error)
                 completed = reason is None
             if not completed and reason is None:
-                reason = ('first native stop did not establish the video INT return' if entry['kind'] == 'interrupt'
+                reason = ('first native stop did not establish the DOS INT return' if entry['kind'] == 'interrupt'
                           else 'first native stop did not establish the owned CALL return' if needs_return
                           else 'first native stop was not an ordinary step')
             stage = 'release'

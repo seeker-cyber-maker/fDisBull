@@ -1471,7 +1471,7 @@
         "tests/test_qemu_dos_mouse_coordinate_native.py",
         "tests/test_qemu_dos_mouse_native.py"
       ],
-      "scope": "Compare BIOS mode 13h INT33 driver state and guest data against DOSBox-X. Pinned CuteMouse, retained frames, observed physical press and release, coordinate clicks and neutral-input restores."
+      "scope": "Compare BIOS mode 13h INT33 driver state and guest data against DOSBox-X. Pinned CuteMouse, retained frames, observed physical press and release, coordinate clicks and neutral-input restores. Step over the position query and check the pending guest store before and after fresh QEMU recovery."
     },
     "snake-mouse-native": {
       "environment_profile": "native-application-mouse",
@@ -3024,7 +3024,7 @@
       ],
       "remaining_work": [
         "Extend the local client beyond real mode and the selected QEMM read-only cases. Compare remote consumers, other reply fields, running controls and guest timing. See docs/QEMU_EXECUTION_RPC.md.",
-        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. Extend other control flow and keep the independently owned counted campaign separate. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
+        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. Extend other control flow and keep the independently owned counted campaign separate. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
         "Extend paired tracking beyond the real-mode COM and the separate quarantine controls. An ordinary QEMU DOS process uses process epochs and reports no automatic tracker.",
         "Review the stopped diagnostic client on both DOSBox-X profiles. Compare additional consumers, parsed register formats and failures across lifetimes. Engine text, process-log byte cursors and remote output transport remain separate. See docs/DOS_QEMU_CONTROL_CLIENT.md.",
         "The scoped stop closes the entire owned QEMU machine. Stopping one guest program while keeping the rest of a live machine is separate. See docs/QEMU_EXECUTION_RPC.md."

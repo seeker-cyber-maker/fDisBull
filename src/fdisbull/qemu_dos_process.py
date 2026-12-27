@@ -555,7 +555,6 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 service = service_profile(source_data)
                 if service:
                     self.capabilities['dos_block_services'] = service
-            from .qemu_step_over import VIDEO_MODEL
             self.capabilities.update(dos_process_observation=True,
                 dos_process_launch='original real-mode COM/MZ through DOS EXEC load-only',
                 dos_process_exit='nonce-bound helper callback and DOS return status; machine remains owned',
@@ -687,6 +686,10 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 self.capabilities['dos_control_rpc'] = ['session.status', 'state.get_registers', 'memory.read']
                 self.capabilities['execution_step_rpc_modes'] = ['into']
             else:
+                from .qemu_step_over import MOUSE_MODEL, VIDEO_MODEL
+                if vm.machine_configuration.get('boot_device') == 'floppy':
+                    self.capabilities.update(mouse_interrupt_step_over=MOUSE_MODEL,
+                        mouse_interrupt_step_over_scope='mapped real16 INT 33h AX=0003h, pinned CuteMouse in mode 13h')
                 self.capabilities.update(video_interrupt_step_over=VIDEO_MODEL,
                     video_interrupt_step_over_scope='mapped real16 INT 10h AX=0013h or AH=0Fh, option ROM, count=1')
             self.metadata = dict(backend=self.backend_id, context='machine',

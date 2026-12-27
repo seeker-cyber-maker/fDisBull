@@ -1,15 +1,18 @@
 """One shared client and original guest INT33 reads on both local runtimes."""
+import os
+from pathlib import Path
 import struct
 
 import pytest
 
 from fdisbull.project import Project
-from support.dos_process_fixture import digest
+from support.dos_process_fixture import assemble, digest
+from support.qemu_dos_mouse_fixture import prepare_mouse_disk
 from test_qemu_clock_budget_native import clock_disk, clock_runtime
 from test_qemu_dos_mouse_coordinate_native import _park, _settle_boot_events, coordinate_fixture
 from test_qemu_dos_mouse_native import mouse_inputs
 from test_qemu_dos_process_native import com_address, launch_options
-from test_qemu_dosbox_parity_native import _exit_code, _owned_process
+from test_qemu_dosbox_parity_native import _exit_code, _ip, _owned_process, _word
 
 
 def _exercise(debug, offsets, qemu):
@@ -133,3 +136,116 @@ def test_paired_live_driver_and_guest_mouse_observations(
         stationary_press=(300, 80, 1), stationary_release=(300, 80, 0))
     assert binary.read_bytes() == code and digest(clock_disk['image']) == clock_disk['prepared_sha256']
     record_property('matched_mouse_stops', len(observed[0]))
+
+
+def test_paired_mouse_query_step_and_pending_store(
+        tmp_path, clock_runtime, clock_disk, mouse_inputs, record_property):
+    """One INT 33h position query on the same COM, with no host mouse input."""
+    if not os.environ.get('FDISBULL_DOSBOX'):
+        if os.environ.get('FDISBULL_REQUIRE_QEMU_MOUSE') == '1':
+            pytest.fail('Select the DOSBox-X reference for paired query stepping')
+        pytest.skip('Select the paired DOSBox-X reference')
+    dosbox = Path(os.environ['FDISBULL_DOSBOX']).expanduser().resolve(strict=True)
+    disk = prepare_mouse_disk(clock_disk['image'], tmp_path / 'ctmouse.img',
+                              mouse_inputs['driver'], clock_runtime['mcopy'])
+    program = assemble(tmp_path, 'query', """
+        bits 16
+        org 100h
+        mov ax,13h
+        int 10h
+        xor ax,ax
+    reset:
+        int 33h
+        cmp ax,0ffffh
+        jne failed
+        mov cx,300
+        mov dx,80
+        mov ax,4
+        int 33h
+        mov bx,0ffffh
+        mov cx,bx
+        mov dx,bx
+        mov ax,3
+    query:
+        int 33h
+        mov [sample],cx
+        mov [sample+2],dx
+        mov [sample+4],bx
+    done:
+        mov ax,4c2ah
+        int 21h
+    failed:
+        mov ax,4c01h
+        int 21h
+    sample:
+        dw 0ffffh,0ffffh,0ffffh
+        dw reset,query,done,sample
+    """, clock_runtime['nasm'])
+    reset, query, done, sample = struct.unpack('<HHHH', program[-8:])
+    site = query - 0x100
+    assert program[site:site+2] == b'\xcd\x33'
+    game = tmp_path / 'game'
+    game.mkdir()
+    binary = game / 'QUERY.COM'
+    binary.write_bytes(program)
+    observations = []
+    with Project.create(tmp_path / 'mouse-step.fdb', binary, image='com') as project:
+        project.analyze(max_instructions=32)
+        for qemu in (False, True):
+            exe = clock_runtime['executable'] if qemu else dosbox
+            options = launch_options(clock_runtime, disk, qemu_clock='virtual', qemu_retrace='precise',
+                                     qemu_checkpoint_tool=mouse_inputs['checkpoint']) if qemu else {'backend': 'dosbox'}
+            with project.debugger(str(exe), game, **options) as debug:
+                owner = _owned_process(debug, qemu=qemu)
+                base = (com_address(debug.dos_process_info(), 0x100) if qemu else debug.static_base) - 0x100
+                _park(debug, base + reset, qemu=qemu)
+                assert _word(debug.registers(), 'rax', 'eax') == 0
+                with pytest.raises(ValueError):
+                    debug.step(mode='over')
+                assert _ip(debug.registers()) == reset
+                _park(debug, base + query, qemu=qemu)
+                before = debug.registers()
+                assert _ip(before) == query and _word(before, 'rax', 'eax') == 3
+                if qemu:
+                    saved = debug.save_state()
+                    original_epoch = debug.dos_process_info()['capture_epoch']
+                result = debug.step(mode='over', timeout_ms=5000)
+                if qemu:
+                    assert result['kind'] == 'interrupt' and result['step_over_completed'] is True
+                    assert result['model'] == 'real16-dos-int33-position-v1'
+                    assert result['before']['interrupt']['driver_sha256'] == disk['driver_sha256']
+                    assert result['control']['released'] and result['outcome'] == 'breakpoint'
+                else:
+                    assert result['completed'] and result['interrupt'] == dict(vector=0x33, ax=3)
+                after = debug.registers()
+                assert _ip(after) == query + 2
+                for names in (('cs',), ('ss',), ('sp', 'esp', 'rsp')):
+                    assert _word(before, *names) == _word(after, *names)
+                registers = tuple(_word(after, 'e'+name, 'r'+name) for name in ('cx', 'dx', 'bx'))
+                assert registers == (300, 80, 0)
+                assert debug.memory(base + sample, length=6)['hex'] == 'ff' * 6
+                _park(debug, base + done, qemu=qemu)
+                data = bytes.fromhex(debug.memory(base + sample, length=6)['hex'])
+                assert struct.unpack('<HHH', data) == registers
+                observations.append(registers)
+                if qemu:
+                    restored = debug.load_state(saved['artifact'])
+                    assert restored['source_binding_restored'] and restored['capture_epoch'] != original_epoch
+                    assert owner.poll() == 0 and debug.vm.process is not owner
+                    owner = debug.vm.process
+                    assert _ip(debug.registers()) == query
+                    reply = debug.call('execution.step', {'mode': 'over'})
+                    assert reply['step_over_completed'] and reply['outcome'] == 'breakpoint'
+                    assert reply['native_result']['before']['interrupt'] == result['before']['interrupt']
+                    assert _ip(reply['registers']) == query + 2
+                    assert debug.memory(base + sample, length=6)['hex'] == 'ff' * 6
+                    _park(debug, base + done, qemu=True)
+                    assert debug.memory(base + sample, length=6)['hex'] == data.hex()
+                stopped = debug.run(timeout_ms=5000, **({} if qemu else {'fast_forward': True}))
+                assert _exit_code(stopped, qemu=qemu) == 42
+            assert owner.poll() == 0
+    assert observations[0] == observations[1]
+    assert digest(clock_disk['image']) == clock_disk['prepared_sha256']
+    assert digest(disk['image']) == disk['prepared_sha256'] and binary.read_bytes() == program
+    record_property('mouse_driver_sha256', disk['driver_sha256'])
+    record_property('query_source_sha256', digest(binary))

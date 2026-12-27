@@ -53,6 +53,24 @@ The local QEMU client also checks both calls through `execution.step`.
 The native DOSBox-X low-level step command does not dispatch these callbacks
 reliably. Use its public wrapper for this comparison.
 
+## Stepping over a DOS mouse query
+
+At the original `CD 33` instruction, `debug.step(mode="over")` accepts
+the position and buttons query (AX = 0003h) in mode 13h. QEMU verifies
+the prepared floppy, CuteMouse 2.1b4 binary, active vector, resident code
+and BIOS mode at the stopped instruction and again at the return. It
+applies the same source, stack and first-stop checks as the video calls.
+The model is `real16-dos-int33-position-v1`. A changed driver or another
+service, including reset or positioning, cannot start this operation.
+No host mouse movement is sent.
+
+The `mouse-client-paired` check puts the mouse at (300, 80) in the guest
+and observes CX, DX and BX before any result is stored. A later stop checks
+the guest's six-byte copy. QEMU restores the checkpoint from before the
+query on a fresh machine and repeats the observation through the local
+client. This check covers a stationary query. Frame-scoped input, clicks
+and other driver versions have separate requirements.
+
 ## Local execution.step projection
 
 The two `test_paired_step_rpc` routes issue the same synchronous

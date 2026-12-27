@@ -5,7 +5,7 @@ import pytest
 
 from fdisbull.dosbox_rpc import DebuggerError
 from fdisbull.qemu_step_rpc import step_rpc
-from test_qemu_step_over import BASE, CALL, CALLEE, RETURN, hook, machine, reply
+from test_qemu_step_over import BASE, CALL, CALLEE, RETURN, SLOT, hook, machine, reply, video_int
 
 
 @pytest.mark.parametrize('params', [None, [], {}, {'mode': True}, {'mode': 'out'}, {'mode': 'INTO'},
@@ -107,6 +107,34 @@ def test_failed_projection_preserves_observation_without_retry(machine, change):
         step_rpc(machine, {'mode': 'into'})
     assert caught.value.result['outcome'] == 'step'
     assert machine.remote.calls == ['s']
+
+
+@pytest.mark.parametrize('drift', ['owner', 'model', 'vector', 'vector-type'])
+def test_step_rpc_keeps_interrupted_projection_evidence_without_replay(video_int, drift):
+    from fdisbull.qemu_step_over import MOUSE_MODEL
+
+    def pushed(m):
+        m.ram[SLOT-4:SLOT+2] = bytes.fromhex('0401 0020 0200')
+
+    dispatch = video_int.step
+    reply(video_int, pc=CALL+2, return_slot=False, change=pushed)
+
+    def inconsistent(**kwargs):
+        result = dispatch(**kwargs)
+        assert result['step_over_completed']
+        if drift == 'owner':
+            result['control']['owner'] = 'mouse-step-over'
+        elif drift == 'model':
+            result['model'] = MOUSE_MODEL
+        else:
+            result['before']['interrupt']['vector'] = 0x33 if drift == 'vector' else 16.0
+        return result
+
+    video_int.step = inconsistent
+    with pytest.raises(DebuggerError, match='completion evidence') as failure:
+        step_rpc(video_int, {'mode': 'over'})
+    assert failure.value.result['native_result']['outcome'] == 'breakpoint'
+    assert not video_int.breakpoints and video_int.remote.calls == ['c']
 
 
 @pytest.mark.parametrize('stale', [False, True])
