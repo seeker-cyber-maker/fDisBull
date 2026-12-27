@@ -2,13 +2,13 @@
 import io
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import zipfile
 
 from fdisbull.cli import invoke
 from fdisbull.project import Project
+from support.qemu_child_python import child_pythonpath
 from test_dos_loader import mz_file
 
 
@@ -28,7 +28,7 @@ def test_anchor_stone_info_dispatches_offline_after_project_restart(tmp_path):
         expected = db.debug_state_info(artifact)
     assert invoke('debug-anchor-stone-info', {'project': str(project), 'artifact': artifact}) == expected
     environment = os.environ.copy()
-    environment['PYTHONPATH'] = str(Path(__file__).resolve().parents[1] / 'src')
+    environment['PYTHONPATH'] = child_pythonpath()
     process = subprocess.run([sys.executable, '-m', 'fdisbull', 'debug-anchor-stone-info',
                               str(project), artifact], capture_output=True, text=True, env=environment)
     assert process.returncode == 0, process.stderr

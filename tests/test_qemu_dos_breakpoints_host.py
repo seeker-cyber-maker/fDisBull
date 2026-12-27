@@ -187,9 +187,19 @@ def test_listing_closes_owner_when_qmp_transport_fails():
 def test_native_controls_accepts_execution_alias_and_rejects_watchpoint():
     debug = _session()
     execution = debug.breakpoint(0x4567)
-    assert _native_controls(debug) == [dict(
+    revision = debug.vm.session_revision.snapshot()
+    commands = list(debug.vm.remote.commands)
+    controls, inventory = _native_controls(debug)
+    assert controls == [dict(
         id=execution['breakpoint_id'], space='linear', offset=0x4567,
         segment=None, once=False)]
+    assert inventory['session_id'] == revision['session_id']
+    assert inventory['state_revision'] == revision['state_revision']
+    assert inventory['state'] == 'stopped' and inventory['context'] == 'machine'
+    point, = inventory['breakpoints']
+    assert point['breakpoint_id'] == execution['breakpoint_id']
+    assert debug.vm.session_revision.snapshot() == revision
+    assert debug.vm.remote.commands == commands
 
     debug.breakpoint(0x5678, access='r', length=2)
     with pytest.raises(ValueError, match='data/watchpoints'):

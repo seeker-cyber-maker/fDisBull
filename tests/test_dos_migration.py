@@ -91,6 +91,35 @@ def test_slices_are_dependency_ordered_and_witnesses_exist():
         assert all(row['slice'] in seen for row in report[key])
 
 
+def test_restore_and_input_witnesses_keep_host_and_guest_checks_separate():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    sets = plan['test_sets']
+    witnesses = {item['id']: set(item['witness_tests']) for item in migration_status(details=True)['slices']}
+    for family, host, native, name in (
+        ('core', 'inventory-and-public-host', 'tracking-lifetime-paired', 'paired_tracking_lifetime'),
+        ('clock-media-input', 'keyboard-client-host', 'keyboard-client-paired', 'paired_key_consumption'),
+        ('qualification', 'inventory-and-public-host', 'real-game-qemu-only', 'qemu_dice_idle_process'),
+    ):
+        test = f'tests/test_{name}.py'
+        guest = f'tests/test_{name}_native.py'
+        assert {test, guest} <= witnesses[family]
+        assert test in sets[host]['argv'] and guest not in sets[host]['argv']
+        assert guest in sets[native]['argv']
+    admission = 'tests/test_qemu_process_restore_header.py'
+    assert admission in witnesses['histories'] and admission in sets['checkpoint-host']['argv']
+    paged = 'tests/test_dosbox_paged_identity_native.py'
+    assert paged in witnesses['qualification'] and paged in sets['paged-identity-legacy']['argv']
+    for name, flag, parents in (
+        ('tracking-lifetime-paired', 'PAIRED_TRACKING', {'paired-dos'}),
+        ('paged-identity-legacy', 'DOSBOX_PAGED_IDENTITY', {'dosbox-layer-identity', 'protected-legacy'}),
+    ):
+        spec = sets[name]
+        assert {'--require-native', '--maxfail=1'} <= set(spec['argv'])
+        profile = plan['environment_profiles'][spec['environment_profile']]
+        assert set(profile['extends']) == parents
+        assert profile['require'][f'FDISBULL_REQUIRE_{flag}'] == '1'
+
+
 def test_unqualified_slices_keep_default_and_fallback_policy_explicit():
     report = migration_status()
     assert report['native_backend'] == 'qemu-dos'

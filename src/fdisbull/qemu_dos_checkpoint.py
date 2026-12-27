@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import select
 import tempfile
 import time
@@ -589,15 +590,46 @@ def save_process_state(session, name, max_bytes):
         raise
 
 
-def load_process_state(session, artifact, timeout_ms):
+def _state_header(session, artifact):
+    """Keep the exact SQLite header for the later, conditional disk read."""
+    return session.project.db.execute(
+        'SELECT a.id,a.run,a.kind,a.metadata,a.sha256,r.version FROM debug_artifacts a '
+        'JOIN debug_runs r ON r.id=a.run WHERE a.id=?', (artifact,)).fetchone()
+
+
+def _state_metadata(row):
+    metadata = json.loads(row['metadata'])
+    if not isinstance(metadata, dict):
+        raise ValueError('Invalid process checkpoint source metadata')
+    return metadata
+
+
+def _state_payload(session, row, hash_error):
+    # Selecting data resolves external target objects in the row factory.
+    # A changed row must therefore fail the SQL predicate before fetchone().
+    if not isinstance(row['sha256'], str) or not re.fullmatch('[0-9a-f]{64}', row['sha256']):
+        raise ValueError(hash_error)
+    payload = session.project.db.execute(
+        'SELECT a.data FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run '
+        'WHERE a.id=? AND a.run=? AND a.kind=? AND a.metadata=? AND a.sha256=? AND r.version=?',
+        (row['id'], row['run'], row['kind'], row['metadata'], row['sha256'], row['version'])).fetchone()
+    if payload is None:
+        raise ValueError('Process checkpoint changed before loading the disk payload')
+    data = bytes(payload['data'])
+    if _sha(data) != row['sha256']:
+        raise ValueError(hash_error)
+    return data
+
+
+def load_process_state(session, artifact, timeout_ms, *, admitted_header=None):
     """Load a persisted full checkpoint using its original public artifact."""
     return load_process_state_data(session, None, None, source_id=artifact,
-                                  timeout_ms=timeout_ms)
+                                  timeout_ms=timeout_ms, admitted_header=admitted_header)
 
 
 @full_load
 def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60000,
-                            expected_sha256=None):
+                            expected_sha256=None, admitted_header=None):
     """Restore full checkpoint bytes without persisting a reconstructed copy.
 
     ``source_id`` identifies either the ordinary full ``state`` artifact or a
@@ -648,34 +680,30 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
         _machine_operation_guard(owner, 'load_state', (source_id,), {'timeout_ms': timeout_ms})
         _preflight(session)
         _serial_idle(session)
-        row = session.project.db.execute(
-            'SELECT a.*,r.version FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?',
-            (source_id,)).fetchone()
-        if row is None or row['version'] != session.version['id']:
+        # The local client pins a digest before entering the owner preflight.
+        # Recheck it here to preserve its specific refusal if the row changed.
+        row = admitted_header
+        if row is None or expected_sha256 is not None:
+            row = _state_header(session, source_id)
+        if row is None or row['id'] != source_id or row['version'] != session.version['id']:
             raise ValueError('Process checkpoint source must belong to the selected project version')
-        stored_data = bytes(row['data'])
         stored_sha = row['sha256']
-        # Check the identity requested by the local client on the very
-        # bytes this loader will consume, before constructing another VM.
         if expected_sha256 is not None and stored_sha != expected_sha256:
             raise ValueError('DOS process checkpoint differs from the requested SHA-256')
-        stored_metadata = json.loads(row['metadata'])
-        if not isinstance(stored_metadata, dict):
-            raise ValueError('Invalid process checkpoint source metadata')
-        if _sha(stored_data) != stored_sha:
-            raise ValueError('Stored process checkpoint source artifact hash mismatch')
+        if admitted_header is not None and row != admitted_header:
+            raise ValueError('Process checkpoint changed before loading the disk payload')
+        stored_metadata = _state_metadata(row)
         reconstructed = data is not None or metadata is not None
         if not reconstructed:
             if row['kind'] != 'state':
                 raise ValueError('Process checkpoint must be a full state artifact')
-            data = stored_data
             metadata = stored_metadata
         else:
             if (not isinstance(data, bytes) or not 1 <= len(data) <= MAX_STATE
                     or not isinstance(metadata, dict)):
                 raise ValueError('Reconstructed process checkpoint payload is invalid')
             if row['kind'] == 'state':
-                if data != stored_data or metadata != stored_metadata:
+                if metadata != stored_metadata or _sha(data) != stored_sha:
                     raise ValueError('Full process checkpoint payload differs from its stored state artifact')
             elif row['kind'] == 'qemu-frame-state-delta':
                 wrapper = stored_metadata
@@ -690,10 +718,8 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
                         or not isinstance(descriptor, dict)
                         or wrapper.get('full_metadata') != metadata):
                     raise ValueError('Stored frame-state delta wrapper differs from its checkpoint payload')
-                from . import frame_state_codec
-                delta = dict(descriptor, payload=stored_data)
-                frame_state_codec.validate(delta, result_sha256=descriptor.get('result_sha256'),
-                    result_size=descriptor.get('result_size'), max_bytes=MAX_STATE, max_depth=127)
+                if descriptor.get('payload_sha256') != stored_sha:
+                    raise ValueError('Native delta payload or descriptor hash mismatch')
                 if (descriptor.get('result_size') != len(data)
                         or descriptor.get('result_sha256') != _sha(data)):
                     raise ValueError('Reconstructed checkpoint bytes differ from their stored delta reference')
@@ -703,8 +729,18 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
                 or metadata.get('source_sha256') != session.metadata['source_sha256']
                 or metadata.get('version_sha256') != session.metadata['version_sha256']):
             raise ValueError('Process checkpoint source, version or data identity differs')
-        if reconstructed and row['kind'] == 'state' and _sha(data) != stored_sha:
-            raise ValueError('Reconstructed full checkpoint hash differs from its source artifact')
+        remaining()
+        stored_data = _state_payload(session, row, 'Stored process checkpoint source artifact hash mismatch')
+        if not reconstructed:
+            data = stored_data
+        elif row['kind'] == 'state':
+            if data != stored_data:
+                raise ValueError('Full process checkpoint payload differs from its stored state artifact')
+        else:
+            from . import frame_state_codec
+            delta = dict(descriptor, payload=stored_data)
+            frame_state_codec.validate(delta, result_sha256=descriptor.get('result_sha256'),
+                result_size=descriptor.get('result_size'), max_bytes=MAX_STATE, max_depth=127)
         remaining()
         machine, bundle = _unarchive(data)
         remaining()

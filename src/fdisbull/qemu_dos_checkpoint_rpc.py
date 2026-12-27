@@ -47,9 +47,7 @@ def _request(session, method, params):
 
 
 def _artifact(session, artifact):
-    row = session.project.db.execute(
-        'SELECT a.kind,a.metadata,a.sha256,a.run,r.version FROM debug_artifacts a '
-        'JOIN debug_runs r ON r.id=a.run WHERE a.id=?', (artifact,)).fetchone()
+    row = checkpoint._state_header(session, artifact)
     try:
         metadata = json.loads(row['metadata']) if row is not None else None
     except (TypeError, ValueError):
@@ -59,7 +57,7 @@ def _artifact(session, artifact):
             or metadata.get('origin_run', row['run']) != row['run']
             or type(row['sha256']) is not str or not re.fullmatch('[0-9a-f]{64}', row['sha256'])):
         raise ValueError('Expected a full QEMU DOS process checkpoint for this project and version')
-    return row['sha256'], row['run']
+    return row
 
 
 def checkpoint_rpc(session, method, params):
@@ -82,12 +80,14 @@ def checkpoint_rpc(session, method, params):
             result = session.save_state(**args)
         else:
             artifact = args['artifact']
-            digest, origin = _artifact(session, artifact)
+            header = _artifact(session, artifact)
+            digest, origin = header['sha256'], header['run']
             if 'sha256' in args and args['sha256'] != digest:
                 raise ValueError('DOS process checkpoint differs from the requested SHA-256')
             before.check()
             result = checkpoint.load_process_state_data(
-                session, None, None, source_id=artifact, expected_sha256=digest, timeout_ms=timeout)
+                session, None, None, source_id=artifact, expected_sha256=digest,
+                admitted_header=header, timeout_ms=timeout)
 
         # Both operations own their native failure handling. From this point
         # the effect is complete. Never retry it if readback fails.
@@ -107,7 +107,8 @@ def checkpoint_rpc(session, method, params):
             if saving:
                 before.check()
                 artifact = result['artifact']
-                digest, origin = _artifact(session, artifact)
+                header = _artifact(session, artifact)
+                digest, origin = header['sha256'], header['run']
                 if (result['kind'] != 'state' or result['run'] != run
                         or result['version'] != version or origin != run):
                     raise DebuggerError('DOS checkpoint save lost its project owner')

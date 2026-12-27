@@ -217,6 +217,18 @@
         "FDISBULL_REQUIRE_QEMU_DOS_OS": "1"
       }
     },
+    "paired-tracking": {
+      "extends": ["paired-dos"],
+      "inputs": ["FDISBULL_QEMU_IMG"],
+      "require": {"FDISBULL_REQUIRE_PAIRED_TRACKING": "1"},
+      "note": "Select the layers identity build and a full QEMU DOS process checkpoint profile. Both use the same original COM."
+    },
+    "dosbox-paged-identity": {
+      "extends": ["dosbox-layer-identity", "protected-legacy"],
+      "inputs": [],
+      "require": {"FDISBULL_REQUIRE_DOSBOX_PAGED_IDENTITY": "1"},
+      "note": "Require physical DOS identity on the layers build while the authored protected guest remaps page zero."
+    },
     "paired-public-call": {
       "extends": ["paired-dos"],
       "inputs": ["NASM"],
@@ -877,6 +889,8 @@
         "tests/test_qemu_pending_event_dos.py",
         "tests/test_qemu_pending_event_reads.py",
         "tests/test_qemu_five_dice_idle.py",
+        "tests/test_qemu_dice_idle_process.py",
+        "tests/test_paired_tracking_lifetime.py",
         "tests/test_debug_semantics.py",
         "tests/test_qemu_dos.py",
         "tests/test_qemu_operation_deadlines.py",
@@ -1082,6 +1096,11 @@
       "environment_profile": "debug-stop",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_debug_stop_ack_native.py"],
       "scope": "Check one matching pending-event response on initial JSON status, real COM entry and normal exit under virtual, instruction and standard clocks. No counted step."
+    },
+    "tracking-lifetime-paired": {
+      "environment_profile": "paired-tracking",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_paired_tracking_lifetime_native.py"],
+      "scope": "Public and Python diagnostics before execution, after a stop and after a reload. DOSBox-X rebinds its tracker. QEMU reports its DOS process epoch separately."
     },
     "public-call-paired": {
       "environment_profile": "paired-public-call",
@@ -1305,6 +1324,7 @@
         "-m",
         "pytest",
         "-q",
+        "tests/test_paired_key_consumption.py",
         "tests/test_qemu_keyboard_rpc.py",
         "tests/test_qemu_dos_control_rpc.py",
         "tests/test_qemu_input.py",
@@ -1322,9 +1342,10 @@
         "-q",
         "--maxfail=1",
         "--require-native",
-        "tests/test_qemu_dosbox_keyboard_parity_native.py"
+        "tests/test_qemu_dosbox_keyboard_parity_native.py",
+        "tests/test_paired_key_consumption_native.py"
       ],
-      "scope": "Original SDK and local RPC clients on DOSBox-X and QEMU virtual clock. BIOS characters and scan codes, Shift pressed and released, exit 42."
+      "scope": "Original SDK and local RPC clients on DOSBox-X and QEMU virtual clock. BIOS characters and scan codes, Shift pressed and released, exit 42. An additional Ctrl+A interruption checks pending releases and held-key ownership, followed by repeated physical keys."
     },
     "clock-input-native": {
       "environment_profile": "native-clock-input",
@@ -1522,6 +1543,7 @@
         "tests/test_qemu_checkpoint.py",
         "tests/test_qemu_checkpoint_controls_failures.py",
         "tests/test_qemu_dos_checkpoint_payload.py",
+        "tests/test_qemu_process_restore_header.py",
         "tests/test_qemu_dos_fork.py",
         "tests/test_qemu_owned_checkpoint_public.py",
         "tests/test_qemu_dos_le_checkpoint_public.py",
@@ -2068,6 +2090,7 @@
         "--maxfail=1",
         "tests/test_qemu_independent_games_native.py",
         "tests/test_qemu_five_dice_idle_native.py",
+        "tests/test_qemu_dice_idle_process_native.py",
         "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_cold_restore_winning_round_and_guest_exit",
         "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_qemu_cold_text_replay_reset_exit",
         "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text[qemu-dos]",
@@ -2076,7 +2099,7 @@
         "tests/test_qemu_scene_script_game_native.py",
         "tests/test_qemu_scene_script_checkpoint_game_native.py"
       ],
-      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. Snake compares indexed memory and rendered pixels before any post-load input. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
+      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. A separate Python producer exits before the independent JSON server restores the same read. Snake compares indexed memory and rendered pixels before any post-load input. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
     },
     "real-game-paired": {
       "environment_profile": "paired-dos",
@@ -2221,6 +2244,11 @@
       ],
       "scope": "Isolated guest imports, resource identity, optional DOS-only archive preparation, packaging, explicit fallback selection and rejection of foreign checkpoint formats before reading the payload."
     },
+    "paged-identity-legacy": {
+      "environment_profile": "dosbox-paged-identity",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_dosbox_paged_identity_native.py"],
+      "scope": "Fresh protected-mode restore under private paging. Prove continuation into real mode and reject a different PSP for identical bytes."
+    },
     "direct-restore-legacy": {
       "environment_profile": "dosbox-direct-restore",
       "argv": [
@@ -2271,7 +2299,7 @@
         "tests/test_input_macros.py"
       ],
       "execution": "Independent host selections passed during integration; exact receipts separate.",
-      "scope": "Macro expansion, primitive and input ownership, deadlines, stop preservation and legacy regression."
+      "scope": "Macro expansion, input ownership, deadlines, stop preservation and legacy regression. Select FDISBULL_DOSBOX to include the optional legacy run."
     },
     "macro-native": {
       "environment_profile": "paired-dos",
@@ -2575,7 +2603,7 @@
         "tests/test_scene_domain_integration.py"
       ],
       "execution": "1,090 passed, zero failures/errors and 10 explicit optional native skips in the final affected selection at author ea7d152; all 15 schema/executor file bytes independently matched integration 3cb9628. The 62 focused action cases are included, not additive. No dedicated pre-run source snapshot exists; the author attested no edits during this final run, and post-run bytes match the committed blobs.",
-      "scope": "Strict scene-3 storage, whole-script admission, owner/epoch/manifest fences, input ownership, first-stop/error prefixes, deadlines, public serialization/persistence and affected passive/input/checkpoint behavior. Five raw-machine and five DOSBox integration cases were explicitly skipped; host counts do not establish native parity.",
+      "scope": "Strict scene-3 storage, whole-script admission, owner/epoch/manifest fences, input ownership, first-stop/error prefixes, deadlines, public serialization/persistence and affected passive/input/checkpoint behavior. Five raw-machine and five DOSBox integration cases were skipped in the original host run. To exercise them, select FDISBULL_MACHINE_QEMU and FDISBULL_MACHINE_FIRMWARE with FDISBULL_REQUIRE_MACHINE=1 and set FDISBULL_DOSBOX. Keep native results separate.",
       "evidence": "docs/QEMU_SCENE_ACT_GATE.md"
     },
     "runtime-scene-act-native": {
@@ -2973,6 +3001,7 @@
         "core-native",
         "core-paired",
         "debug-stop-native",
+        "tracking-lifetime-paired",
         "dos-control-host",
         "dos-control-paired-native",
         "dos-execution-host",
@@ -2996,7 +3025,7 @@
       "remaining_work": [
         "Extend the local client beyond real mode and the selected QEMM read-only cases. Compare remote consumers, other reply fields, running controls and guest timing. See docs/QEMU_EXECUTION_RPC.md.",
         "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. Extend other control flow and keep the independently owned counted campaign separate. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
-        "Compare debug-tracking lifetime diagnostics on both backends, including stopped-state invalidation and read-only access after control quarantine.",
+        "Extend paired tracking beyond the real-mode COM and the separate quarantine controls. An ordinary QEMU DOS process uses process epochs and reports no automatic tracker.",
         "Review the stopped diagnostic client on both DOSBox-X profiles. Compare additional consumers, parsed register formats and failures across lifetimes. Engine text, process-log byte cursors and remote output transport remain separate. See docs/DOS_QEMU_CONTROL_CLIENT.md.",
         "The scoped stop closes the entire owned QEMU machine. Stopping one guest program while keeping the rest of a live machine is separate. See docs/QEMU_EXECUTION_RPC.md."
       ],
@@ -3389,6 +3418,7 @@
         "checkpoint-host",
         "checkpoint-native",
         "direct-restore-legacy",
+        "paged-identity-legacy",
         "workspace-native",
         "checkpoint-legacy",
         "protected-source-native",
@@ -4180,6 +4210,7 @@
         "window-legacy",
         "fallback-host",
         "fallback-paired",
+        "paged-identity-legacy",
         "direct-restore-legacy",
         "fallback-dosbox-qemu"
       ],

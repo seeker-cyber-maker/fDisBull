@@ -240,7 +240,9 @@ def test_source_restore_validation_failure_survives_cleanup_as_the_same_error(
     def error(message):
         constructed.append(message)
         return primary
-    monkeypatch.setattr('fdisbull.qemu_video_checkpoint.DebuggerError', error)
+    # restored_video_info resolves this exception lazily so discovery stays
+    # usable before the transport is installed.
+    monkeypatch.setattr('fdisbull.dosbox_rpc.DebuggerError', error)
     vm.current['video-frame']['info']['aborted-frames'] += 1
     def close():
         vm.close_calls += 1

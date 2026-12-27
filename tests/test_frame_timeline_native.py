@@ -152,7 +152,11 @@ def test_mouse_owned_snapshots_refuse_capture_and_legacy_load(frame_native, tmp_
     # Native load restores hardware buttons but clears the agent's ownership.
     path = tmp_path / 'legacy-native.sav'
     debug.call('state.save', {'path': str(path)})
-    legacy = debug._artifact('legacy-held-mouse.sav', 'state', path.read_bytes(), neutral['metadata'])
+    # A pre-identity state has no process proof. Copying the proof for the
+    # neutral save here would instead exercise the unrelated hash guard.
+    metadata = dict(neutral['metadata'])
+    metadata.pop('dos_process_identity', None)
+    legacy = debug._artifact('legacy-held-mouse.sav', 'state', path.read_bytes(), metadata)
     debug.call('input.mouse.button', {'button': 'left', 'pressed': False})
     with pytest.raises(ValueError, match='mouse'):
         debug.load_anchor_stone(legacy['artifact'])

@@ -1140,25 +1140,30 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             raise
 
     def load_state(self, artifact, *, timeout_ms=60000):
-        from .qemu_dos_checkpoint import PROCESS_FORMATS, load_process_state
-        row = self.project.db.execute('SELECT metadata FROM debug_artifacts WHERE id=?', (artifact,)).fetchone()
-        metadata = json.loads(row['metadata']) if row is not None else None
-        if metadata is not None and metadata.get('format') == 'dosbox-x-native':
+        from .qemu_dos_checkpoint import PROCESS_FORMATS, _state_header, _state_metadata, load_process_state
+        row = _state_header(self, artifact)
+        if row is None:
+            raise ValueError('Process checkpoint must belong to this live session and version')
+        fmt = _state_metadata(row).get('format')
+        if fmt == 'dosbox-x-native':
             raise ValueError('DOSBox native state cannot be loaded as a QEMU DOS process checkpoint; '
                              'start an explicit dosbox fallback session')
-        if metadata is not None and metadata.get('format') == 'fdisbull-qemu-dos-le-checkpoint-1':
+        if fmt == 'fdisbull-qemu-dos-le-checkpoint-1':
             raise ValueError('LE source checkpoints require load_le_source_state; no MZ source authority is restored')
-        if metadata is not None and metadata.get('format') == 'fdisbull-qemu-owned-machine-qcow2-v1':
+        if fmt == 'fdisbull-qemu-owned-machine-qcow2-v1':
             raise ValueError('Owned-machine artifacts require load_machine_state; no DOS source binding is restored')
         if self._process.get('v86_context'):
             raise ValueError('V86 has no live DOS source binding; use load_machine_state')
-        if metadata is not None and metadata.get('format') in PROCESS_FORMATS:
-            return load_process_state(self, artifact, timeout_ms)
-        return self._load_entry_state_v1(artifact, timeout_ms=timeout_ms)
+        if isinstance(fmt, str) and fmt in PROCESS_FORMATS:
+            return load_process_state(self, artifact, timeout_ms, admitted_header=row)
+        if fmt != 'fdisbull-qemu-dos-entry-qcow2-v1':
+            raise ValueError('Process checkpoint identity or hash mismatch')
+        return self._load_entry_state_v1(artifact, timeout_ms=timeout_ms, admitted_header=row)
 
-    def _load_entry_state_v1(self, artifact, *, timeout_ms=60000):
+    def _load_entry_state_v1(self, artifact, *, timeout_ms=60000, admitted_header=None):
         from .operation_budget import request_deadline
         from .qemu_checkpoint import snapshot_job
+        from .qemu_dos_checkpoint import _state_header, _state_metadata, _state_payload
         deadline = request_deadline(self, timeout_ms)
         def remaining():
             value = int((deadline-time.monotonic())*1000)
@@ -1175,10 +1180,11 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             from .qemu_machine import _machine_operation_guard
             _machine_operation_guard(owner, 'load_state', (artifact,), {'timeout_ms': timeout_ms})
             self._process_checkpoint_preflight(entry=False)
-            row = self.project.db.execute('SELECT a.*,r.version FROM debug_artifacts a JOIN debug_runs r ON r.id=a.run WHERE a.id=?', (artifact,)).fetchone()
-            if row is None or row['kind'] != 'state' or row['version'] != self.version['id'] or row['run'] != self.run_id:
+            row = admitted_header if admitted_header is not None else _state_header(self, artifact)
+            if (row is None or row['id'] != artifact or row['kind'] != 'state'
+                    or row['version'] != self.version['id'] or row['run'] != self.run_id):
                 raise ValueError('Process checkpoint must belong to this live session and version')
-            data = bytes(row['data']); metadata = json.loads(row['metadata'])
+            metadata = _state_metadata(row)
             from .qemu_image import ProducerMismatch, require_record, verify
             require_record(metadata.get('runtime_inputs'))
             metadata['guest_profile'] = _checkpoint_guest_profile(metadata.get('guest_profile'))
@@ -1187,10 +1193,12 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 runtime_inputs=self.vm.inputs, machine_configuration=self.vm.machine_configuration,
                 guest_profile=_checkpoint_guest_profile(self.guest_profile), ready_sha256=_sha(self._ready_bytes),
                 helper_sha256=_sha(self._helper), nonce_sha256=_sha(self._nonce), vectors_sha256=_sha(self._vectors_before))
-            if _sha(data) != row['sha256'] or any(metadata.get(k) != v for k,v in expected.items()):
+            if any(metadata.get(k) != v for k,v in expected.items()):
                 raise ValueError('Process checkpoint identity or hash mismatch')
             if _sha(self._checkpoint_source.read_bytes()) != self.metadata['source_sha256']:
                 raise ValueError('Process checkpoint source identity changed')
+            remaining()
+            data = _state_payload(self, row, 'Process checkpoint identity or hash mismatch')
             remaining(); new = None
             try:
                 with tempfile.TemporaryDirectory(prefix='fdisbull-process-checkpoint-') as directory:

@@ -1,7 +1,7 @@
 {
   "feature": "Bounded automatic frame stepping and physical frame input; complete native keyboard state and frame ownership restoration",
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "1b9af0a0ae03eab164babeee3c2d661c18a6c34accf50155fc2a5b7c86465888",
+  "patch_sha256": "700ee9986f0e6e24582f17f3ccefd0c050f269c445b2536b8e39563ce490787c",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -100,8 +100,8 @@
     },
     {
       "path": "src/agent/server/agent_server.cpp",
-      "sha256": "8c6b977da3bd41e4131a080c2eb8f19bef519474500c2080cff1c23b76ae0915",
-      "size": 230276
+      "sha256": "94ff1715636befc794c108bafe7e5fc9f523dea629ed5678f7f9edc921a1cb08",
+      "size": 233644
     },
     {
       "path": "src/agent/transport/local_transport.cpp",
@@ -330,5 +330,11 @@
     "legacy": "IDs 3 through 10 retain their meanings. Prior 0xff entries could not identify the old VGA handler.",
     "compatibility": "Use the exact producing executable for native checkpoints. New IDs 11 through 15 refer to slots left empty by older builds.",
     "scope": "Source table mapping. Native checkpoint behavior requires separate verification."
+  },
+  "paged_psp_validation": {
+    "source": "src/agent/server/agent_server.cpp",
+    "scope": "Built-in DOS only, matching original real-mode launch, 32-bit protected code and stack at CPL 0, paging enabled, V86 excluded.",
+    "validation": "Read the DOS current PSP, complete main MCB chain, signatures and bounded parent ancestry in conventional physical RAM. Keep the display name unchanged under paging.",
+    "regression": "tests/test_protected_runtime_native.py::test_real_paged_runtime_live_ram_edit_and_full_checkpoint"
   }
 }

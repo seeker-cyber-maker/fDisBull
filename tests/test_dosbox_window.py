@@ -126,13 +126,36 @@ def test_cli_option_is_opt_in_and_forwarded(monkeypatch, flag):
 
 
 @pytest.mark.parametrize('backend', ['qemu-machine', 'qemu-dos', 'dosbox-qemu', 'ida-wine-qemu'])
-def test_unsupported_backends_reject_window_before_spawn(tmp_path, backend):
+def test_unsupported_backends_reject_window_before_spawn(tmp_path, backend, monkeypatch):
+    # A COM/MZ process supports a native window on equipped macOS hosts.
+    # Exercise the unsupported host path even when running on one of them.
+    if backend == 'qemu-dos':
+        monkeypatch.setattr('fdisbull.qemu_native_window.supported', lambda: False)
     binary = tmp_path / 'GAME.EXE'
     binary.write_bytes(mz_file())
     with Project.create(tmp_path / 'game.fdb', binary) as project:
         with pytest.raises(ValueError, match='(?i)window'):
             project.debugger('/does/not/exist', tmp_path, backend=backend, window=True)
         assert project.debug_runs(version=1)['runs'] == []
+
+
+@pytest.mark.parametrize('option', ['window', 'dot_mode'])
+def test_qemu_dos_process_receives_native_window_request(tmp_path, monkeypatch, option):
+    class ReachedProcess(Exception):
+        pass
+
+    def launch(project, executable, game_dir, **options):
+        assert options['window'] is True and game_dir == tmp_path
+        raise ReachedProcess()
+
+    monkeypatch.setattr('fdisbull.qemu_native_window.supported', lambda: True)
+    monkeypatch.setattr('fdisbull.qemu_dos_process.QemuDOSProcessSession', launch)
+    binary = tmp_path / 'GAME.EXE'
+    binary.write_bytes(mz_file())
+    with Project.create(tmp_path / 'game.fdb', binary) as project:
+        with pytest.raises(ReachedProcess):
+            project.debugger('/does/not/exist', tmp_path, backend='qemu-dos', **{option: True})
+        assert not project.debug_runs(version=1)['runs']
 
 
 def test_window_keeps_source_hash_and_original_version_guards(tmp_path):

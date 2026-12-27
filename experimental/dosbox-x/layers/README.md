@@ -33,6 +33,14 @@ process-exit tracking disabled. A failed native load or rejected restored
 identity retires the session. Use only metadata from a compatible fDisBull
 project. The hash identifies the state bytes and cannot authenticate metadata.
 
+A protected program can remap the low addresses used by DOS. During a
+paged restore the bridge reads the DOS current PSP, memory control blocks
+and PSP parent links from conventional physical RAM. It verifies the
+signatures and ownership along the chain without changing guest paging.
+The display name stays unchanged. This path requires built-in DOS, the
+same selected real-mode launch, and 32-bit protected code and stack at
+privilege level zero. An unsupported layout cannot establish ownership.
+
 Loading a state still clears active code layers. The project restores its own
 layer settings separately. The timing interface is unchanged. To qualify a
 rebuilt layers executable, set `FDISBULL_DOSBOX` to its absolute path and run

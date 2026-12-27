@@ -1,5 +1,39 @@
 # DOSBox-X to QEMU: migration plan and handoff log
 
+## Process lifetime and input across stops (2026-12-27)
+
+The following checks use the selectors in [the parity plan](DOS_QEMU_PARITY_WORK.json).
+Select the current layers build with both optional console changes for the
+legacy side. The QEMU-only case requires the pinned FreeDOS environment.
+
+* `tracking-lifetime-paired` runs the same COM to two stops, reloads the
+  first and checks exit 37. DOSBox-X retires the old tracker and binds the
+  restored PSP in its existing process. QEMU starts another process and
+  advances its capture epoch. Its `debug-tracking` reply stays
+  `not-attached`. Use `debug-dos-process` to check the live mapping and
+  its invalidation on exit. The diagnostic reads leave registers unchanged.
+* `keyboard-client-paired` interrupts Ctrl+A while the guest owns the
+  keystroke. The test resolves the remaining release events before sending
+  aaA. Both guests observed the same 12 edges, four BIOS words and modifier
+  flags (4, 0, 0, 2) and exited 42. An interrupted send needs explicit
+  cleanup. Never infer consumption from a successful enqueue.
+* `real-game-qemu-only` includes a Five Dice transfer at the FreeDOS idle
+  interrupt. The producer and its process group exit before a fresh Python
+  client reopens the project and loads the checkpoint. The restored
+  interrupt frames match. The score of 37, screen and exit match the
+  uninterrupted run. This exercises a same-build handoff.
+* `paged-identity-legacy` checks an authored protected-mode guest that
+  remaps page zero. The [layers bridge](../experimental/dosbox-x/layers/README.md)
+  checks the physical DOS records for this layout. A new process loads the
+  saved PSP and returns to real mode. Substituting another PSP for the
+  same bytes must fail.
+
+For QEMU DOS project restores, `checkpoint-host` checks entry, full and
+delta records, including the local client. The header check precedes disk
+reads. The final query matches the run, version, kind, metadata and digest
+before the current machine can be replaced. These checks cover the selected
+restore paths only. Preserve the separate history and fallback checks.
+
 ## Entry stops and fresh console or graphics restores (2026-12-27)
 
 The optional [QEMU producer change](../native/qemu-debug-stop-ack/README.md)
