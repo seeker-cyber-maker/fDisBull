@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import tomllib
 
+import pytest
+
 from fdisbull.dos_tools import main
 from test_rtlink import authored
 
@@ -30,3 +32,69 @@ def test_additive_methods_and_disassembly_cli(tmp_path,capsys):
     assert response['ok'] and response['result']['instructions'][0]['mnemonic']=='push'
     assert main(['rtlink-disasm',str(target),'--overlay','99'])==1
     assert not json.loads(capsys.readouterr().out)['ok']
+
+
+def test_tools_route_exact_qemu_launch_to_the_shared_debug_workspace(monkeypatch, capsys):
+    from fdisbull import cli, dos_tools
+
+    launches = []
+    monkeypatch.setattr(dos_tools, 'serve', lambda *a: pytest.fail('Unexpected DOSBox route'))
+
+    def launch(project, debug_launch):
+        launches.append((project, debug_launch))
+        return 0
+
+    monkeypatch.setattr(cli, 'serve', launch)
+    assert main(['methods']) == 0
+    description = json.loads(capsys.readouterr().out)['result']
+    assert description['debug_backends'] == ['dosbox', 'qemu-dos']
+    assert description['default_backend'] == 'dosbox'
+    tail = '  -p  CAFÉ.TXT '
+    args = ['debug', 'one.fdb', '--backend', 'qemu-dos', '--executable', 'qemu', '--game-dir', 'game',
+            '--dos-arguments', tail, '--qemu-transport', 'pipe', '--qemu-clock', 'virtual',
+            '--dos-boot-image', 'boot.img', '--dos-mcopy', 'copy', '--boot-timeout-ms', '45000',
+            '--qemu-checkpoint-tool', 'tool', '--qemu-firmware', 'firmware', '--qemu-retrace', 'precise',
+            '--qemu-audio', 'pc-speaker', '--qemu-key-repeat-profile', 'dosbox-millisecond',
+            '--guest-profile', 'dos', '--window', '--fair-play', '--version', '2']
+    assert main(args) == 0
+    assert launches == [('one.fdb', dict(backend='qemu-dos', executable='qemu', game_dir='game',
+        dos_arguments=tail, qemu_transport='pipe', qemu_clock='virtual', dos_boot_image='boot.img',
+        dos_mcopy='copy', boot_timeout_ms=45000, qemu_checkpoint_tool='tool', qemu_firmware='firmware',
+        qemu_retrace='precise', qemu_audio='pc-speaker', qemu_key_repeat_profile='dosbox-millisecond',
+        guest_profile='dos', window=True, fair_play=True, version=2))]
+    assert main(args[:8] + ['--dos-directory', 'root', '--freedos-runtime', 'kit',
+                            '--dos-file-mode', 'checkpointed', '--dos-generation', 'saved']) == 0
+    assert launches[-1][1] == dict(backend='qemu-dos', executable='qemu', game_dir='game',
+        dos_directory='root', freedos_runtime='kit', dos_file_mode='checkpointed', dos_generation='saved',
+        window=False, fair_play=False)
+
+
+@pytest.mark.parametrize('extra', [
+    ['--backend', 'qemu-dos', '--argument=-p'], ['--backend', 'qemu-dos', '--cd-image='],
+    ['--dos-arguments='], ['--qemu-clock', 'standard'], ['--backend', 'dosbox', '--dos-directory', 'tree'],
+    ['--boot-timeout-ms', '240000'], ['--dos-boot-image', 'boot'], ['--qemu-firmware', 'bios'],
+])
+def test_mixed_profile_refuses_before_any_workspace(extra, monkeypatch, capsys):
+    from fdisbull import cli, dos_tools
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('Conflicting launch reached the workspace')
+
+    monkeypatch.setattr(dos_tools, 'serve', unexpected)
+    monkeypatch.setattr(cli, 'serve', unexpected)
+    assert main(['debug', 'x.fdb', '--executable', 'backend', '--game-dir', 'game', *extra]) == 1
+    refusal = json.loads(capsys.readouterr().out)
+    assert not refusal['ok'] and 'qemu-dos' in refusal['error']['message']
+
+
+@pytest.mark.parametrize('explicit', [True, False])
+def test_tools_keep_tokenized_dosbox_default(explicit, monkeypatch):
+    from fdisbull import dos_tools
+
+    launches = []
+    monkeypatch.setattr(dos_tools, 'serve', lambda *args: launches.append(args) or 0)
+    args = ['--backend', 'dosbox'] if explicit else []
+    assert main(['debug', 'original', '--executable', 'dosbox', '--game-dir', 'game',
+                 '--argument=-p', '--cd-image', 'GAME.INS', *args]) == 0
+    assert launches == [('original', dict(executable='dosbox', game_dir='game', arguments=['-p'],
+        cd_image='GAME.INS', version=None, window=False, fair_play=False))]

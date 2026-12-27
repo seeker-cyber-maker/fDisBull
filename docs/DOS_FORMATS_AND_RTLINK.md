@@ -100,7 +100,26 @@ instruction capability, default operand width and CPU mode must be distinguished
 The classic `e_ovno` field is not a universal directory of dynamically loaded
 banks. Follow a qualified overlay format instead of extrapolating from that word.
 
-## Native launch repair
+## Select QEMU for the dedicated DOS command
+
+```sh
+fdisbull-dos debug /private/tail.fdb --backend qemu-dos \
+  --executable "$FDISBULL_QEMU_DOS" --game-dir /private/source \
+  --dos-boot-image "$FDISBULL_QEMU_DOS_BOOT_IMAGE" \
+  --dos-mcopy "$FDISBULL_QEMU_DOS_MCOPY" --qemu-transport pipe \
+  --qemu-firmware "$FDISBULL_QEMU_DOS_FIRMWARE" --dos-arguments '  -p  CAFÉ.TXT '
+```
+
+The dedicated command uses the same QEMU debugger workspace and JSON
+requests as `fdisbull debug`. Read the launch reply first and use its run
+ID for subsequent commands. The COM or MZ receives the exact CP437 tail,
+including leading, repeated and trailing spaces. Check `debug-dos-process`
+for the bytes delivered. Without a backend choice this command keeps the
+DOSBox-X token and CD-image profile. QEMU refuses both `--argument` and
+`--cd-image`. Use `fdisbull-dos debug --help` for native workspace, timing,
+device and checkpoint options.
+
+## DOSBox-X launch options
 
 `open_dos_session(project, executable, game_dir, arguments=[...], cd_image=...)`
 uses the normal `DebugSession` ownership/evidence path and its transport hooks.

@@ -2023,10 +2023,12 @@
         "pytest",
         "-q",
         "tests/test_qemu_game_cli_delivery.py",
+        "tests/test_dos_tools_delivery.py",
+        "tests/test_dos_launch_profile.py",
         "tests/test_ida_qemu_dos_endpoint.py",
         "tests/test_output_cli.py"
       ],
-      "scope": "Read a paged response once, verify offsets, hashes and request identity, preserve incomplete results, and check host-side endpoint behavior."
+      "scope": "Verify dedicated DOS command selection, legacy CD and argument handling, paged response integrity and host-side endpoint behavior."
     },
     "z-controller-host": {
       "environment_profile": "host",
@@ -2062,7 +2064,7 @@
         "tests/test_qemu_text_host_cli_native.py",
         "tests/test_qemu_text_host_mz_native.py::test_native_mz_player_restores_stopped_prompt_and_continues"
       ],
-      "scope": "Native core doctor, authored local IDA interface client and original ATTT via two distinct JSON-lines processes. Exercise separate Player and text-host processes on the original COM and a stopped MZ prompt on QEMU. Formal installed evidence also requires independent package and import checks. No desktop IDA claim."
+      "scope": "Native core doctor, authored local IDA interface client, an exact CP437 command tail and original ATTT via two distinct JSON-lines processes. Exercise separate Player and text-host processes on the original COM and a stopped MZ prompt on QEMU. Formal installed evidence also requires independent package and import checks. No desktop IDA claim."
     },
     "consumers-host": {
       "environment_profile": "host",

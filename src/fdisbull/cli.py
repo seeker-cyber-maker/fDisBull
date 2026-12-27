@@ -2176,6 +2176,39 @@ def _rust_dos_options(command):
                          help="Rust-DOS only. DOS directory below game-dir that holds the program; becomes the current directory.")
 
 
+def add_qemu_dos_debug_options(c):
+    """Keep both DOS command lines on the same native launch vocabulary."""
+    c.add_argument("--guest-profile", choices=["dos", "dos-pc-v1", "qemm", "qemm-edr", "qemm-386-v1",
+                   "jemmex-freedos", "jemmex-freedos-v1", "desqview", "desqview-386-v1"],
+                   help="Select a native DOS, QEMM, JemmEx or DESQview image. DOS and JemmEx use qemu-dos.")
+    c.add_argument("--qemu-transport", choices=["unix", "pipe"],
+                   help="Native QEMU control transport; pipe needs no Unix sockets")
+    c.add_argument("--qemu-firmware", help="Explicit QEMU firmware directory (-L), recorded in runtime identity")
+    c.add_argument("--qemu-clock", choices=["standard", "instruction", "virtual"],
+                   help="Explicit native clock profile; virtual requires the fDisBull QEMU clock extension")
+    c.add_argument("--qemu-audio", choices=["off", "pc-speaker", "sb16", "sb16-opl"],
+                   help="Explicit native audio profile; capture requires virtual clock and the matching audio/checkpoint extension")
+    c.add_argument("--qemu-disk-read-profile", choices=["sync-pio"],
+                   help="Synchronous IDE PIO reads for QEMU DOS COM/MZ with virtual clock, pinned firmware and checkpoint tool.")
+    c.add_argument("--qemu-key-repeat-profile", choices=["dosbox-millisecond"],
+                   help="Select legacy DOSBox-X repeat pacing on a native DOS process.")
+    from .qemu_video_checkpoint import VIDEO_SOURCE_PROFILES
+    c.add_argument("--qemu-video-source-profile", choices=VIDEO_SOURCE_PROFILES,
+                   help="Select Mode 13h source timing or timed unchained VGA page selection.")
+    c.add_argument("--qemu-retrace", choices=["standard", "precise"],
+                   help="Explicit native VGA retrace profile; precise requires virtual clock and retrace extension")
+    c.add_argument("--qemu-checkpoint-tool",
+                   help="Explicit qemu-img executable for native machine and DOS process checkpoints")
+    c.add_argument("--dos-boot-image", help="Separate caller-owned DOS disk for native COM/MZ launch; original disk is preserved")
+    c.add_argument("--dos-mcopy", help="mcopy executable used to stage a private native DOS process disk")
+    c.add_argument("--dos-startup-batch", help="Existing guest startup batch to append the loader to, default FDAUTO.BAT")
+    c.add_argument("--dos-arguments", help="Exact CP437 command-tail string for the DOS program, including any leading space")
+    c.add_argument("--freedos-runtime", help="Versioned minimal FreeDOS component; default selector FDISBULL_FREEDOS_RUNTIME")
+    c.add_argument("--dos-directory", help="Workspace root; defaults to game_dir, or the captured caller workspace when game_dir is omitted")
+    c.add_argument("--dos-file-mode", choices=["checkpointed", "live"], help="Native file-layer mode; live mode currently refuses")
+    c.add_argument("--dos-generation", help="Activate a retained staged workspace generation at cold launch")
+
+
 def parser():
     root = argparse.ArgumentParser(
         prog="fdisbull",
@@ -3004,36 +3037,8 @@ def parser():
     c.add_argument("--win16-cpus", type=int, choices=[1, 2],
                    help="Select one or two virtual CPUs for an NE Wine guest. Defaults to two or the saved count.")
     c.add_argument("--version", type=int)
-    c.add_argument("--guest-profile", choices=["dos", "dos-pc-v1", "qemm", "qemm-edr", "qemm-386-v1",
-                   "jemmex-freedos", "jemmex-freedos-v1", "desqview", "desqview-386-v1"],
-                   help="Select a native DOS, QEMM, JemmEx or DESQview image. DOS and JemmEx use qemu-dos.")
-    c.add_argument("--qemu-transport", choices=["unix", "pipe"],
-                   help="Native QEMU control transport; pipe needs no Unix sockets")
-    c.add_argument("--qemu-firmware", help="Explicit QEMU firmware directory (-L), recorded in runtime identity")
-    c.add_argument("--qemu-clock", choices=["standard", "instruction", "virtual"],
-                   help="Explicit native clock profile; virtual requires the fDisBull QEMU clock extension")
-    c.add_argument("--qemu-audio", choices=["off", "pc-speaker", "sb16", "sb16-opl"],
-                   help="Explicit native audio profile; capture requires virtual clock and the matching audio/checkpoint extension")
-    c.add_argument("--qemu-disk-read-profile", choices=["sync-pio"],
-                   help="Synchronous IDE PIO reads for QEMU DOS COM/MZ with virtual clock, pinned firmware and checkpoint tool.")
-    c.add_argument("--qemu-key-repeat-profile", choices=["dosbox-millisecond"],
-                   help="Select legacy DOSBox-X repeat pacing on a native DOS process.")
-    from .qemu_video_checkpoint import VIDEO_SOURCE_PROFILES
-    c.add_argument("--qemu-video-source-profile", choices=VIDEO_SOURCE_PROFILES,
-                   help="Select Mode 13h source timing or timed unchained VGA page selection.")
-    c.add_argument("--qemu-retrace", choices=["standard", "precise"],
-                   help="Explicit native VGA retrace profile; precise requires virtual clock and retrace extension")
-    c.add_argument("--qemu-checkpoint-tool",
-                   help="Explicit qemu-img executable for native machine and DOS process checkpoints")
+    add_qemu_dos_debug_options(c)
     c.add_argument("--agi-runtime-package", help="Private native AGI runtime package bound to the imported entry LOGIC")
-    c.add_argument("--dos-boot-image", help="Separate caller-owned DOS disk for native COM/MZ launch; original disk is preserved")
-    c.add_argument("--dos-mcopy", help="mcopy executable used to stage a private native DOS process disk")
-    c.add_argument("--dos-startup-batch", help="Existing guest startup batch to append the loader to, default FDAUTO.BAT")
-    c.add_argument("--dos-arguments", help="Exact CP437 command-tail string for the DOS program, including any leading space")
-    c.add_argument("--freedos-runtime", help="Versioned minimal FreeDOS component; default selector FDISBULL_FREEDOS_RUNTIME")
-    c.add_argument("--dos-directory", help="Workspace root; defaults to game_dir, or the captured caller workspace when game_dir is omitted")
-    c.add_argument("--dos-file-mode", choices=["checkpointed", "live"], help="Native file-layer mode; live mode currently refuses")
-    c.add_argument("--dos-generation", help="Activate a retained staged workspace generation at cold launch")
     c.add_argument(
         "--backend",
         choices=["dosbox", "dosbox-qemu", "qemu-dos", "wine-qemu", "ida-wine-qemu", "qemu-machine", "qemu-chip8", "qemu-agi", "wine-ne",

@@ -43,7 +43,7 @@ def _retained_reply(request, original):
 
 
 @contextmanager
-def _server(database, error_log, retained):
+def _server(database, error_log, retained, *, dos_tools=None):
     """Run the imported distribution away from the checkout and require clean EOF."""
     package = Path(fdisbull.__file__).resolve().parent
     env = {k: v for k, v in os.environ.items() if not (k.startswith('FDISBULL_') and 'DOSBOX' in k)}
@@ -55,7 +55,17 @@ def _server(database, error_log, retained):
         env.pop('PYTHONPATH', None)
     else:
         env['PYTHONPATH'] = child_pythonpath()
-    command.extend(['-m', 'fdisbull', 'serve'])
+    if dos_tools is None:
+        command.extend(['-m', 'fdisbull', 'serve'])
+    elif os.environ.get('FDISBULL_REQUIRE_DOS_TOOLS_CLI') == '1':
+        # Use the console script installed alongside this interpreter. Let
+        # the child's capabilities report prove the imported distribution.
+        entry = Path(sys.executable).with_name('fdisbull-dos')
+        assert entry.is_file() and os.access(entry, os.X_OK)
+        env.pop('PYTHONPATH', None)
+        command = [str(entry), 'debug', str(database), *dos_tools]
+    else:
+        command.extend(['-m', 'fdisbull.dos_tools', 'debug', str(database), *dos_tools])
     with error_log.open('wb') as log, subprocess.Popen(command, cwd=database.parent,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=env) as process:
         sequence = 0
@@ -66,6 +76,9 @@ def _server(database, error_log, retained):
             payload = dict(id=sequence, method=method, params=params)
             process.stdin.write(json.dumps(payload).encode() + b'\n')
             process.stdin.flush()
+            return response_for(method, sequence)
+
+        def response_for(method, identifier):
             end = time.monotonic() + 90
             reply = bytearray()
             while not reply.endswith(b'\n'):
@@ -76,13 +89,15 @@ def _server(database, error_log, retained):
                 reply.extend(block)
                 assert len(reply) <= 16 * 1024 * 1024, method
             response = json.loads(reply)
-            assert response['id'] == sequence
+            assert response['id'] == identifier
             return response
 
         def invoke(method, **params):
             if method != 'capabilities':
                 params['project'] = str(database)
-            result = request(method, **params)
+            return verified(method, request(method, **params))
+
+        def verified(method, result):
             assert result['ok'], (method, result.get('error'))
             value = result['result']
             if isinstance(value, dict) and value.get('format') == 'fdisbull-output-ref-1':
@@ -91,8 +106,13 @@ def _server(database, error_log, retained):
             return value
 
         try:
+            if dos_tools is not None:
+                launch = verified('debug-launch', response_for('debug-launch', 'launch'))
             assert Path(invoke('capabilities')['package']['imported_from']).resolve() == package
-            yield invoke, request
+            if dos_tools is None:
+                yield invoke, request
+            else:
+                yield invoke, request, launch
         finally:
             process.stdin.close()
             try:
@@ -126,6 +146,58 @@ def _advance(invoke, run, key=None):
 def _end(invoke, run):
     result = invoke('debug-stop', run=run)
     assert result['closed'] and result['process_reaped']
+
+
+def test_dedicated_dos_command_keeps_the_exact_cp437_tail(tmp_path, qemu_game_runtime, record_property):
+    from support.dos_process_fixture import digest
+
+    rt = qemu_game_runtime
+    game = tmp_path / 'source'
+    game.mkdir()
+    program = game / 'TAIL.COM'
+    # COM entry DS names the PSP. Sum the actual tail bytes, then return AL via DOS.
+    # mov si,80h / lodsb / mov cl,al / xor ch,ch / xor bl,bl / lodsb / add bl,al /
+    # loop back to lodsb / mov ah,4ch / mov al,bl / int 21h
+    code = bytes.fromhex('be8000 ac 88c1 30ed 30db ac 00c3 e2fb b44c 88d8 cd21')
+    program.write_bytes(code)
+    database = tmp_path / 'tail.fdb'
+    with Project.create(database, program, image='com') as project:
+        project.analyze()
+    tail = '  -p  CAFÉ.TXT '
+    expected = tail.encode('cp437')
+    command = ['--backend', 'qemu-dos', '--executable', str(rt['qemu']), '--game-dir', str(game),
+               '--dos-boot-image', str(rt['boot']['image']), '--dos-mcopy', str(rt['mcopy']),
+               '--dos-startup-batch', 'FDAUTO.BAT', '--dos-arguments', tail,
+               '--qemu-clock', 'virtual', '--qemu-transport', 'pipe', '--boot-timeout-ms', '30000']
+    if os.environ.get('FDISBULL_QEMU_DOS_FIRMWARE'):
+        command += ['--qemu-firmware', os.environ['FDISBULL_QEMU_DOS_FIRMWARE']]
+    with _server(database, tmp_path / 'dos-tools.log', [], dos_tools=command) as (invoke, _, first):
+        run = first['run']
+        info = invoke('debug-dos-process', run=run)
+        assert info['state'] == 'active'
+        assert info['command_tail'] == dict(encoding='cp437', length=len(expected), hex=expected.hex())
+        psp = _number(info['psp_segment']) * 16
+        raw = invoke('debug-memory', run=run, address=hex(psp + 0x80), length=len(expected) + 2, space='physical')
+        assert bytes.fromhex(raw['hex']) == bytes([len(expected)]) + expected + b'\r'
+        end = invoke('debug-run', run=run, guest_ms=500, timeout_ms=10000)
+        assert end['outcome'] == 'guest_exit'
+        assert end['process']['termination']['code'] == sum(expected) % 256
+        _end(invoke, run)
+        history = invoke('debug-runs')['runs']
+        assert len(history) == 1 and history[0]['id'] == run and history[0]['ended']
+        metadata = history[0]['metadata']
+        assert metadata['backend'] == 'qemu-dos' and metadata['source_sha256'] == digest(program)
+        assert metadata['runtime_inputs']['qemu']['sha256'] == digest(rt['qemu'])
+        assert metadata['runtime_inputs']['qemu_image']['sha256'] == digest(rt['qemu'])
+    assert program.read_bytes() == code
+    assert digest(rt['boot_image']) == rt['boot_sha256']
+    assert digest(rt['boot']['image']) == rt['boot']['prepared_sha256']
+    record_property('source_sha256', digest(program))
+    record_property('emulator_sha256', digest(rt['qemu']))
+    record_property('dos_entrypoint', 'console' if os.environ.get('FDISBULL_REQUIRE_DOS_TOOLS_CLI') == '1'
+                    else 'module')
+    record_property('cp437_tail', expected.hex())
+    record_property('tail_sum', end['process']['termination']['code'])
 
 
 def test_json_server_cold_game_restore_and_normal_exit(tmp_path, qemu_game_runtime, record_property):

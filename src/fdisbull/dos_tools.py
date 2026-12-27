@@ -9,7 +9,12 @@ import argparse
 import sys
 
 
+_BACKENDS = ('dosbox', 'qemu-dos')
+
+
 def parser():
+    from .cli import add_qemu_dos_debug_options
+
     root = argparse.ArgumentParser(description=__doc__)
     sub = root.add_subparsers(dest='command', required=True)
     sub.add_parser('methods', help='Discover this additive DOS command surface')
@@ -24,11 +29,15 @@ def parser():
     c = sub.add_parser('debug', help='Launch original DOS code and serve the normal debugger JSON protocol')
     c.add_argument('project'); c.add_argument('--executable', required=True)
     c.add_argument('--game-dir', required=True)
-    c.add_argument('--argument', action='append', default=[], help='Repeatable token; use --argument=-p for a switch')
-    c.add_argument('--cd-image', help='Explicit read-only D: .cue/.ins/.iso; no implicit media lookup')
+    c.add_argument('--backend', choices=_BACKENDS, default='dosbox', help='Select the debugger (default dosbox)')
+    c.add_argument('--argument', action='append', default=[], help='DOSBox-X only. Repeat for each token. Use --argument=-p for a switch.')
+    c.add_argument('--cd-image', help='DOSBox-X only. Mount a read-only .cue, .ins or .iso on drive D.')
     c.add_argument('--version', type=int)
     c.add_argument('--window', action='store_true')
     c.add_argument('--fair-play', action='store_true')
+    native = c.add_argument_group('QEMU DOS only', argument_default=argparse.SUPPRESS)
+    add_qemu_dos_debug_options(native)
+    native.add_argument('--boot-timeout-ms', type=int, help='Host timeout for starting the DOS guest')
     return root
 
 
@@ -82,14 +91,28 @@ def main(argv=None):
     try:
         if command == 'debug':
             project = options.pop('project')
-            options['arguments'] = options.pop('argument')
-            return serve(project, options)
+            arguments = options.pop('argument')
+            if options['backend'] == 'qemu-dos':
+                if arguments or options.pop('cd_image') is not None:
+                    raise ValueError('qemu-dos does not accept --argument or --cd-image. '
+                                     'Use --dos-arguments for an exact CP437 command tail.')
+                from .cli import serve as serve_debugger
+                return serve_debugger(project, debug_launch={k: v for k, v in options.items() if v is not None})
+            options.pop('backend')
+            foreign = set(options) - {'executable', 'game_dir', 'cd_image', 'version', 'window', 'fair_play'}
+            if foreign:
+                option = '--' + min(foreign).replace('_', '-')
+                raise ValueError(f'{option} requires --backend qemu-dos')
+            return serve(project, dict(options, arguments=arguments))
         if command == 'methods':
             result = {'format': 'fdisbull-dos-tools-1',
                       'commands': ['rtlink-inspect', 'rtlink-export', 'rtlink-disasm', 'debug'],
                       'rtlink_profile': 'embedded-v2-only', 'flat_output_runnable': False,
-                      'debug_options': ['arguments', 'cd_image', 'version', 'window', 'fair_play'],
-                      'scope': 'Additive DOS entrypoint; ordinary fdisbull debug flags are unchanged'}
+                      'debug_backends': list(_BACKENDS), 'default_backend': 'dosbox',
+                      'debug_options': ['arguments', 'cd_image', 'version', 'window', 'fair_play', 'backend'],
+                      'qemu_launch': {'command_tail': 'dos_arguments', 'image': 'dos_boot_image',
+                                      'workspace': 'dos_directory', 'runtime': 'freedos_runtime'},
+                      'scope': 'Use debug --help for native QEMU options. Token lists and CD images require dosbox.'}
         else:
             operation = {'rtlink-inspect': inspect_rtlink, 'rtlink-export': export_rtlink,
                          'rtlink-disasm': disassemble_rtlink}[command]

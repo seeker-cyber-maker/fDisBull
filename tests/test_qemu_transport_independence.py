@@ -25,6 +25,13 @@ from fdisbull import qemu_fetch_trace, qemu_input, qemu_step_over, z_controller,
 from fdisbull.debugger import DebuggerError
 from fdisbull.qemu_control import QMPCommandError
 cli.parser()
+from fdisbull import dos_tools
+assert dos_tools.parser().parse_args(['debug', 'a', '--backend', 'qemu-dos',
+                                     '--game-dir', 'g', '--executable', 'q']).backend == 'qemu-dos'
+calls = []
+cli.serve = lambda project, debug_launch: calls.append((project, debug_launch)) or 0
+assert dos_tools.main(['debug', 'a', '--backend', 'qemu-dos', '--game-dir', 'g', '--executable', 'q']) == 0
+assert calls[0][1]['backend'] == 'qemu-dos'
 assert issubclass(QMPCommandError, DebuggerError)
 assert 'fdisbull.dosbox_rpc' not in sys.modules
 print(Path(project.__file__).resolve().parent)
