@@ -494,12 +494,15 @@ def test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text(t
             for key in ('q', '4', 'w'):
                 _play_one_move(debug, key, qemu=qemu)
             if qemu:
-                origin = _number(debug.dos_process_info()['source_mapping']['runtime_base'])
-                point = debug.breakpoint(origin + offset)
+                info = debug.dos_process_info()
+                origin = _number(info['source_mapping']['runtime_base'])
+                segment = info['entry']['cs']
             else:
-                address = dict(space='segmented', segment=f'0x{debug.runtime_load:04x}',
-                               offset=f'0x{input_setup_ip:08x}')
-                point = debug.call('breakpoints.create', dict(kind='execution', once=True, address=address))
+                segment = debug.runtime_load
+            address = dict(space='segmented', segment=f'0x{segment:04x}',
+                           offset=f'0x{input_setup_ip:08x}')
+            point = debug.call('breakpoints.create', dict(kind='execution', once=True, address=address))
+            assert point['once'] is True
             assert debug.keyboard_press('5', hold_ms=1, gap_ms=1)
             if qemu:
                 stopped = debug.clock_advance(750_000_000, timeout_ms=5000)
@@ -510,7 +513,8 @@ def test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text(t
                 keyboard = debug.keyboard_state()
                 assert keyboard['pending_edges'] == 0 and not keyboard['leases']
                 assert keyboard['keyboard']['native']['held'] == []
-                debug.delete_breakpoint(point['breakpoint_id'])
+                assert stopped['consumed_breakpoint']['breakpoint_id'] == point['breakpoint_id']
+                assert debug.call('session.status')['last_stop']['breakpoint_id'] == point['breakpoint_id']
             else:
                 stopped = debug.run(timeout_ms=5000, guest_ms=750, fast_forward=True)
                 assert stopped['outcome'] == 'breakpoint' and not stopped['timed_out']
@@ -520,6 +524,8 @@ def test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text(t
                 assert int(registers['instruction_pointer'], 16) == input_setup_ip
                 keyboard = debug.keyboard_state()['keyboard']
                 assert keyboard['pending_events'] == keyboard['owned_keys'] == 0
+            assert all(row['breakpoint_id'] != point['breakpoint_id']
+                       for row in debug.call('breakpoints.list')['breakpoints'])
             midpoint = _round_state(debug, qemu=qemu)
             assert midpoint == dict(board='xx oo    ', player=1, winner=0, starts=1, wins=[0, 0], turns=4)
             text_before = observe_text(debug, 'guest-stop-saved')

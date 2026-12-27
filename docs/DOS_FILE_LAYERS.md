@@ -584,6 +584,13 @@ host journal. The auxiliary stop packet binds observer token, epoch/generation,
 sequence, event count and returned PC/CS/SS/SP. The host also checks the actual
 GDB stop and the last DOS return, so a matching PC alone cannot claim ownership.
 
+A live one-shot execution breakpoint cannot be included in a checkpoint.
+If the breakpoint wins at the return site, the client removes it. If a
+different one-shot remains ahead of the guest, `save_stop_blocking_one_shots`
+identifies it at an otherwise eligible flush. Both conflicts withhold
+the automatic keep. Inspect the paused guest and any unvisited controls
+before continuing. A later flush is a separate save opportunity.
+
 A user breakpoint, hook, step or another stop owner keeps its actual receipt.
 The keep is withheld on a conflicting/preempted attempt. A configured control
 at the returned PC is reported separately if it has not actually fired; the

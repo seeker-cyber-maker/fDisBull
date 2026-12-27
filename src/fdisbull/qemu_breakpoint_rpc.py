@@ -1,7 +1,8 @@
-"""Persistent instruction and single-byte data controls on a stopped DOS image."""
+"""Instruction and persistent single-byte data controls on a stopped DOS image."""
 from copy import deepcopy
 import re
 import time
+from typing import NamedTuple
 import uuid
 
 from .debug_errors import DebuggerError
@@ -78,7 +79,14 @@ def _source(session, linear, epoch):
 class _PinnedAliases:
     """Use the normal machine alias operations with only the admitted registry and GDB."""
 
-    def __init__(self, session, identifier):
+    def __init__(self, session, identifier, *, retiring=False, expired_epoch=None):
+        self.retiring = retiring
+        self.expired_epoch = expired_epoch
+        self.state = 'active'
+        if expired_epoch is not None:
+            self.state = session._process['state']
+            if self.state not in ('exited', 'resident') or not session._process.get('termination'):
+                raise DebuggerError('One-shot expiry requires an observed DOS process return')
         self.identifier = identifier
         self.session, self.vm = session, session.vm
         self.remote, self.qmp = self.vm.gdb, self.vm.qmp
@@ -96,7 +104,7 @@ class _PinnedAliases:
                 or session.closed or self.vm.process.poll() is not None
                 or self.vm.gdb is not self.remote or self.vm.qmp is not self.qmp
                 or session._runtime_epoch != self.epoch or session._process['capture_epoch'] != self.epoch
-                or session._process['state'] != 'active' or session.breakpoints is not self.breakpoints
+                or session._process['state'] != self.state or session.breakpoints is not self.breakpoints
                 or self.breakpoints != expected or getattr(session, '_dos_async_pending', None) is not None
                 or getattr(self.vm, '_fdisbull_control_quarantine', None)):
             raise DebuggerError('DOS breakpoint owner, epoch or alias registry changed')
@@ -104,12 +112,16 @@ class _PinnedAliases:
             raise DebuggerError('DOS breakpoint source allocation or mapping changed')
         if self.record is not None and self.identifier in expected and (
                 self.breakpoints[self.identifier] is not self.record
-                or rpc_address(session, self.identifier, self.record) is None):
+                or rpc_address(session, self.identifier, self.record, epoch=self.expired_epoch) is None):
             raise DebuggerError('DOS breakpoint alias identity changed')
         if (self.identifier == session._return_breakpoint or any(
                 row['breakpoint_id'] == self.identifier for row in getattr(session, '_qemu_hooks', {}).values())):
             raise ValueError('Cannot change a private breakpoint')
-        require_no_step_over(self.vm, 'changing DOS breakpoints')
+        if self.retiring and getattr(session, '_step_over_context', None) is not None:
+            from .qemu_step_over import guard_step_over_owner
+            guard_step_over_owner(session)
+        else:
+            require_no_step_over(self.vm, 'changing DOS breakpoints')
         if time.monotonic() >= min(self.deadline, _bound(session, self.vm)):
             raise TimeoutError('DOS breakpoint operation exceeded its deadline')
 
@@ -126,14 +138,111 @@ class _PinnedAliases:
         return self.remote
 
 
-def rpc_address(session, identifier, record):
+def rpc_address(session, identifier, record, *, epoch=None):
     """RPC ownership is local to this VM and never enters portable controls."""
     binding = getattr(session.vm, '_dos_rpc_points', {}).get(identifier)
     if (binding is None or binding['record'] is not record
-            or binding['session'] != session.session_id or binding['epoch'] != session._runtime_epoch
+            or binding['session'] != session.session_id
+            or binding['epoch'] != (session._runtime_epoch if epoch is None else epoch)
             or record != binding['expected']):
         return None
     return deepcopy(binding['address'])
+
+
+class _OneShots(NamedTuple):
+    vm: object
+    owner: tuple
+    epoch: str
+    registry: dict
+    points: dict
+
+
+def armed_once(session):
+    """Capture the exact controls before dispatch, never a replacement registry."""
+    bindings = getattr(session.vm, '_dos_rpc_points', {})
+    if not bindings:
+        return None
+    points = {}
+    for identifier, binding in bindings.items():
+        record = session.breakpoints.get(identifier)
+        if record is None or not binding['expected'].get('once'):
+            continue
+        if (record.get('once') is not True or record['access'] != 'x'
+                or rpc_address(session, identifier, record) is None):
+            raise DebuggerError('One-shot breakpoint lost its original DOS owner')
+        points[identifier] = (binding, record)
+    if points:
+        return _OneShots(session.vm, _owner(session), session._runtime_epoch, session.breakpoints, points)
+
+
+def _remove_once(session, captured, identifier, *, expired=False):
+    vm, owner, epoch, registry, points = captured
+    binding, record = points[identifier]
+    if expired and session._runtime_epoch == epoch:
+        raise DebuggerError('One-shot expiry requires a verified process transition')
+    if (session.vm is not vm or _owner(session) != owner or session.breakpoints is not registry
+            or registry.get(identifier) is not record or vm._dos_rpc_points.get(identifier) is not binding
+            or not expired and session._runtime_epoch != epoch):
+        raise DebuggerError('One-shot execution owner changed before removal')
+    pinned = _PinnedAliases(session, identifier, retiring=True, expired_epoch=epoch if expired else None)
+    pinned.check(pinned.before)
+    expected = dict(pinned.before)
+    del expected[identifier]
+    shared = any(other['kind'] == 1 and other['address'] == record['address'] for other in expected.values())
+    MachineContext.delete_breakpoint(pinned, identifier)
+    pinned.check(expected)
+    if vm._dos_rpc_points.get(identifier) is not binding:
+        raise DebuggerError('One-shot binding changed during removal')
+    del vm._dos_rpc_points[identifier]
+    return 'alias-preserved' if shared else 'native-removed'
+
+
+def expire_once(session, captured, result):
+    """Drop unvisited controls only after the selected DOS return is established."""
+    if captured is None:
+        return
+    result['expired_breakpoints'] = []
+    for identifier in captured.points:
+        _remove_once(session, captured, identifier, expired=True)
+        result['expired_breakpoints'].append(identifier)
+
+
+def retire_once(session, captured, result, reason):
+    """Release an arrived user execution alias without stepping a displaced instruction."""
+    if captured is None or result['outcome'] != 'breakpoint' or result.get('timed_out') is not False:
+        return
+    vm, points = captured.vm, captured.points
+    try:
+        stop = result['session']['stop_reason']
+        ids = stop['breakpoint_ids']
+        hits = [key for key in ids if key in points]
+        if not hits:
+            return
+        identifier = hits[0]
+        address = hex(points[identifier][1]['address'])
+        reply = stop.get('native_reply')
+        if (len(hits) != 1 or result['session']['state'] != 'stopped' or stop['kind'] != 'breakpoint'
+                or stop.get('classification_complete', True) is not True
+                or result.get('breakpoints') != ids or result['registers']['linear_pc'] != address
+                or stop.get('address') != address or result.get('layer_conflict')
+                or type(reply) is not str or not re.fullmatch(r'S05|T05(?:;.*|thread:.*)?', reply)
+                or re.search(r'(?:^|;)(?:watch|rwatch|awatch):', reply)):
+            raise DebuggerError('One-shot execution breakpoint hit lacks a verified native trap')
+        disposition = _remove_once(session, captured, identifier)
+        receipt = dict(breakpoint_id=identifier, address=address, breakpoint_ids=list(ids),
+                       native_reply=reply, disposition=disposition)
+        if len(ids) == 1 and not result.get('automatic_breakpoints'):
+            reason['breakpoint_id'] = stop['breakpoint_id'] = identifier
+        result['consumed_breakpoint'] = receipt
+        reason['consumed_breakpoint'] = deepcopy(receipt)
+    except BaseException as error:
+        error.result = result
+        vm._fdisbull_control_quarantine = 'uncertain one-shot breakpoint removal'
+        try:
+            vm.close()
+        except BaseException as cleanup:
+            error.machine_cleanup_error = type(cleanup).__name__
+        raise
 
 
 def breakpoint_rpc(session, method, params):
@@ -142,10 +251,11 @@ def breakpoint_rpc(session, method, params):
         raise ValueError('Breakpoint parameters must be an object')
     creating = method == 'breakpoints.create'
     if creating:
-        kind = params.get('kind')
+        kind, once = params.get('kind'), params.get('once', False)
         if (set(params) - {'kind', 'address', 'once'} or type(kind) is not str
-                or kind not in ('execution', 'r', 'w', 'rw') or params.get('once', False) is not False):
-            raise ValueError('Expected a persistent execution, r, w or rw breakpoint')
+                or kind not in ('execution', 'r', 'w', 'rw') or type(once) is not bool
+                or once and kind != 'execution'):
+            raise ValueError('Expected an execution point or a persistent r, w or rw watchpoint')
         access = 'x' if kind == 'execution' else kind
         linear, address = _address(params.get('address'), access)
         # A restore can restart the numeric machine-bp counter at one.
@@ -159,7 +269,7 @@ def breakpoint_rpc(session, method, params):
         original = rpc_address(session, identifier, existing)
         if original is None:
             raise ValueError('Unknown RPC breakpoint ID')
-        access = existing['access']
+        access, once = existing['access'], existing.get('once', False)
         linear, address = _address(original, access)
     else:
         raise ValueError('Unknown breakpoint operation')
@@ -167,6 +277,8 @@ def breakpoint_rpc(session, method, params):
     pinned = _PinnedAliases(session, identifier)
     pinned.check(pinned.before)
     record = dict(kind=_KINDS[access], address=linear, access=access, length=1, owner='user')
+    if once:
+        record['once'] = True
     # The remote can report only one watch class per access. Do not arm
     # overlapping data aliases. Execution controls occupy a separate class.
     aliases = [key for key, row in pinned.before.items()
@@ -190,8 +302,10 @@ def breakpoint_rpc(session, method, params):
         if creating:
             native = MachineContext._create_machine_breakpoint(
                 pinned, linear, access=access, length=1, owner='user', identifier=identifier)
+            if once:
+                pinned.breakpoints[identifier]['once'] = True
             expected[identifier] = record
-            fields = dict(kind=kind, address=deepcopy(address), once=False)
+            fields = dict(kind=kind, address=deepcopy(address), once=once)
         else:
             native = MachineContext.delete_breakpoint(pinned, identifier)
             del expected[identifier]

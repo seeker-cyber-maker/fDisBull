@@ -111,6 +111,22 @@ def test_competing_control_keeps_original_cause_without_publication(session,tmp_
     assert observed['session']['stop_reason']['breakpoint_ids']==([] if deferred else ['control'])
 
 
+def test_unreached_once_prevents_publication_at_an_earlier_flush(session, tmp_path, monkeypatch):
+    debug = configured(session, tmp_path)
+    debug.breakpoints = {'later': dict(access='x', address=0x1111, once=True)}
+    monkeypatch.setattr('fdisbull.qemu_workspace._seal_workspace',
+                        lambda *args: pytest.fail('Cannot retain a live one-shot in the workspace'))
+    with stop.SaveRunScope(debug) as scope:
+        before = stop.before_execute(debug, 'c')
+        complete(debug)
+        result = stop.after_execute(debug, execution(), before)
+        assert scope.finish(result) is result
+    assert result['outcome'] == 'stopped' and result['save_boundary_conflict']
+    assert result['save_stop_blocking_one_shots'] == ['later']
+    assert 'save_keep' not in result and 'save_stop_deferred_controls' not in result
+    assert debug.breakpoints['later']['once'] is True
+
+
 def test_script_and_history_disable_automatic_native_stops(session,tmp_path):
     debug=configured(session,tmp_path)
     @stop.no_automatic_keeps

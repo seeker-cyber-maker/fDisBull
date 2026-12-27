@@ -1752,12 +1752,23 @@ class MachineContext(QemuInspectionMixin, QemuPhysicalInputMixin, QemuScheduledI
     def delete_breakpoint(self,breakpoint_id):
         if breakpoint_id in getattr(self, '_qemu_hooks', {}) and not getattr(self, '_qemu_hook_internal_delete', False):
             raise ValueError('Hook-owned breakpoint must be removed with delete_hook')
-        record=self.breakpoints[breakpoint_id];remote=self._stopped()
+        registry = self.breakpoints
+        record = registry[breakpoint_id]
+        expected = dict(record)
+
+        def check_record():
+            if (self.breakpoints is not registry or registry.get(breakpoint_id) is not record
+                    or record != expected):
+                raise DebuggerError('Machine breakpoint alias changed during deletion')
+
+        remote = self._stopped()
+        check_record()
         aliases=[r for key,r in self.breakpoints.items() if key!=breakpoint_id and
                  (r['kind'],r['address'],r['length'])==(record['kind'],record['address'],record['length'])]
         if not aliases and remote.request(f'z{record["kind"]},{record["address"]:x},{record["length"]:x}')!=b'OK':raise DebuggerError('Machine breakpoint removal failed')
         guard_step_over_owner(self)
-        del self.breakpoints[breakpoint_id]
+        check_record()
+        del registry[breakpoint_id]
         return dict(deleted=True,context='machine')
 
     def _execution_input_preflight(self,command,*,_internal_owned_step=False):

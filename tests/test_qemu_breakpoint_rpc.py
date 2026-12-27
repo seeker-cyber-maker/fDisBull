@@ -194,7 +194,7 @@ def test_segment_projection_round_trip_preserves_registry_and_original_address(d
 
 @pytest.mark.parametrize('params', [
     None, [], {}, dict(kind='execution', address=ADDRESS, once=0),
-    dict(kind='execution', address=ADDRESS, once=True), dict(kind='w', address=ADDRESS),
+    dict(kind='execution', address=ADDRESS, once=1), dict(kind='w', address=ADDRESS),
     dict(kind='execution', address=ADDRESS, length=1),
     *[dict(kind='execution', address=address) for address in [
         dict(space='linear', offset='0x00020108'), dict(ADDRESS, space='physical'),

@@ -328,7 +328,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                     breakpoint_id=identifier,
                     kind='execution' if record['kind'] == 1 else 'watchpoint',
                     enabled=True,
-                    once=False,
+                    once=record.get('once', False),
                     address=dict(space='linear', offset=hex(record['address'])),
                     access=record['access'],
                     length=record['length'],
@@ -912,7 +912,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             self.project.db.execute('UPDATE debug_runs SET metadata=? WHERE id=?',
                                     (json.dumps(self.metadata), self.run_id))
 
-    def _observe_return(self, result):
+    def _observe_return(self, result, *, one_shots=None):
         from .dos_process_helper import REPORT_SIZE
         ready = self._ready
         expected_pc = ready['helper_segment']*16 + ready['exit_wait_ip']
@@ -990,6 +990,9 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
         try:
             from .qemu_step_over import observe_step_over_guest_return
             observe_step_over_guest_return(self, result)
+            if one_shots is not None:
+                from .qemu_breakpoint_rpc import expire_once
+                expire_once(self, one_shots, result)
             MachineContext.delete_breakpoint(self, self._return_breakpoint)
             self._return_breakpoint = None
             self._persist_process()
@@ -1509,17 +1512,19 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             self._dos_async_pending = None
             raise
 
-    def _close_failed_execution(self, error, reason, *, result=None):
+    def _close_failed_execution(self, error, reason, *, result=None, vm=None):
         """Retain an arrived stop and primary failure through terminal cleanup."""
         from .qemu_step_over import step_over_vm
-        vm = step_over_vm(self)
+        if vm is None:
+            vm = step_over_vm(self)
         if getattr(error, 'result', None) is None and result is not None:
             error.result = result
         if not getattr(vm, '_fdisbull_control_quarantine', None):
             vm._fdisbull_control_quarantine = reason
         from .qemu_machine import _tracking
         try:
-            _tracking(self, 'close', reason)
+            if self.vm is vm:
+                _tracking(self, 'close', reason)
         except BaseException as retirement_error:
             error.dos_process_tracking_retirement_error = type(retirement_error).__name__
         try:
@@ -1537,6 +1542,8 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
         vm = step_over_vm(self)
         guard_step_over_owner(self)
         self._execution_preflight(command, timeout_ms)
+        from .qemu_breakpoint_rpc import armed_once, retire_once
+        one_shots = None if self._launching else armed_once(self)
         self._execution_rpc = None
         self._last_dos_stop = None
         if not self._launching:
@@ -1579,11 +1586,11 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                              *[bound for _, bound in previous_channels]]
                 self._set_deadline(min(bound for bound in deadlines if bound is not None))
                 try:
-                    return self._observe_return(result)
+                    return self._observe_return(result, one_shots=one_shots)
                 except BaseException as error:
                     # The foreground process may already be gone. An invalid
                     # report cannot safely be retried or relabeled a success.
-                    self._close_failed_execution(error, 'failed DOS process return observation', result=result)
+                    self._close_failed_execution(error, 'failed DOS process return observation', result=result, vm=vm)
                     raise
                 finally:
                     self._deadline = previous_deadline
@@ -1598,7 +1605,9 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             # plain native trap at the same PC. Preserve that distinct stop.
             if result['outcome'] in ('step', 'breakpoint', 'watchpoint', 'stopped'):
                 from .qemu_step_rpc import stop_reason
-                qemu_execution_rpc.remember_stop(self, stop_reason(self, result))
+                reason = stop_reason(self, result)
+                retire_once(self, one_shots, result, reason)
+                qemu_execution_rpc.remember_stop(self, reason)
         return result
 
     def delete_breakpoint(self, breakpoint_id):

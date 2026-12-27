@@ -171,10 +171,17 @@ def _native_fetch(session, exec_base, execution):
         raise ValueError('Execution-layer backing changed before checkpoint')
 
 
+def require_persistent_points(points):
+    """This control format does not encode a live client's one-shot lifetime."""
+    if any(isinstance(point, dict) and point.get('once', False) is not False for point in points):
+        raise ValueError('Consume or remove the one-shot execution breakpoint before checkpointing')
+
+
 def capture_controls(session):
     """Capture deterministic JSON-safe controls without changing the guest."""
     if session.project is None or session.project.db.in_transaction:
         raise ValueError('Checkpoint controls require a project outside a transaction')
+    require_persistent_points(session.breakpoints.values())
     session._stopped()
     epoch, run = session._layer_epoch(), session.run_id
     task_binding = deepcopy(getattr(session, '_dos_task_binding', None))
@@ -221,6 +228,7 @@ def capture_controls(session):
     reserved = getattr(session, '_return_breakpoint', None)
     points = [{'id': key, **deepcopy(value)} for key, value in session.breakpoints.items()
               if key not in hook_ids and key != reserved]
+    require_persistent_points(points)
     if len(points) + len(hooks) > _MAX_POINTS:
         raise ValueError('Checkpoint breakpoint budget exceeded')
     definitions = _definitions(session, ids)
@@ -418,6 +426,7 @@ def restore_controls(session, controls, old_epoch, *, private_layer_ids=None):
             or len({item['hook'] for item in hooks}) != len(hooks)
             or len({item['id'] for item in points}) != len(points)):
         raise ValueError('Invalid checkpoint hook or breakpoint identities')
+    require_persistent_points(points)
     pending = controls.get('pending_hook')
     if pending is not None and sum(item.get('hook') == pending for item in hooks) != 1:
         raise ValueError('Invalid checkpoint pending hook')

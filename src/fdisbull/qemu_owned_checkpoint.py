@@ -147,6 +147,8 @@ def _filter_controls(controls):
     definitions, hooks, points = (controls.get(k) for k in ('definitions', 'hooks', 'breakpoints'))
     if not isinstance(definitions, dict) or not isinstance(hooks, list) or not isinstance(points, list):
         raise ValueError('Invalid owned machine controls')
+    from .qemu_checkpoint_controls import require_persistent_points
+    require_persistent_points(points)
     for definition in definitions.values():
         binding = definition.get('native_binding') if isinstance(definition, dict) else None
         if (not isinstance(binding, dict) or binding.get('space') not in ('physical', 'linear')

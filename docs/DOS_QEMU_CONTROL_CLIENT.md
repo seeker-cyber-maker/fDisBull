@@ -16,7 +16,7 @@ context and the bytes at a single stop.
 | `state.save`, `state.load` | [Full project checkpoints](#full-project-checkpoints) for a stopped source-bound DOS process or private workspace. Both calls require the current `session_id`. |
 | `state.get_registers`, `state.set_register` | [One observed real-mode CPU](DOS_QEMU_REGISTER_RPC.md), including general registers, segment selectors, flags, widths and address context. The setter edits one full general register with a native expected-value guard and readback. |
 | `memory.read`, `memory.write` | [Stopped conventional RAM](QEMU_MEMORY_RPC.md) with explicit segmented, linear or physical addressing. Writes compare a prior SHA-256 and verify the native receipt and readback. |
-| `breakpoints.create`, `breakpoints.list`, `breakpoints.delete` | [Persistent execution breakpoints and one-byte data watches](QEMU_DOS_BREAKPOINT_RPC.md) in the verified real-mode DOS image. The list preserves the native address and adds the original `rpc_address` for owned requests. |
+| `breakpoints.create`, `breakpoints.list`, `breakpoints.delete` | [Persistent or one-shot execution breakpoints and persistent one-byte data watches](QEMU_DOS_BREAKPOINT_RPC.md) in the verified real-mode DOS image. The list preserves the native address and adds the original `rpc_address` for owned requests. |
 | `execution.step` | [One into or over step](QEMU_PAIRED_DOS_STEPS.md). A verified real-mode stop supplies DOS register fields from the step's own snapshot. |
 | `execution.continue`, `execution.pause`, `execution.wait` | [One operation pair](QEMU_EXECUTION_RPC.md) with verified asynchronous return. Remove user breakpoints before asynchronous execution. |
 | `debugger.execute_command`, `debug.output.read` | Fixed stopped queries and ordered output in the current VM. See [diagnostics](#stopped-diagnostics) below. |
@@ -243,4 +243,4 @@ or physical addresses. Single-step-into retains its original register snapshot.
 The QEMM process advertises neither register and memory writes nor segmented
 source breakpoints. Remote endpoints, general paged and protected address
 translation, multi-byte and protected-mode watchpoints through the client,
-one-shot requests and legacy timing remain open.
+one-shot data requests and legacy timing remain open.

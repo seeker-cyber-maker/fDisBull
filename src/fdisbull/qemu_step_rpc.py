@@ -31,6 +31,23 @@ def stop_reason(session, native):
     stop = native['session']['stop_reason']
     if stop.get('address') is not None:
         reason['address'] = dict(space='linear', offset=stop['address'])
+    if 'consumed_breakpoint' in native:
+        # Step-over copies its native event after the user alias has gone.
+        # Only re-project the detached stop already recorded by this owner.
+        from .qemu_execution_rpc import control_lifetime
+        saved = getattr(session, '_last_dos_stop', None)
+        receipt = native['consumed_breakpoint']
+        if (reason['kind'] != 'breakpoint' or saved is None or saved[0] != control_lifetime(session)
+                or type(receipt) is not dict or saved[1].get('consumed_breakpoint') != receipt
+                or native['session']['state'] != 'stopped' or stop.get('classification_complete', True) is not True
+                or receipt['native_reply'] != stop.get('native_reply')
+                or receipt['breakpoint_ids'] != native['breakpoints']
+                or receipt['breakpoint_ids'] != stop['breakpoint_ids']
+                or stop.get('breakpoint_id') != saved[1].get('breakpoint_id')
+                or receipt['address'] != stop['address'] or receipt['address'] != native['registers']['linear_pc']
+                or stop['kind'] != 'breakpoint' or native.get('timed_out') is not False):
+            raise DebuggerError('One-shot breakpoint differs from the observed DOS stop')
+        return deepcopy(saved[1])
     if reason['kind'] == 'breakpoint':
         identifier = _user_breakpoint(session, native)
         if identifier is not None:

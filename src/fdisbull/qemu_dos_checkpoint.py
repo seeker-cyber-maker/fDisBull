@@ -210,6 +210,8 @@ def _compatibility(session):
 
 
 def _preflight(session):
+    from .qemu_checkpoint_controls import require_persistent_points
+    require_persistent_points(getattr(session, 'breakpoints', {}).values())
     from .qemu_video_control import require_no_video_frame_fence
     require_no_video_frame_fence(session.vm, 'DOS checkpointing')
     from .qemu_step_over import require_no_step_over
@@ -788,6 +790,11 @@ def load_process_state_data(session, data, metadata, *, source_id, timeout_ms=60
             'fdisbull-qemu-controls-task-6' if scheduler['format'] == 'fdisbull-native-dos-scheduler-3'
             else 'fdisbull-qemu-controls-task-5' if scheduler['format'] == 'fdisbull-native-dos-scheduler-2'
             else 'fdisbull-qemu-controls-task-4')
+        from .qemu_checkpoint_controls import require_persistent_points
+        points = bundle['controls'].get('breakpoints')
+        if not isinstance(points, list):
+            raise ValueError('Invalid process checkpoint breakpoint records')
+        require_persistent_points(points)
         controls_format = bundle['controls'].get('format')
         if ((scheduler is not None and controls_format != expected_controls)
                 or scheduler is None and controls_format in (

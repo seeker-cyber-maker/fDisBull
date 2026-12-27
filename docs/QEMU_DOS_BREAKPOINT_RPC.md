@@ -22,8 +22,31 @@ chain and live initial image range. It projects the segment and offset to a
 single QEMU virtual address in unpaged conventional RAM. Another CS:IP pair
 reaching the same address can trigger it. The check establishes an address
 within the loaded image. It does not attest instruction boundaries, reachability
-or unchanged executable bytes. Task views, one-shot requests and physical
-addresses are outside this route.
+or unchanged executable bytes. Task views and physical addresses are
+outside this route.
+
+## Stop once at an instruction
+
+Set `once=True` in the execution example above. The one-shot is removed
+on the first verified execution hit. Check `breakpoints.once_kinds` in
+the `agent.capabilities` reply for support in the current session.
+
+The original stop retains its IDs. A separate `consumed_breakpoint`
+records the control that was removed. A private CALL return control at
+the same location survives until step-over cleanup. A shared trap cannot
+certify a completed step-over. An earlier watchpoint, timer, timeout or
+pause leaves the one-shot armed, even at the same PC. Unvisited controls
+appear in `expired_breakpoints` on DOS exit or resident return. A failed
+removal retains the observed event and closes the original machine.
+
+Cancel an unvisited control with `breakpoints.delete`. A consumed one
+needs no second deletion. Checkpoint creation, replacement and history
+capture refuse an armed one-shot. See [automatic saves](DOS_FILE_LAYERS.md#automatic-safe-stops-and-keeps)
+for the case where a DOS file flush occurs first.
+
+The ATTT.COM test uses the same segmented one-shot on both engines
+at 0723h. After the hit, it saves the four-move board, reopens the
+project, checks the restored screen and completes the winning move.
 
 ## Watch one data byte
 
@@ -80,7 +103,7 @@ a coincident execution control, the additional stop and checkpoint restore.
 
 ## Checkpoint lifetime
 
-Full DOS checkpoints retain the machine's execution and data controls.
+Full DOS checkpoints retain the machine's persistent execution and data controls.
 The RPC ownership and requested address presentation stay with the original VM.
 A restore creates a fresh machine alias and reports the old-to-new ID mapping
 in its restored controls. Use `debug.delete_breakpoint(fresh_id)` to remove

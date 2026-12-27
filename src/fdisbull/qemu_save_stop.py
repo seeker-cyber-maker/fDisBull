@@ -212,6 +212,13 @@ def after_execute(session,result,before):
                   if bp.get('access')=='x' and bp.get('address')==pc]
         if deferred:result['save_stop_deferred_controls']=deferred;pure=False
         if pure:
+            # A one-shot elsewhere is still live. The checkpoint format
+            # cannot carry it, so surface the stop before sealing any file.
+            waiting = [key for key, bp in getattr(session, 'breakpoints', {}).items() if bp.get('once')]
+            if waiting:
+                result['save_stop_blocking_one_shots'] = sorted(waiting)
+                pure = False
+        if pure:
             result['native_save_machine_stop']=deepcopy(reason)
             result['outcome']='save_boundary'
             result['session']['stop_reason']=dict(reason,kind='save_boundary')

@@ -1138,8 +1138,13 @@
     },
     "dos-control-host": {
       "environment_profile": "host",
-      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_control_rpc.py", "tests/test_qemu_dos_control_cpu.py", "tests/test_qemu_register_rpc.py", "tests/test_qemu_register_write_rpc.py", "tests/test_qemu_memory_rpc.py", "tests/test_qemu_memory_write_rpc.py", "tests/test_qemu_breakpoint_rpc.py", "tests/test_qemu_dos_breakpoints_host.py"],
-      "scope": "Single-owner reads, guarded conventional RAM writes and full general register edits, register projection, persistent aliases, status and authored CPU integration."
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_control_rpc.py", "tests/test_qemu_dos_control_cpu.py", "tests/test_qemu_register_rpc.py", "tests/test_qemu_register_write_rpc.py", "tests/test_qemu_memory_rpc.py", "tests/test_qemu_memory_write_rpc.py", "tests/test_qemu_breakpoint_rpc.py", "tests/test_qemu_once_rpc.py", "tests/test_qemu_dos_breakpoints_host.py"],
+      "scope": "Single-owner reads, guarded conventional RAM writes and full general register edits, register projection, persistent aliases and one-shot removal, status and authored CPU integration."
+    },
+    "dos-once-native": {
+      "environment_profile": "native-dos-control",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_once_rpc_native.py"],
+      "scope": "Consume one execution trap on two visits. Check early and shared CALL stops, a competing watch, expiry on exit, and refusal to persist a live one-shot."
     },
     "dos-byte-watch-native": {
       "environment_profile": "native-dos-control",
@@ -2225,7 +2230,7 @@
         "tests/test_qemu_scene_script_game_native.py",
         "tests/test_qemu_scene_script_checkpoint_game_native.py"
       ],
-      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. A separate Python producer exits before the independent JSON server restores the same read. Snake compares indexed memory and rendered pixels before any post-load input. Its BIOS check observes the original low tick word store, then reopens a queued Up arrow before four turns and verifies the original MZ reads each key once. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
+      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. A separate Python producer exits before the independent JSON server restores the same read. Snake compares indexed memory and rendered pixels before any post-load input. Its BIOS check observes the original low tick word store, then reopens a queued Up arrow before four turns and verifies the original MZ reads each key once. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval. A separate original-game case consumes a one-shot before saving at the input instruction."
     },
     "real-game-paired": {
       "environment_profile": "paired-dos",
@@ -3133,6 +3138,7 @@
         "dos-control-host",
         "dos-control-paired-native",
         "dos-byte-watch-native",
+        "dos-once-native",
         "dos-execution-host",
         "dos-execution-paired-native",
         "core-control-paired-native",

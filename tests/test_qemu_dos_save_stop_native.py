@@ -147,6 +147,44 @@ def test_breakpoint_at_return_site_never_fabricates_boundary_or_keep(tmp_path):
     assert binary.read_bytes()==source
 
 
+@pytest.mark.parametrize('at_return', [True, False], ids=['hit', 'still-armed'])
+def test_one_shot_conflict_preserves_the_guest_and_next_save(tmp_path, at_return, record_property):
+    runtime = _runtime()
+    directory, binary, source, marker = _setup(tmp_path, runtime)
+    keeps = tmp_path / 'keeps'
+    keeps.mkdir()
+    with Project.create(tmp_path / 'project.fdb', binary, image='com') as project:
+        with _launch(project, runtime, directory) as debug:
+            owner = debug.vm.process
+            debug.workspace_keep_policy('SAVE.DAT', keeps, mode='save', safe_stop=True)
+            location = marker['first'] - 6 if at_return else marker['done']
+            cs = debug.call('state.get_registers')['segments']['cs']
+            address = dict(space='segmented', segment=cs, offset=f'0x{0x100 + location:08X}')
+            point = debug.call('breakpoints.create', dict(kind='execution', once=True, address=address))
+            identifier = point['breakpoint_id']
+            result = debug.run(timeout_ms=30000)
+            assert owner.poll() is None and not list(keeps.iterdir()) and 'save_keep' not in result
+            assert result['save_boundary_conflict']
+            if at_return:
+                assert result['outcome'] == 'breakpoint'
+                assert result['consumed_breakpoint']['breakpoint_id'] == identifier
+                assert debug.call('session.status')['last_stop']['breakpoint_id'] == identifier
+            else:
+                assert result['outcome'] == 'stopped' and 'consumed_breakpoint' not in result
+                assert result['save_stop_blocking_one_shots'] == [identifier]
+                assert debug.call('breakpoints.delete', dict(breakpoint_id=identifier))['deleted']
+            assert identifier not in debug.breakpoints
+            next_save = debug.run(timeout_ms=30000)
+            assert _policy_receipt(next_save)['outcome'] == 'kept'
+            assert [p.read_bytes() for p in keeps.iterdir()] == [b'AX!']
+            assert debug.run(timeout_ms=10000)['outcome'] == 'guest_exit'
+            record_property('first_outcome', result['outcome'])
+            record_property('second_keep', next_save['save_keep']['policy']['outcome'])
+        assert owner.poll() == 0
+    assert binary.read_bytes() == source and (directory / 'ORIG.DAT').read_bytes() == b'original'
+    assert not (directory / 'SAVE.DAT').exists()
+
+
 def test_hook_at_return_site_keeps_real_hook_cause_and_no_autokeep(tmp_path):
     runtime=_runtime();directory,binary,source,marker=_setup(tmp_path,runtime)
     keeps=tmp_path/'keeps';keeps.mkdir()

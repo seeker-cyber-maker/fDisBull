@@ -67,6 +67,8 @@
         "tests/test_qemu_memory_rpc_native.py",
         "tests/test_qemu_breakpoint_rpc_native.py",
         "tests/test_qemu_dos_watch_rpc_native.py",
+        "tests/test_qemu_once_rpc.py",
+        "tests/test_qemu_once_rpc_native.py",
         "tests/test_qemu_execution_rpc.py",
         "tests/test_qemu_execution_rpc_native.py",
         "tests/test_qemu_step_rpc.py",
@@ -674,7 +676,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('breakpoints.create') admits persistent segmented execution breakpoints and single-byte linear r, w and rw watchpoints in an active real-mode source image.",
+      "native_route": "QemuDOSProcessSession.call('breakpoints.create') admits persistent and one-shot segmented execution breakpoints and persistent single-byte linear r, w and rw watchpoints in an active real-mode source image. Armed client one-shots block checkpoints.",
       "qualification": "unqualified"
     },
     {
