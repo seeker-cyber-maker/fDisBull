@@ -1769,6 +1769,19 @@
       ],
       "scope": "Use four independent JSON servers and one TRACK program. Reject the other engine’s checkpoint before effects, restore two different positions with the opposite public spellings, verify new project tasks and exit 37."
     },
+    "checkpoint-snake-rpc-paired": {
+      "environment_profile": "paired-dos-fallback",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--require-native",
+        "--maxfail=1",
+        "tests/test_paired_snake_checkpoint_rpc_native.py"
+      ],
+      "scope": "Save a queued turn in the original Snake through QEMU state.save and an independent DOSBox-X checkpoint. Fresh controllers must reject foreign files, restore the local display and board, apply the pending turn once and exit. The reference recipient starts in mode 13h. Check stable and layers separately."
+    },
     "input-redraw-paired": {
       "environment_profile": "paired-keyboard",
       "argv": [
@@ -3872,6 +3885,7 @@
         "checkpoint-script-native",
         "checkpoint-client-host",
         "checkpoint-client-paired",
+        "checkpoint-snake-rpc-paired",
         "checkpoint-input-paired",
         "checkpoint-child-paired",
         "checkpoint-tsr-paired",
@@ -3885,7 +3899,7 @@
         "Complete paired acceptance/disposition for raw, source-bound COM/MZ, owned-machine and LE checkpoints; do not exchange their authority or backend state files.",
         "Reconcile selected CPU/RAM/device/IRQ/timer/input/file/control continuation after hot and separate-Python cold restore, including actual game/device workloads.",
         "The full DOS saved-script profile passed the scoped two-case/four-owner native attempt 02 at 74866e9 after 573 affected host checks (including 72 focused). Exact alias pairs, CPU/RAM rewind, post-restore INC, cold persistence and public JSON/export are covered; raw/entry-v1 scripts remain refused. Complete separate workspace, protected/V86/task, cross-session and graphical/device/game continuation obligations before broader checkpoint qualification. Attempt 01 remains failed and preserved; see docs/QEMU_CHECKPOINT_SCRIPT_GATE.md.",
-        "The local state.save/load client targets full source-bound DOS process and workspace artifacts. Extend the paired continuation checks to combined device and real-game workloads. See docs/DOS_QEMU_CONTROL_CLIENT.md.",
+        "The state.save/load client covers full source-bound DOS process and workspace artifacts. Snake now checks the queued turn, display and next action through a fresh controller. Broader game and device combinations and DOSBox-X restoration from text mode remain separate. See docs/DOS_QEMU_CONTROL_CLIENT.md.",
         "Repeat the same-version producer check on other host platforms and after runtime changes. A saved checkpoint still requires the same native image."
       ],
       "minimum_acceptance": [
@@ -4999,6 +5013,7 @@
         "z-controller-native",
         "z-controller-paired",
         "checkpoint-client-paired",
+        "checkpoint-snake-rpc-paired",
         "checkpoint-input-paired",
         "checkpoint-child-paired",
         "checkpoint-tsr-paired",

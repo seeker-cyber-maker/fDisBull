@@ -220,6 +220,8 @@ def test_checkpoint_script_key_and_frame_clients_keep_runtime_requirements():
     for name, profile, filename, section, owners in (
         ('checkpoint-alias-paired', 'paired-state-clients', 'checkpoint_clients', 'checkpoints',
          ('checkpoint-contract',)),
+        ('checkpoint-snake-rpc-paired', 'paired-dos-fallback', 'snake_checkpoint_rpc', 'checkpoints',
+         ('checkpoint-contract',)),
         ('input-redraw-paired', 'paired-keyboard', 'frame_consumption', 'clock-media-input',
          ('clock-and-physical-input', 'coherent-frames')),
         ('script-key-recovery-paired', 'paired-keyboard', 'script_key_recovery', 'clock-media-input',
@@ -232,6 +234,12 @@ def test_checkpoint_script_key_and_frame_clients_keep_runtime_requirements():
         assert all(name in groups[group] for group in owners)
     assert set(profiles['paired-state-clients']['extends']) == {'paired-dos', 'dosbox-process-identity'}
     assert 'FDISBULL_QEMU_IMG' in profiles['paired-state-clients']['inputs']
+    fallback = profiles['paired-dos-fallback']
+    assert 'paired-dos' in fallback['extends'] and 'FDISBULL_QEMU_IMG' in fallback['inputs']
+    assert fallback['require']['FDISBULL_REQUIRE_DOSBOX_FALLBACK_REHEARSAL'] == '1'
+    assert 'FDISBULL_FREEDOS_RUNTIME' in profiles['paired-dos']['inputs']
+    cold = next(x for x in plan['required_campaigns'] if x['id'] == 'cold-restore-and-epoch')
+    assert 'checkpoint-snake-rpc-paired' in cold['existing_test_sets']
     assert profiles['paired-keyboard']['require']['FDISBULL_REQUIRE_QEMU_PAIRED_KEYBOARD'] == '1'
     assert plan['test_sets']['clock-input-legacy']['environment_profile'] == 'dosbox-paged-identity'
     assert {'source-host', 'layers-native'} <= groups['clock-and-physical-input']

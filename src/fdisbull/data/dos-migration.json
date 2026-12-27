@@ -414,7 +414,8 @@
         "tests/test_qemu_dos_fork.py",
         "tests/test_qemu_dos_fork_native.py",
         "tests/test_qemu_dos_fork_workspace_native.py",
-        "tests/test_paired_checkpoint_clients_native.py"
+        "tests/test_paired_checkpoint_clients_native.py",
+        "tests/test_paired_snake_checkpoint_rpc_native.py"
       ],
       "scope_limits": [
         "MachineContext advertises save_states=False. DOSBox native sav files are not QEMU VM states; exact backend/profile, disk effects, input, layers, epochs and cold-session restore require a new qualified adapter.",

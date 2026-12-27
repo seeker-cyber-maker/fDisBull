@@ -87,6 +87,20 @@ the opposite spellings. The program resumes to BX 0x5679 and exits 37.
 The DOSBox-X session number is process-local. Compare project task and
 capture identities across restarts.
 
+The [Snake checkpoint comparison](../tests/test_paired_snake_checkpoint_rpc_native.py)
+places one turn in the original program's queue, then saves the QEMU
+workspace with `state.save` and the reference game with its own format.
+In a fresh process, QEMU rejects the foreign state before replacing the
+owner. After `state.load`, the old session ID is invalid. The restored
+game already has five key events and a pending turn. A single N advances
+to tick five with the turn applied and the score still one.
+
+The two playfields agree. Compare the complete display separately within
+each engine because the pointer and status area can differ. The DOSBox-X
+recipient first enters mode 13h and gets a display refresh after restore.
+The distinct direct-restore selection checks a recipient still in text
+mode. The paired check leaves the source and host directory unchanged.
+
 ### Stopped diagnostics
 
 Check `debug.call('agent.capabilities')['diagnostics']` on a stopped, active
