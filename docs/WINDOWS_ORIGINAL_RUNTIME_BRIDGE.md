@@ -244,9 +244,12 @@ native runs. Full-route qualification requires all the debugger probes.
 
 The generated Win16 test gives Wine 7.5 seconds before requesting its first
 timed pause. It then checks for the painted child window and can use seven
-more 1.5-second intervals. This allows 18 seconds of completed readiness
-intervals. An expected startup exception can end an interval early and
-requires a new interval, so elapsed host time can be longer. Only the four
+more 1.5-second intervals. An expected startup exception consumes part of
+the current interval. Each continuation uses the whole milliseconds left
+on that interval's monotonic deadline. With less than one millisecond left,
+the check stops before any further continuation. The receipt records each
+request under `startup_slice_requests_ms`. The nominal readiness budget is
+18 seconds. Capture, transport and shutdown can add host time. Only the four
 known startup sites for this exact fixture can pass the first-chance check,
 once per site during startup. Unexpected exceptions stop the test. An
 unexpected access violation retains the first fault before any continuation.

@@ -117,8 +117,18 @@ def _retain_unknown_av(session,stop,output):
 
 
 def _continue_to_slice(session,mark,output,receipt,*,count=20,interval_ms=1500,startup=True):
-    for _ in range(count):
-        outcome=session.run(timeout_ms=interval_ms)
+    # Expected startup stops split one requested interval. Handling the stop
+    # and recording its evidence also consume the remaining wait allowance.
+    requests = []
+    if startup:
+        receipt.setdefault('startup_slice_requests_ms', []).append(requests)
+    deadline_ns = time.monotonic_ns() + interval_ms * 1_000_000
+    for attempt in range(count):
+        remaining = interval_ms if not attempt else (deadline_ns - time.monotonic_ns()) // 1_000_000
+        if remaining < 1:
+            raise TimeoutError('Win16 interval expired before continuation')
+        requests.append(remaining)
+        outcome=session.run(timeout_ms=remaining)
         if outcome['outcome']=='exception':
             stop=outcome['session']['stop_reason']
             forwarded=receipt.setdefault('forwarded_startup_int21',[])
