@@ -33,7 +33,7 @@ def containing_range(mapping, pc, size):
 
 
 @contextmanager
-def owned_image(session, row):
+def _owned_process(session, row=None):
     """Use the original loaded bytes only within a verified live DOS allocation."""
     from .qemu_dos_checkpoint import _verify_process_allocation
     from .qemu_dos_process import observe_mcbs
@@ -50,7 +50,8 @@ def owned_image(session, row):
     if (binding['capture_epoch'] != session._runtime_epoch
             or any(process.get(k) != expected[k] for k in ('psp_segment', 'parent_psp_segment', 'allocation'))
             or any(mapping.get(k) != derived[k] for k in ('runtime_base', 'static_base', 'module_size'))
-            or row['project_address'] - row['runtime_address'] != derived['static_base'] - derived['runtime_base']):
+            or (row is not None and row['project_address'] - row['runtime_address']
+                != derived['static_base'] - derived['runtime_base'])):
         raise DebuggerError('Live DOS source mapping differs from the original load')
     # An AH=4Ah shrink can legitimately split the original MCB. Apply
     # the same complete chain, module and saved-stack checks as a restore.
@@ -71,8 +72,48 @@ def owned_image(session, row):
 
     # The MCB and PSP reads are themselves observable transport calls.
     check()
-    yield binding
+    yield binding, blocks
     check()
+
+
+@contextmanager
+def owned_image(session, row):
+    with _owned_process(session, row) as (binding, _):
+        yield binding
+
+
+def child_allocations(session):
+    """List direct PSP links, including resident blocks, independently of CS or DS."""
+    from .qemu_register_rpc import register_rpc
+
+    if not original_view(session):
+        raise ValueError('Child allocation observation requires the original unlayered DOS image')
+    revision = session.vm.session_revision
+    before = revision.snapshot()
+    registers = register_rpc(session, {})
+    if (registers['cpu_mode'] != 'real' or registers['address_context']['paging_enabled'] is not False
+            or not original_view(session)):
+        raise ValueError('Child allocation observation requires an unpaged real-mode DOS image')
+    children = []
+    with _owned_process(session) as (binding, blocks):
+        parent = binding['identity']['psp_segment']
+        for block in blocks:
+            child = block['segment']
+            # A PSP occupies 16 paragraphs. Skip secondary blocks, free
+            # storage, the parent itself and any block outside low RAM.
+            if (child == parent or child != block['owner_psp'] or block['paragraphs'] < 16
+                    or block['start'] < 0x500 or block['end'] > 0xa0000):
+                continue
+            data = session._read(block['start'], 0x18)
+            if type(data) is not bytes or len(data) != 0x18:
+                raise DebuggerError('Incomplete DOS child PSP observation')
+            if data[:2] == b'\xcd\x20' and int.from_bytes(data[0x16:0x18], 'little') == parent:
+                children.append(dict(psp_segment=child, parent_psp_segment=parent,
+                                     mcb_segment=block['mcb_segment'], paragraphs=block['paragraphs']))
+    if session.vm.session_revision is not revision or revision.snapshot() != before:
+        raise DebuggerError('DOS control changed during child allocation observation')
+    return dict(deepcopy(session._process), child_allocations=children,
+                child_scope='Stopped direct PSP links, including possible residents. Execution status unknown.')
 
 
 def project_site(session, native):

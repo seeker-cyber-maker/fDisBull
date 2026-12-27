@@ -44,6 +44,29 @@ def _segment(value):
     return int(value, 0) if isinstance(value, str) else int(value)
 
 
+def _verified_child(debug, parent, *, qemu):
+    """Identify this exact authored child even on a stop inside firmware."""
+    if qemu:
+        process = debug.dos_process_info(include_children=True)
+        assert process['psp_segment'] == parent and process['state'] == 'active'
+        children = [item['psp_segment'] for item in process['child_allocations']]
+    else:
+        # On this fixture EXEC allocates after the parent's smaller block.
+        from fdisbull.qemu_dos_process import observe_mcbs
+        def read(address, size):
+            return _memory_bytes(debug, address, size, qemu=False)
+        blocks = observe_mcbs(read, parent - 1)
+        assert blocks[0]['owner_psp'] == parent
+        children = [block['segment'] for block in blocks[1:]
+                    if block['owner_psp'] == block['segment'] and block['paragraphs'] >= 0x12
+                    and read(block['start'], 2) == b'\xcd\x20'
+                    and int.from_bytes(read(block['start'] + 0x16, 2), 'little') == parent]
+    child, = children
+    assert child != parent
+    assert _memory_bytes(debug, child * 16 + 0x100, len(CHILD_PROGRAM), qemu=qemu) == CHILD_PROGRAM
+    return child
+
+
 def _launch(project, runtime, game, *, qemu):
     if qemu:
         options = _qemu_launch_options(runtime)
@@ -72,8 +95,9 @@ def cold_restore_inputs(request, monkeypatch):
 
 @pytest.mark.skipif(os.environ.get(REQUIRE) != "1",
                     reason=f"Set {REQUIRE}=1 with pinned DOSBox-X/QEMU inputs")
+@pytest.mark.parametrize("guest_budget", [False, True], ids=["host-interrupt", "guest-interval"])
 def test_paired_cold_restore_preserves_selected_parent_with_child_current(
-        tmp_path, cold_restore_inputs):
+        tmp_path, cold_restore_inputs, guest_budget, record_property):
     nasm = os.environ.get("NASM") or shutil.which("nasm")
     if not nasm:
         pytest.fail(f"Set NASM or install nasm for {REQUIRE}=1")
@@ -95,6 +119,12 @@ def test_paired_cold_restore_preserves_selected_parent_with_child_current(
     boot["prepared_sha256"] = digest(boot["image"])
     runtime = dict(cold_restore_inputs, boot=boot)
 
+    for key in ("dosbox", "qemu", "checkpoint_tool", "mcopy"):
+        record_property(key + "_sha256", digest(runtime[key]))
+    record_property("parent_sha256", source_sha256)
+    record_property("child_sha256", digest(child_path))
+    record_property("boot_sha256", runtime["boot_sha256"])
+    record_property("qemu_stop", "guest-interval" if guest_budget else "host-interrupt")
     database = tmp_path / "parent-child-cold.fdb"
     with Project.create(database, parent_path, image="com") as project:
         project.analyze(max_instructions=128)
@@ -108,9 +138,8 @@ def test_paired_cold_restore_preserves_selected_parent_with_child_current(
             (game / "CHILD.COM").write_bytes(CHILD_PROGRAM)
 
             # Keep the launched parent selected while reaching a deterministic
-            # child entry stop. A guest-time stop may land inside BIOS INT 16h,
-            # where CS is the BIOS segment even though DS still identifies the
-            # child PSP.
+            # child entry stop. The first stop may be inside INT 16h, where
+            # neither CS nor DS necessarily identifies the selected child.
             with _launch(project, runtime, game, qemu=qemu) as debug:
                 parent_psp = _word(debug.registers(), "ds")
                 if qemu:
@@ -118,16 +147,23 @@ def test_paired_cold_restore_preserves_selected_parent_with_child_current(
                     assert selected["state"] == "active", selected
                     assert _segment(selected["psp_segment"]) == parent_psp, selected
 
-                if qemu:
+                if qemu and guest_budget:
+                    from test_qemu_dos_guest_run_native import measured
+                    start = debug.clock_observe()
+                    stopped = debug.run(timeout_ms=10_000, guest_ms=100)
+                    budget = measured(stopped, start, 100)
+                    assert debug.clock_observe()["virtual_ns"] == budget["stopped_ns"]
+                    record_property("qemu_guest_elapsed_ns", budget["elapsed_ns"])
+                elif qemu:
                     stopped = debug.run(timeout_ms=1_000)
                     assert stopped["outcome"] == "timeout", stopped
                 else:
                     stopped = debug.run(
                         timeout_ms=10_000, guest_ms=100, fast_forward=True)
                     assert stopped["outcome"] == "guest_time", stopped
-                child_registers = debug.registers()
-                child_psp = _word(child_registers, "ds")
-                assert child_psp != parent_psp
+                child_psp = _verified_child(debug, parent_psp, qemu=qemu)
+                record_property(backend + "_initial_ds_matches_child",
+                                _word(debug.registers(), "ds") == child_psp)
 
                 # Use a raw guest address rather than a source-mapped
                 # breakpoint: this is the EXEC child's PSP:0100 entry.
@@ -149,8 +185,14 @@ def test_paired_cold_restore_preserves_selected_parent_with_child_current(
                         _word(child_registers, "ip", "instruction_pointer")) == (
                             child_psp, 0x100)
 
+                child_base = 16 * child_psp
+                assert _memory_bytes(debug, child_base, 2, qemu=qemu) == b"\xcd\x20"
+                assert int.from_bytes(_memory_bytes(debug, child_base + 0x16, 2,
+                                                   qemu=qemu), "little") == parent_psp
+                assert _memory_bytes(debug, child_base + 0x100, len(CHILD_PROGRAM), qemu=qemu) == CHILD_PROGRAM
                 saved = debug.save_state()
                 artifact_id = saved["artifact"]
+                record_property(backend + "_checkpoint_sha256", saved["sha256"])
                 row = project.db.execute(
                     "SELECT sha256,metadata FROM debug_artifacts WHERE id=?",
                     (artifact_id,)).fetchone()
@@ -178,11 +220,15 @@ def test_paired_cold_restore_preserves_selected_parent_with_child_current(
                 else:
                     assert loaded.get("dos_process_identity_bound") is True, loaded
 
+                assert _verified_child(restored, parent_psp, qemu=qemu) == child_psp
                 restored_registers = restored.registers()
                 restored_child_psp = _word(restored_registers, "ds")
                 assert restored_child_psp == child_psp
                 assert _word(restored_registers, "cs") == child_psp
-                assert 0x100 <= _word(restored_registers, "ip", "instruction_pointer") < 0x106
+                assert _word(restored_registers, "ip", "instruction_pointer") == 0x100
+                assert _memory_bytes(restored, child_base + 0x100, len(CHILD_PROGRAM), qemu=qemu) == CHILD_PROGRAM
+                assert int.from_bytes(_memory_bytes(restored, child_base + 0x16, 2,
+                                                   qemu=qemu), "little") == parent_psp
 
                 if qemu:
                     parent_breakpoint_address = 16 * parent_psp + symbols["after_child_ip"]
@@ -212,7 +258,8 @@ def test_paired_cold_restore_preserves_selected_parent_with_child_current(
                     restored, parent_base + symbols["marker_ip"], 2,
                     qemu=qemu) == PARENT_MARKER
                 if qemu:
-                    assert restored.dos_process_info()["state"] == "active"
+                    completed = restored.dos_process_info(include_children=True)
+                    assert completed["state"] == "active" and not completed["child_allocations"]
                     schedule = restored.input_schedule_observe()
                     assert schedule["state"] in ("cancelled", "dispatched"), schedule
                     if schedule["state"] == "cancelled":
@@ -240,8 +287,11 @@ def test_paired_cold_restore_preserves_selected_parent_with_child_current(
                     parent_marker=int.from_bytes(PARENT_MARKER, "little"),
                     parent_exit=PARENT_EXIT, parent_psp_preserved=True)
 
-            assert restored_owner.poll() is not None
-            assert final_owner.poll() is not None
+            assert restored_owner.poll() == 0 and final_owner.poll() == 0
+            assert bootstrap_owner.poll() == 0 and owner.poll() == 0
+            assert (game / "PARENT.COM").read_bytes() == parent_code
+            assert (game / "CHILD.COM").read_bytes() == CHILD_PROGRAM
+            record_property(backend + "_result", json.dumps(common_results[backend], sort_keys=True))
 
         assert common_results["dosbox"] == common_results["qemu-dos"]
     assert parent_path.read_bytes() == parent_code

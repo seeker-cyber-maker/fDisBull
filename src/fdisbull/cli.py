@@ -317,7 +317,7 @@ METHODS = {
     "debug-qemm-observe": "Read a QPI report from stopped machine memory; run,address,[length,context]",
     "debug-tracking": "Automatic stopped-state source bindings and lifetime diagnostics; run,[context]",
     "debug-status": "Live debugger status and address mapping; run",
-    "debug-dos-process": "Read observed native DOS PSP, source mapping, driver registration and exit/residency evidence; run",
+    "debug-dos-process": "Read the selected DOS PSP, source map, drivers and exit evidence. Use run and optional include_children=true for stopped child allocations",
     "debug-block-service": "Reply to a cooperative COM. Read status first. run,action,[session_id,epoch,entries,mask,ticket,event_id,event_ids]",
     "debug-dos-source-admit": "Verify unpaged LE source at the current stop. run,[name,max_compare_bytes,max_scan_bytes,timeout_ms,expected_source_sha256]",
     "debug-dos-source-bind": "Install an owned protected32 LE source revalidation recipe; run,[name,max_compare_bytes,max_scan_bytes,timeout_ms,expected_source_sha256]",

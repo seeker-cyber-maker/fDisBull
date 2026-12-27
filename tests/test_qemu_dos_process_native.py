@@ -348,6 +348,45 @@ def test_native_tsr_retains_its_mcb_and_interrupt_handler(
         assert segment * 16 + offset < (psp + paragraphs) * 16
 
 
+@pytest.mark.parametrize("interrupt27", [False, True], ids=["ah31", "int27"])
+def test_native_child_allocations_keep_the_original_parent(
+        tmp_path, process_runtime, interrupt27, record_property):
+    code, symbols = nested_exec(tmp_path, process_runtime["nasm"], resident=True)
+    child, layout = resident_com(interrupt27=interrupt27)
+    disk = prepare_dos_baseline(process_runtime["boot_image"], tmp_path / "resident.img",
+                                process_runtime["mcopy"], extra_files={"RESIDENT.COM": child})
+    binary, project = create_project(tmp_path, code, filename="PARENT.COM")
+    with project, project.debugger(
+            process_runtime["executable"], tmp_path,
+            **launch_options(process_runtime, disk)) as debug:
+        owner = debug.vm.process
+        parent = process_record(debug)
+        assert debug.dos_process_info(include_children=True)["child_allocations"] == []
+        stop = debug.breakpoint(com_address(parent, symbols["after_child_ip"]))
+        assert debug.run(timeout_ms=5000)["outcome"] == "breakpoint"
+        before = debug.registers()
+        observed = debug.dos_process_info(include_children=True)
+        assert debug.registers() == before
+        assert observed["psp_segment"] == parent["psp_segment"]
+        assert "child_allocations" not in process_record(debug)
+        link, = observed["child_allocations"]
+        offset, psp = struct.unpack("<HH", read_bytes(debug, 4 * layout["interrupt"], 4))
+        assert psp == link["psp_segment"] != parent["psp_segment"]
+        assert link["parent_psp_segment"] == parent["psp_segment"]
+        assert link["mcb_segment"] == psp - 1 and link["paragraphs"] >= layout["paragraphs"]
+        assert read_bytes(debug, psp * 16 + offset, len(layout["handler"])) == layout["handler"]
+        assert live_word(before, "ax", "eax", "rax") == 0x6a5b
+        debug.delete_breakpoint(stop["breakpoint_id"])
+        assert_completion(debug, debug.run(timeout_ms=5000), exit_code=17)
+        with pytest.raises((ValueError, DebuggerError)):
+            debug.dos_process_info(include_children=True)
+        record_property("resident_child_matches_vector", True)
+        record_property("selected_parent_exit", 17)
+    assert owner.poll() == 0 and binary.read_bytes() == code
+    assert digest(disk["image"]) == disk["prepared_sha256"]
+    assert digest(process_runtime["boot_image"]) == disk["source_sha256"]
+
+
 def test_native_nested_exec_does_not_complete_the_selected_parent(
         tmp_path, process_runtime, process_disk):
     code, symbols = nested_exec(tmp_path, process_runtime["nasm"])

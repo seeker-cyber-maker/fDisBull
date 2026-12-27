@@ -385,6 +385,16 @@ def test_paired_nested_child_through_public_json_and_saved_script(
             assert stopped["outcome"] == "breakpoint", stopped
             registers = invoke("debug-registers", run=run)
             assert (_word(registers, "cs"), _ip(registers)) == (psp, symbols["after_child_ip"])
+            if qemu:
+                assert "child_allocations" not in invoke("debug-dos-process", run=run)
+                process = invoke("debug-dos-process", run=run, include_children=True)
+                assert int(str(process["psp_segment"]), 0) == psp
+                assert len(process["child_allocations"]) == int(resident_child)
+                if resident_child:
+                    child_link, = process["child_allocations"]
+                    assert int(str(child_link["parent_psp_segment"]), 0) == psp
+                    assert int(str(child_link["psp_segment"]), 0) != psp
+                    assert int(str(child_link["paragraphs"]), 0) >= resident["paragraphs"]
             if resident_child:
                 assert _word(registers, "ax", "eax", "rax") == 0x6a5b
             status = invoke("debug-memory", run=run,

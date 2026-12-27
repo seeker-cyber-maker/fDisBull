@@ -1399,10 +1399,25 @@ Use the returned run ID in that retained debugger server:
 
 `debug-dos-process` reports the selected PSP, source map, allocation,
 environment segment, FCBs, entry registers, device-header chain and lifecycle.
-All register/memory/breakpoint controls still address the native machine.
-Use the map's runtime addresses explicitly; a static project address is not
-automatically a runtime breakpoint. The map verifies the initial load, not
-continuous byte equality after self-modification or subsequent overlay loads.
+Native machine coordinates remain the default for registers, memory and
+breakpoints. Use `view="static"` explicitly for a supported project address.
+The initial source map alone cannot establish continuous byte equality after
+self-modification or subsequent overlay loads.
+
+For a stopped ordinary real-mode image, request a snapshot of direct DOS
+child allocations with `debug.dos_process_info(include_children=True)` or
+`debug-dos-process` with `include_children=true`. The result keeps the original
+selected PSP and adds `child_allocations`. Each candidate occupies its own
+primary conventional-memory block, has a complete PSP with the DOS entry
+signature and names the selected process as its parent. The debugger
+checks the allocation chain under one stopped owner. A live link first
+observed before a restore must be checked again after it.
+
+The list can include resident programs. It does not tell which program is
+executing or authorize a change of the selected source. A host interruption
+and a 100 ms guest interval can stop at different parts of a BIOS keyboard
+poll. In particular, DS may point into firmware. Verify the child program
+bytes independently before using a child address.
 
 The reserved parent-return breakpoint separates selected-process completion
 from a nested child's exit. A verified DOS return becomes `guest_exit` or
@@ -1422,6 +1437,9 @@ DOSBox-X build with saved process identity support.
 - `checkpoint-input-paired` saves at an idle BIOS keyboard poll. The
   original owner and a fresh interpreter each verify the key, marker and
   selected program exit 37.
+- `checkpoint-child-paired` saves while a child waits for input. Both
+  engines must restore the child, consume one key, report its return to the
+  original parent and then report the parent's own exit.
 - `checkpoint-tsr-paired` runs a child through EXEC. The child stays resident
   via AH=31h or INT 27h. The parent waits at the INT 60h instruction before
   calling the handler. Each continuation checks the child's interrupt

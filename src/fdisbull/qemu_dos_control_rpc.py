@@ -246,6 +246,11 @@ def _dispatch(session, method, params):
     if method == 'state.set_register':
         from .qemu_register_rpc import register_write_rpc
         return register_write_rpc(session, params)
+    if method == 'debug-dos-process':
+        from .qemu_dos_project import child_allocations
+        if params:
+            raise ValueError('Child allocation observation accepts no extra parameters')
+        return child_allocations(session)
     if method == 'debug-memory':
         from .qemu_dos_project import read_memory
         return read_memory(session, params)

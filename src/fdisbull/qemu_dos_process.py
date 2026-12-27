@@ -1710,8 +1710,12 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
         return MachineContext.delete_breakpoint(self, breakpoint_id)
 
     @machine_operation
-    def dos_process_info(self):
-        """Return persistent process identity; machine controls stay separate."""
+    def dos_process_info(self, *, include_children=False):
+        """Return the selected process, optionally with a stopped child allocation snapshot."""
+        if type(include_children) is not bool:
+            raise ValueError('include_children must be a boolean')
+        if include_children:
+            return qemu_dos_control_rpc.control_rpc(self, 'debug-dos-process', {})
         if getattr(self.vm,'_fdisbull_control_quarantine',None):
             # An ended owner's diagnostic must not repeat failed native cleanup.
             return deepcopy(self._process)

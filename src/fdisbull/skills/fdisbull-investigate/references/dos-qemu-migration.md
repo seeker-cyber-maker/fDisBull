@@ -515,8 +515,12 @@ executable formats and inconsistent observations are refused.
 
 `debug-dos-process` returns the real PSP/parent, MCB allocation, entry registers,
 initial source map, environment segment, tail/FCBs, driver-chain observations
-and process lifecycle. Read `source_mapping.runtime_base` and `delta` before
-placing native breakpoints: machine controls do not translate static addresses.
+and process lifecycle. On a stopped, unlayered real-mode process, pass
+`include_children=true` to read `child_allocations` from the DOS allocation
+chain. These direct PSP links can include residents. Recheck them after
+restore. DS alone can point into firmware during a BIOS call. Machine controls
+use runtime addresses by default. Choose `view="static"` explicitly to set a
+supported project breakpoint.
 The entire file-backed module is verified after ordered MZ relocations and
 the exact DOS startup stack writes recorded in `loader_writes`. Initial load
 verification is not continuous proof after self-modification or overlay loads.

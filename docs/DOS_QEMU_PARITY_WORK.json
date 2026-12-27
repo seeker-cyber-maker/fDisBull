@@ -251,6 +251,12 @@
       },
       "note": "Use a DOSBox-X build that issues and confirms the saved process identity. Repeat on stable and layers."
     },
+    "paired-dos-child-restore": {
+      "extends": ["paired-dos"],
+      "inputs": ["NASM"],
+      "require": {"FDISBULL_REQUIRE_PAIRED_PARENT_CHILD_COLD_RESTORE": "1"},
+      "note": "Use the virtual clock and full process checkpoints. DOSBox-X must confirm the selected parent PSP after restore."
+    },
     "paired-dos-checkpoint-tsr": {
       "extends": ["paired-dos"],
       "inputs": ["NASM"],
@@ -1158,8 +1164,8 @@
     },
     "dos-control-host": {
       "environment_profile": "host",
-      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_control_rpc.py", "tests/test_qemu_dos_control_cpu.py", "tests/test_qemu_register_rpc.py", "tests/test_qemu_register_write_rpc.py", "tests/test_qemu_memory_rpc.py", "tests/test_qemu_dos_memory_view.py", "tests/test_qemu_memory_write_rpc.py", "tests/test_qemu_breakpoint_rpc.py", "tests/test_qemu_dos_project_breakpoint.py", "tests/test_qemu_once_rpc.py", "tests/test_qemu_dos_breakpoints_host.py"],
-      "scope": "Single-owner and explicit project reads, guarded conventional RAM writes and full general register edits, register projection, persistent aliases and one-shot removal, status and authored CPU integration."
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_control_rpc.py", "tests/test_qemu_dos_control_cpu.py", "tests/test_qemu_dos_child_allocations.py", "tests/test_qemu_register_rpc.py", "tests/test_qemu_register_write_rpc.py", "tests/test_qemu_memory_rpc.py", "tests/test_qemu_dos_memory_view.py", "tests/test_qemu_memory_write_rpc.py", "tests/test_qemu_breakpoint_rpc.py", "tests/test_qemu_dos_project_breakpoint.py", "tests/test_qemu_once_rpc.py", "tests/test_qemu_dos_breakpoints_host.py"],
+      "scope": "Single-owner and explicit project reads, direct child PSP snapshots, guarded conventional RAM writes and full general register edits, register projection, persistent aliases and one-shot removal, status and authored CPU integration."
     },
     "dos-once-native": {
       "environment_profile": "native-dos-control",
@@ -1680,6 +1686,11 @@
       "environment_profile": "paired-dos-checkpoint-input",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_paired_com_checkpoint_input_native.py"],
       "scope": "Authored BIOS keyboard poll. Compare same-session and fresh-owner input, marker and verified selected-process exit on each backend."
+    },
+    "checkpoint-child-paired": {
+      "environment_profile": "paired-dos-child-restore",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_paired_parent_child_cold_restore_native.py"],
+      "scope": "Restore the selected parent while its child waits for BIOS input. Both the host interrupt and 100 ms guest stop must locate the child without assuming DS is its PSP and confirm child 37 followed by parent 17."
     },
     "checkpoint-tsr-paired": {
       "environment_profile": "paired-dos-checkpoint-tsr",
@@ -3270,6 +3281,7 @@
       "existing_test_sets": [
         "dos-execution-host",
         "dos-execution-paired-native",
+        "checkpoint-child-paired",
         "checkpoint-tsr-paired",
         "source-host",
         "core-native",
@@ -3638,6 +3650,7 @@
         "checkpoint-client-host",
         "checkpoint-client-paired",
         "checkpoint-input-paired",
+        "checkpoint-child-paired",
         "checkpoint-tsr-paired",
         "screenshot-source-cold",
         "checkpoint-producer-native",
@@ -4214,6 +4227,7 @@
       "existing_test_sets": [
         "core-native",
         "core-paired",
+        "checkpoint-child-paired",
         "checkpoint-tsr-paired",
         "legacy-process-identity",
         "debug-stop-native",
@@ -4639,6 +4653,7 @@
         "z-controller-paired",
         "checkpoint-client-paired",
         "checkpoint-input-paired",
+        "checkpoint-child-paired",
         "checkpoint-tsr-paired",
         "video-client-paired",
         "guest-doctor-native",
