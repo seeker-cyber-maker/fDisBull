@@ -25,9 +25,9 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**125 surfaces and seven campaigns remain open**. Six public methods and
-fourteen native workspace commands have bounded reviews. Windows reopened
-after a change to shared run and history cleanup.
+**103 surfaces and seven campaigns remain open**. The 42 bounded decisions
+cover 27 public methods, one local RPC and fourteen native workspace
+commands. Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
 `debug-tracking` and `debug-step`.
@@ -48,7 +48,7 @@ contract](QEMU_RUNTIME_MEMORY.md) requires explicit witnesses and a live
 owner. The decision covers ordinary physical and unpaged linear RAM.
 It grants no source, allocation, task or layer authority.
 
-The current decision uses staged build `50dc7351`. Both
+The current decision uses staged build `e3fe5676`. Both
 DOSBox-X references agreed with QEMU on the Five Dice and Snake
 observations and on a separate cooperative program's guarded edits.
 Direct and restored JSON sessions ran persisted scripts. An independent
@@ -63,7 +63,7 @@ does not run or certify other binaries.
 
 ### Keyboard controls and host models on December 27, 2026
 
-The installed `50dc7351` selections support three additional contracts.
+The installed `e3fe5676` selections support three additional contracts.
 
 | Public operation | Reviewed behavior | Exclusions |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ sealed file status, lists and reads, staged edits, full process seals,
 exclusive exports and keeps, attested output, the four provenance commands
 and the two keep policy commands.
 
-On staged build `50dc7351`, the same six programs ran on QEMU and the
+On staged build `e3fe5676`, the same six programs ran on QEMU and the
 stable and layers builds of DOSBox-X. Two COM/MZ searches kept independent
 directory cursors. Save updates, a temporary replacement, and a FreeCOM
 copy and reopen produced the same guest-visible bytes. Four additional
@@ -107,6 +107,35 @@ interchange of state files, cross-backend observer semantics, live sharing
 or authority over arbitrary application saves. A separate offline Linux
 ARM64 selection exercised fourteen workspace cases. That selection supplies
 additional evidence only.
+
+### Rewind, timelines and experiments on December 27, 2026
+
+Independent review at `e3fe5676` covers nineteen [history methods](DOS_QEMU_MIGRATION.md#native-dos-checkpoint-histories)
+across eight selections. Rewind restores the stopped CPU. Selective undo
+remains frozen until full recovery. Timeline rewind restores key ownership
+without a second press. The two trial arms recover the baseline even after
+a candidate assertion fails. A conflicting stop in the last requested
+interval leaves the receipt available and ends the script.
+
+The paired reference uses the layers build. QEMU counts its root, while
+DOSBox-X counts subsequent intervals. The guest data agrees. The engines
+retain distinct state files, frame units and image bytes. The review covers
+the admitted full, delta and private-file profiles on the recorded inputs.
+
+### Coordinate clicks on December 27, 2026
+
+The [three coordinate routes](DOS_QEMU_CONTROL_CLIENT.md#coordinate-clicks-and-interrupted-holds)
+are reviewed at `e3fe5676` for the explicit `observed-int33` profile with
+the pinned CuteMouse driver and real-mode 320×200 mode 13h. The guest
+observed exactly one press and release per button for ordinary clicks
+and when the script stopped during a press, hold or release. DOSBox-X
+schedules the release. QEMU requires caller recovery while a held button
+is still owned. Prepared disks have individual identities.
+
+The same protected-memory case stopped at PSP validation on the stable
+reference. The paged layers build passed it. This is a separate limitation
+of the stable reference. The review leaves other drivers, modes, held-button
+restore and application compatibility open.
 
 ### Windows shared-core regression on December 27, 2026
 
@@ -380,7 +409,7 @@ apparently similar operations can have different timing, state or address
 semantics.
 
 Together with the twenty-three extra surfaces, the inventory has 145
-default-switch rows. The two bounded surface reviews cover six. Each legacy
+default-switch rows. Five bounded reviews cover 42 of them. Each legacy
 consumer and compatibility campaign requires its own evidence. DOSBox remains the default
 and both DOSBox selectors remain available.
 

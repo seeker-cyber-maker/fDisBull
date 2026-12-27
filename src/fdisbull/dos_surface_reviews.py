@@ -95,7 +95,48 @@ WORKSPACE_SUPPORT = {
     'tests/support/dos_process_fixture.py', 'tests/support/qemu_child_python.py',
     'tests/test_qemu_game_cli_native.py', 'tests/test_qemu_dosbox_parity_native.py',
 }
-GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METHODS}
+HISTORIES = 'histories-and-trials'
+HISTORY_METHODS = {
+    **{'debug-' + name: name.replace('-', '_') for name in (
+        'rewind', 'rewind-start', 'rewind-record', 'rewind-status',
+        'timeline-start', 'timeline-advance', 'timeline-rewind', 'timeline-pin',
+        'timeline-image', 'timeline-status', 'timeline-stop',
+        'save-experiment', 'compare-experiment', 'restore-experiment',
+    )},
+    **{'debug-delta-' + key: 'cpu_delta_' + key for key in ('start', 'record', 'rewind', 'status', 'recover')},
+}
+HISTORY_RUNS = {
+    'host': 'histories-host', 'native': 'histories-native', 'legacy': 'histories-legacy',
+    'workspace': 'workspace-history-native', 'handles': 'workspace-handles-reference',
+    'timeline': 'workspace-timeline-native', 'paired': 'histories-paired', 'stop': 'history-script-stop-native',
+}
+HISTORY_NODES = {
+    'tests/test_paired_history_deadline_native.py::test_paired_history_script_deadline',
+    'tests/test_paired_cpu_undo_routes_native.py::test_paired_cpu_undo_routes',
+    'tests/test_paired_timeline_routes_native.py::test_paired_bios_timeline_rewind_and_retained_pin',
+    'tests/test_paired_history_experiment_native.py::test_paired_json_experiment_effect_failure_and_baseline',
+}
+MOUSE = 'coordinate-mouse'
+MOUSE_METHODS = {'debug-click': 'click', 'debug-click-frame': 'click_frame', 'input.mouse.click': 'click'}
+MOUSE_RUNS = {
+    'host': 'mouse-client-host', 'mapped': 'mapped-mouse-native', 'clock': 'clock-input-legacy',
+    'renderer': 'renderer-frame-legacy', 'interaction': 'mouse-interaction-native',
+    'controller': 'z-controller-mouse', 'snake': 'snake-mouse-native',
+    **{f'{key}-{profile}': selector for profile in ('stable', 'layers')
+       for key, selector in (('paired', 'mouse-client-paired'), ('game', 'snake-mouse-paired'),
+                             ('routes', 'coordinate-client-paired'))},
+}
+
+GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METHODS,
+          HISTORIES: HISTORY_METHODS, MOUSE: MOUSE_METHODS}
+# The packaged inventory and the source audit must validate the same selectors.
+_PROFILES = {
+    RAM: ('fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process', RAM_RUNS),
+    CONTROLS: ('fdisbull-action-review-1', 'keyboard-controls-and-host-models', 'workflows', CONTROL_RUNS),
+    WORKSPACE: ('fdisbull-workspace-review-1', 'checkpointed-freedos-files', 'layers-hooks', WORKSPACE_RUNS),
+    HISTORIES: ('fdisbull-histories-review-1', 'dos-checkpoint-histories-and-trials', 'histories', HISTORY_RUNS),
+    MOUSE: ('fdisbull-coordinate-review-1', 'observed-int33-mode-13h', 'clock-media-input', MOUSE_RUNS),
+}
 
 
 class StaleReview(ValueError):
@@ -214,15 +255,7 @@ def _run_result(key, name, run, tests):
 
 def _proof(group, proof, rows):
     methods = GROUPS[group]
-    if group == RAM:
-        schema, scope, section = 'fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process'
-        required_runs = RAM_RUNS
-    elif group == WORKSPACE:
-        schema, scope, section = 'fdisbull-workspace-review-1', 'checkpointed-freedos-files', 'layers-hooks'
-        required_runs = WORKSPACE_RUNS
-    else:
-        schema, scope, section = 'fdisbull-action-review-1', 'keyboard-controls-and-host-models', 'workflows'
-        required_runs = CONTROL_RUNS
+    schema, scope, section, required_runs = _PROFILES[group]
     _check(proof['format'] == schema and _hash(proof['source_commit'], 40)
            and _hash(proof['source_tree'], 40), 'invalid review identity')
     _check(proof['contracts'].keys() == methods.keys(), 'incomplete surface contracts')
@@ -231,6 +264,10 @@ def _proof(group, proof, rows):
         if group == WORKSPACE:
             _check(row['id'] == name and row['native_route'].startswith('QemuDOSWorkspaceMixin.' + operation),
                    f'changed native file method {name}')
+        elif group == MOUSE and name == 'input.mouse.click':
+            _check(row['method'] == name and 'operation' not in row
+                   and row['native_route'].startswith("QemuDOSProcessSession.call('input.mouse.click') -> click()"),
+                   'changed coordinate RPC route')
         else:
             _check(row['operation'] == operation, f'changed operation for {name}')
         _check(row['slice'] == section
@@ -251,13 +288,22 @@ def _proof(group, proof, rows):
            set(proof['modules']['fdisbull']), 'missing reviewed implementation')
     tests = proof['test_hashes']
     support = WORKSPACE_SUPPORT if group == WORKSPACE else TEST_SUPPORT
+    if group == HISTORIES:
+        support = support | WORKSPACE_SUPPORT | {'tests/test_paired_tracking_lifetime.py',
+                                                 'tests/support/qemu_io_fixture.py'}
+    if group == MOUSE:
+        support = support | {'tests/test_qemu_dos_mouse_native.py', 'tests/test_qemu_dos_mouse_coordinate_native.py',
+                             'tests/support/dos_binutils.py'}
     _check(support <= tests.keys() and all(
         re.fullmatch(r'tests/(?:support/)?[A-Za-z0-9_]+\.py', path) and _hash(value)
         for path, value in tests.items()), 'invalid test sources')
     required = {'qemu', 'firmware', 'boot', 'mcopy', 'qemu_img', 'nasm', 'freedos', 'stable', 'layers',
                 'qemu_layers', 'layers_firmware', 'machine_qemu'}
-    if group == WORKSPACE:
+    if group in (WORKSPACE, HISTORIES):
         required.update(('save_operations', 'provenance', 'save_stop'))
+    elif group == MOUSE:
+        required.update(('driver', 'snake', 'clock', 'legacy_mapped_mouse', 'legacy_mouse_click',
+                         'frame_fixture', 'as', 'ld', 'objcopy'))
     else:
         required.update(('dice', 'snake', 'status' if group == RAM else 'attt'))
     inputs = proof['inputs']
@@ -270,6 +316,10 @@ def _proof(group, proof, rows):
         _ram_outcomes(runs, inputs)
     elif group == WORKSPACE:
         _workspace_outcomes(proof, runs, inputs)
+    elif group == HISTORIES:
+        _history_outcomes(proof, runs, inputs)
+    elif group == MOUSE:
+        _mouse_outcomes(proof, runs, inputs)
     else:
         _control_outcomes(proof, runs, inputs)
 
@@ -422,15 +472,194 @@ def _workspace_outcomes(proof, runs, inputs):
            'unconfirmed script, trial, history or explicit file outcome')
 
 
+def _history_outcomes(proof, runs, inputs):
+    for key in ('paired', 'handles', 'legacy'):
+        _check(runs[key]['dosbox'] == inputs['layers'], f'wrong history reference for {key}')
+    for key in ('paired', 'stop', 'native', 'timeline', 'workspace'):
+        _check(runs[key]['qemu'] == inputs['qemu'] == inputs['qemu_layers'], f'wrong history image for {key}')
+    for key, count in (('paired', 8), ('stop', 1), ('workspace', 2)):
+        _check(runs[key]['servers'] == count and _hash(runs[key]['server_imports_sha256']),
+               f'missing history server evidence for {key}')
+    _check(set(runs['paired']['nodes']) == HISTORY_NODES and runs['stop']['nodes'] == [
+        'tests/test_qemu_history_script_stop_native.py::test_saved_history_interval_retains_operator_stop'
+    ], 'changed history route selection')
+    native = {n.partition('::')[2] for n in runs['native']['nodes']}
+    _check({'test_native_irq_checkpoint_history_rewinds_branches_and_cold_restores',
+            'test_native_corrupt_delta_base_refuses_before_replacing_live_owner',
+            'test_native_delta_held_keys_restore_without_reinject',
+            'test_native_cpu_projection_partial_undo_freezes_then_full_anchor_recovers[com]',
+            'test_native_cpu_projection_partial_undo_freezes_then_full_anchor_recovers[mz]',
+            'test_native_experiment_full_restore_recovers_frozen_projection_and_keeps_frame_dag'} <= native,
+           'missing native history recovery')
+    cases = proof['workflows']
+    _check(set(cases) == {'record', 'undo', 'timeline', 'experiment', 'interrupted'}
+           and digest({k: v for k, v in cases.items() if k != 'interrupted'}) == runs['paired']['observations_sha256']
+           and digest(cases['interrupted']) == runs['stop']['observations_sha256'], 'history observation mismatch')
+    record, undo, frame, trial, stop = (cases[k] for k in
+                                       ('record', 'undo', 'timeline', 'experiment', 'interrupted'))
+    for row in cases.values():
+        _check(all(_hash(v) for k, v in row.items() if k.endswith('_sha256')), 'invalid history observation hash')
+    for row in (record, undo, stop):
+        _check(row['qemu_sha256'] == inputs['qemu'] and row['qemu_img_sha256'] == inputs['qemu_img']
+               and row['guest_exit'] == '37', 'history guest did not resume')
+    for row in (record, undo):
+        _check(row['boot_image_sha256'] == inputs['boot'] and row['dosbox_sha256'] == inputs['layers']
+               and _hash(row['prepared_boot_sha256']), 'different history inputs')
+    for row in (frame, trial):
+        _check(row['boot_sha256'] == inputs['boot'] and _hash(row['prepared_sha256'])
+               and row['dosbox_executable_sha256'] == inputs['layers']
+               and row['qemu-dos_executable_sha256'] == inputs['qemu'], 'different trial inputs')
+    _check(record['program_sha256'] == trial['program_sha256'] == stop['program_sha256']
+           and len({record['program_sha256'], frame['source_sha256'], undo['program_sha256']}) == 3
+           and record['qemu_captures_after_restore'] == '2' and record['dosbox_captures_after_restore'] == '1'
+           and stop['history_stop'] == 'breakpoint' and stop['history_nodes'] == '2'
+           and stop['completed_steps'] == '0', 'lost history stop or changed boundary')
+    for prefix in ('dosbox', 'qemu'):
+        _check(record[prefix + '_accepted_script_sha256'] != record[prefix + '_rejected_script_sha256']
+               and undo[prefix + '_captured_intervals'] == '1' and undo[prefix + '_restored_replay_word'] == '4661'
+               and _hash(undo[prefix + '_anchor_sha256']) and _hash(undo[prefix + '_delta_sha256']),
+               'missing selected undo or full recovery')
+    _check([[undo[t + '_' + k] for k in ('ip', 'ax', 'word')] for t in ('before', 'recorded', 'undone')]
+           == [['262', '4660', '4660'], ['266', '4660', '4661'], ['262', '4660', '4660']],
+           'inconsistent selected projection')
+    for prefix in ('dosbox', 'qemu-dos'):
+        _check(_hash(frame[prefix + '_pin_sha256']) and _hash(frame[prefix + '_image_sha256'])
+               and all(_hash(trial[f'{prefix}_{trial_kind}_{artifact}_sha256'])
+                       for trial_kind in ('changed', 'mismatch') for artifact in ('checkpoint', 'comparison')),
+               'missing retained timeline or trial artifacts')
+    observations = json.dumps([[0x5679, 0x9abd], 37]).encode()
+    _check(frame['dosbox_frame_unit'] == 'completed renderer frame followed by the next safe CPU boundary'
+           and frame['qemu-dos_frame_unit'] == 'completed synchronous renderer update'
+           and frame['bios_report_prefix_sha256'] == '9edd3527f993b256cff611c28579ddbc146ce232c7cf6352580469b98993032f'
+           and trial['qemu-dos_layer_sha256'] == trial['dosbox_layer_sha256']
+           and trial['observations_sha256'] == hashlib.sha256(observations).hexdigest(),
+           'timeline input or comparison differs from the paired guest')
+
+
+def _click_case(row, route, phase, source, profile, inputs):
+    _check(row['route'] == route and row['requested_pixel'] == '160,90'
+           and row['guest_position'] == '320,90' and row['guest_button_masks'] == '1,0,2,0'
+           and row['guest_press_release_counts'] == '1,1,1,1' and row['owners_reaped'] == '2',
+           'wrong driver target, edges or owner count')
+    _check(row['qemu_sha256'] == inputs['qemu'] and row['dosbox_sha256'] == inputs[profile]
+           and row['source_sha256'] == source and row['driver_sha256'] == inputs['driver']
+           and row['freedos_sha256'] == inputs['boot'] and _hash(row['baseline_sha256'])
+           and _hash(row['prepared_sha256']), 'wrong paired click inputs')
+    left = {'complete': 'observed_hold_and_release', 'press-stop': 'press_stop_caller_release',
+            'hold-stop': 'hold_stop_caller_release'}[phase]
+    right = 'observed_hold_and_release' if phase == 'hold-stop' else 'observed_hold_then_release_stop'
+    _check(row['dosbox_release'] == 'queued_guest_timer' and row['qemu_left'] == left
+           and row['qemu_right'] == right and row['qemu_caller_releases'] == ('0' if phase == 'complete' else '1')
+           and row['qemu_right_verified_hold_ns'] == '80000000'
+           and row['qemu_left_verified_hold_ns'] == ('80000000' if phase == 'complete' else 'unconfirmed'),
+           'unconfirmed click, missing release or duplicate dispatch')
+    if phase == 'hold-stop':
+        elapsed = row['qemu_interrupted_hold_elapsed_ns']
+        _check(row['requested_left_hold_ms'] == '300' and row['requested_right_hold_ms'] == '80'
+               and type(elapsed) is str and elapsed.isdecimal() and 0 < int(elapsed) < 300000000,
+               'missing interrupted hold')
+    else:
+        _check(row['requested_hold_ms'] == '80', 'wrong hold request')
+
+
+def _mouse_outcomes(proof, runs, inputs):
+    facts = proof['clicks']
+    _check(set(facts) == runs.keys() - {'clock', 'mapped', 'host', 'renderer'}
+           and all(digest(item) == runs[k]['observations_sha256'] for k, item in facts.items()),
+           'missing paired click observations')
+    _check(inputs['clock'] == inputs['qemu'] == inputs['qemu_layers']
+           and inputs['driver'] == '822cf550c9e19a22785722d2306aa08ede10ff20bfe931d5a81a15f77c5f363e'
+           and runs['clock']['dosbox'] == inputs['layers'] and runs['renderer']['dosbox'] == inputs['stable'],
+           'wrong mouse profile')
+    failed = proof['separate_legacy_attempt']
+    _check(failed['reference'] == 'stable' and _hash(failed['source_commit'], 40)
+           and _hash(failed['junit_sha256']) and failed['node'] in runs['clock']['nodes']
+           and failed['passed'] == 42 and failed['failed'] == 1 and failed['reason'].strip()
+           and all(run['junit_sha256'] != failed['junit_sha256'] for run in runs.values()),
+           'lost or reused paged restore failure')
+    before, after = failed['protected_runtime'], runs['clock']['protected_runtime']
+    _check(before['backend_sha256'] == inputs['stable'] and after['backend_sha256'] == inputs['layers']
+           and before['fixture_sha256'] == after['fixture_sha256'] and _hash(before['fixture_sha256'])
+           and _hash(before['qualification_sha256']) and _hash(after['qualification_sha256'])
+           and before['qualification_sha256'] != after['qualification_sha256']
+           and before['stages'] == 2 and after['stages'] == 5, 'wrong protected restore profiles')
+    _check(all(runs[k]['qemu'] == inputs['qemu'] for k in ('mapped', *facts)), 'wrong mouse executable')
+    phases = {'complete', 'press-stop', 'hold-stop'}
+    routes = {f'tests/test_paired_public_coordinate_native.py::test_paired_public_coordinate_click[{phase}-{route}]'
+              for phase in phases for route in MOUSE_METHODS}
+    original = facts['paired-stable']['driver']['source_sha256']
+    timed = facts['routes-stable']['debug-click']['hold-stop']['source_sha256']
+    _check(_hash(original) and _hash(timed) and original != timed, 'missing timed coordinate fixture')
+    for profile in ('stable', 'layers'):
+        for prefix in ('paired', 'game', 'routes'):
+            _check(runs[f'{prefix}-{profile}']['dosbox'] == inputs[profile], 'changed DOSBox-X reference')
+        paired = facts['paired-' + profile]
+        driver = paired['driver']
+        _check(driver['matched_mouse_stops'] == '8' and driver['source_sha256'] == original
+               and driver['driver_sha256'] == inputs['driver'] and driver['dosbox_sha256'] == inputs[profile]
+               and driver['qemu_sha256'] == inputs['qemu'] and paired['query'] == facts['paired-stable']['query']
+               and paired['query']['mouse_driver_sha256'] == inputs['driver'], 'wrong driver observations')
+        key = 'routes-' + profile
+        _check(set(runs[key]['nodes']) == routes and facts[key].keys() == MOUSE_METHODS.keys(),
+               'missing public coordinate case')
+        for route, cases in facts[key].items():
+            _check(cases.keys() == phases, 'incomplete button phases')
+            for phase, row in cases.items():
+                source = timed if phase == 'hold-stop' else original
+                _click_case(row, route, phase, source, profile, inputs)
+        game = facts['game-' + profile]
+        movement = game['movement']
+        _check(movement['matched_mouse_samples'] == '8' and movement['game_exit_code'] == '0'
+               and movement['released_after_redraw'] == '7'
+               and _hash(movement['matched_states_sha256'])
+               and movement['matched_states_sha256'] == facts['game-stable']['movement']['matched_states_sha256'],
+               'missing Snake redraws')
+        for mode in ('movement', 'positioned', 'motion'):
+            case = game[mode]
+            _check(case['source_sha256'] == inputs['snake'] and case['driver_sha256'] == inputs['driver']
+                   and case['qemu_sha256'] == inputs['qemu'] and case['dosbox_sha256'] == inputs[profile],
+                   'wrong Snake input')
+            if mode != 'movement':
+                _check(_hash(case['matched_step_sha256'])
+                       and case['matched_step_sha256'] == facts['game-stable']['positioned']['matched_step_sha256']
+                       and case['text_action'].startswith('incomplete; explicit release;'),
+                       'redraw requires independent recovery')
+    cold, controller = facts['snake'], facts['controller']
+    _check(runs['snake']['servers'] == 2 and _hash(runs['snake']['server_imports_sha256'])
+           and cold['controller_count'] == cold['stale_mouse_refusals'] == cold['source_steps'] ==
+           cold['released_after_redraw'] == '2' and cold['game_exit_code'] == '0'
+           and cold['source_sha256'] == controller['redraw']['source_sha256'] == inputs['snake']
+           and cold['qemu_sha256'] == inputs['qemu'] and cold['driver_sha256'] == inputs['driver'],
+           'lost replacement or stale frame checks')
+    _check(controller['direct']['outcome'] == 'completed' and controller['interrupted']['outcome'] == 'competing_stop'
+           and controller['redraw']['outcome'] == 'observation_refused'
+           and controller['redraw']['guest_mouse_events'] == controller['redraw']['guest_ticks'] == '1'
+           and all(v['driver_edges'] == '1,1' and v['qemu_game_machines_reaped'] == '1' for v in controller.values()),
+           'wrong controller recovery')
+    popup, door = facts['interaction']['popup'], facts['interaction']['door']
+    _check(popup['direct'] == popup['script'] and popup['direct']['status'] == popup['recover']['status'] == 'matched'
+           and popup['interrupt']['status'] == 'stopped'
+           and json.loads(popup['interrupt']['guest_edges']) == [2, 326, 90, 326, 90, 0, 0, 0, 0]
+           and popup['direct']['guest_edges'] == popup['recover']['guest_edges']
+           and json.loads(popup['direct']['guest_edges']) == [4, 326, 90, 326, 90, 340, 96, 340, 96]
+           and door['closed_frame_sha256'] != door['opened_frame_sha256'],
+           'wrong popup recovery or Player observation')
+
+
 def _source(plan, group, root, proof):
     name = group['id']
     methods = GROUPS[name]
-    runs = {RAM: RAM_RUNS, WORKSPACE: WORKSPACE_RUNS, CONTROLS: CONTROL_RUNS}[name]
+    runs = _PROFILES[name][3]
     selections = {key: [value] if isinstance(value, str) else value for key, value in runs.items()}
     sets = {item for values in selections.values() for item in values}
     _check(set(group['surface_ids']) == methods.keys()
            and len(group['surface_ids']) == len(methods), 'wrong owner group')
     _check(sets <= set(group['existing_test_sets']), 'missing reviewed test set')
+    if name in (HISTORIES, MOUSE):
+        _check(sets == set(group['existing_test_sets']), 'unreviewed selection')
+    if name == MOUSE:
+        _current(_file(root, 'tests/fixtures/frame_capture.S') == proof['inputs']['frame_fixture'],
+                 'changed renderer fixture')
     _current(selection(plan, group, sets) == proof['selection_sha256'], 'changed selection or profile')
     for key, tests in selections.items():
         selected = {arg.partition('::')[0] for test in tests for arg in plan['test_sets'][test]['argv']
@@ -463,12 +692,16 @@ def check_surfaces(inventory, *, root=None, plan=None):
             errors.append('surface review count differs from inventory')
     public = {row.get('method') for row in inventory['public_methods']}
     extras = {row.get('id') for row in inventory['extra_surfaces']}
+    rpc = {row.get('method') for row in inventory['rpc_methods']}
     for group, methods in GROUPS.items():
         if group not in reviews and not claimed.intersection(methods):
             continue
         try:
             if group == WORKSPACE:
                 _check(methods.keys() <= extras, 'workspace reviews require native-only file rows')
+            elif group == MOUSE:
+                _check(methods.keys() & rpc == {'input.mouse.click'}
+                       and methods.keys() - rpc <= public, 'wrong coordinate RPC or public method')
             else:
                 _check(methods.keys() <= public, 'reviewed operations must be public methods')
             proof = reviews[group]

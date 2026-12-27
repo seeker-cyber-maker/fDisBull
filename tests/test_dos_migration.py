@@ -335,14 +335,18 @@ def test_independent_games_do_not_replace_either_reference_or_fallback():
     assert {'tests/test_qemu_dos_game_parity_native.py', 'tests/test_qemu_dos_workloads_native.py'} <= set(paired['argv'])
 
 
-def test_retained_raster_input_routes_are_partial_but_unqualified():
+def test_retained_raster_reviews_cover_only_observed_coordinate_clicks():
     report = migration_status(details=True)
     rows = {row.get('method'): row for key in ('rpc_methods', 'public_methods')
             for row in report[key]}
-    for method in ('input.mouse.click', 'debug-click', 'debug-click-frame',
-                   'debug-frame-probe', 'frame.step', 'video.probe'):
+    clicks = {'input.mouse.click', 'debug-click', 'debug-click-frame'}
+    verified = report['surface_reviews']['scopes'].get('coordinate-mouse')
+    if verified:
+        assert set(verified['methods']) == clicks and verified['scope'] == 'observed-int33-mode-13h'
+    for method in clicks | {'debug-frame-probe', 'frame.step', 'video.probe'}:
         assert rows[method]['current_status'] == 'partial'
-        assert rows[method]['qualification'] == 'unqualified'
+        expected = 'qualified' if verified and method in clicks else 'unqualified'
+        assert rows[method]['qualification'] == expected
         assert rows[method]['native_route']
     extras = {row['id']: row for row in report['extra_surfaces']}
     for name in ('python-frame-rgba', 'remote-tool-consumers'):

@@ -1,4 +1,4 @@
-"""Changing a source, receipt or selection must not preserve an old RAM decision."""
+"""Changed sources, receipts and selectors must reopen the affected DOS methods."""
 from copy import deepcopy
 import json
 
@@ -21,9 +21,13 @@ def ledger():
 def _bind(inv, group, proof):
     """Refresh outer hashes to exercise validation inside the record."""
     group['review_sha256'] = pin = reviews.digest(proof)
-    for row in inv['public_methods'] + inv['extra_surfaces']:
+    for row in inv['public_methods'] + inv['rpc_methods'] + inv['extra_surfaces']:
         if row.get('method', row.get('id')) in group['surface_ids']:
             row['review_sha256'] = pin
+
+
+def _methods_except(*excluded):
+    return {method for group, methods in reviews.GROUPS.items() if group not in excluded for method in methods}
 
 
 def _invalid(inv, plan):
@@ -232,20 +236,20 @@ def test_actions_require_their_own_complete_evidence(review_groups, change):
         runs['host']['skipped'] = 1
     _bind(inv, groups[reviews.CONTROLS], proof)
     current, errors, stale = reviews.check_surfaces(inv)
-    assert current == reviews.RAM_METHODS.keys() | reviews.WORKSPACE_METHODS.keys() and errors and not stale
+    assert current == _methods_except(reviews.CONTROLS) and errors and not stale
 
 
 def test_shared_and_distinct_source_changes_reopen_only_affected_groups(review_groups, monkeypatch):
     inv, plan, groups, records = review_groups
     root = ROOT
     # Use the reviewed hashes as the baseline even on a newer source tree.
-    originals = {}
+    originals = {'tests/fixtures/frame_capture.S': records[reviews.MOUSE]['inputs']['frame_fixture']}
     for record in records.values():
         for name, value in record['test_hashes'].items():
             assert originals.setdefault(name, value) == value
     monkeypatch.setattr(reviews, '_file', lambda root, path: originals[path])
     current, errors, stale = reviews.check_surfaces(inv, root=root, plan=plan)
-    expected = reviews.RAM_METHODS.keys() | reviews.CONTROL_METHODS.keys() | reviews.WORKSPACE_METHODS.keys()
+    expected = _methods_except()
     assert not errors and not stale and current == expected
     helper = 'tests/test_qemu_runtime_memory_paired_native.py'
     pin = originals[helper]
@@ -273,7 +277,7 @@ def test_installed_report_names_scope_and_excludes_a_stale_action_group(review_g
     after = migration.migration_status(surface='debug-proof-check')
     assert after['public_methods'][0]['qualification'] == 'unqualified'
     assert reviews.CONTROLS in after['surface_reviews']['stale']
-    assert set(after['surface_reviews']['scopes']) == {reviews.RAM, reviews.WORKSPACE}
+    assert set(after['surface_reviews']['scopes']) == reviews.GROUPS.keys() - {reviews.CONTROLS}
     assert not after['default_switch_gate']['eligible'] and not after['dosbox_removal_permitted']
 
 
@@ -328,7 +332,7 @@ def test_workspace_review_cannot_be_replaced_by_counts_or_a_rehashed_row(review_
                 ref[field] = reviews.digest(proof[key])
     _bind(inv, groups[reviews.WORKSPACE], proof)
     current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
-    assert errors and not stale and current == reviews.RAM_METHODS.keys() | reviews.CONTROL_METHODS.keys()
+    assert errors and not stale and current == _methods_except(reviews.WORKSPACE)
 
 
 def test_workspace_review_binds_only_the_native_extra_rows(review_groups, monkeypatch):
@@ -348,7 +352,106 @@ def test_workspace_review_binds_only_the_native_extra_rows(review_groups, monkey
     changed = migration.migration_status(surface='debug-workspace-keep', details=True)
     assert changed['extra_surfaces'][0]['qualification'] == 'unqualified'
     assert changed['surface_reviews']['stale'] == {reviews.WORKSPACE: 'changed implementation'}
-    assert set(changed['surface_reviews']['current']) == reviews.RAM_METHODS.keys() | reviews.CONTROL_METHODS.keys()
+    assert set(changed['surface_reviews']['current']) == _methods_except(reviews.WORKSPACE)
     assert (changed['default_switch_gate']['unqualified_surfaces']
             == report['default_switch_gate']['unqualified_surfaces'] + 14)
     assert not changed['default_switch_gate']['eligible'] and not changed['dosbox_removal_permitted']
+
+
+@pytest.mark.parametrize('change', ['lost-stop', 'ran-suffix', 'timing', 'trial', 'state',
+                                    'undo', 'held-key', 'server', 'missing-method', 'missing-test'])
+def test_history_review_requires_correlated_stops_and_recovery(review_groups, change):
+    inv, plan, groups, records = review_groups
+    proof = records[reviews.HISTORIES]
+    cases, runs = proof['workflows'], proof['runs']
+    if change == 'lost-stop':
+        cases['interrupted']['history_stop'] = 'step'
+    elif change == 'ran-suffix':
+        cases['interrupted']['completed_steps'] = '1'
+    elif change == 'timing':
+        cases['timeline']['qemu-dos_frame_unit'] = cases['timeline']['dosbox_frame_unit']
+    elif change == 'trial':
+        cases['experiment']['observations_sha256'] = '0' * 64
+    elif change == 'state':
+        cases['experiment'].pop('qemu-dos_mismatch_checkpoint_sha256')
+    elif change == 'undo':
+        cases['undo']['undone_word'] = '4661'
+    elif change == 'held-key':
+        cases['timeline']['bios_report_prefix_sha256'] = '0' * 64
+    elif change == 'server':
+        runs['paired']['servers'] = 7
+    elif change == 'missing-method':
+        proof['contracts'].pop('debug-timeline-stop')
+    else:
+        runs['stop']['nodes'][0] += '_different'
+        runs['stop']['nodes_sha256'] = reviews.digest(runs['stop']['nodes'])
+    runs['paired']['observations_sha256'] = reviews.digest({k: v for k, v in cases.items() if k != 'interrupted'})
+    runs['stop']['observations_sha256'] = reviews.digest(cases['interrupted'])
+    _bind(inv, groups[reviews.HISTORIES], proof)
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert errors and not stale and current == _methods_except(reviews.HISTORIES)
+
+
+@pytest.mark.parametrize('change', ['release', 'hold', 'owner', 'wrong-button', 'mapping', 'phase', 'policy',
+                                    'clock', 'fixture', 'server', 'redraw', 'popup', 'missing', 'rpc-to-public'])
+def test_mouse_review_requires_independent_driver_and_release_evidence(review_groups, change):
+    inv, plan, groups, records = review_groups
+    proof = records[reviews.MOUSE]
+    cases, runs = proof['clicks'], proof['runs']
+    public = cases['routes-layers']['input.mouse.click']
+    if change == 'release':
+        public['press-stop']['qemu_caller_releases'] = '2'
+    elif change == 'hold':
+        public['hold-stop']['qemu_interrupted_hold_elapsed_ns'] = '300000000'
+    elif change == 'owner':
+        public['complete']['owners_reaped'] = '1'
+    elif change == 'wrong-button':
+        public['complete']['guest_button_masks'] = '1,0,1,0'
+    elif change == 'mapping':
+        public['complete']['guest_position'] = '160,90'
+    elif change == 'phase':
+        public['hold-stop']['qemu_left_verified_hold_ns'] = '300000000'
+    elif change == 'policy':
+        public['press-stop']['dosbox_release'] = 'manual'
+    elif change == 'clock':
+        proof['separate_legacy_attempt']['protected_runtime']['backend_sha256'] = proof['inputs']['layers']
+    elif change == 'fixture':
+        runs['clock']['protected_runtime']['fixture_sha256'] = '0' * 64
+    elif change == 'server':
+        runs['snake']['servers'] = 1
+    elif change == 'redraw':
+        cases['controller']['redraw']['guest_ticks'] = '2'
+    elif change == 'popup':
+        cases['interaction']['popup']['interrupt'] = cases['interaction']['popup']['recover']
+    elif change == 'missing':
+        cases['routes-stable']['debug-click-frame'].pop('hold-stop')
+    else:
+        row, = [r for r in inv['rpc_methods'] if r['method'] == 'input.mouse.click']
+        inv['rpc_methods'].remove(row)
+        inv['public_methods'].append(row)
+    for key, result in cases.items():
+        runs[key]['observations_sha256'] = reviews.digest(result)
+    _bind(inv, groups[reviews.MOUSE], proof)
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert errors and not stale and current == _methods_except(reviews.MOUSE)
+
+
+@pytest.mark.parametrize('group', [reviews.HISTORIES, reviews.MOUSE])
+def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, monkeypatch, group):
+    inv, _, groups, records = review_groups
+    monkeypatch.setattr(migration, '_inventory', lambda: inv)
+    row = 'input.mouse.click' if group == reviews.MOUSE else 'debug-delta-recover'
+    section = 'rpc_methods' if group == reviews.MOUSE else 'public_methods'
+    before = migration.migration_status(surface=row)
+    assert before[section][0]['qualification'] == 'qualified'
+    assert set(before['surface_reviews']['scopes'][group]['methods']) == reviews.GROUPS[group].keys()
+    proof = records[group]
+    proof['modules_sha256'] = '0' * 64
+    _bind(inv, groups[group], proof)
+    after = migration.migration_status(surface=row)
+    assert after[section][0]['qualification'] == 'unqualified'
+    assert set(after['surface_reviews']['current']) == _methods_except(group)
+    assert after['surface_reviews']['stale'] == {group: 'changed implementation'}
+    assert (after['default_switch_gate']['unqualified_surfaces']
+            == before['default_switch_gate']['unqualified_surfaces'] + len(reviews.GROUPS[group]))
+    assert not after['default_switch_gate']['eligible'] and not after['dosbox_removal_permitted']

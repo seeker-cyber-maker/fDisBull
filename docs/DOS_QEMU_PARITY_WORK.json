@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 20,
+    "qualified_surfaces_added": 42,
     "qualified_campaigns_added": 0,
     "test_references_are_not_results": true
   },
@@ -3494,7 +3494,7 @@
         "A binding names exact source or runtime range, mapping and lifetime; mutation validates the preimage and refuses foreign/retired authority before writes.",
         "Same authorized inputs have paired observable outcomes; historical bindings remain readable but cannot regain live mutation authority."
       ],
-      "review_sha256": "71a132dd41816be1e54c0511664c27d361cc309d9aa7cde3a5bc81cf0f6d295b"
+      "review_sha256": "47e7c91966bde500716e0e880e28b81a2081211e0922e3de6d20878503fa04d9"
     },
     {
       "id": "trace-events",
@@ -3729,7 +3729,7 @@
         "debug-click-frame",
         "input.mouse.click"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "pinned_real_mode_int33_coordinate_routes_with_observed_motion_and_click",
       "source_paths": [
         "src/fdisbull/qemu_mapped_mouse.py",
@@ -3760,13 +3760,14 @@
         "coordinate-client-paired"
       ],
       "remaining_work": [
-        "Keep explicit observed-int33 delivery and guard the retained session, raster, mode and button counters before motion or a marked capture. Compare further DOS drivers and modes separately.",
-        "The original Snake MZ cases compare long movements and actual game reactions with separate driver coordinate mappings. A redraw can require explicit release of a single outstanding lease and a new stream. Extend the observations to other drivers, video layouts and applications. Checkpoints use released input. Held-button restore remains unqualified."
+        "Extend the observed-int33 profile beyond the reviewed CuteMouse real-mode and mode 13h cases. Keep driver-specific pixel mapping explicit.",
+        "Preserve explicit caller recovery after a stopped press or hold and the separate scheduled-release behavior on DOSBox-X. Check held-button restoration in a separately admitted profile."
       ],
       "minimum_acceptance": [
         "The same requested coordinate lands on the same qualified target on both backends; stale frame/mode and unsupported driver state fail before input.",
         "Timed click failure preserves delivered prefix and reconciles held buttons without hidden replay."
-      ]
+      ],
+      "review_sha256": "e35fa8fb11c8645b9dec038e972a875c501ede8f7821577829bdfb9d2b98cfe9"
     },
     {
       "id": "checkpoint-contract",
@@ -3954,7 +3955,7 @@
         "debug-timeline-status",
         "debug-timeline-stop"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "implemented_bounded_history_contracts",
       "source_paths": [
         "src/fdisbull/qemu_dos_history.py",
@@ -3983,14 +3984,15 @@
         "history-script-stop-native"
       ],
       "remaining_work": [
-        "Compare matching full history, selective undo and recovery, retained frames and failed trial recovery through the public clients. Preserve every unexpected stop, including the last requested boundary, before deciding whether to continue.",
-        "Full DOS file-aware branches now include comparative trials and renderer and source-raster timelines. Test additional application saves, controls and runtime layouts. CPU deltas and stopped LE captures retain separate identity contracts."
+        "Review further applications, runtimes and storage layouts. The paired reference uses the layers build. Each engine retains its own frame units and state format.",
+        "Selective undo remains frozen until full recovery. Hardware, vendor task and extended application compatibility still require separate campaigns."
       ],
       "minimum_acceptance": [
         "Unrecorded mutations invalidate live cursors; selected inverse cannot execute until a full checkpoint recovers unselected state.",
         "Cold restart reconstructs exact retained bytes and fresh identities; key ownership returns without reinjection; storage caps include retained/reconstructed payloads.",
         "Each trial starts from the same full baseline and recovers it at the end; missing or misaligned observations cannot prove equality."
-      ]
+      ],
+      "review_sha256": "6dd6b2927bed7436f3bda9a2c392cad2362bcb1da7b1be6069efc9f64d8d2209"
     },
     {
       "id": "workspace-files",
@@ -4051,7 +4053,7 @@
         "Original host files remain unchanged until explicit exclusive export; partial export, disk-full, stale preimage and unsupported handle state are observable.",
         "Proven create/overwrite/seek/truncate/rename and safe-stop keep policy retain exact operation authority and do not run inside suppressed script/trial/history contexts."
       ],
-      "review_sha256": "e05578443254a6a4873eb6dbbdd2d6ed7c6ccfdfb66ac54e99b89213d4f3c4f7"
+      "review_sha256": "548b116fa016b8927c9a297f92289e39511412041623d7d81a654cc6b819af43"
     },
     {
       "id": "macro-movement-proof",
@@ -4096,7 +4098,7 @@
         "Actions use admitted native primitives once, reconcile holds, preserve original stop and evidence, and never claim an unmet postcondition.",
         "Successful macro composition does not by itself qualify movement, proof, scenes or completed-frame semantics."
       ],
-      "review_sha256": "41d167a509114a5685e06672de6a5bcdf676d1ad6a71ab70a38e49f5510cc671"
+      "review_sha256": "55bea44692a700c9f3967b7bb6da8c6808c5d28849fcaf9048c4a470e237012c"
     },
     {
       "id": "scene-workflows",
