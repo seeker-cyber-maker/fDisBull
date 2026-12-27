@@ -1,4 +1,4 @@
-# Local QEMU DOS execution breakpoints
+# Local QEMU DOS breakpoints and watchpoints
 
 A stopped, active QEMU DOS child accepts the following local requests.
 
@@ -22,10 +22,44 @@ chain and live initial image range. It projects the segment and offset to a
 single QEMU virtual address in unpaged conventional RAM. Another CS:IP pair
 reaching the same address can trigger it. The check establishes an address
 within the loaded image. It does not attest instruction boundaries, reachability
-or unchanged executable bytes. Task views, watchpoints, one-shot requests and
-physical addresses are outside this route.
+or unchanged executable bytes. Task views, one-shot requests and physical
+addresses are outside this route.
 
-Create returns the canonical segmented address, kind, once flag and opaque
+## Watch one data byte
+
+For a read, write or either access, use `r`, `w` or `rw` respectively.
+Supply the live linear address of **one byte** within the same verified
+DOS image. Its offset must have exactly eight hexadecimal digits after
+`0x`. Do not pass `length`. For example, a COM client can watch a variable
+at offset 0120h when the entry data segment still names that program.
+
+```python
+address = {"space": "linear", "offset": f"0x{ds * 16 + 0x120:08X}"}
+point = debug.call("breakpoints.create", {"kind": "w", "address": address})
+points = debug.call("breakpoints.list")["breakpoints"]
+result = debug.run(timeout_ms=5000)
+reason = debug.call("session.status").get("last_stop")
+debug.call("breakpoints.delete", {"breakpoint_id": point["breakpoint_id"]})
+```
+
+The list shows `kind=watchpoint`, the requested `access` and `length=1`.
+Overlapping data controls are refused while a client watch is installed.
+An execution breakpoint may coexist with it. On a watch hit,
+`last_stop.address` names the stopped PC, `watched_address` names the data,
+and `breakpoint_ids` lists matching public data controls. `watch_access`
+is the reported watch class. An `rw` hit alone cannot distinguish a read
+from a write. Inspect memory and application results independently. No
+instruction completion or causing instruction is inferred.
+
+On an authored COM, DOSBox-X reported a step when single-stepping the first
+write. Ordinary runs on both engines observed the data access. QEMU also
+reported a separate plain trap at the same PC on the next continue after
+one single-stepped watch. It remains a distinct `stopped` event. Inspect it
+before continuing. The client does not automatically resume the guest.
+
+## Ownership
+
+Create returns the canonical address, requested kind, once flag and opaque
 breakpoint ID. Delete returns that ID and `deleted`. Both include cooperative
 session revision fields, the native machine result and a copy of the alias.
 Listing retains the QEMU linear address and adds `rpc_address` for these
@@ -39,11 +73,15 @@ pytest `-x`, `FDISBULL_REQUIRE_QEMU_CONTROL_RPC=1`,
 `FDISBULL_REQUIRE_QEMU_DOS_OS=1` and the paired DOS runtime inputs. It creates
 a trap inside the authored COM callee, checks the early stop's ID, registers
 and memory, removes the trap and checks the return to the caller.
+Four continuous-run cases use the same COM bytes on both engines and check
+read, write and combined watches against memory and the program exit byte.
+The separate `dos-byte-watch-native` selection exercises repeated accesses,
+a coincident execution control, the additional stop and checkpoint restore.
 
 ## Checkpoint lifetime
 
-Portable checkpoints retain the ordinary machine execution breakpoint.
-The RPC ownership and segmented presentation stay with the original VM.
+Full DOS checkpoints retain the machine's execution and data controls.
+The RPC ownership and requested address presentation stay with the original VM.
 A restore creates a fresh machine alias and reports the old-to-new ID mapping
 in its restored controls. Use `debug.delete_breakpoint(fresh_id)` to remove
 that rebound control. Neither ID grants RPC deletion rights after restore.

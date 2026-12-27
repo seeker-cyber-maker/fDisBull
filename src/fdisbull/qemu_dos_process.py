@@ -1594,7 +1594,9 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             from .qemu_dos_scheduler import after_scheduler_stop
             result = after_scheduler_stop(self,result)
             result['process'] = deepcopy(self._process)
-            if result['outcome'] in ('step', 'breakpoint', 'watchpoint'):
+            # A step that hits a data control may be followed by a second,
+            # plain native trap at the same PC. Preserve that distinct stop.
+            if result['outcome'] in ('step', 'breakpoint', 'watchpoint', 'stopped'):
                 from .qemu_step_rpc import stop_reason
                 qemu_execution_rpc.remember_stop(self, stop_reason(self, result))
         return result

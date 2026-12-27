@@ -255,6 +255,14 @@
       "extends": ["paired-dos"],
       "require": {"FDISBULL_REQUIRE_QEMU_CORE_CONTROL": "1"}
     },
+    "native-dos-control": {
+      "extends": ["native-dos"],
+      "inputs": [],
+      "require": {
+        "FDISBULL_REQUIRE_QEMU_CONTROL_RPC": "1",
+        "FDISBULL_REQUIRE_QEMU_DOS_OS": "1"
+      }
+    },
     "paired-dos-control": {
       "extends": ["paired-dos"],
       "inputs": [],
@@ -1133,10 +1141,15 @@
       "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_control_rpc.py", "tests/test_qemu_dos_control_cpu.py", "tests/test_qemu_register_rpc.py", "tests/test_qemu_register_write_rpc.py", "tests/test_qemu_memory_rpc.py", "tests/test_qemu_memory_write_rpc.py", "tests/test_qemu_breakpoint_rpc.py", "tests/test_qemu_dos_breakpoints_host.py"],
       "scope": "Single-owner reads, guarded conventional RAM writes and full general register edits, register projection, persistent aliases, status and authored CPU integration."
     },
+    "dos-byte-watch-native": {
+      "environment_profile": "native-dos-control",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_watch_rpc_native.py"],
+      "scope": "Verify repeated one-byte read and write stops, competing controls, a separate unclassified trap after a watch and restored data controls with fresh ownership."
+    },
     "dos-control-paired-native": {
       "environment_profile": "paired-dos-control",
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_qemu_dos_control_rpc_native.py", "tests/test_qemu_register_rpc_native.py", "tests/test_qemu_register_write_rpc_native.py", "tests/test_qemu_memory_rpc_native.py", "tests/test_qemu_memory_write_rpc_native.py", "tests/test_qemu_breakpoint_rpc_native.py"],
-      "scope": "Independent DOSBox-X reference and paired register read/write, RAM read/write, breakpoint and shared-client checks. See docs/DOS_QEMU_CONTROL_CLIENT.md."
+      "scope": "Independent DOSBox-X reference and paired register read/write, RAM read/write, execution breakpoints, one-byte data controls and shared-client checks. See docs/DOS_QEMU_CONTROL_CLIENT.md."
     },
     "dos-interrupt-native": {
       "environment_profile": "dos-bios-interrupt",
@@ -3119,6 +3132,7 @@
         "tracking-lifetime-paired",
         "dos-control-host",
         "dos-control-paired-native",
+        "dos-byte-watch-native",
         "dos-execution-host",
         "dos-execution-paired-native",
         "core-control-paired-native",

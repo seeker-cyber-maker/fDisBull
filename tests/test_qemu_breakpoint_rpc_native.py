@@ -1,4 +1,4 @@
-"""Paired persistent segmented traps reached by the same synchronous step requests."""
+"""Paired segmented execution traps and persistent linear byte watchpoints."""
 import os
 
 import pytest
@@ -89,3 +89,84 @@ def test_paired_segmented_breakpoint_rpc(tmp_path, parity_inputs, record_propert
     assert digest(parity_inputs['boot_image']) == parity_inputs['boot_sha256']
     assert digest(parity_inputs['boot']['image']) == parity_inputs['boot']['prepared_sha256']
     record_property('authored_com_sha256', digest(source))
+
+
+# MOV AL,[0120] / MOV [0121],AL, or MOV [0120],42h / MOV AL,[0120].
+# Finish through DOS with the observed byte in AL.
+def _data_program(operation):
+    body = 'a02001 a22101' if operation == 'r' else 'c606200142 a02001'
+    return bytes.fromhex(body + ' b44c cd21').ljust(32, b'\x90') + b'\x37\x00'
+
+
+def _watch(debug, *, qemu, access, operation):
+    regs = debug.registers()
+    assert _ip(regs) == 0x100
+    watched = _word(regs, 'cs') * 16 + 0x120
+    address = dict(space='linear', offset=f'0x{watched:08X}')
+    before = debug.call('breakpoints.list')['breakpoints']
+    point = debug.call('breakpoints.create', dict(kind=access, address=address, once=False))
+    identifier = point['breakpoint_id']
+    assert identifier and point['session_id'] == debug.session_id and point['once'] is False
+    listed = debug.call('breakpoints.list')
+    rows = [r for r in listed['breakpoints'] if r['breakpoint_id'] == identifier]
+    assert len(rows) == 1 and rows[0]['enabled'] and not rows[0]['once']
+    if qemu:
+        assert debug.call('agent.capabilities')['breakpoints']['data_access']
+        assert point['kind'] == access and point['address'] == rows[0]['rpc_address'] == address
+        assert rows[0]['kind'] == 'watchpoint' and rows[0]['access'] == access and rows[0]['length'] == 1
+    # The reference reports a single-step stop instead of its data record
+    # on the first instruction. Compare the two continuous runs here.
+    hit = debug.run(timeout_ms=10000)
+    stop = hit['session']['stop_reason']
+    if qemu:
+        assert hit['outcome'] == stop['kind'] == 'watchpoint', stop
+        assert stop['watched_address'] == hex(watched) and stop['watch_access'] == access
+        assert stop['breakpoint_ids'] == [identifier]
+        now = debug.clock_observe()['virtual_ns']
+        last = debug.call('session.status')['last_stop']
+        assert last['kind'] == 'watchpoint' and last['watched_address'] == hex(watched)
+        assert last['watch_access'] == access and last['breakpoint_ids'] == [identifier]
+        assert debug.clock_observe()['virtual_ns'] == now
+    else:
+        observed = stop.get('data_access')
+        assert observed and observed['access'] == operation and observed['length'] == 1, stop
+        assert int(observed['address'], 16) == watched
+    memory = _memory_bytes(debug, watched, 2, qemu=qemu)
+    assert memory == (b'\x37\x00' if operation == 'r' else b'\x42\x00')
+    result = debug.call('breakpoints.delete', dict(breakpoint_id=identifier))
+    assert result['deleted'] and result['breakpoint_id'] == identifier
+    assert debug.call('breakpoints.list')['breakpoints'] == before
+    from test_qemu_dosbox_parity_native import _exit_code
+    code = _exit_code(debug.run(timeout_ms=10000), qemu=qemu)
+    assert code == memory[0]
+    return memory.hex(), code
+
+
+@pytest.mark.parametrize('access,operation', [('w', 'w'), ('r', 'r'), ('rw', 'w'), ('rw', 'r')])
+def test_paired_byte_watchpoint_rpc(tmp_path, parity_inputs, record_property, access, operation):
+    source = tmp_path / 'MONITOR.COM'
+    code = _data_program(operation)
+    source.write_bytes(code)
+    values = []
+    with Project.create(tmp_path / 'control.fdb', source, image='com') as project:
+        project.analyze(max_instructions=12)
+        for qemu in (False, True):
+            owner = None
+            binary = parity_inputs['qemu' if qemu else 'dosbox']
+            options = dict(_qemu_launch_options(parity_inputs), qemu_clock='virtual') if qemu else {}
+            try:
+                with project.debugger(str(binary), tmp_path, **options) as debug:
+                    owner = _owned_process(debug, qemu=qemu)
+                    values.append(_watch(debug, qemu=qemu, access=access, operation=operation))
+            finally:
+                if owner is not None:
+                    assert owner.poll() is not None
+                assert source.read_bytes() == code
+    assert values[0] == values[1]
+    assert digest(parity_inputs['boot_image']) == parity_inputs['boot_sha256']
+    assert digest(parity_inputs['boot']['image']) == parity_inputs['boot']['prepared_sha256']
+    record_property('authored_com_sha256', digest(source))
+    record_property('dosbox_sha256', digest(parity_inputs['dosbox']))
+    record_property('qemu_sha256', digest(parity_inputs['qemu']))
+    record_property('observed_memory', values[0][0])
+    record_property('observed_exit', values[0][1])

@@ -39,6 +39,131 @@ def delete(dos, identifier):
     return breakpoint_rpc(dos, DELETE, dict(breakpoint_id=identifier))
 
 
+LINEAR = dict(space='linear', offset='0x00020109')
+
+
+def watch(dos, access='w'):
+    return breakpoint_rpc(dos, CREATE, dict(kind=access, address=deepcopy(LINEAR)))
+
+
+@pytest.mark.parametrize('access,kind', [('w', 2), ('r', 3), ('rw', 4)])
+def test_data_projection_owns_only_one_byte_and_preserves_other_controls(dos, access, kind):
+    original = dos.breakpoint(BASE + 0x109)
+    initial = deepcopy(dos.breakpoints)
+    created = watch(dos, access)
+    identifier = created['breakpoint_id']
+    assert created['kind'] == access and created['address'] == LINEAR and created['once'] is False
+    assert created['alias'] == dict(address=BASE + 0x109, kind=kind, access=access,
+                                    length=1, owner='user', rpc_address=LINEAR)
+    assert created['native_result']['breakpoint_id'] == identifier
+    created['address'].clear()
+    created['alias']['rpc_address'].clear()
+    assert rpc_address(dos, identifier, dos.breakpoints[identifier]) == LINEAR
+    for other in ('w', 'r', 'rw'):
+        with pytest.raises(ValueError):
+            watch(dos, other)
+    with pytest.raises(ValueError):
+        delete(dos, original['breakpoint_id'])
+    removed = delete(dos, identifier)
+    assert removed['deleted'] and removed['alias']['rpc_address'] == LINEAR
+    assert dos.breakpoints == initial and removed['state_revision'] > created['state_revision']
+    assert dos.remote.requests == ['Z1,20109,1', f'Z{kind},20109,1', f'z{kind},20109,1']
+
+
+@pytest.mark.parametrize('change', [
+    dict(kind='x'), dict(kind='watchpoint'), dict(kind=[]), dict(once=0), dict(once=True), dict(length=2),
+    dict(length=1), dict(address=ADDRESS), dict(address=dict(LINEAR, segment='0x2000')),
+    dict(address=dict(LINEAR, space='physical')),
+    *[dict(address=dict(LINEAR, offset=n)) for n in
+      ('0x20109', '0x000004FF', '0x000A0000', '0x100020109', '0x0002010g', True)],
+])
+def test_bad_watch_schema_refuses_before_io(dos, change):
+    with pytest.raises(ValueError):
+        breakpoint_rpc(dos, CREATE, dict(dict(kind='r', address=LINEAR), **change))
+    assert not dos.remote.requests and not dos.vm.qmp.calls
+
+
+@pytest.mark.parametrize('collision', ['user', 'automatic-runtime-tracking'])
+def test_overlapping_native_data_control_cannot_be_shared(dos, collision):
+    dos._create_machine_breakpoint(BASE + 0x108, access='rw', length=2, owner=collision)
+    before = deepcopy(dos.breakpoints)
+    with pytest.raises(ValueError):
+        watch(dos, 'r')
+    assert dos.breakpoints == before and dos.remote.requests == ['Z4,20108,2']
+
+
+@pytest.mark.parametrize('access,offset,length', [('rw', 0x109, 1), ('r', 0x108, 2), ('w', 0x108, 4)])
+def test_direct_control_cannot_shadow_a_live_rpc_byte(dos, access, offset, length):
+    point = watch(dos)['breakpoint_id']
+    before = deepcopy(dos.breakpoints)
+    with pytest.raises(ValueError):
+        dos.breakpoint(BASE + offset, access=access, length=length)
+    assert dos.breakpoints == before and dos.remote.requests == ['Z2,20109,1']
+    assert delete(dos, point)['deleted']
+    direct = dos.breakpoint(BASE + offset, access=access, length=length)
+    assert dos.delete_breakpoint(direct['breakpoint_id'])['deleted']
+
+
+@pytest.mark.parametrize('install', [create, watch])
+@pytest.mark.parametrize('field', ['live', 'range', 'allocation', 'identity', 'task', 'scheduler', 'revision'])
+def test_source_changes_during_final_query_refuse_before_remote_insertion(dos, install, field):
+    def change():
+        process = dos._process
+        if field == 'live':
+            process['source_mapping']['live'] = False
+        elif field == 'range':
+            process['source_mapping']['live_ranges'][0]['length'] = 2
+        elif field == 'allocation':
+            process['allocation']['end'] -= 16
+        elif field == 'identity':
+            process['parent_psp_segment'] += 1
+        elif field == 'task':
+            dos._dos_task_monitor = {'active': True}
+        elif field == 'scheduler':
+            dos._dos_scheduler = {'enabled': True}
+        else:
+            dos.vm.session_revision.effect()
+
+    def guard(name):
+        if name == 'breakpoint':
+            dos.vm.qmp.on_call = lambda command: change()
+
+    dos.vm.operation_guard = guard
+    with pytest.raises(ValueError):
+        install(dos)
+    assert not dos.remote.requests and not dos.breakpoints and not dos.vm.closed
+
+
+@pytest.mark.parametrize('install', [create, watch])
+def test_conflicting_machine_state_cannot_authorize_insertion(dos, install):
+    def guard(name):
+        if name == 'breakpoint':
+            dos.vm.qmp.call = lambda command: dict(running=False, status='running')
+
+    dos.vm.operation_guard = guard
+    with pytest.raises(ValueError):
+        install(dos)
+    assert not dos.remote.requests and not dos.vm.closed
+
+
+@pytest.mark.parametrize('scope', ['v86', 'unbound', 'task', 'scheduler'])
+def test_image_control_discovery_matches_launch_scope(dos, scope):
+    from fdisbull.qemu_breakpoint_rpc import image_available
+    assert image_available(dos)
+    if scope == 'v86':
+        dos._process['v86_context'] = {'mode': 'v86'}
+    elif scope == 'unbound':
+        dos._process['source_mapping']['live'] = False
+    elif scope == 'task':
+        dos._dos_task_binding = {'selected': 'other'}
+    else:
+        dos._dos_scheduler = {'enabled': True}
+    assert not image_available(dos)
+    with pytest.raises(ValueError):
+        watch(dos)
+    assert not dos.remote.requests
+
+
 def test_segment_projection_round_trip_preserves_registry_and_original_address(dos):
     original = dos.breakpoint(BASE + 0x100)
     saved, next_id = deepcopy(dos.breakpoints), dos.next_bp
@@ -85,7 +210,8 @@ def test_reject_wrong_schema_and_wrapping_before_native_reads(dos, params):
 
 @pytest.mark.parametrize('failure', ['protected', 'width', 'hidden', 'dead-psp', 'freed', 'outside',
                                      'running', 'pending', 'task', 'expired', 'guard', 'swap'])
-def test_refusal_never_arms(dos, failure):
+@pytest.mark.parametrize('install', [create, watch])
+def test_refusal_never_arms(dos, failure, install):
     if failure == 'protected':
         dos.state['cpu_mode'] = 'protected'
     elif failure == 'width':
@@ -114,7 +240,7 @@ def test_refusal_never_arms(dos, failure):
     elif failure == 'swap':
         dos.vm.qmp.on_call = lambda command: setattr(dos, 'breakpoints', {})
     with pytest.raises((ValueError, TimeoutError)):
-        create(dos)
+        install(dos)
     assert not dos.remote.requests and not dos.breakpoints and not dos.vm.closed
 
 
@@ -176,14 +302,16 @@ def test_parent_control_changed_during_final_status_check_refuses_delete(dos):
     assert identifier in dos.breakpoints and dos.remote.requests == ['Z1,20108,1']
 
 
-def test_checkpoint_rebind_is_a_fresh_direct_alias_without_rpc_authority(dos):
+@pytest.mark.parametrize('install', [create, watch])
+def test_checkpoint_rebind_is_a_fresh_direct_alias_without_rpc_authority(dos, install):
     from fdisbull.qemu_checkpoint_controls import capture_controls, restore_controls
     from fdisbull.qemu_experiments import _control_view
 
     dos.capabilities = {}
     dos.metadata['source_sha256'] = dos.version['sha256'] = 'a' * 64
-    identifier = create(dos)['breakpoint_id']
-    assert rpc_address(dos, identifier, dos.breakpoints[identifier]) == dict(ADDRESS, segment='0x1FFF')
+    point = install(dos)
+    identifier = point['breakpoint_id']
+    assert rpc_address(dos, identifier, dos.breakpoints[identifier]) == point['address']
     saved = capture_controls(dos)
     assert set(saved['breakpoints'][0]) == {'id', 'address', 'kind', 'access', 'length', 'owner'}
     dos.breakpoints = {}

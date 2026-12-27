@@ -1,4 +1,4 @@
-"""Persistent segmented execution controls for a stopped initial DOS image."""
+"""Persistent instruction and single-byte data controls on a stopped DOS image."""
 from copy import deepcopy
 import re
 import time
@@ -11,7 +11,20 @@ from .qemu_machine import MachineContext, _machine_operation_guard
 from .qemu_step_over import require_no_step_over
 
 
-def _address(address):
+_KINDS = {'x': 1, 'w': 2, 'r': 3, 'rw': 4}
+
+
+def _address(address, access):
+    if access != 'x':
+        if (type(address) is not dict or set(address) != {'space', 'offset'}
+                or address['space'] != 'linear' or type(address['offset']) is not str
+                or not re.fullmatch(r'0x[0-9a-fA-F]{8}', address['offset'])):
+            raise ValueError('Data watchpoints require a linear 0xNNNNNNNN address')
+        linear = int(address['offset'], 16)
+        if not 0x500 <= linear < 0xa0000:
+            raise ValueError('Data watchpoint must be in conventional RAM above the BIOS data area')
+        return linear, dict(space='linear', offset=f'0x{linear:08X}')
+
     if (type(address) is not dict or set(address) != {'space', 'segment', 'offset'}
             or address['space'] != 'segmented'
             or type(address['segment']) is not str or not re.fullmatch(r'0x[0-9a-fA-F]{4}', address['segment'])
@@ -24,29 +37,42 @@ def _address(address):
     return linear, dict(space='segmented', segment=f'0x{segment:04X}', offset=f'0x{offset:08X}')
 
 
+def image_available(session):
+    process = getattr(session, '_process', None) or {}
+    return (process.get('state') == 'active' and not process.get('machine_closed')
+            and (process.get('source_mapping') or {}).get('live') is True and not process.get('v86_context')
+            and not getattr(session, '_dos_task_binding', None) and not getattr(session, '_dos_task_monitor', None)
+            and not (getattr(session, '_dos_scheduler', None) or {}).get('enabled'))
+
+
+def _image(session):
+    if not image_available(session):
+        raise ValueError('DOS breakpoints require an active source image without a task view')
+    process = session._process
+    return (process['psp_segment'], process['parent_psp_segment'], session._ready['first_mcb_segment'],
+            process['allocation'], process['source_mapping'])
+
+
 def _source(session, linear, epoch):
-    if (getattr(session, '_dos_task_binding', None) or getattr(session, '_dos_task_monitor', None)
-            or (getattr(session, '_dos_scheduler', None) or {}).get('enabled')):
-        raise ValueError('Segmented execution breakpoints do not qualify task views')
     registers = session.registers()
     state = registers['address_state']
     if (registers['cpu_mode'] != 'real' or state.get('cpu_mode') != 'real'
             or state.get('code_bits') != 16 or state.get('paging') is not False
             or state.get('register_context_match') is not True or state.get('machine_vcpus') != 1):
-        raise ValueError('Segmented execution breakpoints require a single unpaged real-mode DOS CPU')
+        raise ValueError('DOS image breakpoints require a single unpaged real-mode DOS CPU')
     cache = state['segments']['cs']
     cs = int(registers['registers']['cs'], 16)
     if (not 0 <= cs <= 0xffff or int(cache['selector'], 16) != cs
             or int(cache['base'], 16) != cs * 16 or int(cache['limit'], 16) != 0xffff
             or not 0 <= int(registers['instruction_pointer'], 16) <= 0xffff):
-        raise ValueError('Segmented execution breakpoints require an ordinary real-mode CS cache')
+        raise ValueError('DOS image breakpoints require an ordinary real-mode CS cache')
     _ownership(session, dict(capture_epoch=epoch))
     process = session._process
     allocation = process['allocation']
     if not (allocation['start'] <= linear < allocation['end'] and any(
             row['runtime_address'] <= linear < row['runtime_address'] + row['length']
             for row in process['source_mapping']['live_ranges'])):
-        raise ValueError('Execution breakpoint is outside the live DOS source image')
+        raise ValueError('Breakpoint is outside the live DOS source image')
 
 
 class _PinnedAliases:
@@ -61,6 +87,7 @@ class _PinnedAliases:
         self.breakpoints = session.breakpoints
         self.record = self.breakpoints.get(identifier)
         self.before = deepcopy(self.breakpoints)
+        self.image = None
         self.dispatched = False
 
     def check(self, expected):
@@ -73,6 +100,8 @@ class _PinnedAliases:
                 or self.breakpoints != expected or getattr(session, '_dos_async_pending', None) is not None
                 or getattr(self.vm, '_fdisbull_control_quarantine', None)):
             raise DebuggerError('DOS breakpoint owner, epoch or alias registry changed')
+        if self.image is not None and self.image != _image(session):
+            raise DebuggerError('DOS breakpoint source allocation or mapping changed')
         if self.record is not None and self.identifier in expected and (
                 self.breakpoints[self.identifier] is not self.record
                 or rpc_address(session, self.identifier, self.record) is None):
@@ -80,16 +109,19 @@ class _PinnedAliases:
         if (self.identifier == session._return_breakpoint or any(
                 row['breakpoint_id'] == self.identifier for row in getattr(session, '_qemu_hooks', {}).values())):
             raise ValueError('Cannot change a private breakpoint')
-        require_no_step_over(self.vm, 'changing DOS execution breakpoints')
+        require_no_step_over(self.vm, 'changing DOS breakpoints')
         if time.monotonic() >= min(self.deadline, _bound(session, self.vm)):
             raise TimeoutError('DOS breakpoint operation exceeded its deadline')
 
     def _stopped(self):
         self.check(self.before)
+        revision = self.vm.session_revision.snapshot()
         status = self.qmp.call('query-status')
         self.check(self.before)
-        if status.get('running') is not False:
-            raise ValueError('DOS execution breakpoints require a verified stopped machine')
+        if self.vm.session_revision.snapshot() != revision:
+            raise DebuggerError('DOS breakpoint session changed during the final status check')
+        if type(status) is not dict or status.get('running') is not False or status.get('status') == 'running':
+            raise ValueError('DOS breakpoints require a verified stopped machine')
         self.dispatched = True
         return self.remote
 
@@ -110,10 +142,12 @@ def breakpoint_rpc(session, method, params):
         raise ValueError('Breakpoint parameters must be an object')
     creating = method == 'breakpoints.create'
     if creating:
-        if (set(params) - {'kind', 'address', 'once'} or params.get('kind') != 'execution'
-                or params.get('once', False) is not False):
-            raise ValueError('Only persistent execution breakpoints are supported')
-        linear, address = _address(params.get('address'))
+        kind = params.get('kind')
+        if (set(params) - {'kind', 'address', 'once'} or type(kind) is not str
+                or kind not in ('execution', 'r', 'w', 'rw') or params.get('once', False) is not False):
+            raise ValueError('Expected a persistent execution, r, w or rw breakpoint')
+        access = 'x' if kind == 'execution' else kind
+        linear, address = _address(params.get('address'), access)
         # A restore can restart the numeric machine-bp counter at one.
         identifier = 'bp-' + uuid.uuid4().hex
     elif method == 'breakpoints.delete':
@@ -125,20 +159,29 @@ def breakpoint_rpc(session, method, params):
         original = rpc_address(session, identifier, existing)
         if original is None:
             raise ValueError('Unknown RPC breakpoint ID')
-        linear, address = _address(original)
+        access = existing['access']
+        linear, address = _address(original, access)
     else:
         raise ValueError('Unknown breakpoint operation')
 
     pinned = _PinnedAliases(session, identifier)
     pinned.check(pinned.before)
-    record = dict(kind=1, address=linear, access='x', length=1, owner='user')
-    aliases = [key for key, row in pinned.before.items() if row['kind'] == 1 and row['address'] == linear]
+    record = dict(kind=_KINDS[access], address=linear, access=access, length=1, owner='user')
+    # The remote can report only one watch class per access. Do not arm
+    # overlapping data aliases. Execution controls occupy a separate class.
+    aliases = [key for key, row in pinned.before.items()
+               if (row['kind'] == 1) == (access == 'x')
+               and row['address'] <= linear < row['address'] + row['length']]
     if creating:
         if identifier in pinned.before or len(pinned.before) >= 256 or aliases:
-            raise ValueError('Duplicate or over-budget execution breakpoint')
+            raise ValueError('Overlapping or over-budget DOS breakpoint')
+        pinned.image = deepcopy(_image(session))
+        revision = pinned.vm.session_revision.snapshot()
         _source(session, linear, pinned.epoch)
         pinned.check(pinned.before)
-        _machine_operation_guard(pinned.vm, 'breakpoint', (linear,), dict(access='x', length=1))
+        if pinned.vm.session_revision.snapshot() != revision:
+            raise DebuggerError('DOS control changed during breakpoint source verification')
+        _machine_operation_guard(pinned.vm, 'breakpoint', (linear,), dict(access=access, length=1))
     elif aliases != [identifier] or pinned.before.get(identifier) != record:
         raise ValueError('Breakpoint is shared, private or outside its RPC lifetime')
 
@@ -146,9 +189,9 @@ def breakpoint_rpc(session, method, params):
     try:
         if creating:
             native = MachineContext._create_machine_breakpoint(
-                pinned, linear, access='x', length=1, owner='user', identifier=identifier)
+                pinned, linear, access=access, length=1, owner='user', identifier=identifier)
             expected[identifier] = record
-            fields = dict(kind='execution', address=deepcopy(address), once=False)
+            fields = dict(kind=kind, address=deepcopy(address), once=False)
         else:
             native = MachineContext.delete_breakpoint(pinned, identifier)
             del expected[identifier]
@@ -165,7 +208,7 @@ def breakpoint_rpc(session, method, params):
                     context='machine', native_result=native, alias=dict(record, rpc_address=deepcopy(address)))
     except BaseException as error:
         if pinned.dispatched:
-            pinned.vm._fdisbull_control_quarantine = 'uncertain DOS execution breakpoint'
+            pinned.vm._fdisbull_control_quarantine = 'uncertain DOS breakpoint'
             try:
                 pinned.vm.close()
             except BaseException as cleanup:

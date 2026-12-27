@@ -49,6 +49,8 @@ def _capabilities(session, params):
     if params:
         raise ValueError('agent.capabilities accepts only the optional session_id')
     caps = deepcopy(session.capabilities)
+    from .qemu_breakpoint_rpc import image_available
+    image = image_available(session)
     keyboard = qemu_keyboard_rpc.available(caps)
     mouse = qemu_mouse_rpc.available(caps, session.vm.machine_configuration)
     video = deepcopy(caps.get('video', {}))
@@ -65,6 +67,9 @@ def _capabilities(session, params):
     return dict(session.vm.session_revision.snapshot(), format='fdisbull-qemu-dos-capabilities-1',
                 backend=session.backend_id, context='machine', debugger=True,
                 video=video,
+                breakpoints=dict(execution=image, data_access=image, once=False, data_length=1,
+                                 execution_space='segmented', data_space='linear',
+                                 scope='stopped real-mode process with a verified live source image'),
                 layers=dict(methods=['layers.configure'] if qemu_dos_layer_rpc.available(session) else [],
                             requires_expected_generation=True, requires_session_id=True, storage='project-source'),
                 diagnostics=dict(commands=list(qemu_diagnostic_rpc.COMMANDS),

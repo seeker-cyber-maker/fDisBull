@@ -66,6 +66,7 @@
         "tests/test_qemu_register_rpc_native.py",
         "tests/test_qemu_memory_rpc_native.py",
         "tests/test_qemu_breakpoint_rpc_native.py",
+        "tests/test_qemu_dos_watch_rpc_native.py",
         "tests/test_qemu_execution_rpc.py",
         "tests/test_qemu_execution_rpc_native.py",
         "tests/test_qemu_step_rpc.py",
@@ -673,7 +674,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('breakpoints.create') admits persistent segmented execution breakpoints in the active real-mode source image.",
+      "native_route": "QemuDOSProcessSession.call('breakpoints.create') admits persistent segmented execution breakpoints and single-byte linear r, w and rw watchpoints in an active real-mode source image.",
       "qualification": "unqualified"
     },
     {
@@ -689,7 +690,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('breakpoints.list') lists stopped native aliases with rpc_address for owned segmented requests. Native watchpoints have different semantics.",
+      "native_route": "QemuDOSProcessSession.call('breakpoints.list') retains original segmented execution and linear byte addresses as rpc_address for current client controls. A watchpoint does not establish instruction completion.",
       "qualification": "unqualified"
     },
     {
