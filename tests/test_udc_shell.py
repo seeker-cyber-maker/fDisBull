@@ -1,5 +1,7 @@
 """Native shell boundaries use authored programs, never original game bytes."""
 from copy import deepcopy
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +15,26 @@ from fdisbull.project import Project
 from fdisbull.udc_shell import BASE, FORMAT, build_windows_shell
 from fdisbull.operation_budget import deadline_scope
 from fdisbull.windows_ui import WindowsCaptureUnavailable
+
+
+def _painted_notification(debug, frame):
+    """Check the authored notification at the intended OK button before clicking."""
+    from PIL import Image
+    data = debug._windows_last_png
+    if not isinstance(data, bytes) or hashlib.sha256(data).hexdigest() != frame.get('sha256'):
+        raise ValueError('Notification screenshot identity changed')
+    metadata = frame['metadata']
+    with Image.open(io.BytesIO(data)) as image:
+        if image.format != 'PNG' or image.size != (metadata['width'], metadata['height']):
+            raise ValueError('Notification screenshot format or dimensions changed')
+        width, height = image.size
+        if width <= 20 or height <= 21:
+            return False
+        # Each of these authored dialogs places OK at this client coordinate.
+        # A visible icon alone does not mean the control has been painted.
+        x, y = width // 2, height - 14
+        button = image.crop((x - 10, y - 7, x + 11, y + 8)).convert('RGB')
+        return any(lo != hi for lo, hi in button.getextrema())
 
 
 def notification_frame(debug, name, *, timeout_ms=60000, max_polls=60):
@@ -34,7 +56,12 @@ def notification_frame(debug, name, *, timeout_ms=60000, max_polls=60):
             else:
                 if time.monotonic() >= deadline:
                     break
-                return frame
+                # The owned window can become visible before Wine paints it.
+                # Use the bytes of this capture. Never repeat a queued click.
+                if _painted_notification(debug, frame):
+                    if time.monotonic() >= deadline:
+                        break
+                    return frame
             remaining = int((deadline - time.monotonic()) * 1000)
             if remaining <= 0 or poll + 1 == max_polls:
                 break
@@ -71,7 +98,8 @@ class _NotificationProbe:
             raise value
         if callable(value):
             return value()
-        return value
+        frame, self._windows_last_png = value
+        return frame
 
     def scene_advance(self, *, slice_ms, timeout_ms):
         self.calls.append(('advance', slice_ms, timeout_ms))
@@ -80,11 +108,60 @@ class _NotificationProbe:
         return {'outcome': self.stop}
 
 
+def _notification_capture(*, paint=True, color=0, icon=False):
+    from PIL import Image
+    image = Image.new('RGB', (200, 100), (color,) * 3)
+    if icon:
+        image.paste((16, 96, 144), (12, 10, 40, 28))
+    if paint:
+        image.paste((32, 80, 144), (72, 72, 128, 92))
+        image.paste((255, 255, 255), (96, 81, 104, 89))
+    stream = io.BytesIO()
+    image.save(stream, format='PNG')
+    data = stream.getvalue()
+    return {'artifact': 'authored-frame', 'sha256': hashlib.sha256(data).hexdigest(),
+            'metadata': {'width': image.width, 'height': image.height}}, data
+
+
+@pytest.mark.parametrize('color,icon', [(0, False), (245, False), (245, True)])
+def test_notification_frame_advances_unpainted_client_before_input(monkeypatch, color, icon):
+    blank = _notification_capture(paint=False, color=color, icon=icon)
+    painted = _notification_capture()
+    debug = _NotificationProbe(monkeypatch, [blank, painted])
+    assert notification_frame(debug, 'outcome.png') is painted[0]
+    assert debug.calls == [('capture', 'outcome.png', 70.0),
+                           ('advance', 1000, 60000), ('capture', 'outcome.png', 70.0)]
+    assert debug.budget() == debug.original_budget
+
+
+def test_notification_frame_solid_client_keeps_the_original_deadline(monkeypatch):
+    debug = _NotificationProbe(monkeypatch, [_notification_capture(paint=False)] * 4)
+    with pytest.raises(TimeoutError, match='bounded wait'):
+        notification_frame(debug, 'outcome.png', timeout_ms=1500)
+    assert [c for c in debug.calls if c[0] == 'advance'] == [
+        ('advance', 1000, 1500), ('advance', 500, 500)]
+    assert debug.clock == 11.5 and debug.budget() == debug.original_budget
+
+
+@pytest.mark.parametrize('change', ['bytes', 'width'])
+def test_notification_frame_rejects_changed_capture(monkeypatch, change):
+    frame, data = _notification_capture()
+    if change == 'bytes':
+        data = _notification_capture(paint=False)[1]
+    else:
+        frame['metadata']['width'] += 1
+    debug = _NotificationProbe(monkeypatch, [(frame, data)])
+    with pytest.raises(ValueError, match='Notification screenshot'):
+        notification_frame(debug, 'outcome.png')
+    assert debug.calls == [('capture', 'outcome.png', 70.0)]
+    assert debug.budget() == debug.original_budget
+
+
 @pytest.mark.parametrize('unavailable_count', [0, 2])
 def test_notification_frame_observes_actual_capture_and_restores_budget(monkeypatch, unavailable_count):
-    frame = {'artifact': 'authored-frame', 'metadata': {'width': 200, 'height': 100}}
+    frame, data = _notification_capture()
     missing = WindowsCaptureUnavailable({'available': False, 'reason': 'no-visible-client-window'})
-    debug = _NotificationProbe(monkeypatch, [missing] * unavailable_count + [frame])
+    debug = _NotificationProbe(monkeypatch, [missing] * unavailable_count + [(frame, data)])
     assert notification_frame(debug, 'outcome.png') is frame
     assert len([call for call in debug.calls if call[0] == 'capture']) == unavailable_count + 1
     advances = [call for call in debug.calls if call[0] == 'advance']

@@ -141,7 +141,11 @@ def test_native_click_trials_keep_shared_handler_register_value(tmp_path):
                 options = {} if x is None else {'action': {'op': 'click', 'x': x, 'y': 40}}
                 result = debug.trace_until({'kind': 'pc-range', 'space': 'project',
                     'start': 0x10000 + labels['handler'] + 3, 'end': 0x10000 + labels['handler'] + 4},
-                    max_steps=500, timeout_ms=10000, label=label, **options)
+                    # Idle must finish every two-fetch interval, including the
+                    # stopped register and byte checks. Allow slower hosts to
+                    # reach the same 500 steps without relaxing click deadlines.
+                    max_steps=500, timeout_ms=60000 if x is None else 10000,
+                    label=label, **options)
                 assert result['outcome'] == ('step_budget' if x is None else 'predicate'), result
                 if x is not None:
                     expected = 1 if label.startswith('A') else 2

@@ -911,10 +911,10 @@ index 6f920d3..61ec3a2 100644
                                    std::uint64_t generation,
                                    std::uint16_t segment,
 diff --git a/include/agent/debugger_adapter.h b/include/agent/debugger_adapter.h
-index d1abe84..6749b60 100644
+index d1abe84..891ef25 100644
 --- a/include/agent/debugger_adapter.h
 +++ b/include/agent/debugger_adapter.h
-@@ -47,6 +47,15 @@ struct RegisterSnapshot {
+@@ -47,11 +47,21 @@ struct RegisterSnapshot {
      std::uint32_t instruction_pointer = 0;
      std::uint32_t flags = 0;
      std::string cpu_mode;
@@ -930,7 +930,13 @@ index d1abe84..6749b60 100644
  };
  
  struct TraceSample {
-@@ -63,7 +72,7 @@ enum class StepMode {
+     MemoryAddress address;
+     RegisterSnapshot registers;
++    std::string execution_bytes;
+     std::string instruction;
+     std::string analysis;
+ };
+@@ -63,7 +73,7 @@ enum class StepMode {
  
  enum class BreakpointKind {
      Execution,
@@ -939,7 +945,7 @@ index d1abe84..6749b60 100644
  };
  
  struct NativeBreakpoint {
-@@ -80,6 +89,7 @@ public:
+@@ -80,6 +90,7 @@ public:
      bool IsShellReady() const;
      bool IsReadyForTargetStart() const;
      std::uint64_t EntryBreakpointSequence() const;
@@ -1077,7 +1083,7 @@ index 0000000..a5b3e3f
 +
 +#endif
 diff --git a/include/debug.h b/include/debug.h
-index f4ee552..2181266 100644
+index f4ee552..83a3ba5 100644
 --- a/include/debug.h
 +++ b/include/debug.h
 @@ -33,12 +33,22 @@ Bitu DEBUG_EnableDebugger(void);
@@ -1103,12 +1109,13 @@ index f4ee552..2181266 100644
  void DEBUG_AgentClearLastBreakpoint(void);
  bool DEBUG_AgentBeginOutputCapture(void);
  std::string DEBUG_AgentEndOutputCapture(void);
-@@ -60,6 +70,8 @@ struct DEBUG_AgentTraceEvent {
+@@ -60,6 +70,9 @@ struct DEBUG_AgentTraceEvent {
      uint16_t gs = 0;
      uint16_t ss = 0;
      uint32_t flags = 0;
 +    bool protected_mode = false;
 +    uint32_t code_bits = 16, stack_bits = 16;
++    std::string execution_bytes;
      std::string instruction;
      std::string analysis;
  };
@@ -1237,7 +1244,7 @@ index d087ecc..e285d95 100644
  {
      if (error == NULL)
 diff --git a/src/agent/debugger/debugger_adapter.cpp b/src/agent/debugger/debugger_adapter.cpp
-index 465f7e7..1b5c5d8 100644
+index 465f7e7..cfe7af3 100644
 --- a/src/agent/debugger/debugger_adapter.cpp
 +++ b/src/agent/debugger/debugger_adapter.cpp
 @@ -15,6 +15,9 @@ extern bool ParseCommand(char* str);
@@ -1305,7 +1312,7 @@ index 465f7e7..1b5c5d8 100644
      } else {
  #if C_HEAVY_DEBUG
          if (once) {
-@@ -652,7 +678,9 @@ bool DebuggerAdapter::ReadTrace(std::vector<TraceSample>* samples,
+@@ -652,7 +678,10 @@ bool DebuggerAdapter::ReadTrace(std::vector<TraceSample>* samples,
          sample.registers.ss = it->ss;
          sample.registers.instruction_pointer = it->instruction_pointer;
          sample.registers.flags = it->flags;
@@ -1313,10 +1320,11 @@ index 465f7e7..1b5c5d8 100644
 +        sample.registers.cpu_mode = !it->protected_mode ? "real" : ((it->flags & FLAG_VM) ? "v86" : "protected");
 +        sample.registers.code_bits = it->code_bits;
 +        sample.registers.stack_bits = it->stack_bits;
++        sample.execution_bytes = it->execution_bytes;
          sample.instruction = Trim(it->instruction);
          sample.analysis = Trim(it->analysis);
          samples->push_back(sample);
-@@ -709,7 +737,39 @@ bool DebuggerAdapter::TerminateTarget(std::string* error) const
+@@ -709,7 +738,39 @@ bool DebuggerAdapter::TerminateTarget(std::string* error) const
          return false;
  
  #if C_DEBUG
@@ -1357,7 +1365,7 @@ index 465f7e7..1b5c5d8 100644
  
      // Keep the externally initiated exit equivalent to DOS INT 21h/AH=4Ch.
      // DOS_Terminate owns PSP/vector restoration; the interrupt handler owns
-@@ -731,8 +791,11 @@ bool DebuggerAdapter::TerminateTarget(std::string* error) const
+@@ -731,8 +792,11 @@ bool DebuggerAdapter::TerminateTarget(std::string* error) const
      reg_ip = return_instruction_pointer;
      reg_flags = (reg_flags & 0xffff0000u) | return_flags;
  
@@ -1392,7 +1400,7 @@ index a315ca1..4f17576 100644
      return "unknown";
  }
 diff --git a/src/agent/server/agent_server.cpp b/src/agent/server/agent_server.cpp
-index 29363cf..d3a96b1 100644
+index 29363cf..7294703 100644
 --- a/src/agent/server/agent_server.cpp
 +++ b/src/agent/server/agent_server.cpp
 @@ -5,6 +5,15 @@
@@ -1529,7 +1537,7 @@ index 29363cf..d3a96b1 100644
      if (!session.last_stop_breakpoint_id.empty())
          Add(&stop, "breakpoint_id", String(session.last_stop_breakpoint_id));
      if (session.has_last_stop_breakpoint_address) {
-@@ -981,6 +1027,9 @@ static JsonValue TraceEventResult(const TraceEvent& event, const std::string& de
+@@ -981,12 +1027,17 @@ static JsonValue TraceEventResult(const TraceEvent& event, const std::string& de
      JsonValue result = Object();
      Add(&result, "sequence", Number(event.sequence));
      Add(&result, "address", EncodeMemoryAddress(event.sample.address));
@@ -1539,7 +1547,15 @@ index 29363cf..d3a96b1 100644
      std::string instruction = event.sample.instruction;
      if (detail == "csip")
          instruction = Hex16(event.sample.address.segment) + ":" + Hex32(event.sample.address.offset);
-@@ -1021,6 +1070,20 @@ static JsonValue RegistersResult(const RegisterSnapshot& registers,
+     else if (detail == "long" && !event.sample.analysis.empty())
+         instruction += " ; " + event.sample.analysis;
+     Add(&result, "instruction", String(instruction));
++    if (!event.sample.execution_bytes.empty())
++        Add(&result, "execution_bytes", String(event.sample.execution_bytes));
+     JsonValue changes = Object();
+     for (std::vector<TraceRegisterChange>::const_iterator change = event.register_changes.begin();
+          change != event.register_changes.end(); ++change) {
+@@ -1021,6 +1072,20 @@ static JsonValue RegistersResult(const RegisterSnapshot& registers,
      Add(&result, "instruction_pointer", String(Hex32(registers.instruction_pointer)));
      Add(&result, "flags", String(Hex32(registers.flags)));
      Add(&result, "cpu_mode", String(registers.cpu_mode));
@@ -1560,7 +1576,7 @@ index 29363cf..d3a96b1 100644
      return result;
  }
  
-@@ -1185,15 +1248,222 @@ static void CacheResponse(AgentServer::Impl::Session* session,
+@@ -1185,15 +1250,222 @@ static void CacheResponse(AgentServer::Impl::Session* session,
      }
  }
  
@@ -1783,7 +1799,7 @@ index 29363cf..d3a96b1 100644
      JsonValue trace = Object();
  #ifdef C_HEAVY_DEBUG
      Add(&trace, "cpu", JsonValue::Bool(true));
-@@ -1204,6 +1474,7 @@ static std::string Capabilities(const AgentConfig& config)
+@@ -1204,6 +1476,7 @@ static std::string Capabilities(const AgentConfig& config)
      JsonValue breakpoints = Object();
  #ifdef C_HEAVY_DEBUG
      Add(&breakpoints, "memory_change", JsonValue::Bool(true));
@@ -1791,7 +1807,7 @@ index 29363cf..d3a96b1 100644
  #else
      Add(&breakpoints, "memory_change", JsonValue::Bool(false));
  #endif
-@@ -1282,6 +1553,9 @@ bool AgentServer::Start(const AgentConfig& config, std::string* error)
+@@ -1282,6 +1555,9 @@ bool AgentServer::Start(const AgentConfig& config, std::string* error)
      AGENT_SetDebuggerStopListener([state, generation](const std::uint16_t segment, const std::uint32_t instruction_pointer) {
          OnDebuggerStopped(state, generation, segment, instruction_pointer);
      });
@@ -1801,7 +1817,7 @@ index 29363cf..d3a96b1 100644
  
      if (!impl->transport->Start(config, [state](const std::string& request) {
              return HandleJsonRpcImpl(state, request);
-@@ -1291,6 +1565,7 @@ bool AgentServer::Start(const AgentConfig& config, std::string* error)
+@@ -1291,6 +1567,7 @@ bool AgentServer::Start(const AgentConfig& config, std::string* error)
          impl->started = false;
          impl->stopping = false;
          AGENT_SetDebuggerStopListener(DebuggerStopListener());
@@ -1809,7 +1825,7 @@ index 29363cf..d3a96b1 100644
          return false;
      }
      return true;
-@@ -1330,6 +1605,9 @@ bool AgentServer::StartForTest(const AgentConfig& config, std::string* error)
+@@ -1330,6 +1607,9 @@ bool AgentServer::StartForTest(const AgentConfig& config, std::string* error)
      AGENT_SetDebuggerStopListener([state, generation](const std::uint16_t segment, const std::uint32_t instruction_pointer) {
          OnDebuggerStopped(state, generation, segment, instruction_pointer);
      });
@@ -1819,7 +1835,7 @@ index 29363cf..d3a96b1 100644
      return true;
  }
  
-@@ -1355,6 +1633,7 @@ void AgentServer::Stop()
+@@ -1355,6 +1635,7 @@ void AgentServer::Stop()
      // The callback may already have been copied by the emulation thread. It
      // holds shared state and observes stopping, rather than touching this.
      AGENT_SetDebuggerStopListener(DebuggerStopListener());
@@ -1827,7 +1843,7 @@ index 29363cf..d3a96b1 100644
      if (transport)
          transport->Stop();
  
-@@ -1754,6 +2033,497 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -1754,6 +2035,497 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                  }
              }
          }
@@ -2325,7 +2341,7 @@ index 29363cf..d3a96b1 100644
      } else if (parsed.method == "state.get_registers") {
          if (session->state == Impl::SessionState::Running) {
              response = SessionError(parsed.id, kErrorTargetRunning,
-@@ -1865,9 +2635,17 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -1865,9 +2637,17 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
              }
          }
      } else if (parsed.method == "session.stop") {
@@ -2344,7 +2360,7 @@ index 29363cf..d3a96b1 100644
              response = AGENT_MakeJsonRpcResult(parsed.id, result);
          } else if (session->state == Impl::SessionState::Starting ||
                     session->state == Impl::SessionState::Failed) {
-@@ -1934,6 +2712,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -1934,6 +2714,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                      }
                  }) == 0) {
                  session->operations.erase(operation_id);
@@ -2352,7 +2368,7 @@ index 29363cf..d3a96b1 100644
                  response = Error(parsed.id, kErrorCapabilityUnavailable,
                                   "Emulation-thread bridge is unavailable", "COMMAND_REJECTED");
              } else {
-@@ -1955,7 +2734,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -1955,7 +2736,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                   item != session->breakpoints.end(); ++item) {
                  JsonValue entry = Object();
                  Add(&entry, "breakpoint_id", String(item->second.id));
@@ -2361,7 +2377,7 @@ index 29363cf..d3a96b1 100644
                  Add(&entry, "enabled", JsonValue::Bool(item->second.enabled));
                  Add(&entry, "once", JsonValue::Bool(item->second.native.once));
                  Add(&entry, "address", EncodeMemoryAddress(item->second.native.address));
-@@ -1970,7 +2749,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -1970,7 +2751,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
          MemoryAddress address;
          bool once = false;
          const JsonValue* once_value = parsed.params.Find("once");
@@ -2370,7 +2386,7 @@ index 29363cf..d3a96b1 100644
              !ParseMemoryAddress(parsed.params, "breakpoints.create", &address, &validation_error) ||
              (once_value != NULL && !GetBool(parsed.params, "once", &once))) {
              response = InvalidParams(parsed.id, validation_error.empty() ?
-@@ -1982,7 +2761,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -1982,7 +2763,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
              response = SessionError(parsed.id, kErrorCapabilityUnavailable,
                                      "Target must be stopped before creating breakpoints", "TARGET_NOT_STOPPED", session);
          } else {
@@ -2379,7 +2395,7 @@ index 29363cf..d3a96b1 100644
  #ifndef C_HEAVY_DEBUG
              if (kind == BreakpointKind::MemoryChange) {
                  response = Error(parsed.id, kErrorCapabilityUnavailable,
-@@ -2153,9 +2932,10 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2153,9 +2934,10 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                  }
              }
          }
@@ -2392,7 +2408,7 @@ index 29363cf..d3a96b1 100644
              response = InvalidParams(parsed.id, "execution.step requires mode=into or mode=over");
          } else if (session->state == Impl::SessionState::Running) {
              response = SessionError(parsed.id, kErrorTargetRunning,
-@@ -2169,12 +2949,17 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2169,12 +2951,17 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
              operation->registers.reset(new Impl::AdapterOperation());
              const StepMode step_mode = mode == "into" ? StepMode::Into : StepMode::Over;
              const std::string session_id = session->id;
@@ -2412,7 +2428,7 @@ index 29363cf..d3a96b1 100644
                  if (success && !continued)
                      success = adapter.GetRegisters(&registers, &adapter_error);
                  {
-@@ -2190,7 +2975,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2190,7 +2977,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                      if (impl->session && impl->session->id == session_id &&
                          impl->session->state == Impl::SessionState::Stopped) {
                          impl->session->state = Impl::SessionState::Running;
@@ -2421,7 +2437,7 @@ index 29363cf..d3a96b1 100644
                          impl->state_changed.notify_all();
                      }
                  }
-@@ -2203,7 +2988,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2203,7 +2990,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                  Impl::DeferredRequest pending;
                  pending.request = parsed;
                  pending.fingerprint = parsed.fingerprint;
@@ -2430,7 +2446,7 @@ index 29363cf..d3a96b1 100644
                      {
                          std::unique_lock<std::mutex> dispatch_lock(operation->dispatch->mutex);
                          if (!operation->dispatch->completed.wait_for(dispatch_lock, std::chrono::milliseconds(timeout_ms),
-@@ -2223,7 +3008,8 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2223,7 +3010,8 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                          })) {
                              return false;
                          }
@@ -2440,7 +2456,7 @@ index 29363cf..d3a96b1 100644
                              return true;
                      }
  
-@@ -2235,16 +3021,21 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2235,16 +3023,21 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                              submit_registers = true;
                          }
                      }
@@ -2464,7 +2480,7 @@ index 29363cf..d3a96b1 100644
                                  operation->registers->done = true;
                              }
                              operation->registers->completed.notify_all();
-@@ -2260,7 +3051,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2260,7 +3053,7 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                      return operation->registers->completed.wait_for(registers_lock, std::chrono::milliseconds(timeout_ms),
                                                                      [operation]() { return operation->registers->done; });
                  };
@@ -2473,7 +2489,7 @@ index 29363cf..d3a96b1 100644
                      bool dispatch_success = false;
                      bool continued = false;
                      std::string dispatch_error;
-@@ -2280,6 +3071,11 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2280,6 +3073,11 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                      if (!impl->session || impl->session->id != session_id)
                          return Error(response_id, kErrorSessionNotFound, "Session was not found", "SESSION_NOT_FOUND");
                      Impl::Session& active = *impl->session;
@@ -2485,7 +2501,7 @@ index 29363cf..d3a96b1 100644
                      if (!continued) {
                          active.last_stop_kind = "step";
                          active.last_stop_breakpoint_id.clear();
-@@ -2314,6 +3110,15 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
+@@ -2314,6 +3112,15 @@ std::string AgentServer::HandleJsonRpcImpl(const std::shared_ptr<Impl>& impl, co
                      JsonValue result = SessionResult(active);
                      Add(&result, "stop_reason", StopReason(active));
                      Add(&result, "registers", RegistersResult(registers, active));
@@ -2501,7 +2517,7 @@ index 29363cf..d3a96b1 100644
                      return AGENT_MakeJsonRpcResult(response_id, result);
                  };
                  if (parsed.has_id && parsed.id.type != JsonType::Null)
-@@ -2856,6 +3661,7 @@ void AgentServer::StartTargetOnEmulationThread(const std::shared_ptr<Impl>& impl
+@@ -2856,6 +3663,7 @@ void AgentServer::StartTargetOnEmulationThread(const std::shared_ptr<Impl>& impl
                                                 const std::string& workdir)
  {
      AgentRuntime& adapter = *impl->runtime;
@@ -2509,7 +2525,7 @@ index 29363cf..d3a96b1 100644
      if (!adapter.IsReadyForTargetStart()) {
          {
              std::lock_guard<std::mutex> command_lock(impl->mutex);
-@@ -2888,6 +3694,21 @@ void AgentServer::StartTargetOnEmulationThread(const std::shared_ptr<Impl>& impl
+@@ -2888,6 +3696,21 @@ void AgentServer::StartTargetOnEmulationThread(const std::shared_ptr<Impl>& impl
          return;
      }
  
@@ -2531,7 +2547,7 @@ index 29363cf..d3a96b1 100644
      {
          std::lock_guard<std::mutex> command_lock(impl->mutex);
          if (impl->stopping || !impl->session || impl->session->id != session_id ||
-@@ -2930,6 +3751,7 @@ void AgentServer::CompleteTargetTerminationOnEmulationThread(const std::shared_p
+@@ -2930,6 +3753,7 @@ void AgentServer::CompleteTargetTerminationOnEmulationThread(const std::shared_p
                                                               const std::string& operation_id)
  {
      AgentRuntime& adapter = *impl->runtime;
@@ -2539,7 +2555,7 @@ index 29363cf..d3a96b1 100644
      if (!adapter.IsReadyForTargetStart()) {
          {
              std::lock_guard<std::mutex> command_lock(impl->mutex);
-@@ -2998,6 +3820,47 @@ void AgentServer::CompleteTargetTerminationOnEmulationThread(const std::shared_p
+@@ -2998,6 +3822,47 @@ void AgentServer::CompleteTargetTerminationOnEmulationThread(const std::shared_p
      impl->state_changed.notify_all();
  }
  
@@ -2587,7 +2603,7 @@ index 29363cf..d3a96b1 100644
  void AgentServer::OnDebuggerStopped(const std::shared_ptr<Impl>& impl,
                                      const std::uint64_t generation,
                                      const std::uint16_t segment,
-@@ -3008,6 +3871,8 @@ void AgentServer::OnDebuggerStopped(const std::shared_ptr<Impl>& impl,
+@@ -3008,6 +3873,8 @@ void AgentServer::OnDebuggerStopped(const std::shared_ptr<Impl>& impl,
          return;
      AgentRuntime& adapter = *impl->runtime;
      const std::uintptr_t native_breakpoint = adapter.ConsumeLastBreakpointHandle();
@@ -2596,7 +2612,7 @@ index 29363cf..d3a96b1 100644
      std::vector<TraceSample> trace_samples;
      bool native_trace_active = false;
      std::string trace_error;
-@@ -3037,6 +3902,20 @@ void AgentServer::OnDebuggerStopped(const std::shared_ptr<Impl>& impl,
+@@ -3037,6 +3904,20 @@ void AgentServer::OnDebuggerStopped(const std::shared_ptr<Impl>& impl,
              impl->session->trace.Stop();
      }
      impl->session->state = Impl::SessionState::Stopped;
@@ -2617,7 +2633,7 @@ index 29363cf..d3a96b1 100644
      impl->session->last_stop_kind = startup ? "startup" :
              (native_breakpoint != 0 ? "breakpoint" :
               (!impl->session->pending_stop_kind.empty() ? impl->session->pending_stop_kind :
-@@ -3058,8 +3937,10 @@ void AgentServer::OnDebuggerStopped(const std::shared_ptr<Impl>& impl,
+@@ -3058,8 +3939,10 @@ void AgentServer::OnDebuggerStopped(const std::shared_ptr<Impl>& impl,
              break;
          }
      }
@@ -3262,7 +3278,7 @@ index e582cc0..1cd5cac 100644
  		switch (core.opcode_index+Fetchb()) {
  		#include "core_normal/prefix_none.h"
 diff --git a/src/debug/debug.cpp b/src/debug/debug.cpp
-index 36c909c..4477c04 100644
+index 36c909c..d0ed3e4 100644
 --- a/src/debug/debug.cpp
 +++ b/src/debug/debug.cpp
 @@ -45,6 +45,7 @@ using namespace std;
@@ -3494,17 +3510,48 @@ index 36c909c..4477c04 100644
  	if (dbg.win_main == NULL) {
          LOG(LOG_MISC, LOG_DEBUG)("DEBUG_SetupConsole initializing GUI");
  
-@@ -6617,6 +6718,9 @@ static void DEBUG_AgentCaptureTraceEvent(void)
+@@ -6595,6 +6696,29 @@ void DEBUG_AgentCopyTraceEvents(vector<DEBUG_AgentTraceEvent>* events)
+ 		*events = agent_trace_events;
+ }
+ 
++// Stable has no execute overlay. Observe at the native fetch boundary, never
++// by reading back mutable RAM at trace.read time. Only directly mapped pages
++// may be sampled here: tracing must not perform device reads or fault pages in.
++static std::string AgentStableFetchBytes()
++{
++	if (cpu.pmode || PAGING_Enabled() || cpu.code.big || reg_eip > 0xffffu)
++		return {};
++	const auto start = SegPhys(cs) + reg_eip;
++	static constexpr char digits[] = "0123456789abcdef";
++	std::string bytes;
++	bytes.reserve(30);
++	for (unsigned i = 0; i < 15 && reg_eip + i <= 0xffffu; ++i) {
++		const auto address = start + i;
++		const auto page = get_tlb_read(address);
++		if (!page)
++			return {};
++		const auto byte = host_readb(page + address);
++		bytes += digits[byte >> 4];
++		bytes += digits[byte & 15];
++	}
++	return bytes;
++}
++
+ static void DEBUG_AgentCaptureTraceEvent(void)
+ {
+ 	DEBUG_HeavyLogInstruction();
+@@ -6617,6 +6741,10 @@ static void DEBUG_AgentCaptureTraceEvent(void)
  	event.gs = inst.s_gs;
  	event.ss = inst.s_ss;
  	event.flags = inst.flags;
 +	event.protected_mode = cpu.pmode;
 +	event.code_bits = cpu.code.big ? 32 : 16;
 +	event.stack_bits = cpu.stack.big ? 32 : 16;
++	event.execution_bytes = AgentStableFetchBytes();
  	event.instruction = inst.dline;
  	event.analysis = inst.res;
  	agent_trace_events.push_back(event);
-@@ -6663,6 +6767,14 @@ void DEBUG_HeavyWriteLogInstruction(void) {
+@@ -6663,6 +6791,14 @@ void DEBUG_HeavyWriteLogInstruction(void) {
  }
  
  bool DEBUG_HeavyIsBreakpoint(void) {

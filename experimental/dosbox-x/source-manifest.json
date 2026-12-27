@@ -1,6 +1,6 @@
 {
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "b5f72115d8310e636b2ef6e963dfa09c5126940a2f7635a3ef3efed4925a5f9e",
+  "patch_sha256": "77f0b5d04693b6df6bda543a5733e74a4d0a03deae6f25ddb83c576c70452385",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -49,8 +49,8 @@
     },
     {
       "path": "include/agent/debugger_adapter.h",
-      "sha256": "c9b905d45cd4a3dbfc9aaabd994cf7be4c81de79452626792de02c51db318c19",
-      "size": 4131
+      "sha256": "be54603adbd96511ef39f77f8f0a795625a7f2315f35e7676ce2929bc4c799cb",
+      "size": 4164
     },
     {
       "path": "include/agent/input_adapter.h",
@@ -64,8 +64,8 @@
     },
     {
       "path": "include/debug.h",
-      "sha256": "2d2581aa678bb06a5b3cbf6655f41a7fcdd8ac3401103e8baa3f318293560511",
-      "size": 3169
+      "sha256": "556096238444187b5e8c794b10e1b5151a21f11a3ea18a12d018181cf6a741bb",
+      "size": 3202
     },
     {
       "path": "include/paging.h",
@@ -84,8 +84,8 @@
     },
     {
       "path": "src/agent/debugger/debugger_adapter.cpp",
-      "sha256": "e0380f33317640d3bb49ab63ceeb23a2de38950ed7b569506d1891d49accf5ba",
-      "size": 26552
+      "sha256": "636700ef577564b0dd5b44ebac6c99ef80a5b0813eafc0c3ca0a9c3fa23a5d1e",
+      "size": 26606
     },
     {
       "path": "src/agent/protocol/agent_protocol.cpp",
@@ -94,8 +94,8 @@
     },
     {
       "path": "src/agent/server/agent_server.cpp",
-      "sha256": "70cd74a6c75b2efcffdb2589576807dc02c85cc37ec1cf34129bd62c6ac76e01",
-      "size": 216172
+      "sha256": "fd087feba3c8bb3627f12ad7c208a04090c9c6298d451e598bb79133ab4a0c18",
+      "size": 216298
     },
     {
       "path": "src/agent/transport/local_transport.cpp",
@@ -114,8 +114,8 @@
     },
     {
       "path": "src/debug/debug.cpp",
-      "sha256": "2c56862aa1d54dd80fc42fba354b1a4782ef436e0fed05ea6a717b76d592f2ab",
-      "size": 230587
+      "sha256": "c6d52c40840fe61e243632b9b85530332b2c85cc8614856043fbf093bd3792bb",
+      "size": 231438
     },
     {
       "path": "src/debug/debug_gui.cpp",
@@ -247,5 +247,13 @@
     "completion": "Validate the selected DOS process against its shell parent with guest paging disabled. Restore a 16-bit shell context before DOS cleanup.",
     "guest_exit": false,
     "regression": "tests/test_dos_guest_exit.py"
+  },
+  "real_mode_trace_bytes": {
+    "scope": "Stable backend at a real-mode 16-bit, unpaged, directly mapped instruction boundary",
+    "observation": "Up to 15 execution bytes, bounded by the remaining code segment. Omitted outside that scope. No instruction completion inferred.",
+    "regression": [
+      "tests/test_execution_event_native.py",
+      "tests/test_installer_probe_native.py"
+    ]
   }
 }

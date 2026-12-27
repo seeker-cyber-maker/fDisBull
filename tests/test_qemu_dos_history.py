@@ -333,17 +333,27 @@ def test_task_scheduler_mutations_invalidate_history_cursor(session,operation):
     assert session.calls == before
 
 
-def test_late_step_completion_closes_owner_and_returns_evidence(session):
+def test_late_step_completion_closes_owner_and_returns_evidence(session, monkeypatch):
+    from fdisbull import operation_budget, qemu_dos_history
+
     session.rewind_start(max_steps=4,max_bytes=65536)
+    # Expire the deadline only after the fake step completes. A slow write
+    # of the pending record must not turn this into a pre-dispatch timeout.
+    now = time.monotonic()
+    clock = SimpleNamespace(monotonic=lambda: now, time_ns=time.time_ns)
+    monkeypatch.setattr(operation_budget, 'time', clock)
+    monkeypatch.setattr(qemu_dos_history, 'time', clock)
     ordinary_step = session.step
     def slow_step(**kwargs):
+        nonlocal now
         result = ordinary_step(**kwargs)
-        time.sleep(.04)
+        now += .04
         return result
     session.step = slow_step
     with pytest.raises(TimeoutError) as caught:
         session.rewind_record(timeout_ms=25)
     assert session.closed and getattr(caught.value,'result',None) is not None
+    assert caught.value.result['recorded_count'] == 1
     assert len([call for call in session.calls if call[0]=='step']) == 1
 
 
