@@ -2531,6 +2531,16 @@
       "execution": "Executed scoped cases; see qemu-macros-runtime-memory-2026-11-18 evidence.",
       "scope": "Public/script RAM witnesses, restore invalidation, source separation and guarded write cleanup."
     },
+    "runtime-memory-paired": {
+      "environment_profile": "paired-dos",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_qemu_runtime_memory_paired_native.py"],
+      "scope": "On stable and layers compare original Five Dice physical RAM, original Snake unpaged linear RAM and guarded scratch changes in an authored COM. Reopen history and reject stale run IDs."
+    },
+    "runtime-memory-routes": {
+      "environment_profile": "paired-dos",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_paired_runtime_memory_routes_native.py"],
+      "scope": "On stable and layers run public JSON and saved scripts in two separate servers per engine. Require the correct masked witness, expected-byte refusal and native save/reload. Reject stale names and IDs before rebinding. Both continuations must exit 42."
+    },
     "runtime-memory-native": {
       "environment_profile": "native-layers",
       "argv": [
@@ -3333,10 +3343,12 @@
         "source-host",
         "protected-source-native",
         "runtime-memory-host",
-        "runtime-memory-native"
+        "runtime-memory-native",
+        "runtime-memory-paired",
+        "runtime-memory-routes"
       ],
       "remaining_work": [
-        "Review paired observable equivalence for explicitly witnessed ordinary RAM across real workloads.",
+        "Review the ordinary RAM comparisons for Five Dice and Snake and both restored STATUS.COM paths. See docs/QEMU_RUNTIME_MEMORY.md.",
         "Broader task-private/paged/layered memory remains on separately qualified native APIs; no address-to-allocation authority is inferred."
       ],
       "minimum_acceptance": [

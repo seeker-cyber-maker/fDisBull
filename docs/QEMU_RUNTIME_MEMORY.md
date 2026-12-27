@@ -61,6 +61,36 @@ or evidence publication closes the owned machine without rollback or replay. A
 post-return deadline failure preserves its verified receipt and closes the owner.
 Wrong expected bytes detected before dispatch leave guest RAM unchanged.
 
+## Paired program observations
+
+Run the `runtime-memory-paired` and `runtime-memory-routes` selections in
+[the work plan](DOS_QEMU_PARITY_WORK.json) on each retained reference
+build. Keep each engine's original save format. The comparisons use the
+same application bytes and guest inputs and allow different addresses,
+run identities and execution timing.
+
+- Five Dice uses a physical entry witness. Read the changing 18-byte
+  scorecard by both name and ID through the final score of 37.
+- Snake uses an unpaged linear witness. Follow the paused game through
+  manual steps, growth, reset and exit. Both programs use keyboard input
+  alone. The game data is read-only during these checks.
+- The authored STATUS program keeps an identity word and exit byte in
+  scratch RAM outside its COM image. A write with a wrong preimage must
+  have no effect. The verified edit changes the guest exit from 37 to 42.
+  A fresh launch must reject the retired ID and exit 37.
+- Through JSON and persisted scripts, deliberately change a receiver's
+  byte to 38, then load the earlier checkpoint at 37. The prior names
+  and IDs must refuse before a new witness permits an edit. A failed
+  script must stop before its valid suffix. A second script supplies the
+  observed preimage by reference. The direct and restored paths must
+  both reach a normal guest exit of 42.
+
+A historical record remains readable after its owner closes. It confers
+no permission to write in another run. QEMU reserves UUID-shaped names,
+keeps the source-load record separate and rejects layered and task-private
+contexts. Those differences are intentional. The paired contract covers
+explicitly witnessed ordinary RAM only.
+
 ## Verification scope
 
 `tests/test_qemu_runtime_memory.py` covers public routing, real FDB evidence,
