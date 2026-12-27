@@ -302,8 +302,9 @@ The default remains 10 guest milliseconds. See the
 frame-backed scenes, pointer actions, typing, popup handling or navigation.
 `scene_check`/`scene_assert` may passively observe scene-3; `scene_wait` remains
 scene-2 only. Source presence and these authored passes do not establish
-contract parity. All surface obligations and seven campaigns remain open,
-with DOSBox retained as the default and fallback.
+contract parity. All surface obligations remain open. The
+[inventory](DOSBOX_QEMU_CAPABILITY_INVENTORY.md) tracks the separate
+campaign reviews. DOSBox remains the default and fallback.
 
 ### Retain a DOS game across Z actions
 
@@ -484,8 +485,8 @@ The separate bounded selected CPU/RAM undo and renderer frame histories are
 described below, along with bounded native comparative trials. Local native witnesses cover ordinary Python/JSON/script step and rewind,
 retained IRQ branches and separate-process restore with task-private RAM/fetch
 layers and hooks. See the dated handoff and !117 for the exact validation
-receipt. The formal surface qualifications and seven campaigns remain open,
-with DOSBox retained as the default.
+receipt. The formal surface qualifications remain open and DOSBox remains
+the default.
 
 ## Selected native CPU/RAM undo
 
@@ -2590,7 +2591,7 @@ The [file-layer guide](DOS_FILE_LAYERS.md#disk-full-save-failures) records two
 actual FreeDOS short/zero-count save writes, invalid-witness checkpoint restore
 and withheld keep publication. Their small, authored fixture does not establish
 general near-full-volume or BIOS-geometry compatibility. DOSBox-X remains the
-default; the formal surface qualifications and seven campaigns remain open.
+default. The formal surface qualifications remain open.
 
 [CHIP-8 QEMU feasibility](CHIP8_QEMU_FEASIBILITY.md) separately maps a potential
 new compiled TCG CPU/machine and the debugger's x86 coupling. It is an

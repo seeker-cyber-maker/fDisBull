@@ -24,9 +24,11 @@ required behavior is missing, unqualified, or has no recovery path.
 
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
-surfaces, plus **seven required compatibility campaigns**. Every qualification
-remains open. The original nine extra surfaces have been joined by fourteen
-explicit workspace/file-service surfaces; the combined 0.35 integration includes both `debug-tracking` and `debug-step`.
+surfaces, plus **seven required compatibility campaigns**. All 145 surface
+qualifications and six campaigns remain open on the reviewed implementation.
+The original nine extra surfaces have been joined by fourteen explicit
+workspace/file-service surfaces. The combined 0.35 integration includes both
+`debug-tracking` and `debug-step`.
 
 The machine-readable [remaining work plan](DOS_QEMU_PARITY_WORK.json) assigns
 every identifier to exactly one of eighteen contract groups. It supplies
@@ -35,6 +37,29 @@ primitives, and the minimum independent observations for each campaign. The
 listed test sets are reusable selections; only separately linked execution
 receipts establish results. A missing runtime, skipped native case or absent
 primitive remains an open gate.
+
+### Windows shared-core review on December 27, 2026
+
+The [campaign record](DOS_QEMU_PARITY_WORK.json) qualifies only the two
+pinned local Windows profiles tested on `5d27297d`. The PE32 case exercised
+the original application, keyboard and mouse input, named scenes, spectator
+mode and fresh-session replay. A single click committed before the visible
+change, which appeared after another 250 ms without input. Win16 passed two
+live cases and 21 supporting checks. The original application ran on one CPU
+with debug probes enabled. The viewer remained read-only, the four expected
+startup exceptions matched, and same-session and reopened checkpoints
+restored the expected instruction. All selected cases passed without skips.
+The interrupted PE32 action check used host fixtures.
+
+An independent review matched the recorded files and guest observations.
+`dos-migration` checks the contents of the 158 Python module files loaded
+from the three wheels. If a reviewed file is changed or unavailable, the
+report lists the campaign as open. The source audit also checks the selected
+tests, profile settings and evidence digest. Neither command launches a
+guest. Different inputs or a changed profile require a new review. This
+result covers neither other Windows applications nor any DOS surface.
+
+### Public routes
 
 The December 27 integration audit found a callable method on
 `QemuDOSProcessSession` for each of the 85 public routes. All remain partial.
