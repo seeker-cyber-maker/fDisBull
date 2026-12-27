@@ -126,11 +126,12 @@ file cursor, payload, readback, key, red and green pixels, and exit. Its
 keyboard releases use separate delivery windows. No cross-engine timer or
 allocation identity is assumed. The private launch disk is disposable.
 
-### Recover one queued key under JemmEx
+### Recover a pending key under QEMM and JemmEx
 
-`test_jemmex_ledger_consumes_the_saved_make_once` sends the A key down
-while the DOS program is stopped with Shift held and its file cursor at
-five. Registers, guest time and the empty BIOS queue must remain unchanged.
+The `qemm-ledger-native` and `jemmex-native` selections each exercise
+the same DOS program with and without PC speaker capture. The test sends
+the A key down while the program is stopped with Shift held and its file
+cursor at five. Registers, guest time and the empty BIOS queue must remain unchanged.
 A pending byte must be visible in the keyboard device. The test saves that
 state before the first guest read and sends no second key down.
 
@@ -144,9 +145,15 @@ and returns 42. The earlier waiting frame is deliberately omitted here.
 
 The speaker case also validates the saved PCM prefix and the new tone
 after the guest handles the key. It does not run a second waiting interval
-at the first frequency. These cases cover one saved make on the selected
-FreeDOS/JemmEx profile. Typematic repetition and other managers need
-separate checks.
+at the first frequency.
+
+The `qemm-ledger-paired` and `jemmex-paired` comparisons use the same client
+bytes on DOSBox-X. When the QEMU key is pending at save time, compare the
+last completed red screen from before delivery. Waiting for another frame
+would allow input to reach the guest. Both programs must produce the same
+green pixels, file bytes, memory record, key and exit status. These cases
+cover one saved make on the two pinned profiles. Typematic repetition and
+other managers still need separate checks.
 
 ### Two notes during the file read
 

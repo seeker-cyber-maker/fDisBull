@@ -2833,7 +2833,7 @@
         "-q",
         "tests/test_qemu_qemm_ledger_native.py"
       ],
-      "scope": "Combined EDR-DOS/QEMM open cursor, EMS, XMS, held Shift, virtual clock and precise VGA through a private machine checkpoint and fresh interpreter. File close latency is measured separately. A separate PC speaker variant verifies the saved WAV prefix, continued note and changed note in both branches."
+      "scope": "Combined EDR-DOS/QEMM open cursor, EMS, XMS, held Shift, virtual clock and precise VGA through a private machine checkpoint and fresh interpreter. File close latency is measured separately. A separate PC speaker variant verifies the saved WAV prefix, continued note and changed note in both branches. Save a pending key before BIOS consumption, with and without speaker capture. Require exactly one delivered make, an empty BIOS ring after consumption and a fresh owner."
     },
     "qemm-ledger-reference": {
       "environment_profile": "dosbox-nasm",
@@ -2858,7 +2858,7 @@
         "--maxfail=1",
         "tests/test_qemu_qemm_ledger_paired.py"
       ],
-      "scope": "Compare the original and restored QEMM ledger with a fresh DOSBox-X reference. Require identical COM, file and memory data, Shift+A, both RGB rasters and exit. Timer equality across engines is outside this comparison."
+      "scope": "Compare the original and restored QEMM ledger with a fresh DOSBox-X reference. Require identical COM, file and memory data, Shift+A, both RGB rasters and exit. Timer equality across engines is outside this comparison. Check both a key sent after recovery and one already pending at save time. For the pending case compare the last saved red image before delivery."
     },
     "desqview-native": {
       "environment_profile": "native-desqview",
@@ -2916,7 +2916,7 @@
         "--require-native",
         "tests/test_qemu_jemmex_paired.py"
       ],
-      "scope": "Compare seven original ATTT.COM game states and CP437 screens with plain FreeDOS and DOSBox-X. Compare the ledger data and VGA with DOSBox-X. Each backend owns its checkpoint. No timing equivalence across engines."
+      "scope": "Compare seven original ATTT.COM game states and CP437 screens with plain FreeDOS and DOSBox-X. Compare the ledger data and VGA with DOSBox-X. Each backend owns its checkpoint. No timing equivalence across engines. Compare the ledger with Shift held and the next key either dispatched after recovery or pending in the saved keyboard device."
     },
     "v86-manager-recovery-native": {
       "environment_profile": "two-v86-managers",
@@ -4663,7 +4663,7 @@
         "sync-pio-checkpoint-native"
       ],
       "missing_checks": [
-        "The two DOS ledger profiles add PC speaker capture to an open file, XMS, EMS, keyboard, VGA and guest clock. Under FreeDOS with JemmEx, a queued key survives with and without the speaker and is consumed once. Extend combined recovery to other input and audio devices, disks, memory managers and DESQview tasks beyond the two-window ATTT.COM case. Keep asynchronous file-close timing separate."
+        "The two DOS ledger profiles add PC speaker capture to an open file, XMS, EMS, keyboard, VGA and guest clock. Under FreeDOS with JemmEx and EDR-DOS with QEMM, a queued key survives with and without the speaker and is consumed once. Both memory managers also match the DOSBox-X application result, file readback and red and green pixels for the pending input. Extend combined recovery to other input and audio devices, disks, memory managers and DESQview tasks beyond the two-window ATTT.COM case. Keep asynchronous file-close timing separate."
       ],
       "accept": [
         "Fresh owner/token/capture epoch; stale bindings and keys refuse; no reinjected consumed input or changed source originals.",

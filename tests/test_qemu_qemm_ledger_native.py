@@ -241,6 +241,11 @@ def cold_ledger(tmp_path, runtime, record_property, *, tones=False, queued=False
             note, window = ledger_audio.sample(debug, 'saved.wav', 1193)
             assert window == started['window']
         if queued:
+            # A pending make must not advance the guest to a later polling frame.
+            # Compare the actual saved waiting image with the DOSBox-X reference.
+            ready_pixels = debug.video_frame_observe()['frame']['pixel-sha256']
+            assert ready_pixels == RED
+            record_property('ledger_saved_vga_sha256', ready_pixels)
             _queue_a(debug)
         saved, owners = _snapshot(debug, addresses, queued=queued)
         checkpoint = debug.save_machine_state('ledger.qcow2')
@@ -292,7 +297,7 @@ def cold_ledger(tmp_path, runtime, record_property, *, tones=False, queued=False
     raw = bytes.fromhex(expected['report'])
     return dict(source=digest(source), readback=expected['readback'],
                 cursor=int.from_bytes(raw[10:12], 'little'), key=raw[14:16].hex(),
-                payload=sha256(raw[-16:]).hexdigest(), waiting=None if queued else expected['waiting']['pixels'],
+                payload=sha256(raw[-16:]).hexdigest(), waiting=ready_pixels if queued else expected['waiting']['pixels'],
                 joined=expected['pixels'], exit_code=expected['exit_code'])
 
 
@@ -302,6 +307,11 @@ def test_cold_qemm_rejoins_the_open_ledger_on_shift_a(tmp_path, qemm_exec, recor
 
 def test_qemm_ledger_speaker_through_restore(tmp_path, qemm_exec, record_property):
     cold_ledger(tmp_path, qemm_exec, record_property, tones=True)
+
+
+@pytest.mark.parametrize('tones', [False, True], ids=['keyboard', 'keyboard-with-speaker'])
+def test_qemm_ledger_consumes_the_saved_make_once(tmp_path, qemm_exec, record_property, tones):
+    cold_ledger(tmp_path, qemm_exec, record_property, queued=True, tones=tones)
 
 
 if __name__ == '__main__':
