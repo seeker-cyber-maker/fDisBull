@@ -35,7 +35,7 @@ Map static code and references first, then use runtime observations for behavior
 
 ## Writer evidence in schema 4
 
-Use `memory-accesses` for width-aware read/write queries. The unchanged `operand_refs` schema remains a reference index; access effects live in `memory_refs`. To inspect persisted effects directly after `refresh-facts`:
+Use `memory-accesses` for width-aware read/write queries by address, and `field-accesses` for a record field offset. The unchanged `operand_refs` schema remains a reference index; access effects live in `memory_refs`. To inspect persisted effects directly after `refresh-facts`:
 
 ```sql
 SELECT m.context, m.source, i.bytes, i.mnemonic, i.operands,

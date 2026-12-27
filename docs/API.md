@@ -51,6 +51,7 @@ Include `project` in params when there is no session default, or to override it.
 | refresh-facts | | version |
 | refresh-dos-state | MZ project | version, max_instructions (10,000) |
 | memory-accesses | address | size (1–1 MiB), access, include_unresolved, version, limit, offset |
+| field-accesses | field | size (1–64 KiB), access, kind, version, limit, offset |
 | cfg | address (exact instruction start) | version, cs, max_instructions, highlights |
 | render-cfg | address, output (`.svg`) | same as cfg |
 | functions | | version, limit, offset |
@@ -540,7 +541,24 @@ Limits: 64 MiB input and mapped bytes; patch 1 byte–1 MiB within one region; a
 {"id":43,"method":"render-cfg","params":{"project":"dinopark.fdb","address":"38ff:2b66","output":"routine.svg","highlights":["38ff:2be6","38ff:2fd6","38ff:3168"]}}
 ```
 
-`memory-accesses` considers all stored source contexts. Its data query selector is not a source-CS filter. Access filters are `all`, `read`, `write`, `read_write`, `conditional_write`, `address_only`; `write` includes read/modify/write and conditional writes. Byte intervals have exclusive ends and include writes beginning before the requested range. `items` separates `match: overlap` under known static state from `unresolved_candidate` with unknown registers/segments, repetition or width. Facts retain native decoder, expression, width, segment, assumptions and unresolved reasons. `address_matches`, `unresolved_candidates`, `total`, `has_more`, `analysis` and `budget_exhausted` qualify the result. Unknowns are never replaced with zero. Known flat native segmentation is an explicit assumption; FS/GS need a base. Conditional/repeated/vector effects may require runtime state. No query proves all writers or runtime execution.
+`memory-accesses` considers all stored source contexts. Its data query selector is not a source-CS filter. Access filters are `all`, `read`, `write`, `read_write`, `conditional_write`, `address_only`; `write` includes read/modify/write and conditional writes. Byte intervals have exclusive ends and include writes beginning before the requested range. `items` separates `match: overlap` under known static state from `unresolved_candidate` with unknown registers/segments, repetition or width. Facts retain native decoder, expression, width, segment, assumptions and unresolved reasons. `address_matches`, `unresolved_candidates`, `total`, `has_more`, `analysis` and `budget_exhausted` qualify the result. Unknowns are never replaced with zero. Known flat native segmentation is an explicit assumption; FS/GS need a base. Conditional/repeated/vector effects may require runtime state. No query proves all writers or runtime execution. With `include_unresolved` false, `unresolved_excluded` counts the accesses that were left out, so an empty list is not read as "nothing uses this".
+
+`memory-accesses` takes an address. For a record field, use `field-accesses` with the byte offset. An access such as `[ebx+4Ch]` has no known address while `ebx` is unknown, so an address query can only list it among every other unresolved access, or leave it out.
+
+```json
+{"id":44,"method":"field-accesses","params":{"project":"game.fdb","field":"0x4c","size":2,"access":"write","kind":"field_offset"}}
+```
+
+`field-accesses` matches the constant in explicit `[register+constant]` operands of stored instructions, using each access's width, so a dword at `4Ah` covers a field at `4Ch`. Negative offsets work (`-- -0x8` on the command line). `lea` counts as `address_only`. Each item has a `kind` and a `reason`, and `counts` totals every kind whatever the `kind` filter:
+
+| Kind | Meaning |
+| --- | --- |
+| `field_offset` | The constant is not an address in the mapped image. |
+| `global_table` | The constant is an address: an LE fixup relocates it, or, without fixups, it is mapped and at least `10000h`. |
+| `ambiguous` | Either reading is possible: 16-bit code, a BP/EBP/RBP or ARM64 frame-pointer base, a scaled index with no base, or a mapped constant that is small or that the LE fixups do not relocate. |
+| `stack_slot` | The base is the stack pointer. |
+
+A match shows the offset, not the record type, so unrelated records can share it. The query does not find accesses through a pointer already moved to the field, whole-record copies (`rep movs`), computed offsets, or string instructions. For records in a static array, the compiler adds the field offset to the table address: query that sum separately. Code that has not been decoded is not searched; `coverage` gives the decoded and undecoded executable bytes.
 
 `refresh-facts` backfills missing fallthrough and access facts atomically from stored bytes and state. It changes derived indexes only. Fresh analysis keeps access facts current; older projects without a current index revision use read-only decode fallback until refreshed. Representation resets retract derived indexes. Patches keep the parent's facts isolated.
 

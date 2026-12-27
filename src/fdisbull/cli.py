@@ -331,6 +331,7 @@ METHODS = {
     "udc-native-compile": "Exact original-layout pass-through or explicit raw relayout; definition,[mode,assumptions,base,order,block_order,entry_references]",
     "render-cfg": "Export reachable basic-block CFG as SVG; address,output,[version,cs,max_instructions,highlights]",
     "memory-accesses": "Read/write/overlap and unresolved memory evidence; address,[size,version,access,limit,offset,include_unresolved]",
+    "field-accesses": "Uses of a record field offset in [register+constant] operands, apart from global tables; field,[size,version,access,kind,limit,offset]",
     "refresh-facts": "Backfill persisted fallthrough and memory-access facts from stored instructions; [version]",
     "calls": "Grouped native function/library calls with incoming xrefs; [version,limit,offset,kind]",
     "locate": "Byte position in stored instructions/data and unexplored memory; address,[version,cs]",
@@ -1196,6 +1197,8 @@ def invoke(method, params, debugger=None):
             return getattr(db, method.replace("-", "_"))(**p)
         if method == "memory-accesses":
             return db.memory_accesses(**p)
+        if method == "field-accesses":
+            return db.field_accesses(**p)
         if method == "refresh-facts":
             return db.refresh_facts(**p)
         if method == "render-cfg":
@@ -2878,6 +2881,7 @@ def parser():
         "cfg",
         "render-cfg",
         "memory-accesses",
+        "field-accesses",
         "refresh-facts",
         "libraries",
         "relocations",
@@ -2931,6 +2935,7 @@ def parser():
             "function-patterns",
             "calls",
             "memory-accesses",
+            "field-accesses",
             "libraries",
             "relocations",
         ):
@@ -2946,6 +2951,7 @@ def parser():
             "function-patterns",
             "calls",
             "memory-accesses",
+            "field-accesses",
             "libraries",
             "relocations",
         ):
@@ -2991,6 +2997,15 @@ def parser():
             c.add_argument("--access", choices=["all", "read", "write"], default="all")
             c.add_argument(
                 "--no-unresolved", dest="include_unresolved", action="store_false"
+            )
+        if name == "field-accesses":
+            c.add_argument("field", help="byte offset in the record, e.g. 0x4c")
+            c.add_argument("--size", type=int, default=1)
+            c.add_argument("--access", choices=["all", "read", "write"], default="all")
+            c.add_argument(
+                "--kind",
+                choices=["all", "field_offset", "ambiguous", "global_table", "stack_slot"],
+                default="all",
             )
         if name == "function-patterns":
             c.add_argument("--scan-unexplored", action="store_true")
