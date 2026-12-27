@@ -114,6 +114,16 @@ supply the reference runtime.
 * Snake uses the original nested MZ directory launch. Check the initial VGA
   pixels, growth after four manual ticks, queued turn, reset, running clock,
   pause stability and return to text mode before exit.
+* The separate Snake keyboard case launches the same MZ from a prepared
+  floppy. It saves a delivered Up arrow at the original INT 16h status
+  instruction (module offset 0365h) and reopens the project on a new
+  QEMU process. There is no second Up press. The [step-over check](QEMU_PAIRED_DOS_STEPS.md#checking-for-a-key-without-reading-it)
+  compares the queued BIOS word with the poll at 0367h and the ordinary
+  read at 0370h. Each arrow must increment the program's key counter
+  once. Pressing N after Up, Left, Down and Right moves the head from
+  cell 308 through 278, 277 and 307 back to 308. Each new redraw is
+  preceded by a guest poll. Setting a breakpoint at the current redraw
+  address alone can stop immediately, before any input is dispatched.
 
 These are source-assisted observations of selected program states. The two
 game comparisons reuse the same per-engine assertions as the paired tests.

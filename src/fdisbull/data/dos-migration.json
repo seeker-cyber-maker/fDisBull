@@ -1585,7 +1585,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineContext.step on QemuDOSProcessSession counts observed native stops for into. A single over accepts bounded real16 near CALL, ordinary NEXT, mapped DOS INT 10h for mode 13h or current mode, INT 16h AH=01h on the observed BIOS keyboard queue, or the pinned CuteMouse INT 33h AX=0003h query. Instruction retirement and DOSBox-X reply parity remain unqualified.",
+      "native_route": "MachineContext.step on QemuDOSProcessSession counts observed native stops for into. A single over accepts bounded real16 near CALL, ordinary NEXT, mapped DOS INT 10h for mode 13h or current mode, INT 16h AH=01h for empty, printable and arrow status, or the pinned CuteMouse INT 33h AX=0003h query. Instruction retirement and DOSBox-X reply parity remain unqualified.",
       "qualification": "unqualified"
     },
     {

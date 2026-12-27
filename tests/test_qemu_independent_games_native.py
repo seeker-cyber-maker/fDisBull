@@ -12,7 +12,7 @@ from test_dos_fallback_rehearsal_native import _idle_keyboard, _open
 from test_dos_workload_fallback_native import _finish_game, _play_to_save, _rendered, _state
 from test_qemu_dos_game_parity_native import _fresh_complete_round, qemu_game_runtime
 from test_qemu_dos_workloads_native import (
-    DICE, DICE_SHA, SNAKE, SNAKE_SHA, _five_dice, _launch, _snake, _tree, _workload_inputs,
+    DICE, DICE_SHA, SNAKE, SNAKE_SHA, _five_dice, _launch, _snake, _snake_arrows, _tree, _workload_inputs,
 )
 
 
@@ -51,6 +51,14 @@ def test_original_independent_game_outcomes(tmp_path, game, record_property):
     assert result['backend'] == 'qemu-dos' and result['source_sha256'] == source
     assert result['completion']['exit_code'] == 0 and result['completion']['outcome'] == 'guest_exit'
     _evidence(record_property, source, states, result['completion']['exit_code'])
+
+
+def test_original_snake_reopen_before_arrow_poll(tmp_path, record_property):
+    runtime = _workload_inputs(paired=False)
+    assert 'dosbox' not in runtime
+    states = _snake_arrows(tmp_path / 'snake', runtime, qemu=True, reopen=True)
+    assert [state['cells'][0] for state in states] == [278, 277, 307, 308]
+    _evidence(record_property, SNAKE_SHA, states, 0)
 
 
 def _check_cold_binding(loaded, checkpoint, origin_run, *, snake):

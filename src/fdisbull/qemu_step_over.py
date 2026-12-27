@@ -257,15 +257,20 @@ def _bios_key_queue(read):
     head, tail = int.from_bytes(cursors[:2], 'little'), int.from_bytes(cursors[2:], 'little')
     if any(offset not in range(0x1e, 0x3e, 2) for offset in (head, tail)):
         raise _AdmissionRefusal('INT 16h keyboard cursor outside the BIOS buffer')
-    word = None
+    word = legacy_ax = None
     if head != tail:
-        # The legacy poll may translate or discard enhanced key codes.
-        # Admit only a printable key with a conventional scan code.
         ascii_code, scan = read(0x400 + head, 2)
-        if not 0x20 <= ascii_code <= 0x7e or not 1 <= scan <= 0x58:
-            raise _AdmissionRefusal('INT 16h step-over requires an empty queue or printable key')
         word = (scan << 8) | ascii_code
-    return dict(head=head, tail=tail, front_word=word)
+        if ascii_code == 0xe0 and scan in (0x48, 0x4b, 0x50, 0x4d):
+            # AH=01h preserves the enhanced arrow in the BIOS queue, but
+            # returns a zero low byte to the legacy caller. Other enhanced
+            # keys can be discarded by the poll and remain unsupported.
+            legacy_ax = scan << 8
+        elif 0x20 <= ascii_code <= 0x7e and 1 <= scan <= 0x58:
+            legacy_ax = word
+        else:
+            raise _AdmissionRefusal('INT 16h step-over requires an empty queue, printable key or arrow')
+    return dict(head=head, tail=tail, front_word=word, legacy_ax=legacy_ax)
 
 
 def _interrupt_identity(session, context, number):
@@ -511,9 +516,9 @@ def _return_identity(session, context, result):
             flags = int(bank['flags'], 16) & 0xffff
             if flags != int.from_bytes(frame[4:], 'little'):
                 return cpu, 'INT 16h returned FLAGS disagree with the BIOS frame'
-            word = observed['keyboard']['front_word']
-            if word is not None and int(bank['general']['eax'], 16) & 0xffff != word:
-                return cpu, 'INT 16h returned AX differs from the queued BIOS word'
+            expected_ax = observed['keyboard']['legacy_ax']
+            if expected_ax is not None and int(bank['general']['eax'], 16) & 0xffff != expected_ax:
+                return cpu, 'INT 16h returned AX differs from the legacy keyboard status'
             cpu['keyboard'] = dict(observed['keyboard'], zero_flag=bool(flags & _ZF))
     elif _read(session, context, slot['address'], 2).hex() != slot['expected_hex']:
         return cpu, 'CALL return stack slot does not retain the expected fallthrough'

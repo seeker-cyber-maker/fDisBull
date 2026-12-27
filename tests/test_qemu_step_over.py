@@ -303,7 +303,7 @@ def test_step_help_names_the_supported_interrupts():
     help_text = respond({"id": 1, "method": "help", "params": {"method": "debug-step"}})
     assert help_text["ok"]
     detail = help_text["result"]["methods"]["debug-step"]
-    for service in ("INT 10h", "INT 16h AH=01h", "printable front key", "INT 33h"):
+    for service in ("INT 10h", "INT 16h AH=01h", "printable front key or arrow", "INT 33h"):
         assert service in detail
 
 
@@ -402,6 +402,35 @@ def test_keyboard_poll_requires_bios_queue_and_return_flags(keyboard_int, change
     assert result['instruction_completed'] is None
     assert result['control']['released'] and not m.breakpoints and not m.vm.closed
     assert m.remote.calls == ['c'] and len(m.remote.requests) == 2
+
+
+@pytest.mark.parametrize('scan', [0x48, 0x4b, 0x50, 0x4d])
+@pytest.mark.parametrize('change', [None, 'untranslated-ax', 'replaced-word', 'changed-scan'])
+def test_keyboard_legacy_arrow_result_is_distinct_from_the_queued_word(keyboard_int, scan, change):
+    m = keyboard_int
+    m.ram[0x41e:0x420] = bytes((0xe0, scan))
+    m.observed_flags = 0x242
+    m.bank['eflags'] = '0x242'
+
+    def stopped(machine):
+        machine.ram[SLOT-4:SLOT+2] = bytes.fromhex('0401 0020 0202')
+        machine.observed_flags = 0x202
+        machine.bank['eflags'] = '0x202'
+        if change == 'replaced-word':
+            # The returned AX would still look right if we compared only
+            # the translated result instead of the actual queued bytes.
+            machine.ram[0x41e] = 0
+
+    expected = scan << 8
+    value = {'untranslated-ax': expected | 0xe0, 'changed-scan': expected ^ 0x100}.get(change, expected)
+    reply(m, pc=CALL+2, ax=value, return_slot=False, change=stopped)
+    result = m.step(mode='over', timeout_ms=100)
+    queued = result['before']['interrupt']['keyboard']
+    assert queued['front_word'] == (expected | 0xe0) and queued['legacy_ax'] == expected
+    assert result['outcome'] == 'breakpoint'
+    assert result['step_over_completed'] is (change is None)
+    assert result['control']['released'] and not m.breakpoints and not m.vm.closed
+    assert m.remote.calls == ['c']
 
 
 @pytest.mark.parametrize('fault', ['reset', 'high-byte', 'vector', 'mode', 'driver', 'dispatch', 'query'])

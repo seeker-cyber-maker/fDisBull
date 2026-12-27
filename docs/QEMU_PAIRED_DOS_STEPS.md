@@ -81,15 +81,24 @@ the BIOS word the program can read next. Leave the blocking AH = 00h read
 to the program under ordinary execution.
 
 The QEMU profile `real16-dos-int16-status-v1` requires the original
-F000:E82E keyboard vector, the conventional 001Eh..003Eh BIOS ring and
-an empty queue or a printable ASCII key with an ordinary scan code at
-the head. Resolve scheduled input first. QEMU checks the vector, both
+F000:E82E keyboard vector and the conventional BIOS ring from 001Eh up
+to 003Eh (exclusive). It admits an empty queue, a printable ASCII key
+with an ordinary scan code, or one of the four enhanced arrows at the
+head. Resolve scheduled input first. QEMU checks the vector, both
 cursors and the head word before and after the stop. The CPU initially
 pushes the caller's FLAGS. The BIOS returns ZF in that word, so the
 debugger predicts ZF from the original queue and compares both the frame
 and the stopped CPU to this prediction. The other flag bits must match.
 These observations cover the two boundaries. They cannot establish every
 intermediate queue change or prove that IRET executed.
+
+In a completed QEMU result, `after.keyboard.front_word` is the queued
+BIOS word and `after.keyboard.legacy_ax` is the value the legacy service
+must return. Both are null when the queue is empty. For a printable key
+they agree. For Up, Left, Down and Right, the buffered words are 48E0h,
+4BE0h, 50E0h and 4DE0h. The legacy service clears the low byte in AX
+while leaving the queued word untouched. Other enhanced keys and
+nonprintable controls remain outside this profile.
 
 The paired COM starts each poll with the opposite ZF. After an empty
 poll it receives a single K press and release. Both backends must stop

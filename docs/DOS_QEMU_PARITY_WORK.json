@@ -2117,7 +2117,7 @@
         "tests/test_qemu_scene_script_game_native.py",
         "tests/test_qemu_scene_script_checkpoint_game_native.py"
       ],
-      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. A separate Python producer exits before the independent JSON server restores the same read. Snake compares indexed memory and rendered pixels before any post-load input. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
+      "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. A separate Python producer exits before the independent JSON server restores the same read. Snake compares indexed memory and rendered pixels before any post-load input. Its separate BIOS poll check reopens a queued Up arrow before four turns and verifies the original MZ reads each key once. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval."
     },
     "real-game-paired": {
       "environment_profile": "paired-dos",
@@ -2131,7 +2131,7 @@
         "tests/test_qemu_dos_workloads_native.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Run the listed existing checks; a pass covers only their asserted cases."
+      "scope": "Compare the original game observations. The Snake BIOS status case checks all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
     },
     "doom-gameplay-paired": {
       "environment_profile": "private-doom-gameplay",
@@ -3043,7 +3043,7 @@
       ],
       "remaining_work": [
         "Extend the local client beyond real mode and the selected QEMM read-only cases. Compare remote consumers, other reply fields, running controls and guest timing. See docs/QEMU_EXECUTION_RPC.md.",
-        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. The INT 16h AH=01h profile checks an empty queue or a conventional printable key and a reopened K press. Enhanced keys, other keyboard handlers and blocking reads remain separate. Extend other control flow and keep the independently owned counted campaign separate. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
+        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. The INT 16h AH=01h profile checks empty, printable and four enhanced arrow inputs, including a reopened K press and a queued Up in Snake. Other enhanced keys, keyboard handlers and blocking reads remain separate. Extend other control flow and keep the independently owned counted campaign separate. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
         "Extend paired tracking beyond the real-mode COM and the separate quarantine controls. An ordinary QEMU DOS process uses process epochs and reports no automatic tracker.",
         "Review the stopped diagnostic client on both DOSBox-X profiles. Compare additional consumers, parsed register formats and failures across lifetimes. Engine text, process-log byte cursors and remote output transport remain separate. See docs/DOS_QEMU_CONTROL_CLIENT.md.",
         "The scoped stop closes the entire owned QEMU machine. Stopping one guest program while keeping the rest of a live machine is separate. See docs/QEMU_EXECUTION_RPC.md."

@@ -360,3 +360,170 @@ def _snake(tmp_path, workload_runtime, backends):
         results[backend] = observations
     assert _sha(SNAKE) == SNAKE_SHA and _sha(workload_runtime['boot_image']) == workload_runtime['boot_sha256']
     return results
+
+
+# SNAKE.MAP and POLL_INPUT in the supplied MZ. The first render precedes
+# the keyboard poll. Polling leaves the key for a separate blocking read.
+_SNAKE_TURNS = (
+    ('up',    0x48, 0, [278, 308, 307]),
+    ('left',  0x4b, 3, [277, 278, 308]),
+    ('down',  0x50, 2, [307, 277, 278]),
+    ('right', 0x4d, 1, [308, 307, 277]),
+)
+
+
+def _snake_park(debug, ip, *, qemu):
+    from test_qemu_dosbox_parity_native import _ip
+    point = debug.breakpoint(_base(debug, qemu=qemu) + ip)['breakpoint_id']
+    stopped = debug.run(timeout_ms=15000)
+    assert stopped['outcome'] == 'breakpoint' and _ip(debug.registers()) == ip
+    debug.delete_breakpoint(point)
+
+
+def _snake_queue(debug, *, qemu):
+    head, tail = struct.unpack('<HH', _physical(debug, 0x41a, 4, qemu=qemu))
+    assert all(x in range(0x1e, 0x3e, 2) for x in (head, tail))
+    if head == tail:
+        return head, tail, None
+    front, = struct.unpack('<H', _physical(debug, 0x400 + head, 2, qemu=qemu))
+    return head, tail, front
+
+
+def _snake_send(debug, key, *, qemu):
+    from test_dos_fallback_rehearsal_native import _idle_keyboard
+    assert debug.keyboard_press(key, hold_ms=1, gap_ms=1)
+    _snake_park(debug, 0x365, qemu=qemu)
+    if qemu:
+        observed = debug.input_schedule_observe()
+        assert observed['state'] == 'dispatched' and observed['press']['dispatched_count'] == 2
+    _idle_keyboard(debug, 'qemu-dos' if qemu else 'dosbox')
+
+
+def _snake_poll_route(debug, *, qemu):
+    from test_qemu_dosbox_parity_native import _ip, _word
+
+    def count():
+        # KEY_EVENTS at DGROUP:04C0h, module paragraph 007Ah.
+        return int.from_bytes(_read(debug, 0xc60, 2, qemu=qemu), 'little')
+
+    def park(ip):
+        _snake_park(debug, ip, qemu=qemu)
+
+    states = []
+    for i, (key, scan, direction, cells) in enumerate(_SNAKE_TURNS):
+        if i:
+            _snake_send(debug, key, qemu=qemu)
+        assert count() == 2 * i and _ip(debug.registers()) == 0x365
+        before = _snake_state(debug, qemu=qemu)
+        assert before['paused'] == 1 and before['turn_queued'] == 0 and before['tick_count'] == i
+        assert before['cells'] == ([308, 307, 306] if i == 0 else _SNAKE_TURNS[i-1][3])
+        raw = _snake_queue(debug, qemu=qemu)
+        assert raw[2] == (scan << 8 | 0xe0)
+        if qemu and i % 2:
+            reply = debug.call('execution.step', {'mode': 'over'})
+            assert reply['step_over_completed'] is True and reply['outcome'] == 'breakpoint'
+            assert _word(reply['registers'], 'eax', 'rax') == scan << 8
+            result = reply['native_result']
+        else:
+            result = debug.step(mode='over', timeout_ms=5000)
+        if qemu:
+            assert result['step_over_completed'] is True and result['outcome'] == 'breakpoint'
+            assert result['control']['released'] and result['instruction_completed'] is None
+            observed = result['after']['keyboard']
+            assert observed['front_word'] == raw[2] and observed['legacy_ax'] == scan << 8
+        else:
+            assert result['completed'] and result['interrupt']['vector'] == 0x16
+            assert result['return_point']['released_by'] == 'breakpoints.delete'
+        regs = debug.registers()
+        assert _ip(regs) == 0x367 and _word(regs, 'eax', 'rax') == scan << 8
+        assert not (_word(regs, 'flags', 'eflags', 'rflags') & 0x40)
+        assert _snake_queue(debug, qemu=qemu) == raw and count() == 2 * i
+        park(0x36e)
+        assert _snake_queue(debug, qemu=qemu) == raw
+        park(0x370)
+        assert _word(debug.registers(), 'eax', 'rax') == scan << 8
+        assert _snake_queue(debug, qemu=qemu) == (raw[1], raw[1], None)
+        park(0x41d)
+        assert count() == 2 * i + 1
+        assert _snake_state(debug, qemu=qemu) == dict(before, turn_queued=1, pending_direction=direction)
+        park(0x5ed)
+        # Re-arming the current redraw address can stop before any key
+        # dispatch. Observe the intervening guest poll before the redraw.
+        _snake_send(debug, 'n', qemu=qemu)
+        park(0x41d)
+        assert count() == 2 * i + 2
+        park(0x5ed)
+        state = _snake_state(debug, qemu=qemu)
+        assert state == dict(before, cells=cells, direction=direction, pending_direction=direction,
+                             tick_count=i+1, turn_queued=0)
+        states.append(state)
+    point = debug.breakpoint(_base(debug, qemu=qemu) + 0xcd)
+    _press(debug, 'escape', qemu=qemu, terminal=True)
+    assert _exit(debug, point, qemu=qemu)['exit_code'] == 0
+    return states
+
+
+def _snake_arrows(path, runtime, *, qemu, reopen=False):
+    from test_dos_fallback_rehearsal_native import _idle_keyboard, _open
+    from test_qemu_dosbox_parity_native import _owned_process
+    assert _sha(SNAKE) == SNAKE_SHA
+    directory = path / 'game'
+    directory.mkdir(parents=True)
+    source = directory / 'SNAKE.EXE'
+    source.write_bytes(SNAKE.read_bytes())
+    module = source.read_bytes()[512:]
+    assert module[0x365:0x367] == module[0x36e:0x370] == bytes.fromhex('cd16')
+    before = _tree(directory)
+    database = path / 'snake.fdb'
+    if qemu:
+        baseline = prepare_dos_baseline(runtime['boot_image'], path / 'boot.img', runtime['mcopy'],
+                                        config=b'SWITCHES=/F\r\n' + BASELINE_CONFIG)
+        runtime = dict(runtime, boot=baseline)
+    if reopen:
+        assert qemu and 'dosbox' not in runtime
+        tool = os.environ.get('FDISBULL_QEMU_IMG')
+        assert tool and os.access(tool, os.X_OK)
+        runtime['qemu_img'] = tool
+
+    def launch(project):
+        if reopen:
+            return _open(project, runtime, directory, baseline['image'], 'qemu-dos')
+        return _launch(project, directory, runtime, qemu=qemu)
+
+    with Project.create(database, source, image='mz') as project:
+        project.analyze(max_instructions=6000)
+        with launch(project) as debug:
+            owner = _owned_process(debug, qemu=qemu)
+            _snake_park(debug, 0x5ed, qemu=qemu)
+            _snake_send(debug, 'up', qemu=qemu)
+            if reopen:
+                queued = _snake_queue(debug, qemu=True)
+                assert queued[2] == 0x48e0
+                saved = debug.save_state()
+                origin, epoch = debug.run_id, debug.dos_process_info()['capture_epoch']
+            else:
+                states = _snake_poll_route(debug, qemu=qemu)
+        assert owner.poll() == 0
+    if reopen:
+        with Project(database) as project:
+            with launch(project) as debug:
+                fresh = debug.vm.process
+                loaded = debug.load_state(saved['artifact'])
+                assert loaded['source_binding_restored'] and loaded['origin_run'] == origin
+                assert loaded['capture_epoch'] != epoch and debug.run_id != origin
+                assert fresh.poll() == 0 and debug.vm.process is not fresh
+                restored = debug.vm.process
+                _idle_keyboard(debug, 'qemu-dos')
+                assert _snake_queue(debug, qemu=True) == queued
+                states = _snake_poll_route(debug, qemu=True)
+            assert restored.poll() == 0
+    assert _tree(directory) == before and _sha(SNAKE) == _sha(source) == SNAKE_SHA
+    assert _sha(runtime['boot_image']) == runtime['boot_sha256']
+    if qemu:
+        assert _sha(baseline['image']) == baseline['prepared_sha256']
+    return states
+
+
+def test_paired_snake_arrow_polls_match_guest_reads(tmp_path, workload_runtime):
+    expected = _snake_arrows(tmp_path / 'dosbox', workload_runtime, qemu=False)
+    assert _snake_arrows(tmp_path / 'qemu', workload_runtime, qemu=True) == expected
