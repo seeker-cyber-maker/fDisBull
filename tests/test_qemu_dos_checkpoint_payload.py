@@ -58,7 +58,8 @@ def _capture_mocks(monkeypatch, session):
     monkeypatch.setattr(checkpoint, '_verify_process',
         lambda *_args, **_kwargs: ({'cpu_mode': 'real'}, {'ram': 'evidence'}, None))
     monkeypatch.setattr(checkpoint, '_compatibility', lambda _session: {'runtime': 'qemu-test'})
-    monkeypatch.setattr(checkpoint, 'capture_controls', lambda _session: {'controls': []})
+    monkeypatch.setattr(checkpoint, 'capture_controls', lambda _session: {
+        'format': 'fdisbull-qemu-controls-1', 'breakpoints': []})
     monkeypatch.setattr('fdisbull.qemu_dos_tasks.capture_task_checkpoint',
                         lambda _session: {'task': None})
     monkeypatch.setattr('fdisbull.qemu_dos_task_views.capture_task_views', lambda _session: None)
@@ -90,6 +91,7 @@ def test_capture_returns_full_archive_without_persisting(project, tmp_path, monk
     machine, bundle = checkpoint._unarchive(captured['data'])
     assert machine == b'authored qcow bytes'
     assert bundle['runtime'] == {'runtime': 'qemu-test'}
+    assert bundle['controls']['breakpoints'] == []
     assert instance.db.execute('SELECT count(*) FROM debug_artifacts').fetchone()[0] == 0
 
 
