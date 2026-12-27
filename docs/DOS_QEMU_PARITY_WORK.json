@@ -1147,8 +1147,9 @@
       "environment_profile": "native-application-mouse",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1",
         "tests/test_qemu_mouse_rpc_native.py::test_qemu_position_query_survives_replacement",
-        "tests/test_qemu_scene_popup_native.py::test_native_popup_then_target"],
-      "scope": "QEMU-only position query through an owned checkpoint and separate popup and target presses including manual recovery after a guest stop."
+        "tests/test_qemu_scene_popup_native.py::test_native_popup_then_target",
+        "tests/test_qemu_text_host_mouse_native.py"],
+      "scope": "QEMU-only position query, popup and target presses and a standalone Player over one pinned scene. Verify a real closed and opened door, driver edges, exact same-time replacement, command-line reconnect, interruption before release and changed reference refusal."
     },
     "debug-stop-native": {
       "environment_profile": "debug-stop",
@@ -3921,6 +3922,7 @@
         "fallback-paired",
         "consumer-delivery-host",
         "consumer-qemu-native",
+        "mouse-interaction-native",
         "z-controller-host",
         "z-controller-native",
         "z-controller-mouse",

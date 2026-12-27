@@ -4,6 +4,7 @@ The persisted scene supplies predicates and geometry, never live input authority
 The retained raster, its owner and (for clicks) the stopped driver are checked
 again for each invocation. Only explicit, calibrated INT33 positioning can request motion.
 """
+from contextvars import ContextVar
 from copy import deepcopy
 import time
 
@@ -23,6 +24,10 @@ from .scenes import SceneError, SceneHandle, _predicates, encoded, points
 
 
 FORMAT = 'fdisbull-qemu-scene-click-1'
+
+# The standalone Player can verify an authored snapshot against a fresh
+# native frame. Only its own text operation sees this owner-local reference.
+_player_reference = ContextVar('player_frame_reference', default=None)
 
 
 def _pixels(predicate):
@@ -63,10 +68,26 @@ def _pin(session, scene):
     if len(others) > 63:
         raise ValueError('Native frame interaction exceeds 64 frame candidates')
     row, reference = project._scene_snapshot(doc['reference'], version)
-    if (row['run'] != session.run_id or reference.get('source') != FRAME_SOURCE
-            or reference.get('mode_id') != doc['mode_id']):
+    if reference.get('source') != FRAME_SOURCE or reference.get('mode_id') != doc['mode_id']:
+        raise ValueError('Expected an owned native source raster from this run')
+    binding = _player_reference.get()
+    if binding is not None:
+        if (binding['owner'] is not session.vm or binding['identity'] != _identity(session)
+                or binding['scene'] != (info['id'], info['sha256'], row['sha256'], reference['pixel_sha256'])
+                or session._spatial_mode != 'physical' or not session._fair_play):
+            raise ValueError('Player frame owner or scene changed')
+        reference = binding['reference']
+    elif row['run'] != session.run_id:
         raise ValueError('Expected an owned native source raster from this run')
     return info['id'], info['sha256'], sorted(others), reference
+
+
+def _same_source(reference, frame):
+    """A later retained frame must belong to the same session, stream and mode."""
+    return (frame['source'] == FRAME_SOURCE and frame['session_id'] == reference['session_id']
+            and frame['mode_id'] == reference['mode_id']
+            and frame['frame_identity'] == dict(reference['frame_identity'], frame_id=frame['frame_id'])
+            and frame['frame_id'] >= reference['frame_id'])
 
 
 class _BoundScene:
@@ -112,10 +133,7 @@ class _BoundScene:
         reference = self.pin[-1]
         identity = frame['frame_identity']
         if (not _same_clock(before, after) or identity['clock_epoch'] != before['epoch']
-                or frame['source'] != FRAME_SOURCE or frame['session_id'] != reference['session_id']
-                or frame['mode_id'] != reference['mode_id']
-                or identity != dict(reference['frame_identity'], frame_id=frame['frame_id'])
-                or frame['frame_id'] < reference['frame_id']
+                or not _same_source(reference, frame)
                 or identity['runtime_epoch'] != s._runtime_epoch
                 or identity['checkpoint_epoch'] != s._checkpoint_epoch
                 or observed['manifest_sha256'] != self.pin[1]):

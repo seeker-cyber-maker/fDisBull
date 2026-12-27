@@ -19,6 +19,74 @@ def config():
                                expected_hex='eb0100', provenance='authored layout')])
 
 
+def _frame_config():
+    c = config()
+    del c['bindings']
+    c['qemu_dos']['qemu_retrace'] = 'precise'
+    return c
+
+
+def test_frame_host_requires_explicit_retrace_and_no_keyboard_bindings():
+    c = _frame_config()
+    assert text_host._config(c) == (0, 60000)
+    c['bindings'] = []
+    assert text_host._config(c) == (0, 60000)
+    for change in ('unselected', 'other', 'mixed', 'no-prepare'):
+        c = _frame_config()
+        if change == 'unselected':
+            del c['qemu_dos']['qemu_retrace']
+        elif change == 'other':
+            c['qemu_dos']['qemu_retrace'] = 'auto'
+        elif change == 'mixed':
+            c['bindings'] = config()['bindings']
+        else:
+            del c['prepare_guest_ms']
+        with pytest.raises(ValueError):
+            text_host._config(c)
+
+
+def test_frame_host_refuses_runtime_projection_before_launch(player, monkeypatch):
+    c = _frame_config()
+    c.update(projection=player.manifest['projection'], game_dir=player.root)
+    project = player.session.project
+    monkeypatch.setattr(project, 'debugger', lambda *a, **k: pytest.fail('guest opened'))
+    with pytest.raises(ValueError, match='frame projection'):
+        with q.open_player(project, c, 4000):
+            pytest.fail('mixed profiles accepted')
+
+
+@pytest.mark.parametrize('changed', ['staged-copy', 'different-driver', 'different-buttons',
+                                     'different-position', 'different-edges', 'different-pixels'])
+def test_frame_witness_compares_stable_driver_state_and_checks_local_image(changed):
+    sample = dict(complete=True, buttons=0, driver=dict(name='driver', sha256='one', boot_image_sha256='a'),
+                  raster=dict(frame_id=1, configuration_generation=1, completed_ns=9, native_pixel_sha256='black'),
+                  clock=dict(virtual_ns=10), position=[2, 3], raw_position=[2, 3], minimum=[0, 0],
+                  maximum=[639, 199], button_edges={'left': 1}, driver_mickeys=[0, 0],
+                  mickeys_per_eight_units=[1, 1], sensitivity_coefficients=[1, 1], position_remainders=[0, 0])
+    s = SimpleNamespace(vm=SimpleNamespace(), _checkpoint_launch={'boot_image_sha256': 'a'},
+                        observe_int33_mouse=lambda **kwargs: sample)
+    original = q._frame_witness(s, 3000)
+    sample['driver']['boot_image_sha256'] = 'b'
+    with pytest.raises(ValueError, match='boot image'):
+        q._frame_witness(s, 3000)
+    s._checkpoint_launch['boot_image_sha256'] = 'b'
+    assert q._frame_witness(s, 3000) == original
+    if changed == 'different-buttons':
+        sample['buttons'] = 1
+        with pytest.raises(ValueError, match='released'):
+            q._frame_witness(s, 3000)
+        return
+    if changed == 'different-driver':
+        sample['driver']['sha256'] = 'two'
+    elif changed == 'different-position':
+        sample['raw_position'][0] += 1
+    elif changed == 'different-edges':
+        sample['button_edges']['left'] += 1
+    elif changed == 'different-pixels':
+        sample['raster']['native_pixel_sha256'] = 'white'
+    assert (q._frame_witness(s, 3000) == original) is (changed == 'staged-copy')
+
+
 def test_qemu_config_and_legacy_bindings_are_distinct():
     c = config()
     assert text_host._config(c) == (0, 60000)

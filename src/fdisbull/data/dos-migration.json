@@ -568,6 +568,7 @@
         "tests/test_player_checkpoints.py",
         "tests/test_qemu_text_host.py",
         "tests/test_qemu_text_host_native.py",
+        "tests/test_qemu_text_host_mouse_native.py",
         "tests/test_qemu_text_host_cli_native.py",
         "tests/test_qemu_text_host_mz_native.py"
       ],
@@ -577,7 +578,7 @@
         "Scene-2 runtime-memory scene_wait adds bounded measured virtual-clock polling under one inherited deadline, original-owner/source/restore guards, fixed-input-arm admission and first-native-stop precedence. At c1e5e208 on 2026-11-20, 85 final host cases and all 10 exact authored DOS native cases passed; the latter used 11 owned VMs and 22 complete logs. This scoped RAM result leaves scene-1 behavior, actions/navigation and all retirement qualifications open; see docs/QEMU_SCENE_WAIT_GATE.md for runtime/media identities and earlier failed attempts.",
         "Explicit scene-3 named keyboard actions add fresh stopped readiness, one finite physical press, separate delivery/effect evidence and first-stop preservation through Python/JSON/saved scripts. Final affected host selection: 1,090 passed with 10 explicit optional native skips, including 62 focused action cases. Separately admitted native attempt 02 passed two authored DOS cases at 3cb9628 with two reaped owners and four complete logs; attempt 01 remains failed after a controller bookkeeping error. The authored guest proves one complete make/break with a RAM position effect, refusal without injection and an interrupted held make with pending release. No actual-game, frame, pointer, navigation, paired-DOSBox or retirement qualification; see docs/QEMU_SCENE_ACT_GATE.md.",
         "The eight scene, spatial, workflow and text routes support pinned saved scripts. Scene-1 clicks can request bounded observed CuteMouse positioning and one explicit pixel popup with a fresh target check. See docs/QEMU_WORKFLOW_GATES.md and docs/QEMU_SCENE_SCRIPTS.md. The separate view-only preview requires explicit capture and has no input path.",
-        "The separate Player can use a physical QEMU DOS text host with an original COM/MZ program and a pinned version 2 keyboard projection. Stopped checkpoints are private to this channel. They do not transfer between DOSBox-X and QEMU. See docs/TEXT_PROJECTION.md."
+        "The separate Player can use a physical QEMU DOS text host with an original COM/MZ program and a pinned version 2 keyboard projection or one version 1 scene with positioned clicks. Stopped checkpoints are private to this channel. They do not transfer between DOSBox-X and QEMU. See docs/TEXT_PROJECTION.md."
       ]
     },
     {
@@ -1872,10 +1873,11 @@
         "tests/test_player_checkpoints.py",
         "tests/test_qemu_text_host.py",
         "tests/test_qemu_text_host_native.py",
+        "tests/test_qemu_text_host_mouse_native.py",
         "tests/test_qemu_text_host_cli_native.py",
         "tests/test_qemu_text_host_mz_native.py"
       ],
-      "native_route": "The QEMU DOS Z-controller supports keyboard turns, stopped frames, limited reads and private checkpoint slots. An opt-in observed INT 33h click needs a qualified driver and retained mode 13h source frame. Native calls and serializer commands remain outside its supported set. Native QEMU DOS CLI and JSON, full game checkpoint across server restart, bounded output retrieval and the opt-in IDA DOS endpoint. Wider desktop and offline delivery qualification remains open. The optional FreeDOS doctor verifies a private file handle through project reopen and restore with explicit runtime, staging and checkpoint inputs. The offline zipapp verifies a private Python install, Player and solver, FreeDOS file continuation, MZ keyboard, VGA and checkpoint replay without loading the DOSBox transport on a matching host. Native dependencies stay external. The explicit qemu_dos text host serves one loopback Player, verifies live physical module bindings and restores a stopped process across fresh hosts. Keyboard workflows only."
+      "native_route": "The QEMU DOS Z-controller supports keyboard turns, stopped frames, limited reads and private checkpoint slots. An opt-in observed INT 33h click needs a qualified driver and retained mode 13h source frame. Native calls and serializer commands remain outside its supported set. Native QEMU DOS CLI and JSON, full game checkpoint across server restart, bounded output retrieval and the opt-in IDA DOS endpoint. Wider desktop and offline delivery qualification remains open. The optional FreeDOS doctor verifies a private file handle through project reopen and restore with explicit runtime, staging and checkpoint inputs. The offline zipapp verifies a private Python install, Player and solver, FreeDOS file continuation, MZ keyboard, VGA and checkpoint replay without loading the DOSBox transport on a matching host. Native dependencies stay external. The explicit qemu_dos text host serves one loopback Player, verifies live physical module bindings and restores a stopped process across fresh hosts. The optional frame profile verifies one static opening raster, positioned CuteMouse clicks and the saved raster and driver on restore."
     },
     {
       "id": "native-display-window",

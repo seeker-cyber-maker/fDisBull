@@ -54,7 +54,7 @@ class _ObservedChannel:
 
 
 @contextmanager
-def _connected(config, monkeypatch, events, owners):
+def _connected(config, monkeypatch, events, owners, *, observer=_ObservedChannel):
     """The authenticated loopback client never receives the debugger or project."""
     from fdisbull_player.player import JsonLineBackend
 
@@ -70,7 +70,7 @@ def _connected(config, monkeypatch, events, owners):
 
     def watch_stream(channel, reader, writer):
         session, = sessions
-        return serve(_ObservedChannel(channel, session, events, owners), reader, writer)
+        return serve(observer(channel, session, events, owners), reader, writer)
 
     def run():
         try:
@@ -83,7 +83,7 @@ def _connected(config, monkeypatch, events, owners):
     with monkeypatch.context() as observers:
         observers.setattr(Project, 'debugger', watch_launch)
         observers.setattr(text_host, 'serve_stream', watch_stream)
-        thread = threading.Thread(target=run, name='ATTT text host')
+        thread = threading.Thread(target=run, name='QEMU text host')
         thread.start()
         try:
             endpoint = endpoints.get(timeout=120)

@@ -185,19 +185,21 @@ projection and live observation. Submit the displayed object's opaque ID as
 The workflow bounds and first-stop rules apply. Both routes use physical
 input even under an assisted session policy. An incomplete reply can follow
 partial delivery. Check the private workflow receipts before any further
-input. For a separate Player with save and restore, use the keyboard host below.
+input. For a separate Player with save and restore, see the two host profiles below.
 
 
 ## QEMU DOS text host for Player
 
-A pinned keyboard projection for an original COM or MZ program can run
+A pinned projection for an original COM or MZ program can run
 through `fdisbull text-host` and the standalone `fdisbull-player --live`.
 The optional `qemu_dos` object selects this route. The `backend` field still
 names the actual executable. Existing host configurations keep their
 DOSBox-X behavior.
 
+### Keyboard and memory observations
+
 Start with an existing project and an exact projection revision. The
-projection must use `fdisbull-text-projection-2`, a version 2 workflow and
+keyboard projection must use `fdisbull-text-projection-2`, a version 2 workflow and
 version 3 runtime scenes with physical keyboard actions. The following
 template shows a private configuration for a program whose authored scene
 uses a binding named `prompt`. Replace the example paths, revision, offsets
@@ -262,13 +264,48 @@ drive A can prevent startup. The optional
 producer. Restore checks the original runtime and disk mode. Files stay
 inside the saved guest workspace. Live host directory refresh is unsupported.
 
+### Positioned clicks in one screen scene
+
+For a stable mode 13h screen in an original DOS program, the Player can
+send one physical mouse click for a named verb. The guest must already
+have its pointer over the target. The Player sends no cursor motion.
+
+Use the launch configuration above with these changes.
+
+- Set `projection` to an exact `fdisbull-text-projection-1` revision.
+  Its version 1 workflow and all contexts must use a single 320 by 200
+  pixel scene. Each action must name a click in that scene.
+- Omit `bindings`. Use physical fair play. In `qemu_dos`, set
+  `"qemu_retrace": "precise"` and supply the admitted FAT12 floppy with
+  CuteMouse 2.1b4, the matching QEMU build, firmware and checkpoint tool.
+- Set `prepare_guest_ms` to a positive interval up to 10,000 ms. This is
+  the initial wait for the program to reach graphics mode. On fresh
+  launch, the host then captures one complete source frame. The endpoint
+  includes this extra time in `guest_elapsed_ns` and reports it separately
+  as `frame_elapsed_ns`.
+
+The opening frame must match every RGB pixel of the authored QEMU
+reference. Use a stationary screen without a blinking cursor or visible
+timer. The host checks the reference and establishes a new frame identity
+on each owner. A previous run's reference cannot authorize a direct
+debugger click. The saved game can have different pixels after a move.
+On load the Player verifies the saved pixels, button counters, driver
+state and clock before offering a new observation. Read the new object
+IDs and token after every reconnect.
+
+The [authored door test](../tests/test_qemu_text_host_mouse_native.py)
+uses `{"commands":["open Door"]}`. The guest changes the door pixel
+only after it sees both button edges. Reopening the changed scene cannot
+replay the click. If a breakpoint interrupts a press, the previous
+save remains available. Reconnect to that save before continuing play.
+
 ### Save and recovery
 
 The two backends have independent slot names. A native checkpoint refers
 to a verified process or workspace archive and pins the source, workflow,
 launch profile and binding recipes. Reopening replaces the machine owner,
-resolves the physical bindings afresh and verifies the same visible content,
-witness bytes and virtual clock. Restore spends no additional guest time.
+resolves the physical bindings or retained frame afresh and verifies
+the saved content, input evidence and virtual clock. Restore spends no additional guest time.
 Omit `state` and `checkpoint_prepare_guest_ms` on the QEMU route.
 
 An interrupted action can already have delivered input. The channel blocks
@@ -283,5 +320,5 @@ and all runtime artifacts in one project share a 256 MiB limit. When a
 turn saves immediately after a matching restore with no guest action or
 state change, it can reuse the verified archive under a new checkpoint ID.
 Older saves remain available. A failed save leaves the previous slot intact.
-The standalone host currently excludes frame clicks, movement, assisted
+The standalone host excludes cursor positioning, movement, assisted
 travel, arbitrary debugger controls and direct addresses.

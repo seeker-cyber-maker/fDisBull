@@ -103,6 +103,64 @@ def public(o, method, **params):
         workspace.sessions.clear()
 
 
+@pytest.mark.parametrize('fault', [
+    None, 'scene', 'reference', 'pixel', 'source', 'profile', 'dimensions', 'incomplete', 'epoch',
+])
+def test_player_authority_requires_an_exact_scene_and_new_owner_frame(frame, monkeypatch, fault):
+    from hashlib import sha256
+    from types import SimpleNamespace
+    from fdisbull import qemu_scene_interaction as actions, qemu_text_host as host
+
+    o, s = frame, frame.session
+    # The PNG belongs to a separate author. Deliver an independent stopped
+    # source frame from the new player, with a different owner lifetime.
+    s.run_id = 'player'
+    png = o.project._scene_snapshot
+    pixels = sha256(bytes(320 * 200 * 3)).hexdigest()
+    def snapshot(artifact, version):
+        row, metadata = png(artifact, version)
+        metadata.update(completed_source_raster=True, run=row['run'], frame_profile='mode13',
+                        pixel_sha256='0' * 64 if fault == 'reference' else pixels)
+        return row, metadata
+    monkeypatch.setattr(o.project, '_scene_snapshot', snapshot)
+    probe = s.frame_probe
+    def live(points, **kwargs):
+        reply = probe(points)
+        reply.update(frame_profile='unknown' if fault == 'profile' else 'mode13',
+                     frame={'pixel-sha256': '0' * 64 if fault == 'pixel' else pixels},
+                     completed_source_raster=fault != 'incomplete')
+        if fault == 'source':
+            reply['source'] = 'surface-preview'
+        elif fault == 'dimensions':
+            reply['height'] = 240
+        elif fault == 'epoch':
+            s._runtime_epoch = 'new'
+        return reply
+    s.frame_probe = live
+    revision = o.saved['id']
+    artifact = o.saved['definition']['reference']
+    row, _ = png(artifact, s.version['id'])
+    manifest = dict(scenes={revision: '0'*64 if fault == 'scene' else o.saved['sha256']},
+                    reference=dict(artifact=artifact, sha256=row['sha256'], pixel_sha256=pixels))
+    with pytest.raises(ValueError, match='from this run'):
+        actions._pin(s, revision)
+    if fault is None:
+        binding = host._bind_frame(s, manifest, 5000)
+        p = SimpleNamespace(frame=True, reference=binding, session=s, timeout=5000)
+        with host._Player._channel(p):
+            assert actions._pin(s, revision)[-1] == binding['reference']
+            s._runtime_epoch = 'new'
+            with pytest.raises(ValueError, match='owner or scene changed'):
+                actions._pin(s, revision)
+        assert actions._player_reference.get() is None
+        with pytest.raises(ValueError, match='from this run'):
+            actions._pin(s, revision)
+    else:
+        with pytest.raises(ValueError):
+            host._bind_frame(s, manifest, 5000)
+    assert not o.runs and not o.deliveries and not s.input_state()['leases']
+
+
 def test_public_navigation_rechecks_colliders_and_never_advances(frame):
     o, s = frame, frame.session
     s._qemu_history_live = dict(valid=True, cursor='kept')

@@ -1,4 +1,5 @@
 """Opt-in private QEMU clock/disk/CuteMouse gate. Guest code is authored here."""
+from contextlib import contextmanager
 import struct
 
 import pytest
@@ -25,9 +26,20 @@ PROGRAM = '%define CASE 0\n' + _CLICK_ASSEMBLY.replace(
 
 @pytest.fixture
 def positioned_door(tmp_path, clock_runtime, clock_disk, mouse_inputs):
+    with authored_door(tmp_path, clock_runtime, clock_disk, mouse_inputs) as scene:
+        yield scene
+
+
+@contextmanager
+def authored_door(tmp_path, clock_runtime, clock_disk, mouse_inputs, *, prepare_ms=None):
+    """Allow another client to use the pinned scene after the authoring guest exits."""
     baseline = prepare_mouse_disk(clock_disk['image'], tmp_path / 'mouse-boot.img',
                                   mouse_inputs['driver'], clock_runtime['mcopy'])
-    code = assemble(tmp_path, 'scene-click', PROGRAM, clock_runtime['nasm'])
+    # The reconnect case requires a stable opening raster. Keep the live
+    # polling counter in unused VGA memory there. The door pixel at offset
+    # 323 still changes only after the guest receives both button edges.
+    program = PROGRAM if prepare_ms is None else PROGRAM.replace('inc byte [es:0]', 'inc byte [es:64000]')
+    code = assemble(tmp_path, 'scene-click', program, clock_runtime['nasm'])
     ready, pressed, _ = struct.unpack('<3H', code[-6:])
     # Inventory only the immutable authored program, outside the live project and disk.
     root = tmp_path / 'program'
@@ -36,11 +48,18 @@ def positioned_door(tmp_path, clock_runtime, clock_disk, mouse_inputs):
     binary.write_bytes(code)
     options = launch_options(clock_runtime, baseline, qemu_clock='virtual', qemu_retrace='precise',
                              spatial_mode='physical', fair_play=True)
+    if prepare_ms is not None:
+        # Use the same checkpoint disk on the authoring and Player launches.
+        options.update(qemu_checkpoint_tool=mouse_inputs['checkpoint'])
     with Project.create(tmp_path / 'scene.fdb', binary, image='com') as project:
         project.analyze(max_instructions=4096)
         with project.debugger(str(clock_runtime['executable']), root, **options) as debug:
             info = debug.dos_process_info()
-            _park(debug, com_address(info, ready), qemu=True)
+            if prepare_ms is None:
+                _park(debug, com_address(info, ready), qemu=True)
+            else:
+                from fdisbull.qemu_clock import clock_timer_stop_is_ordinary
+                assert clock_timer_stop_is_ordinary(debug.clock_advance(prepare_ms * 1_000_000))
             _settle_boot_events(debug)
             debug.video_frame_start()
             assert debug.video_frame_advance()['advance_completed']
