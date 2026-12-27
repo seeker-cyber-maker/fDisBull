@@ -127,6 +127,16 @@ def test_real_guest_self_modification_stops_stale_overlay_before_execution(tmp_p
     with Project.create(tmp_path/'smc.fdb',binary) as p:
         p.analyze(max_instructions=20)
         with p.debugger(layer_backend,binary.parent) as d:
+            def reach_loop():
+                # Wait until the guest has written the operand and executed
+                # MOV AX,imm16. A host timeout alone can see zero guest ticks.
+                bp=d.breakpoint('1000:0023')
+                stop=d.run(timeout_ms=3000)
+                assert stop['outcome']=='breakpoint',stop
+                assert int(d.registers()['instruction_pointer'],16)==0x23
+                d.delete_breakpoint(bp['breakpoint_id'])
+                assert d.run(timeout_ms=20)['outcome']=='timeout'
+
             prepare_native_fixture(d)
             entry=d.save_state('entry.sav')
             assert_checkpoint_crc(p, entry['artifact'])
@@ -137,11 +147,11 @@ def test_real_guest_self_modification_stops_stale_overlay_before_execution(tmp_p
             assert result['outcome']=='layer_conflict',result
             assert d.memory('1000:0021',length=2)['hex']=='4411'
             d.layers([])
-            assert d.run(timeout_ms=20)['outcome']=='timeout'
+            reach_loop()
             assert int(d.registers()['general']['eax'],16)==0x1144
             d.load_state(entry['artifact'])
             d.layer_patch('RAM guard','1000:0021',expected_hex='1111',data_hex='3333')
-            assert d.run(timeout_ms=20)['outcome']=='timeout'
+            reach_loop()
             with pytest.raises(ValueError,match='changed memory'):
                 d.layers([])
             cleared=d.layers([],conflict='keep_changed')

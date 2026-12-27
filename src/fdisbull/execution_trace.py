@@ -193,7 +193,9 @@ def _same_boundary(sample, observed, *, ignore_flags=False):
             if _number(sample['address'][field], field) != _number(observed['address'][field], field):
                 return False
         code = bytes.fromhex(sample['execution_bytes'])
-        if not code or not bytes.fromhex(observed['execution_bytes']).startswith(code[:15]):
+        # A matching prefix cannot verify the rest of the instruction
+        # window. The stopped observer already bounds it at the CS limit.
+        if not code or code != bytes.fromhex(observed['execution_bytes']):
             return False
         changes = sample.get('register_changes', {})
         ignored = {'flags'} if ignore_flags else set()
@@ -335,12 +337,12 @@ class ExecutionTraceSessionMixin:
     """Exact live predicate matching for the qualified DOSBox boundary adapter."""
 
     def _require_fetch_bytes(self):
-        # The stable DOSBox CPU trace reports a mnemonic and register deltas.
-        # Only the layers profile also supplies both fetched byte strings.
+        # Older stable agents report only mnemonics and register changes.
+        # The layers profile predates the explicit execution_bytes flag.
         caps = self.rpc.capabilities
         if (caps.get('code_layers') != 'normal_core_real_mode_guarded_fetch_v1'
                 and caps.get('trace', {}).get('execution_bytes') is not True):
-            raise ValueError('Live trace-until needs execution_bytes from a DOSBox-X layers build')
+            raise ValueError('Live trace-until needs execution_bytes from a compatible DOSBox-X agent')
 
     @timeline_locked
     @rpc_budget

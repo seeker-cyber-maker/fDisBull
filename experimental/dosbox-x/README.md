@@ -9,6 +9,15 @@ limits](../../docs/DOS_PAUSE_QUIESCENCE_FIX.md). Both patches retain the
 console and protected-mode shutdown fixes. A clean source replay verified the
 combined patches. Native qualification requires fresh builds.
 
+The stable heavy-debug agent advertises `trace.execution_bytes` with
+scope `real16_unpaged_direct_fetch_v1`. It records up to 15 bytes at a
+directly mapped real-mode fetch, bounded by the end of the code segment.
+It leaves the field absent when that observation is unavailable. Reading a
+trace after the program writes to its own code preserves the original fetch.
+See [execution event search](../../docs/EXECUTION_EVENT_SEARCH.md). The
+`trace-stable` and `trace-legacy` sets in the [migration plan](../../docs/DOS_QEMU_PARITY_WORK.json)
+exercise the stable and layers agents separately.
+
 The current 0.19 development patch also fixes agent continuation from BIOS
 callbacks. Continue resumes through the normal emulator loop, rather than
 executing and discarding one decoder result inside the debugger's `RUN`

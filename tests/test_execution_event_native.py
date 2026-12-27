@@ -110,6 +110,35 @@ def test_native_predicates_stop_before_effect_and_preserve_hook(tmp_path):
     assert hashlib.sha256(target.read_bytes()).digest() == hashlib.sha256(original).digest()
 
 
+def test_native_fetch_bytes_survive_a_later_guest_write(tmp_path):
+    executable = backend()
+    disk = tmp_path / 'disk'
+    disk.mkdir()
+    target = disk / 'FETCH.COM'
+    # Change the first byte of the MOV itself and stop before the next
+    # instruction. The first fetch must retain the old opcode even though
+    # trace.read is issued after the store.
+    original = bytes.fromhex('c606000190 b8254c cd21').ljust(32, b'\x90')
+    target.write_bytes(original)
+    with Project.create(tmp_path / 'fetch.fdb', target, image='com') as project:
+        with project.debugger(executable, disk) as debug:
+            caps = debug.rpc.capabilities
+            if os.environ.get('FDISBULL_REQUIRE_DOSBOX_STABLE_TRACE') == '1':
+                assert not caps.get('code_layers'), 'The stable trace check requires the stable agent'
+            if not caps.get('code_layers'):
+                assert caps['trace'].get('execution_bytes') is True
+                assert caps['trace']['execution_bytes_scope'] == 'real16_unpaged_direct_fetch_v1'
+            result = debug.trace_until({'kind': 'register', 'register': 'ip', 'equals': 0x105},
+                                       max_steps=1, timeout_ms=10000)
+            assert result['matched'] and result['exact_stop'] and result['steps'] == 1
+            before, after = result['native_interval']['events']
+            assert bytes.fromhex(before['execution_bytes']) == original[:15]
+            assert bytes.fromhex(after['execution_bytes']) == original[5:20]
+            assert debug.memory('1000:0100', length=1)['hex'] == '90'
+    assert target.read_bytes() == original
+    assert debug.rpc.process.poll() == 0
+
+
 def test_native_click_trials_keep_shared_handler_register_value(tmp_path):
     executable = backend()
     disk = tmp_path / 'disk'
@@ -141,9 +170,11 @@ def test_native_click_trials_keep_shared_handler_register_value(tmp_path):
                 options = {} if x is None else {'action': {'op': 'click', 'x': x, 'y': 40}}
                 result = debug.trace_until({'kind': 'pc-range', 'space': 'project',
                     'start': 0x10000 + labels['handler'] + 3, 'end': 0x10000 + labels['handler'] + 4},
-                    # Each interval uses two native fetch observations plus
-                    # a stopped CPU snapshot. Keep the full 500-step control.
-                    max_steps=500, timeout_ms=30000, label=label, **options)
+                    # Idle must finish every two-fetch interval, including the
+                    # stopped register and byte checks. Allow slower hosts to
+                    # reach the same 500 steps without relaxing click deadlines.
+                    max_steps=500, timeout_ms=60000 if x is None else 10000,
+                    label=label, **options)
                 assert result['outcome'] == ('step_budget' if x is None else 'predicate'), result
                 if x is None:
                     assert result['steps'] == 500 and not result['matched']

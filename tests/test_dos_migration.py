@@ -185,6 +185,22 @@ def test_local_client_declares_a_paired_check_without_qualification(method, fami
             assert '--require-native' in argv and '--maxfail=1' in argv
 
 
+def test_stable_fetch_evidence_keeps_the_layers_comparison():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    stable = plan['test_sets']['trace-stable']
+    layers = plan['test_sets']['trace-legacy']
+    assert layers['environment_profile'] == 'dosbox-trace'
+    assert stable['environment_profile'] != layers['environment_profile']
+    profile = plan['environment_profiles'][stable['environment_profile']]
+    assert profile['require']['FDISBULL_REQUIRE_DOSBOX_STABLE_TRACE'] == '1'
+    for spec in (stable, layers):
+        assert {'tests/test_execution_event_native.py', '--require-native'} <= set(spec['argv'])
+    group = next(g for g in plan['work_groups'] if g['id'] == 'trace-events')
+    assert {'trace-stable', 'trace-legacy'} <= set(group['existing_test_sets'])
+    fallback = next(c for c in plan['required_campaigns'] if c['id'] == 'dosbox-fallback-rehearsal')
+    assert 'trace-stable' in fallback['existing_test_sets']
+
+
 def test_independent_games_do_not_replace_either_reference_or_fallback():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     games = next(item for item in plan['required_campaigns'] if item['id'] == 'real-game-comparison')

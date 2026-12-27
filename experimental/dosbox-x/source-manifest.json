@@ -1,6 +1,6 @@
 {
   "baseline_commit": "029bd65c5dcc7cdc7f2e14e35278620d9707d969",
-  "patch_sha256": "dd2ad558e72ee2c8468c3f62f6cd9621197ea1e8cf6e4e6a8fb200e4dd85b504",
+  "patch_sha256": "f2d34ddb10a402760de328dc7b67f29257e48747a65753709d5ef1bf65079a11",
   "source_files": [
     {
       "path": "client/python/dosbox_agent/__init__.py",
@@ -49,8 +49,8 @@
     },
     {
       "path": "include/agent/debugger_adapter.h",
-      "sha256": "c9b905d45cd4a3dbfc9aaabd994cf7be4c81de79452626792de02c51db318c19",
-      "size": 4131
+      "sha256": "be54603adbd96511ef39f77f8f0a795625a7f2315f35e7676ce2929bc4c799cb",
+      "size": 4164
     },
     {
       "path": "include/agent/input_adapter.h",
@@ -64,8 +64,8 @@
     },
     {
       "path": "include/debug.h",
-      "sha256": "2d2581aa678bb06a5b3cbf6655f41a7fcdd8ac3401103e8baa3f318293560511",
-      "size": 3169
+      "sha256": "556096238444187b5e8c794b10e1b5151a21f11a3ea18a12d018181cf6a741bb",
+      "size": 3202
     },
     {
       "path": "include/paging.h",
@@ -84,8 +84,8 @@
     },
     {
       "path": "src/agent/debugger/debugger_adapter.cpp",
-      "sha256": "e0380f33317640d3bb49ab63ceeb23a2de38950ed7b569506d1891d49accf5ba",
-      "size": 26552
+      "sha256": "636700ef577564b0dd5b44ebac6c99ef80a5b0813eafc0c3ca0a9c3fa23a5d1e",
+      "size": 26606
     },
     {
       "path": "src/agent/protocol/agent_protocol.cpp",
@@ -94,8 +94,8 @@
     },
     {
       "path": "src/agent/server/agent_server.cpp",
-      "sha256": "450793ca0ce6391a2c81b1e0c90a8c95921907c2667a855b4487153597f171d1",
-      "size": 225005
+      "sha256": "0be8fac69473f14396df045f26431ebefa94d199b22dcc1b8c7f4e0067972932",
+      "size": 225599
     },
     {
       "path": "src/agent/transport/local_transport.cpp",
@@ -114,8 +114,8 @@
     },
     {
       "path": "src/debug/debug.cpp",
-      "sha256": "2c56862aa1d54dd80fc42fba354b1a4782ef436e0fed05ea6a717b76d592f2ab",
-      "size": 230587
+      "sha256": "c6d52c40840fe61e243632b9b85530332b2c85cc8614856043fbf093bd3792bb",
+      "size": 231438
     },
     {
       "path": "src/debug/debug_gui.cpp",
@@ -270,5 +270,15 @@
     ],
     "boundary": "emulation-thread snapshot when queried",
     "scope": "Read-only effective CPU cycle state; stopped-boundary samples do not prove mode throughout an uninterrupted interval."
+  },
+  "real_mode_trace_bytes": {
+    "scope": "Stable backend at a real-mode 16-bit, unpaged, directly mapped instruction boundary",
+    "observation": "Up to 15 execution bytes, bounded by the remaining code segment. Omitted outside that scope. No instruction completion inferred.",
+    "regression": [
+      "tests/test_execution_event_native.py",
+      "tests/test_installer_probe_native.py"
+    ],
+    "capability": "trace.execution_bytes",
+    "execution_bytes_scope": "real16_unpaged_direct_fetch_v1"
   }
 }

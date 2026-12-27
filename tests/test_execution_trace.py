@@ -401,6 +401,28 @@ def test_trace_release_is_limited_to_one_confirmed_execution_stop(fault):
     assert not result["attempted_steps"] and not session.inputs
 
 
+@pytest.mark.parametrize("endpoint", [0, 1])
+@pytest.mark.parametrize("damage", ["missing", "prefix", "oversized"])
+def test_positive_trace_requires_all_stopped_bytes_at_both_endpoints(endpoint, damage):
+    session = Session()
+    original = session.call
+
+    def changed(method, params=None):
+        response = original(method, params)
+        if method == "trace.read" and response["events"]:
+            sample = response["events"][endpoint]
+            code = sample.pop("execution_bytes")
+            if damage != "missing":
+                sample["execution_bytes"] = code[:2] if damage == "prefix" else code + "00"
+        return response
+
+    session.call = changed
+    result = session.trace_until({"kind": "register", "register": "eax", "equals": 7})
+    assert result["outcome"] == "unqualified_interval" and result["attempted_steps"] == 1
+    assert result["steps"] == 0 and not result["matched"] and not result["exact_stop"]
+    assert len(steps(session)) == 1 and not session.trace_active
+
+
 def test_missing_register_delta_cannot_qualify_the_final_stop_phase():
     session = Session()
     session.omit_changed_register = True

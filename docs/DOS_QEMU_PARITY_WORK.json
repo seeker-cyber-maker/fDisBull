@@ -135,6 +135,12 @@
       "require": {},
       "note": "One executable must provide guarded execute layers and bridge-issued process identity together."
     },
+    "dosbox-stable-trace": {
+      "extends": ["dosbox"],
+      "inputs": [],
+      "require": {"FDISBULL_REQUIRE_DOSBOX_STABLE_TRACE": "1"},
+      "note": "Use the stable heavy-debug agent with trace.execution_bytes for directly mapped, unpaged real-mode fetches."
+    },
     "dosbox-trace": {
       "extends": ["dosbox"],
       "inputs": [],
@@ -1206,6 +1212,11 @@
       ],
       "execution": "not_run_by_this_reconciliation",
       "scope": "Run the listed existing checks; a pass covers only their asserted cases."
+    },
+    "trace-stable": {
+      "environment_profile": "dosbox-stable-trace",
+      "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_execution_event_native.py"],
+      "scope": "Verify stable real-mode fetch bytes across a later guest write, predicates, mouse trials, an empty BIOS poll and guest exit. Execution layers require a separate agent."
     },
     "trace-legacy": {
       "environment_profile": "dosbox-trace",
@@ -3202,6 +3213,7 @@
         "trace-host",
         "trace-native",
         "trace-legacy",
+        "trace-stable",
         "protected-source-native"
       ],
       "remaining_work": [
@@ -4231,6 +4243,7 @@
         "core-paired",
         "consumers-host",
         "window-legacy",
+        "trace-stable",
         "fallback-host",
         "fallback-paired",
         "paged-identity-legacy",

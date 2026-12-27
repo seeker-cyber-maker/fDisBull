@@ -55,11 +55,19 @@ trace_a1 = captured["trace_artifact"]
 `until` may be positional or a keyword. The other parameters are keyword-only:
 `regions=None`, `max_steps=1000`, `timeout_ms=10000`,
 `name='trace-until.json'`, `action=None`, and `label='trial'`.
-For DOSBox-X, a positive step budget requires a layers build with captured
-`execution_bytes` and a register reply with the unpaged real-mode
-`address_context`. CPU tracing alone may supply only a disassembly and
-register changes. The live and saved-script adapters check byte support
-before queuing input. Use `max_steps=0` for a stopped observation alone.
+For DOSBox-X, a positive step budget requires captured `execution_bytes`
+and a register reply with the unpaged real-mode `address_context`. Use
+the guarded layers agent with no active layers, or a stable agent that
+advertises `trace.execution_bytes = true`. The latter captures directly
+mapped 16-bit real-mode code. It omits the byte field when the complete
+window is unavailable. CPU tracing alone can supply only a disassembly
+and register changes.
+
+Both adapters check byte support before queuing input. Each endpoint must
+match the full stopped byte window, up to 15 bytes or the segment end.
+A missing, short, oversized or different capture yields
+`unqualified_interval`. This does not undo a guest action. Inspect the
+last stop before continuing. Use `max_steps=0` for a stopped observation alone.
 The QEMU adapter has its own stopped-boundary contract.
 The `max_steps` budget is 0–9,999, allowing the initial observation plus at most
 9,999 verified later boundaries. The host deadline is 1–600,000 ms. Labels are at most 128
