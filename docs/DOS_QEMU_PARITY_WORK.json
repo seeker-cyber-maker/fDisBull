@@ -2883,6 +2883,11 @@
       ],
       "scope": "Private DESQview 2.8 and QEMM disk with two MS.COM tasks. Physical input, automatic task and process events, in-epoch handle reuse, stale evidence rejection and fresh-owner continuation. The 32 MiB guest also exercises the BudgetDOS EMS allocation, put-aside, physical relocation and checkpoint of the relocated task."
     },
+    "desqview-dice-native": {
+      "environment_profile": "native-desqview-game",
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_desqview_dice_native.py"],
+      "scope": "The 32 MiB DESQview 2.8 copy uses separate MS.COM and DICE.COM windows. Save after DOS delivers S and before SUM scoring. Verify the task, process, code and mutable scorecard independently. Hot and new-interpreter continuations must score once without further input, survive switching away and back, finish at 37 and return to the shell."
+    },
     "desqview-game-native": {
       "environment_profile": "native-desqview-game",
       "argv": [
@@ -3290,6 +3295,7 @@
         "qemm-edr-native",
         "desqview-native",
         "desqview-game-native",
+        "desqview-dice-native",
         "qemm-game-paired",
         "mode-fixtures-host",
         "protected-mode-legacy"
@@ -4166,6 +4172,7 @@
         "qemm-edr-native",
         "desqview-native",
         "desqview-game-native",
+        "desqview-dice-native",
         "qemm-game-paired",
         "mouse-client-host",
         "mouse-client-paired",
@@ -4303,13 +4310,14 @@
         "protected-source-native",
         "desqview-native",
         "desqview-game-native",
+        "desqview-dice-native",
         "desqview-absence-legacy"
       ],
       "historical_records": [
         "docs/evidence/qemu-desqview-continuity-integration-2026-11-14/verification.json"
       ],
       "missing_checks": [
-        "One private 32 MiB configuration checks relocation for MS.COM and independent stopped identities for the monitor and ATTT.COM across two restores. Extend this to other workloads, more layouts and interleavings, task-owned device I/O and uncertain returns. Continuous residency remains unproved."
+        "One private 32 MiB layout checks MS.COM relocation, distinct monitor and ATTT.COM identities across two restores, and an independent DICE.COM window at a consumed input before scoring. Extend to other layouts and interleavings, task-owned device I/O beyond keyboard and screen, and uncertain returns. Continuous residency remains unproved."
       ],
       "accept": [
         "Real DESQview task transitions agree with guest-observed identity/lifetime; address/CR3 coincidence never transfers authority.",
@@ -4687,6 +4695,7 @@
         "qemm-edr-native",
         "desqview-native",
         "desqview-game-native",
+        "desqview-dice-native",
         "qemm-game-paired",
         "consumer-qemu-native",
         "z-controller-native",
@@ -4718,7 +4727,7 @@
         "sync-pio-checkpoint-native"
       ],
       "missing_checks": [
-        "The two DOS ledger profiles add PC speaker capture to an open file, XMS, EMS, keyboard, VGA and guest clock. Under FreeDOS with JemmEx and EDR-DOS with QEMM, a queued key survives with and without the speaker and is consumed once. Both memory managers also match the DOSBox-X application result, file readback and red and green pixels for the pending input. Extend combined recovery to other input and audio devices, disks, memory managers and DESQview tasks beyond the two-window ATTT.COM case. Keep asynchronous file-close timing separate."
+        "The two DOS ledger profiles add PC speaker capture to an open file, XMS, EMS, keyboard, VGA and guest clock. Under FreeDOS with JemmEx and EDR-DOS with QEMM, a queued key survives with and without the speaker and is consumed once. Both memory managers also match the DOSBox-X application result, file readback and red and green pixels for the pending input. Extend combined recovery to other input and audio devices, disks, memory managers and DESQview tasks beyond the ATTT.COM and DICE.COM windows. Keep asynchronous file-close timing separate."
       ],
       "accept": [
         "Fresh owner/token/capture epoch; stale bindings and keys refuse; no reinjected consumed input or changed source originals.",

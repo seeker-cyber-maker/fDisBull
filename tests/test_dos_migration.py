@@ -729,12 +729,16 @@ def test_desqview_second_application_uses_its_own_profile_and_retains_monitor_on
     profile = profiles[spec['environment_profile']]
     monitor = profiles[original['environment_profile']]
     assert profile['require'] == monitor['require'] == {'FDISBULL_REQUIRE_DESQVIEW_NATIVE': '1'}
+    dice = plan['test_sets']['desqview-dice-native']
+    dice_path = 'tests/test_qemu_desqview_dice_native.py'
+    assert dice['argv'] == ['python', '-m', 'pytest', '-q', dice_path]
+    assert dice['environment_profile'] == spec['environment_profile']
     assert 'FDISBULL_QEMU_DOS_MCOPY' not in monitor['inputs']
     assert profile['inputs'] == [*monitor['inputs'], 'FDISBULL_QEMU_DOS_MCOPY']
     campaigns = {row['id']: row for row in plan['required_campaigns']}
     for name in ('cold-restore-and-epoch', 'desqview-task-switching'):
         assert campaigns[name]['qualification'] == 'unqualified'
-        assert {key, 'desqview-native'} <= set(campaigns[name]['existing_test_sets'])
+        assert {key, 'desqview-native', 'desqview-dice-native'} <= set(campaigns[name]['existing_test_sets'])
     for name in ('hardware-and-driver-compatibility', 'protected-v86-memory'):
         row, = migration_status(surface=name, details=True)['extra_surfaces']
-        assert path in row['tests'] and row['status'] == 'partial'
+        assert {path, dice_path} <= set(row['tests']) and row['status'] == 'partial'

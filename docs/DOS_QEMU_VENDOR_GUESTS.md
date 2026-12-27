@@ -274,6 +274,32 @@ all four moves intact. After each restore, the test must observe the
 application in the new epoch, reject the old source evidence and see the
 same new task receive the winning key. It then checks the score on screen.
 
-These observations cover one prepared disk and two stopped programs.
-They do not prove uninterrupted residency, ownership of a particular
-shell file by the game, or identity on other DOS layouts.
+These observations cover the two stopped programs on one prepared disk.
+The shell owns the test file. There is no evidence that the game owns it.
+
+### An input already received by Five Dice
+
+The `desqview-dice-native` selection uses the same prerequisites and a
+separate copy of the 32 MiB disk. It adds the original `DICE.COM` and
+runs it in BudgetDOS alongside Native Target.
+
+```sh
+FDISBULL_REQUIRE_DESQVIEW_NATIVE=1 python -m pytest -q -o junit_family=legacy \
+    --junitxml="$TMPDIR/desqview-dice.xml" tests/test_qemu_desqview_dice_native.py
+```
+
+After holding the first die and rolling twice, the guest has 3, 6, 5, 6, 5.
+The test submits S once and saves immediately after the DOS keyboard call.
+AL must contain the accepted key. The input queue is empty. The first score
+is still zero. The current task, its process and the stopped instruction must
+agree with independent physical reads of the 504 code bytes. A second read
+checks the 18 mutable bytes containing the seed, scores, counters and dice.
+The code binding excludes those bytes.
+
+Both a replacement QEMU process and a separate Python interpreter must
+resume that instruction, reject the old evidence and reach 25 without
+another input. Switching to the monitor and back must preserve the scorecard.
+The next two S presses must reach 37 and return to the DOS prompt. The
+original disk, the prepared copy and the COM must remain unchanged. These
+observations leave continuous residency, arbitrary scheduling and other
+disk layouts open.

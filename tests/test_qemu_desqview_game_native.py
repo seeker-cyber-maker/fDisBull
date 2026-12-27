@@ -18,7 +18,11 @@ from test_qemu_desqview_native import assert_recovered, desqview_disk, reject_pr
 from test_qemu_dos_game_parity_native import _ATTT, _ATTT_SHA256
 
 
-def _disk(folder, original):
+def _disk(folder, original, *, program=_ATTT, pin=_ATTT_SHA256):
+    """Add one pinned original COM to a new copy. Never replace a guest file."""
+    name = program.name
+    assert name in ('ATTT.COM', 'DICE.COM')
+    entry_name = name[:-4].encode('ascii').ljust(8) + b'COM'
     tool = os.environ.get('FDISBULL_QEMU_DOS_MCOPY')
     if not tool:
         if os.environ.get('FDISBULL_REQUIRE_DESQVIEW_NATIVE') == '1':
@@ -33,30 +37,32 @@ def _disk(folder, original):
         entry = volume.root[offset:offset+32]
         if entry[0] == 0:
             break
-        assert entry[:11].upper() not in (b'ATTT    COM', b'FDLOG   DAT')
-    source = folder / 'ATTT.COM'
-    source.write_bytes(_ATTT.read_bytes())
-    assert digest(source) == _ATTT_SHA256
+        assert entry[:11].upper() not in (entry_name, b'FDLOG   DAT')
+    source = folder / name
+    with source.open('xb') as f:
+        f.write(program.read_bytes())
+    assert digest(source) == pin
     os.utime(source, (978307200, 978307200))
     image = folder / 'desqview-game.img'
     with image.open('xb') as f:
         f.write(raw)
-    subprocess.run([tool, '-m', '-i', str(image) + '@@' + str(volume.offset), str(source), '::ATTT.COM'],
+    subprocess.run([tool, '-m', '-i', str(image) + '@@' + str(volume.offset), str(source), '::' + name],
                    check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=20,
                    env={**os.environ, 'TZ': 'UTC'})
     updated = _FATVolume(image.read_bytes())
-    assert updated.read(r'\ATTT.COM', maximum=65536) == source.read_bytes()
+    assert updated.read('\\' + name, maximum=65536) == source.read_bytes()
     for path in (MEMBER, r'\DV\DV.COM', r'\DV\DV.EXE', r'\DV\DESQVIEW.DIR', r'\DV\DESQVIEW.DVO',
                  r'\DAUTO.BAT', r'\DCONFIG.SYS', r'\COMMAND.COM'):
         assert volume.read(path, maximum=4194304) == updated.read(path, maximum=4194304)
     return image
 
 
-def _machine(project, image, pin):
+def _machine(project, image, pin, *, program=_ATTT, application_pin=_ATTT_SHA256):
+    path = '\\' + program.name
     profile = prepare_profile(image, qemm=True, qemm_config_name='DCONFIG.SYS', startup=r'\DAUTO.BAT',
-        modules=[r'\DV\DV.COM', MEMBER, r'\DV\DESQVIEW.DIR', r'\DV\DESQVIEW.DVO', r'\ATTT.COM'])
+        modules=[r'\DV\DV.COM', MEMBER, r'\DV\DESQVIEW.DIR', r'\DV\DESQVIEW.DVO', path])
     assert profile['boot_image']['sha256'] == pin
-    assert [m['sha256'] for m in profile['members'] if m['guest_path'] == r'C:\ATTT.COM'] == [_ATTT_SHA256]
+    assert [m['sha256'] for m in profile['members'] if m['guest_path'] == 'C:' + path] == [application_pin]
     return project.machine(os.environ['FDISBULL_QEMU_DOS'], boot_image=image, guest_profile=profile,
         transport='pipe', firmware=os.environ['FDISBULL_QEMU_DOS_FIRMWARE'],
         checkpoint_tool=os.environ['FDISBULL_QEMU_IMG'])
@@ -136,11 +142,8 @@ _GAME_CANDIDATE = 0x20920
 _AFTER_READ = 0x723 - 0x100 + 5
 
 
-def _game_key(project, debug, key, monitor):
-    code = _ATTT.read_bytes()
-    assert digest(_ATTT) == _ATTT_SHA256
-    assert code[_AFTER_READ-5:_AFTER_READ] == bytes.fromhex('b80c08cd21')
-    marker = debug.breakpoint(_GAME_CANDIDATE + _AFTER_READ)['breakpoint_id']
+def _keyboard_return(debug, key, address):
+    marker = debug.breakpoint(address)['breakpoint_id']
     try:
         # One physical make and break. Do not repeat either while waiting.
         lease = debug.keyboard_key_down(key)['lease']
@@ -152,10 +155,17 @@ def _game_key(project, debug, key, monitor):
                 break
             assert stopped['outcome'] in ('tracking-budget', 'timeout')
         else:
-            raise TimeoutError('No ATTT.COM keyboard return on this layout')
+            raise TimeoutError('No DOS application keyboard return on this layout')
     finally:
         debug.delete_breakpoint(marker)
     assert not debug.input_state()['pending_edges'] and not debug.input_state()['leases']
+
+
+def _game_key(project, debug, key, monitor):
+    code = _ATTT.read_bytes()
+    assert digest(_ATTT) == _ATTT_SHA256
+    assert code[_AFTER_READ-5:_AFTER_READ] == bytes.fromhex('b80c08cd21')
+    _keyboard_return(debug, key, _GAME_CANDIDATE + _AFTER_READ)
     view = observe_program(project, debug, code, _GAME_CANDIDATE, path=r'\ATTT.COM',
                            pin=_ATTT_SHA256, stop_offset=_AFTER_READ, ranges=2, verified_bytes=1736)
     assert view['epoch'] == monitor['epoch']
