@@ -49,6 +49,11 @@ def test_jemmex_ledger_speaker_through_restore(tmp_path, jemmex_exec, record_pro
     cold_ledger(tmp_path, jemmex_exec, record_property, tones=True)
 
 
+@pytest.mark.parametrize('tones', [False, True], ids=['keyboard', 'keyboard-with-speaker'])
+def test_jemmex_ledger_consumes_the_saved_make_once(tmp_path, jemmex_exec, record_property, tones):
+    cold_ledger(tmp_path, jemmex_exec, record_property, queued=True, tones=tones)
+
+
 def test_freedos_jemmex_control_receipts(tmp_path, jemmex_exec, record_property):
     check_v86_controls(tmp_path, jemmex_exec, record_property)
 

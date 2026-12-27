@@ -48,7 +48,25 @@ def _receipt(debug, addresses, stage):
     return raw.hex()
 
 
-def _snapshot(debug, addresses, *, restored=False):
+def _empty_ring(debug):
+    head, tail = struct.unpack('<HH', virtual(debug, 0x41a, 4))
+    assert head == tail and not head % 2 and 0x1e <= head < 0x3e
+    return head
+
+
+def _queue_a(debug):
+    """Queue exactly one make without allowing BIOS or the guest to consume it."""
+    before = debug.keyboard_state()['keyboard']['native']
+    assert before['accepted-edges'] == 1 and not before['fifo-count'] and not before['controller-status'] & 1
+    ring = _empty_ring(debug)
+    ns, registers = debug.clock_observe()['virtual_ns'], debug.registers()
+    delivery = debug.frame_inputs([dict(key='a', pressed=True)])
+    assert delivery['guest_consumed'] is None and sorted(delivery['held']) == ['a', 'shift']
+    assert debug.clock_observe()['virtual_ns'] == ns and debug.registers() == registers
+    assert _empty_ring(debug) == ring
+
+
+def _snapshot(debug, addresses, *, restored=False, queued=False):
     frame = debug.video_frame_observe()
     if restored:
         # The machine owns the guest, not the old source or its sampled rows.
@@ -56,10 +74,18 @@ def _snapshot(debug, addresses, *, restored=False):
     else:
         assert frame['completed_source_raster'] and frame['frame']['pixel-sha256'] == RED
     keys = debug.keyboard_state()['keyboard']
-    assert keys['frame_keys'] == ['shift']
+    assert keys['frame_keys'] == (['a', 'shift'] if queued else ['shift'])
     snapshot = dict(report=_receipt(debug, addresses, 1), registers=debug.registers()['registers'],
                     bios_ticks=virtual(debug, 0x46c, 4).hex(), virtual_ns=debug.clock_observe()['virtual_ns'])
-    return snapshot, [frame['stream'], keys['native']['token']]
+    native = keys['native']
+    owners = [frame['stream'], native['token']]
+    if queued:
+        from test_qemu_frame_keys_native import _proof
+        assert native['active'] and native['valid'] and native['accepted-edges'] == 2
+        assert native['fifo-count'] > 0 or native['controller-status'] & 1
+        snapshot.update(pending_key=_proof(native), ring=_empty_ring(debug))
+        owners.append(native['epoch'])
+    return snapshot, owners
 
 
 def _advance(debug, name, expected):
@@ -70,7 +96,7 @@ def _advance(debug, name, expected):
                 frame_ns=meta['captured_ns'], png=shot['sha256'])
 
 
-def _finish(debug, addresses, *, previous_stream, restored=False, first_note=None):
+def _finish(debug, addresses, *, previous_stream, restored=False, first_note=None, queued=False):
     # Restart both samplers without advancing the CPU. Compare independently
     # captured red and green frames with their exact virtual timestamps.
     if not restored:
@@ -80,32 +106,57 @@ def _finish(debug, addresses, *, previous_stream, restored=False, first_note=Non
     assert fresh['stream'] != prior['stream'] and fresh['frame_id'] is None
     assert fresh['stream_generation'] == prior['stream_generation'] + 1
     assert fresh['observed_ns'] == prior['observed_ns']
-    red = _advance(debug, 'resumed.png', RED)
-    if first_note is not None:
-        ledger_audio.play(debug)
-        continued, window = ledger_audio.sample(debug, 'continued.wav', 1193, first_note)
-    before = debug.clock_observe()['virtual_ns']
-    for stream in {previous_stream, prior['stream']}:
-        with pytest.raises(ValueError, match='not the retained raster'):
-            debug.video_frame_rgba(stream=stream, frame_id=red['frame_id'])
-    assert debug.clock_observe()['virtual_ns'] == before
-    stop(debug, addresses['ready'])
-    _receipt(debug, addresses, 1)
-    ready_ns = debug.clock_observe()['virtual_ns']
-    assert _key(debug, ('a', True)) == ['a', 'shift']
+
+    def refuse_old_streams(frame_id):
+        before = debug.clock_observe()['virtual_ns']
+        for stream in {previous_stream, prior['stream']}:
+            with pytest.raises(ValueError, match='not the retained raster'):
+                debug.video_frame_rgba(stream=stream, frame_id=frame_id)
+        assert debug.clock_observe()['virtual_ns'] == before
+
+    if queued:
+        # The first continuation consumes the saved device byte. Even advancing
+        # one waiting frame here could run past the file read and its EOF.
+        red = None
+        if first_note is not None:
+            # Skip the ordinary extra 200 ms. The first post-save guest input
+            # will change the divisor before that sampling window could end.
+            window = debug.audio_observe()['window']
+        ready_ns = debug.clock_observe()['virtual_ns']
+        ring = _empty_ring(debug)
+    else:
+        red = _advance(debug, 'resumed.png', RED)
+        if first_note is not None:
+            ledger_audio.play(debug)
+            continued, window = ledger_audio.sample(debug, 'continued.wav', 1193, first_note)
+        refuse_old_streams(red['frame_id'])
+        stop(debug, addresses['ready'])
+        _receipt(debug, addresses, 1)
+        ready_ns = debug.clock_observe()['virtual_ns']
+        assert _key(debug, ('a', True)) == ['a', 'shift']
     stop(debug, addresses['read_end'])
     read_ns = debug.clock_observe()['virtual_ns']
+    if queued:
+        assert _empty_ring(debug) == (0x1e if ring == 0x3c else ring + 2)
+        assert debug.keyboard_state()['keyboard']['native']['accepted-edges'] == 2
     assert virtual(debug, addresses['report'] + 24, 32) == PAYLOAD + bytes(16)
     stop(debug, addresses['painted'])
     painted_ns = debug.clock_observe()['virtual_ns']
     report = _receipt(debug, addresses, 2)
     future = _advance(debug, 'joined.png', GREEN)
+    if queued:
+        refuse_old_streams(future['frame_id'])
+        future.update(ring_after=_empty_ring(debug), makes=debug.keyboard_state()['keyboard']['native']['accepted-edges'])
+        assert future['makes'] == 2
     if first_note is not None:
         ledger_audio.play(debug)
-        second, current = ledger_audio.sample(debug, 'joined.wav', 2386, continued)
-        assert current == window and second['frequency_hz'] < continued['frequency_hz']
+        prefix = first_note if queued else continued
+        second, current = ledger_audio.sample(debug, 'joined.wav', 2386, prefix)
+        assert current == window and second['frequency_hz'] < prefix['frequency_hz']
         assert debug.audio_stop()['frames'] == second['frames']
-        future.update(continued=continued, second=second)
+        future['second'] = second
+        if not queued:
+            future['continued'] = continued
     stop(debug, addresses['painted'])
     assert _receipt(debug, addresses, 2) == report
     future.update(waiting=red, report=report, bios_ticks=virtual(debug, 0x46c, 4).hex(),
@@ -140,7 +191,13 @@ def _receiver(control):
         process = debug.dos_process_info()
         assert not process['source_mapping']['live']
         assert process['capture_epoch'] not in (control['epoch'], fresh)
-        snapshot, owners = _snapshot(debug, control['addresses'], restored=True)
+        queued = 'pending_key' in control['saved']
+        if queued:
+            assert debug.session_id != control['session']
+            with pytest.raises(ValueError, match='session'):
+                debug.call('input.keyboard.frame_edges', dict(session_id=control['session'],
+                    edges=[dict(key='a', pressed=False)]))
+        snapshot, owners = _snapshot(debug, control['addresses'], restored=True, queued=queued)
         assert snapshot == control['saved']
         assert all(old and new and old != new for old, new in zip(control['owners'], owners, strict=True))
         if control['note'] is not None:
@@ -149,12 +206,12 @@ def _receiver(control):
             assert result['instrumentation']['windows']['audio'] == dict(old=control['window'], new=window)
         machine = debug.vm.process
         future, close_ns = _finish(debug, control['addresses'], previous_stream=control['owners'][0],
-                                   restored=True, first_note=control['note'])
+                                   restored=True, first_note=control['note'], queued=queued)
     assert machine.poll() == 0
     return dict(pid=os.getpid(), future=future, close_ns=close_ns, epoch=process['capture_epoch'])
 
 
-def cold_ledger(tmp_path, runtime, record_property, *, tones=False):
+def cold_ledger(tmp_path, runtime, record_property, *, tones=False, queued=False):
     exe, options = runtime
     options = dict(options, qemu_clock='virtual', qemu_retrace='precise')
     if tones:
@@ -183,23 +240,37 @@ def cold_ledger(tmp_path, runtime, record_property, *, tones=False):
         if tones:
             note, window = ledger_audio.sample(debug, 'saved.wav', 1193)
             assert window == started['window']
-        saved, owners = _snapshot(debug, addresses)
+        if queued:
+            _queue_a(debug)
+        saved, owners = _snapshot(debug, addresses, queued=queued)
         checkpoint = debug.save_machine_state('ledger.qcow2')
-        assert _snapshot(debug, addresses) == (saved, owners)
+        assert _snapshot(debug, addresses, queued=queued) == (saved, owners)
         control = dict(root=str(tmp_path), exe=exe, options=options, run=debug.run_id,
                        epoch=info['capture_epoch'], boot=digest(options['dos_boot_image']),
                        artifact=checkpoint['artifact'], addresses=addresses, saved=saved, owners=owners,
-                       note=note, window=window)
+                       note=note, window=window, session=debug.session_id)
         original = debug.vm.process
-        expected, close_ns = _finish(debug, addresses, previous_stream=owners[0], first_note=note)
+        expected, close_ns = _finish(debug, addresses, previous_stream=owners[0], first_note=note, queued=queued)
     assert original.poll() == 0
     recovered = receive(__file__, control)
     assert recovered['future'] == expected and recovered['epoch'] != control['epoch']
-    assert saved['virtual_ns'] < expected['waiting']['frame_ns'] < expected['frame_ns'] <= expected['virtual_ns']
-    assert expected['frame_id'] > expected['waiting']['frame_id']
+    if queued:
+        assert expected['waiting'] is None and saved['virtual_ns'] == expected['ready_ns']
+        record_property('ledger_queued_edges', expected['makes'])
+        record_property('ledger_saved_fifo_count', saved['pending_key']['fifo-count'])
+        record_property('ledger_saved_output_full', saved['pending_key']['controller-status'] & 1)
+        record_property('ledger_bios_ring', [saved['ring'], expected['ring_after']])
+        record_property('ledger_stale_release_refused', 'yes')
+        record_property('ledger_saved_ns', saved['virtual_ns'])
+    else:
+        assert saved['virtual_ns'] < expected['waiting']['frame_ns'] < expected['frame_ns'] <= expected['virtual_ns']
+        assert expected['frame_id'] > expected['waiting']['frame_id']
     assert source.read_bytes() == code and not (tmp_path / 'FBOOK.BIN').exists()
     if tones:
-        for stage, result in [('saved', note), ('continued', expected['continued']), ('changed', expected['second'])]:
+        stages = [('saved', note), ('changed', expected['second'])]
+        if not queued:
+            stages.insert(1, ('continued', expected['continued']))
+        for stage, result in stages:
             for key, value in result.items():
                 record_property('speaker_' + stage + '_' + key, value)
         record_property('speaker_fresh_window', 'yes')
@@ -221,7 +292,7 @@ def cold_ledger(tmp_path, runtime, record_property, *, tones=False):
     raw = bytes.fromhex(expected['report'])
     return dict(source=digest(source), readback=expected['readback'],
                 cursor=int.from_bytes(raw[10:12], 'little'), key=raw[14:16].hex(),
-                payload=sha256(raw[-16:]).hexdigest(), waiting=expected['waiting']['pixels'],
+                payload=sha256(raw[-16:]).hexdigest(), waiting=None if queued else expected['waiting']['pixels'],
                 joined=expected['pixels'], exit_code=expected['exit_code'])
 
 

@@ -2826,7 +2826,7 @@
         "-q",
         "tests/test_qemu_jemmex_native.py"
       ],
-      "scope": "Selected FreeDOS JemmEx NORAM DOS EXEC, paged controls, XMS, EMS, high memory, file and device recovery. Reopen the ledger and original ATTT.COM game in fresh interpreters. A separate PC speaker variant verifies the saved WAV prefix, continued note and changed note in both branches."
+      "scope": "Selected FreeDOS JemmEx NORAM DOS EXEC, paged controls, XMS, EMS, high memory, file and device recovery. Reopen the ledger and original ATTT.COM game in fresh interpreters. A separate PC speaker variant verifies the saved WAV prefix, continued note and changed note in both branches. Recover a queued key before BIOS consumption with and without the speaker."
     },
     "jemmex-paired": {
       "environment_profile": "paired-jemmex",
@@ -4331,7 +4331,7 @@
         "sync-pio-checkpoint-native"
       ],
       "missing_checks": [
-        "The two DOS ledger profiles add PC speaker capture to an open file, XMS, EMS, keyboard, VGA and guest clock. Extend combined recovery to mixed devices, other disks and additional DESQview tasks beyond the two-window ATTT.COM case. Keep asynchronous file-close timing separate."
+        "The two DOS ledger profiles add PC speaker capture to an open file, XMS, EMS, keyboard, VGA and guest clock. Under FreeDOS with JemmEx, a queued key survives with and without the speaker and is consumed once. Extend combined recovery to other input and audio devices, disks, memory managers and DESQview tasks beyond the two-window ATTT.COM case. Keep asynchronous file-close timing separate."
       ],
       "accept": [
         "Fresh owner/token/capture epoch; stale bindings and keys refuse; no reinjected consumed input or changed source originals.",

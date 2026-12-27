@@ -126,6 +126,28 @@ file cursor, payload, readback, key, red and green pixels, and exit. Its
 keyboard releases use separate delivery windows. No cross-engine timer or
 allocation identity is assumed. The private launch disk is disposable.
 
+### Recover one queued key under JemmEx
+
+`test_jemmex_ledger_consumes_the_saved_make_once` sends the A key down
+while the DOS program is stopped with Shift held and its file cursor at
+five. Registers, guest time and the empty BIOS queue must remain unchanged.
+A pending byte must be visible in the keyboard device. The test saves that
+state before the first guest read and sends no second key down.
+
+A fresh interpreter must recover the same keyboard controller and queue
+contents under new ownership. It refuses a release from the old session.
+Both continuations go directly to the file-read stop. The BIOS queue must
+advance by one word and be empty again. The application checks Shift+A,
+the unread file suffix, EOF and the XMS and EMS data, paints green and
+checks for any extra keystroke after release. Each path reads back the file
+and returns 42. The earlier waiting frame is deliberately omitted here.
+
+The speaker case also validates the saved PCM prefix and the new tone
+after the guest handles the key. It does not run a second waiting interval
+at the first frequency. These cases cover one saved make on the selected
+FreeDOS/JemmEx profile. Typematic repetition and other managers need
+separate checks.
+
 ### Two notes during the file read
 
 The separate speaker variant under both QEMM and [FreeDOS with

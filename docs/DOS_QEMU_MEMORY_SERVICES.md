@@ -293,7 +293,9 @@ alone demonstrates that a particular service call succeeded.
 The native suite checks COM, relocated MZ, asynchronous return, a resident
 handler, XMS, EMS, high memory, a file cursor and NUL. It also reopens the
 [combined ledger](DOS_QEMU_VENDOR_GUESTS.md) and the original ATTT.COM
-round from a fresh interpreter. For the paired cases set `FDISBULL_DOSBOX`
+round from a fresh interpreter. The [queued-key ledger](DOS_QEMU_VENDOR_GUESTS.md#recover-one-queued-key-under-jemmex)
+also recovers a key before BIOS consumption, with and without PC speaker
+capture. For the paired cases set `FDISBULL_DOSBOX`
 to a compatible reference. Use the virtual-clock and precise VGA QEMU build
 and the private inputs listed above. No vendor files belong in Git.
 
