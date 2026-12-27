@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 0,
+    "qualified_surfaces_added": 3,
     "qualified_campaigns_added": 1,
     "test_references_are_not_results": true
   },
@@ -979,10 +979,11 @@
         "tests/test_runtime_source_matching.py",
         "tests/test_qemu_step_count.py",
         "tests/test_qemu_pipe.py",
-        "tests/test_dos_qemu_coverage_audit.py"
+        "tests/test_dos_qemu_coverage_audit.py",
+        "tests/test_dos_surface_reviews.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Run the listed existing checks; a pass covers only their asserted cases. The pipe transport checks require POSIX. The coverage audit checks references only."
+      "scope": "Run the listed existing checks; a pass covers only their asserted cases. The pipe transport checks require POSIX. The coverage audit checks references and reviewed evidence without starting a guest."
     },
     "helper-assembly-host": {
       "environment_profile": "helper-assembly",
@@ -3328,7 +3329,7 @@
         "debug-runtime-memory",
         "debug-write-runtime-memory"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "bounded_physical_and_unpaged_linear_ram_witness_adapter_integrated",
       "source_paths": [
         "src/fdisbull/runtime_observations.py",
@@ -3348,13 +3349,13 @@
         "runtime-memory-routes"
       ],
       "remaining_work": [
-        "Review the ordinary RAM comparisons for Five Dice and Snake and both restored STATUS.COM paths. See docs/QEMU_RUNTIME_MEMORY.md.",
-        "Broader task-private/paged/layered memory remains on separately qualified native APIs; no address-to-allocation authority is inferred."
+        "The reviewed scope covers witnessed ordinary physical and unpaged linear RAM. Keep paged linear, task-private and layered contexts on their own APIs. Any change to the selected inputs, reviewed code or tests needs fresh review. See docs/QEMU_RUNTIME_MEMORY.md."
       ],
       "minimum_acceptance": [
         "A binding names exact source or runtime range, mapping and lifetime; mutation validates the preimage and refuses foreign/retired authority before writes.",
         "Same authorized inputs have paired observable outcomes; historical bindings remain readable but cannot regain live mutation authority."
-      ]
+      ],
+      "review_sha256": "8f39c57859ed498f8e9b4ca7683f8a695be45012d2af96f8c4e1aa5e9c111919"
     },
     {
       "id": "trace-events",

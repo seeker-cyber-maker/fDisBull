@@ -362,8 +362,12 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     assert '--require-native' in combined['argv']
     assert combined['argv'][-1].startswith('tests/test_dosbox_layers_identity.py::test_native_')
     assert report['inventory_counts']['rpc_methods'] == 37
-    assert report['default_switch_gate']['unqualified_surfaces'] == len(rows)
-    assert plan['policy']['qualified_surfaces_added'] == 0
+    reviewed = [row for row in rows if row.get('qualification') == 'qualified']
+    assert report['default_switch_gate']['unqualified_surfaces'] == len(rows) - len(reviewed)
+    assert {row['method'] for row in reviewed} == set(report.get('surface_reviews', {}).get('current', []))
+    declared_count = sum(len(g['surface_ids']) for g in plan['work_groups'] if g['qualification'] == 'qualified')
+    assert plan['policy']['qualified_surfaces_added'] == declared_count
+    assert len(reviewed) <= declared_count
     declared = [r['id'] for r in plan['required_campaigns'] if r.get('qualification') == 'qualified']
     assert declared in ([], ['windows-shared-core-regression'])
     assert plan['policy']['qualified_campaigns_added'] == len(declared)

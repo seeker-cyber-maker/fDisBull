@@ -98,7 +98,7 @@ def sample(tmp_path):
     write('tests/test_one.py', 'raise AssertionError("never import")\ndef test_a(): pass\n')
     write('tests/test_extra.py', 'def test_b(): pass\n')
     write('inventory.json', json.dumps(dict(
-        rpc_methods=[], public_methods=[dict(method='a', qualification='qualified')],
+        rpc_methods=[], public_methods=[dict(method='a', qualification='unqualified')],
         extra_surfaces=[dict(id='b', tests=['tests/test_extra.py'])], required_campaigns=[],
         slices=[dict(id='core', witness_tests=['tests/test_one.py'])])))
 
@@ -146,7 +146,7 @@ def test_omitted_status_is_open_and_node_selection_is_restricted(sample):
     report = sample('tests/test_one.py::test_a[param]')
     assert not report['errors']
     assert report['omitted_qualification'] == ['b']
-    assert report['open_surfaces'] == 1
+    assert report['open_surfaces'] == 2
     assert report['witnesses_without_direct_selection'] == {'tests/test_extra.py': ['b']}
     assert report['witnesses_only_restricted'] == ['tests/test_one.py']
 

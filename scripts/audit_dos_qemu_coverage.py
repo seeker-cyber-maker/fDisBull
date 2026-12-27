@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+from importlib.util import module_from_spec, spec_from_file_location
 from collections import Counter, defaultdict
 from importlib.machinery import PathFinder
 import json
@@ -142,6 +143,15 @@ def _open_campaigns(root, inventory, plan, errors, stale):
     return sorted(pending)
 
 
+def _review_surfaces(root, plan, inventory):
+    # Use this script's own validator, never import from a tree being audited.
+    # The standalone command must also work without installing fDisBull.
+    spec = spec_from_file_location('dos_surface_reviews', ROOT / 'src/fdisbull/dos_surface_reviews.py')
+    validator = module_from_spec(spec)
+    spec.loader.exec_module(validator)
+    return validator.check_surfaces(inventory, root=root, plan=plan)
+
+
 def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
     root = root.resolve()
     plan = json.loads((root / PLAN).read_text())
@@ -229,16 +239,17 @@ def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
                 whole.add(path)
             direct.add(path)
     errors.extend(f'missing file: {path}' for path in sorted(files) if not (root / path).is_file())
-    stale = {}
+    verified, issues, stale = _review_surfaces(root, plan, inventory)
+    errors.extend(issues)
     pending = _open_campaigns(root, inventory, plan, errors, stale)
     if require_current_reviews:
         errors.extend(f'{name}: stale review ({why})' for name, why in stale.items())
     return dict(
-        scope='Static argv references and reviewed Windows source identity. No collection, parameter ID, skip, runtime or parity checks. '
+        scope='Static argv references and review identities only. No collection, runtime execution or new parity decisions. '
               'A restricted file may have no surviving cases. No qualifications or matrix changes.',
         unavailable_history=sorted(unavailable), history_required=require_history,
         surfaces=len(rows),
-        open_surfaces=sum(row.get('qualification') != 'qualified' for row in rows.values()),
+        open_surfaces=len(rows) - len(verified),
         omitted_qualification=sorted(key for key, row in rows.items() if 'qualification' not in row),
         open_campaigns=pending, stale_reviews=stale,
         test_sets=len(plan['test_sets']), witness_files=len(witnesses), directly_named_files=len(direct),
@@ -258,7 +269,7 @@ if __name__ == '__main__':
     parser.add_argument('--require-history', action='store_true',
                         help='Fail on missing historical evidence in a full checkout.')
     parser.add_argument('--require-current-reviews', action='store_true',
-                        help='Fail if a reviewed campaign no longer matches the current sources or tests.')
+                        help='Fail if a reviewed surface or campaign no longer matches the current sources or tests.')
     options = parser.parse_args()
     report = audit(require_history=options.require_history, require_current_reviews=options.require_current_reviews)
     print(json.dumps(report, indent=2, sort_keys=True))

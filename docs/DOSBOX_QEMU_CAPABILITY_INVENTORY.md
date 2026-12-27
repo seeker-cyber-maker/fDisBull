@@ -24,8 +24,9 @@ required behavior is missing, unqualified, or has no recovery path.
 
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
-surfaces, plus **seven required compatibility campaigns**. All 145 surface
-qualifications and six campaigns remain open on the reviewed implementation.
+surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
+**142 surfaces and six campaigns remain open**. The ordinary RAM review
+covers three public methods. The Windows review covers one campaign.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
 `debug-tracking` and `debug-step`.
@@ -37,6 +38,27 @@ primitives, and the minimum independent observations for each campaign. The
 listed test sets are reusable selections; only separately linked execution
 receipts establish results. A missing runtime, skipped native case or absent
 primitive remains an open gate.
+
+### Runtime RAM review on December 27, 2026
+
+The three reviewed operations are `debug-bind-runtime-memory`,
+`debug-runtime-memory` and `debug-write-runtime-memory`. Their [RAM
+contract](QEMU_RUNTIME_MEMORY.md) requires explicit witnesses and a live
+owner. The decision covers ordinary physical and unpaged linear RAM.
+It grants no source, allocation, task or layer authority.
+
+The inventory binds the decision to staged build `206270d1`. Both
+DOSBox-X references agreed with QEMU on the Five Dice and Snake
+observations and on a separate cooperative program's guarded edits.
+Direct and restored JSON sessions ran persisted scripts. An independent
+review verified all eight selections and their separate evidence.
+
+The installed report reopens all three operations if a reviewed module
+changes, disappears or is shadowed, or if the evidence is inconsistent.
+The source audit also checks test files, helpers and inherited environment
+profiles. Use `--require-current-reviews` to fail on stale sources. Runtime
+inputs remain pinned to the configurations actually tested. The report
+does not run or certify other binaries.
 
 ### Windows shared-core review on December 27, 2026
 
@@ -316,9 +338,9 @@ insufficient: inherited methods can still reject the selected backend, and
 apparently similar operations can have different timing, state or address
 semantics.
 
-Together with the twenty-three extra surfaces, **all 145 default-switch
-qualification rows remain open**. New native prerequisites do not promote
-their legacy consumers or a compatibility campaign. DOSBox remains the default
+Together with the twenty-three extra surfaces, the inventory has 145
+default-switch rows. The ordinary RAM review covers three. Each legacy
+consumer and compatibility campaign requires its own evidence. DOSBox remains the default
 and both DOSBox selectors remain available.
 
 The ninth optional native extension adds `renderer_probe` through
@@ -339,7 +361,7 @@ which supplies session/mode/frame identity for RGB samples; `video.probe` and
 its broader legacy mode/frame/state contract remain open. Coordinate clicks,
 INT33 mapping beyond the opt-in observed path, application readiness and
 completed guest frames remain separate. Full pixel hashes still come from
-`capture_display()`. All 145 promotion qualifications remain open.
+`capture_display()`. The broader renderer requirements remain open.
 
 The bounded [public DESQview raw-checkpoint witness](DOS_QEMU_HANDOFF.md#public-desqview-checkpoints-and-fresh-physical-qualification-2026-11-14) now composes an attached automatic observer with standard raw save/load. Save suspends only its verified native control while paused; restore replaces the owner/epoch and requires fresh snapshot/certificate authority. Two original-guest endpoint pairs and eleven preservation cases passed locally. User/hook breakpoints, active raw layers, pending lifecycle stops and unreleased input still refuse. The original selected RAM window was unchanged before restore, so this is saved-window preservation; changed-RAM recovery has separate authored witnesses. Broader parity and default-switch gates remain open.
 
@@ -418,7 +440,7 @@ dispatch are outside this router dictionary.
 | --- | --- | --- |
 | Core control and inspection | `debug-status`, `debug-tracking`, `debug-registers`, `debug-breakpoint`, `debug-delete-breakpoint`, `debug-memory`, `debug-run`, `debug-step`, `debug-contexts`, `debug-script` | Machine equivalents exist with different scope/signatures; the full legacy DOS script grammar and source mapping are pending |
 | Explicit direct-write refusals | `debug-write-memory`, `debug-write-registers` | Legacy DOS deliberately refuses these routes; preserve that contract while native machine writes remain explicitly guarded |
-| Memory investigations and driver context | `debug-memory-snapshot`, `debug-memory-apply`, `debug-memory-rule-tick`, `debug-desqview-observe`, `debug-bind-runtime-memory`, `debug-runtime-memory`, `debug-write-runtime-memory` | Snapshot, one-shot edit/rule and report code has machine paths; live runtime bindings and source/task identity need qualification |
+| Memory investigations and driver context | `debug-memory-snapshot`, `debug-memory-apply`, `debug-memory-rule-tick`, `debug-desqview-observe`, `debug-bind-runtime-memory`, `debug-runtime-memory`, `debug-write-runtime-memory` | The three explicit ordinary RAM methods have a bounded review. Source and task authority, snapshots, rules and driver context require separate evidence. |
 | Periodic memory rules | `debug-memory-rule-run` | Partial explicit QEMU virtual-clock route with guarded native RAM views, owned overlays and hook-aware stops; ten bounded authored native cases and a 1,159-test bounded regression passed; broader parity remains unqualified |
 | Trace and predicates | `debug-trace`, `debug-trace-until` | Raw stopped-boundary traces; verified COM/MZ or explicitly bound embedded-LE source, register/PC/region predicates and saved event searches. Virtual profile adds stopped clock brackets and run/epoch-bound time ranges. LE code relation supplies no allocation/task authority; streaming and general action causality remain open |
 | Waits and input | `debug-wait`, `debug-keyboard-press`, `debug-keyboard-type`, `debug-keyboard-state`, `debug-keyboard-down`, `debug-keyboard-up`, `debug-click`, `debug-click-frame` | Owned make/break/state routes and opt-in native timed chords/text have partial support; coordinate clicks have a guarded observed-INT33 profile. Legacy waits, other drivers/modes and guest layout remain open |
@@ -492,8 +514,8 @@ configuration vector. See the [configuration contract](DOS_QEMU_MIGRATION.md#obs
 This separate QEMU observation adds no row to the frozen DOSBox promotion
 inventory. A publication stamp does not prove raster coherence, guest frame
 completion, BIOS mode identity, INT33 mapping or scene readiness. Native reset,
-overflow and restore invalidation do not supply checkpoint parity. All 145
-promotion qualifications remain open and DOSBox remains the default.
+overflow and restore invalidation do not supply checkpoint parity. DOSBox
+remains the default.
 
 The eleventh optional [display-motion extension](../native/qemu-display-motion/README.md)
 adds `mapped_mouse_motion`: `mouse_move_mapped`, JSON
@@ -511,7 +533,7 @@ or verified driver calibration. Count values fit −127..127, with no rounding o
 splitting; packet acceptance still remains unknown. An authored guest separates
 packet receipt, application pointer commit and drawing, including a deliberately
 wrong scale. Actual pixel travel, pointer position, raster freshness and arbitrary
-INT33 behavior remain unqualified. This adds no promotion row; all 145 remain open.
+INT33 behavior remain unqualified. This adds no promotion row.
 See the [mapped motion contract](DOS_QEMU_MIGRATION.md#move-with-a-declared-image-to-relative-scale).
 
 ## Regression witnesses and promotion gates

@@ -91,6 +91,28 @@ keeps the source-load record separate and rejects layered and task-private
 contexts. Those differences are intentional. The paired contract covers
 explicitly witnessed ordinary RAM only.
 
+## Reviewed scope on December 27, 2026
+
+An independent review of staged build `206270d1` supports the three public
+operations for the ordinary RAM contract above. Stable and layers DOSBox-X
+executables were distinct. The original programs produced the same eight
+scorecards and six growth and reset observations on each pair. After
+restoring the authored scratch program, each engine rejected six stale
+writes before fresh rebinding. Host tests cover uncertain write cleanup.
+No deliberate native transport failure was needed for that check.
+
+The [packaged inventory](../src/fdisbull/data/dos-migration.json) records
+the source commit and tree, host, reviewed module set, test and helper
+hashes, package identities, runtime and input hashes, selected nodes,
+receipt digests and declared differences. The controller pinned the tools
+and firmware. Independent review checked the archives, loaded sources,
+selections and outcomes. A change of inputs requires fresh review. The
+passive report checks code identity without probing the local emulator.
+
+The three reviewed operations leave the protected-mode, task, layer and
+device campaigns open. The separate Windows review and the backend
+selection policy are unchanged.
+
 ## Verification scope
 
 `tests/test_qemu_runtime_memory.py` covers public routing, real FDB evidence,

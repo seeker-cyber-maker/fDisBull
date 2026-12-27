@@ -3,12 +3,10 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
-from functools import lru_cache
 from importlib.resources import files
 import json
 
 
-@lru_cache(maxsize=1)
 def _inventory():
     value = json.loads(files('fdisbull').joinpath('data/dos-migration.json').read_text())
     if value.get('format') != 'fdisbull-dosbox-qemu-migration-inventory-1':
@@ -80,7 +78,14 @@ def migration_status(*, details=False, surface=None, slice=None):
         raise ValueError('Unknown DOS migration slice: ' + slice)
     groups = {key: manifest[key] for key in ('rpc_methods', 'public_methods', 'extra_surfaces')}
     rows = [row for group in groups.values() for row in group]
-    pending = [row for row in rows if row.get('qualification') != 'qualified']
+    from .dos_surface_reviews import check_surfaces
+    verified, errors, stale = check_surfaces(manifest)
+    pending = []
+    for row in rows:
+        if row.get('method', row.get('id')) not in verified:
+            if row.get('qualification') == 'qualified':
+                row['qualification'] = 'unqualified'
+            pending.append(row)
     campaigns, reviews = [], {}
     for item in manifest['required_campaigns']:
         if item.get('qualification') != 'qualified':
@@ -109,6 +114,8 @@ def migration_status(*, details=False, surface=None, slice=None):
                   dosbox_removal_permitted=False)
     if reviews:
         result['campaign_reviews'] = reviews
+    if manifest.get('surface_reviews') or errors or stale:
+        result['surface_reviews'] = dict(current=sorted(verified), stale=stale, errors=errors)
     result['slices'] = []
     for identifier, item in slices.items():
         if slice is not None and identifier != slice:
