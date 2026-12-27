@@ -55,6 +55,65 @@ def stop(tracker,provider,value,collision=False):
 def current(tracker):return tracker.status()['sources'][0]
 
 
+def _assert_retired_status(tracker):
+    status = tracker.status()
+    assert status['current_bindings'] == 0 and status['sources'] == []
+    assert status['task_incarnations'] == status['process_episodes'] == []
+    assert status['internal_breakpoints'] == []
+    assert status['lifetime_qualification'] == 'unqualified'
+    return status
+
+
+def test_close_with_live_source_retires_status_without_native_dispatch(contained):
+    project, session, _, provider, tracker = contained
+    task = current(tracker)['task']
+    at = project.runtime_mappings(task)['at']
+    assert stop(tracker, provider, event(provider, 'save'))
+    before = tracker.status()
+    assert before['process_episodes'] and before['internal_breakpoints']
+    session.breakpoint(provider.hook_address)  # A user alias shares the native point.
+    controls = deepcopy(session.breakpoints)
+    tracker.close('owner disconnected')
+    closed = _assert_retired_status(tracker)
+    assert closed['closed'] and closed['state'] == 'closed'
+    assert closed['reason'] == 'owner disconnected'
+    for field in ('last_native_event', 'provider_evidence', 'lifecycle_evidence', 'errors'):
+        assert closed[field] == before[field]
+    assert session.breakpoints == controls
+    assert project._mapping_task(task)['ended'] is not None
+    assert not project.runtime_mappings(task)['bindings']
+    assert project.runtime_resolve(task, 0x870ff0, space='physical', at=at)['matches']
+    tracker.close('second owner callback')
+    assert tracker.status() == closed
+
+
+def test_failed_close_withdraws_publication_without_inventing_retirement(contained, monkeypatch):
+    project, session, _, _, tracker = contained
+    task = current(tracker)['task']
+    controls = deepcopy(session.breakpoints)
+
+    def unavailable(*args):
+        raise OSError('authored end journal unavailable')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(project, 'runtime_task_end', unavailable)
+        with pytest.raises(OSError, match='end journal unavailable'):
+            tracker.close('owner disconnected')
+    failed = tracker.status()
+    assert failed['fenced'] and not failed['closed']
+    assert failed['current_bindings'] is None and failed['sources'] == []
+    assert failed['lifetime_qualification'] == 'unqualified-journal-failure'
+    assert failed['errors']['unrecorded']['phase'] == 'lifetime-retirement-on-close'
+    assert project._mapping_task(task)['ended'] is None
+    assert session.breakpoints == controls
+    tracker.close('owner retirement after journal recovery')
+    closed = tracker.status()
+    assert closed['closed'] and closed['fenced'] and closed['errors'] == failed['errors']
+    assert closed['lifetime_qualification'] == 'unqualified-journal-failure'
+    assert not closed['sources'] and not closed['internal_breakpoints']
+    assert closed['current_bindings'] == 0 and project._mapping_task(task)['ended'] is not None
+
+
 def test_known_unrelated_process_end_preserves_ms_episode_and_physical_history(contained):
     p,s,match,provider,t=contained;old=current(t)['task'];at=p.runtime_mappings(old)['at']
     original_process=current(t)['identity']['process_episode']['incarnation']
@@ -78,6 +137,7 @@ def test_process_end_closes_all_matching_source_aliases_only(contained):
     assert stop(t,provider,event(provider,'process-end',owner,0x2222)) is True
     assert all(p._mapping_task(task)['ended'] is not None for task in [first,second])
     assert p._mapping_task(other)['ended'] is None
+    assert current(t)['task'] == other and t.status()['current_bindings'] > 0
     assert t.status()['process_episodes'][0]['task_aliases']==[]
     assert t.status()['process_episodes'][0]['lifetime_state']=='end-observed-awaiting-later-source'
     t.after_stop('same other process');assert current(t)['task']==other
@@ -97,6 +157,7 @@ def test_task_handle_alias_in_other_process_is_not_retired(contained):
 def test_process_record_reuse_gets_new_episode_and_creation_attribution(contained,kind):
     p,s,match,provider,t=contained;first=current(t);old=first['task']
     assert stop(t,provider,event(provider,kind)) is True
+    assert t.status()['sources'] == [] and t.status()['current_bindings'] == 0
     t.after_stop('same opaque process key after native lifetime boundary');new=current(t)
     assert new['task']!=old and p._mapping_task(old)['ended'] is not None
     assert new['identity']['process_episode']['incarnation']!=first['identity']['process_episode']['incarnation']
@@ -142,7 +203,11 @@ def test_event_affected_process_never_falls_back_to_current_process(contained):
 def test_unknown_current_process_cannot_publish_a_source_binding(contained):
     p,s,match,provider,t=contained;old=current(t)['task'];provider.process.pop('qualification')
     count=len(s.snapshots);t.after_stop('source matched but ownership unknown')
-    assert t.status()['state']=='unqualified' and t.status()['current_bindings']==0
+    status = _assert_retired_status(t)
+    assert status['state'] == 'unqualified' and not status['closed']
+    assert status['errors']['last']['phase'] == 'source-publication'
+    assert status['errors']['last']['lifetime_action'] == 'retire-continuity'
+    assert s.breakpoints == {}
     assert len(s.snapshots)==count and p._mapping_task(old)['ended'] is not None
 
 
@@ -167,6 +232,7 @@ def test_global_manager_end_needs_no_per_task_containment(contained):
     assert stop(t,provider,dict(kind='dv-end',source_identity=deepcopy(provider.source_identity))) is False
     assert p._mapping_task(task)['ended'] is not None and not p.runtime_mappings(task)['bindings']
     assert t.provider is None and not t.status()['process_episodes']
+    assert _assert_retired_status(t)['last_native_event']['kind'] == 'dv-end'
 
 
 def test_same_process_key_cannot_change_its_native_owner_record(contained):
@@ -177,7 +243,7 @@ def test_same_process_key_cannot_change_its_native_owner_record(contained):
     native['target_relation']['owner_process_record']=deepcopy(native['process_identity']['record'])
     assert stop(t,provider,native) is False
     assert p._mapping_task(task)['ended'] is not None
-    assert t.status()['containment_rejection']['kind']=='recorded'
+    assert _assert_retired_status(t)['containment_rejection']['kind']=='recorded'
 
 
 @pytest.mark.parametrize('field',['task_handle','owner_mapping_context'])

@@ -182,6 +182,15 @@ class AutomaticRuntimeTracker:
             task = self.tasks.pop(key, None)
             self.active_bindings.pop(task, None)
             self.task_owners.pop(key, None)
+        # A lifecycle stop may also be visible to the caller. Withdraw only
+        # the sources whose task ended, even before another observation.
+        sources = self.last.get('sources', [])
+        remaining = [row for row in sources if row['task'] in self.tasks.values()]
+        if len(remaining) != len(sources):
+            self.last.update(sources=remaining,
+                             current_bindings=sum(row['binding_count'] for row in remaining))
+            if not remaining:
+                self.last['state'] = 'unqualified'
 
     def before_execution(self, reason):
         if self.fenced:
@@ -203,21 +212,17 @@ class AutomaticRuntimeTracker:
                 self._observation_error('native-coverage-before-execution', reason, error, 'retire-continuity')
                 try:
                     self._end('native lifecycle coverage could not be verified before execution')
-                    self.generations.clear()
-                    self.observed_creations.clear()
                     self._drop_provider()
                 except Exception as retirement_error:
                     self._fence_error(dict(phase='lifetime-retirement-before-execution', reason=reason,
                         error=self._error_detail(error), retirement_error=self._error_detail(retirement_error)))
                     raise
-                self.last.update(state='unqualified', current_bindings=0, sources=[],
+                self.last.update(state='unqualified', reason=reason, current_bindings=0, sources=[],
                                  error_type=type(error).__name__, error=str(error))
         # QMP asynchronous running, restored history and writes are not covered
         # by our passive lifecycle breakpoint. Do not join across those gaps.
         if any(word in reason for word in ('resume', 'state.load', 'restore', 'write', 'reset', 'parent')):
             self._end('observation coverage gap: ' + reason)
-            self.generations.clear()
-            self.observed_creations.clear()
             self._drop_provider()
         elif self.provider is None and not self.owned_dos:
             # A source match alone supports one stop, never a continuing task.
@@ -227,10 +232,16 @@ class AutomaticRuntimeTracker:
         for identifier in list(self.internal_breakpoints):
             if identifier in self.session.breakpoints:
                 self.session.delete_breakpoint(identifier)
+        self._forget_provider()
+
+    def _forget_provider(self):
         self.internal_breakpoints.clear()
         self.provider = None
+        self.generations.clear()
+        self.observed_creations.clear()
         self.processes.clear()
         self.task_owners.clear()
+        self.last['lifetime_qualification'] = ('unqualified-journal-failure' if self.fenced else 'unqualified')
 
     def _process_episode(self, process):
         key = process['key']
@@ -318,10 +329,8 @@ class AutomaticRuntimeTracker:
                 diagnostic.pop('reported')
             rejected = self._record('native-containment-rejected', diagnostic)
             self._end('native containment unavailable; lifetime continuity retired')
-            self.generations.clear()
-            self.observed_creations.clear()
             self._drop_provider()
-            self.last.update(state='unqualified', current_bindings=0,
+            self.last.update(state='unqualified', current_bindings=0, sources=[],
                              error_type=type(error).__name__, error=str(error), containment_rejection=rejected)
             return False
         evidence = self._record('native-lifecycle', native)
@@ -345,8 +354,8 @@ class AutomaticRuntimeTracker:
             self.observed_creations = {owner for owner in self.observed_creations if owner[0] != process_key}
         elif kind == 'dv-end':
             self._end('observed native ' + str(kind))
-            self.observed_creations.clear()
             self._drop_provider()
+            self.last.update(state='unqualified', reason='observed native dv-end', current_bindings=0, sources=[])
         self.last.update(last_native_event=native, lifecycle_evidence=evidence)
         return ids <= self.internal_breakpoints
 
@@ -453,8 +462,6 @@ class AutomaticRuntimeTracker:
                 # RAM still contains the original source. Those bytes cannot
                 # qualify the currently executed program or its lifecycle.
                 self._end('original-source qualification unavailable under active execution layers')
-                self.generations.clear()
-                self.observed_creations.clear()
                 self._drop_provider()
                 self.last.update(state='unqualified', reason=reason, current_bindings=0,
                     sources=[], lifetime_qualification='unqualified-active-execution-layer',
@@ -523,10 +530,7 @@ class AutomaticRuntimeTracker:
             try:
                 self._invalidate('incomplete stopped observation')
                 self._end('incomplete stopped observation; lifetime continuity retired')
-                self.generations.clear()
-                self.observed_creations.clear()
-                if self.provider is not None:
-                    self._drop_provider()
+                self._drop_provider()
             except Exception as retirement_error:
                 self._fence_error(dict(phase='lifetime-retirement', reason=reason,
                     error=self._error_detail(error), retirement_error=self._error_detail(retirement_error)))
@@ -540,7 +544,16 @@ class AutomaticRuntimeTracker:
     def close(self, reason):
         if self.closed:
             return
-        self._end(reason)
+        try:
+            self._end(reason)
+        except Exception as error:
+            if not self.fenced:
+                self._fence_error(dict(phase='lifetime-retirement-on-close', reason=reason,
+                                       retirement_error=self._error_detail(error)))
+            raise
+        # The owner may already be offline or quarantined. It owns disposal
+        # of its native controls. Closing the tracker must issue no RPC.
+        self._forget_provider()
         self.active_bindings = {}
         self.closed = True
-        self.last.update(state='closed', reason=reason, current_bindings=0)
+        self.last.update(state='closed', reason=reason, current_bindings=0, sources=[])

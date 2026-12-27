@@ -48,6 +48,9 @@ def test_source_ambiguity_with_valid_native_coverage_withdraws_bindings_and_pres
     assert tracker.task_owners == before['owners']
     assert p._mapping_task(task)['ended'] is None
     assert status['sources'] == [] and status['current_bindings'] == 0
+    assert status['lifetime_qualification'] == 'native-lifecycle-since-attach'
+    assert status['process_episodes'][0]['task_aliases'] == [task]
+    assert set(status['internal_breakpoints']) == before['breakpoints']
     assert not p.runtime_mappings(task)['bindings']
     assert len(session.snapshots) == captures  # Failed enrichment never replays the native action.
     error = status['errors']['last']
@@ -305,11 +308,17 @@ def test_error_recording_failure_permanently_fences_without_claiming_durable_clo
 
 
 def test_before_execution_coverage_error_is_retained_after_later_source_success(setup, monkeypatch):
-    p, _, _, provider, tracker = provider_tracker(setup, monkeypatch)
+    p, session, _, provider, tracker = provider_tracker(setup, monkeypatch)
     old = tracker.status()['sources'][0]['task']
+    user = session.breakpoint(provider.hook_address)['breakpoint_id']
     provider.fingerprint_failure = True
     tracker.before_execution('machine-gdb-run')
-    history = tracker.status()['errors']
+    failed = tracker.status()
+    assert failed['state'] == 'unqualified' and failed['lifetime_qualification'] == 'unqualified'
+    assert failed['reason'] == 'machine-gdb-run' and failed['sources'] == []
+    assert failed['current_bindings'] == 0 and not failed['process_episodes']
+    assert not failed['internal_breakpoints'] and set(session.breakpoints) == {user}
+    history = failed['errors']
     assert history['count'] == 1
     assert history['last']['phase'] == 'native-coverage-before-execution'
     assert history['last']['type'] == 'ValueError'
@@ -318,6 +327,7 @@ def test_before_execution_coverage_error_is_retained_after_later_source_success(
     provider.fingerprint_failure = False
     tracker.after_stop('later independently qualified source stop')
     assert tracker.status()['sources'][0]['task'] != old
+    assert tracker.status()['lifetime_qualification'] == 'native-lifecycle-since-attach'
     assert tracker.status()['errors'] == history
     assert 'error' not in tracker.status()
 
