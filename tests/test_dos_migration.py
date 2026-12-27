@@ -17,6 +17,57 @@ from scripts.dosbox_rpc_census import census
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_windows_review_is_bound_to_the_loaded_module_set(tmp_path, monkeypatch):
+    from fdisbull import dos_migration as migration
+    from copy import deepcopy
+    import hashlib
+    packages = {name: ['__init__'] for name in ('fdisbull', 'fdisbull_core', 'fdisbull_player')}
+    packages['fdisbull'].append('debugger')
+    files = {}
+    for package, names in packages.items():
+        folder = tmp_path / package
+        folder.mkdir()
+        for name in names:
+            path = folder / (name + '.py')
+            path.write_text('# selected ' + name)
+            files[f'{package}/{path.name}'] = hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    record = dict(source_commit='a'*40, evidence_sha256='f'*64, modules=packages, modules_sha256=digest)
+    ledger = deepcopy(migration._inventory())
+    campaign = next(c for c in ledger['required_campaigns'] if c['id'] == 'windows-shared-core-regression')
+    campaign.update(qualification='qualified', review=record)
+    monkeypatch.setattr(migration, '_inventory', lambda: ledger)
+    monkeypatch.setattr(migration, '_package_root', lambda package: tmp_path / package)
+    def check(ok):
+        report = migration.migration_status()
+        gate = report['default_switch_gate']
+        assert (campaign['id'] not in gate['unqualified_campaigns']) is ok
+        assert not gate['eligible'] and not report['dosbox_removal_permitted']
+        assert report['runtime_validation'] == 'not_run'
+        detail = report['campaign_reviews'][campaign['id']]
+        assert detail['implementation_matches'] is ok
+        assert detail['source_commit'] == 'a'*40
+        assert campaign['qualification'] == 'qualified'
+    check(True)
+    path = tmp_path/'fdisbull/debugger.py'
+    path.write_text('# modified')
+    check(False)
+    path.write_text('# selected debugger')
+    check(True)
+    packages['fdisbull'].append('../outside')
+    check(False)
+    packages['fdisbull'].pop()
+    packages['fdisbull'].append('debugger')
+    check(False)
+    packages['fdisbull'].pop()
+    (tmp_path/'fdisbull_core/__init__.py').unlink()
+    check(False)
+    campaign.pop('review')
+    status = migration.migration_status()
+    assert not status['campaign_reviews'][campaign['id']]['implementation_matches']
+    assert campaign['id'] in status['default_switch_gate']['unqualified_campaigns']
+
+
 def public_dos_routes():
     tree = ast.parse(inspect.getsource(DebugWorkspace))
     found = {}
@@ -307,7 +358,9 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     assert report['inventory_counts']['rpc_methods'] == 37
     assert report['default_switch_gate']['unqualified_surfaces'] == len(rows)
     assert plan['policy']['qualified_surfaces_added'] == 0
-    assert plan['policy']['qualified_campaigns_added'] == 0
+    declared = [r['id'] for r in plan['required_campaigns'] if r.get('qualification') == 'qualified']
+    assert declared in ([], ['windows-shared-core-regression'])
+    assert plan['policy']['qualified_campaigns_added'] == len(declared)
 
 
 def test_catalog_is_projectless_and_filterable(tmp_path, capsys):

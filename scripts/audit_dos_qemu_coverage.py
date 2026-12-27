@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
@@ -60,6 +61,73 @@ def doom_scope(name, test, profile):
     return 'no paired exemption inferred'
 
 
+def _digest(item):
+    return hashlib.sha256(json.dumps(item, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def _windows_review(root, plan, declared, binding):
+    """Check a previously reviewed run's scope. Never infer approval from test names."""
+    review = declared['review']
+    if (_digest(review) != binding['evidence_sha256'] or review['source_commit'] != binding['source_commit']
+            or review['modules_sha256'] != binding['modules_sha256']):
+        raise ValueError('ledger and evidence disagree')
+    roots = {'fdisbull': 'src', 'fdisbull_player': 'player', 'fdisbull_core': 'packages/fdisbull-core/src'}
+    modules = binding['modules']
+    if set(modules) != set(roots):
+        raise ValueError('incomplete package set')
+    hashes = {}
+    for package, names in modules.items():
+        if (type(names) is not list or '__init__' not in names or names != sorted(set(names))
+                or any(type(n) is not str or not n.isidentifier() for n in names)):
+            raise ValueError('invalid package member list')
+        for name in names:
+            rel = f'{package}/{name}.py'
+            path = root / roots[package] / rel
+            if path.resolve() != root.resolve() / roots[package] / rel or not path.is_file():
+                raise ValueError(f'missing or redirected source {rel}')
+            hashes[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if _digest(hashes) != binding['modules_sha256']:
+        raise ValueError('shared code changed since the reviewed run')
+    selections = ['windows-pe32', 'windows-win16']
+    if declared['existing_test_sets'] != selections or sorted(review['profiles']) != selections:
+        raise ValueError('changed Windows selections')
+    for name in selections:
+        observed = review['profiles'][name]
+        selected = plan['test_sets'][name]
+        config = plan['environment_profiles'][selected['environment_profile']]
+        if (observed['argv'] != selected['argv'] or observed['settings'] != config['require']
+                or set(observed['inputs']) != set(config['inputs'])):
+            raise ValueError(f'changed profile {name}')
+        for rel, digest in observed['test_hashes'].items():
+            path = root / rel
+            if (path.parent != root / 'tests' or path.suffix != '.py' or path.is_symlink()
+                    or hashlib.sha256(path.read_bytes()).hexdigest() != digest):
+                raise ValueError(f'changed test {rel}')
+        if set(observed['test_hashes']) != {'tests/conftest.py', *selected['argv'][4:]}:
+            raise ValueError(f'changed tests for {name}')
+
+
+def _open_campaigns(root, inventory, plan, errors):
+    declarations = {c['id']: c for c in plan['required_campaigns']}
+    pending = set()
+    for item in inventory['required_campaigns']:
+        name = item['id']
+        declared = declarations.get(name, {})
+        state = item.get('qualification', 'unqualified')
+        if state != declared.get('qualification', 'unqualified'):
+            errors.append(f'{name}: campaign qualification differs between inventory and plan')
+            pending.add(name)
+        elif state != 'qualified':
+            pending.add(name)
+        elif name == 'windows-shared-core-regression':
+            try:
+                _windows_review(root, plan, declared, item['review'])
+            except (KeyError, ValueError, TypeError, OSError, AttributeError) as error:
+                errors.append(f'{name}: Windows review is unavailable or stale ({error})')
+                pending.add(name)
+    return sorted(pending)
+
+
 def audit(root=ROOT, *, require_history=False):
     plan = json.loads((root / PLAN).read_text())
     inventory = json.loads((root / plan['inventory']).read_text())
@@ -74,7 +142,8 @@ def audit(root=ROOT, *, require_history=False):
         if 'coverage' in plan and plan['coverage'].get(field) != value:
             errors.append(f'{field}: declared coverage differs from inventory ({value})')
     campaigns = Counter(c['id'] for c in inventory['required_campaigns'])
-    if campaigns != Counter(c['id'] for c in plan['required_campaigns']):
+    if (any(n != 1 for n in campaigns.values())
+            or campaigns != Counter(c['id'] for c in plan['required_campaigns'])):
         errors.append('inventory/work plan campaign mismatch')
     groups = plan['work_groups']
     owners = Counter(key for group in groups for key in group['surface_ids'])
@@ -146,13 +215,13 @@ def audit(root=ROOT, *, require_history=False):
             direct.add(path)
     errors.extend(f'missing file: {path}' for path in sorted(files) if not (root / path).is_file())
     return dict(
-        scope='Static argv references only. No collection, parameter ID, skip, runtime or parity checks. '
+        scope='Static argv references and reviewed Windows source identity. No collection, parameter ID, skip, runtime or parity checks. '
               'A restricted file may have no surviving cases. No qualifications or matrix changes.',
         unavailable_history=sorted(unavailable), history_required=require_history,
         surfaces=len(rows),
         open_surfaces=sum(row.get('qualification') != 'qualified' for row in rows.values()),
         omitted_qualification=sorted(key for key, row in rows.items() if 'qualification' not in row),
-        open_campaigns=sorted(c['id'] for c in inventory['required_campaigns'] if c['qualification'] != 'qualified'),
+        open_campaigns=_open_campaigns(root, inventory, plan, errors),
         test_sets=len(plan['test_sets']), witness_files=len(witnesses), directly_named_files=len(direct),
         separate_controllers={name: profile['controller_contract']
                               for name, profile in plan['environment_profiles'].items()

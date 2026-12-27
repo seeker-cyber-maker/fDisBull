@@ -16,6 +16,44 @@ def _inventory():
     return value
 
 
+def _package_root(name):
+    """Find an installed package without importing the Player or launching a guest."""
+    from importlib.util import find_spec
+    from pathlib import Path
+    spec = find_spec(name)
+    if spec is None or not spec.origin or not spec.submodule_search_locations:
+        raise ValueError('Missing reviewed package')
+    return Path(spec.origin).parent
+
+
+def _review_matches(review):
+    """A past Windows run covers only the modules actually witnessed on that run."""
+    import hashlib
+    import re
+    packages = review.get('modules')
+    if (type(packages) is not dict or set(packages) != {'fdisbull', 'fdisbull_player', 'fdisbull_core'}
+            or any(type(review.get(k)) is not str or not re.fullmatch(r'[0-9a-f]{%d}' % n, review[k])
+                   for k, n in (('source_commit', 40), ('modules_sha256', 64), ('evidence_sha256', 64)))):
+        return False
+    hashes = {}
+    try:
+        for package, names in packages.items():
+            if (type(names) is not list or '__init__' not in names
+                    or not all(type(name) is str and name.isidentifier() for name in names)
+                    or names != sorted(set(names))):
+                return False
+            root = _package_root(package)
+            for name in names:
+                path = root / (name + '.py')
+                if path.is_symlink() or not path.is_file():
+                    return False
+                hashes[f'{package}/{path.name}'] = hashlib.sha256(path.read_bytes()).hexdigest()
+    except (OSError, ImportError, TypeError, ValueError):
+        return False
+    actual = hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    return actual == review['modules_sha256']
+
+
 def migration_status(*, details=False, surface=None, slice=None):
     """Report source coverage and remaining gates without launching any backend.
 
@@ -35,7 +73,20 @@ def migration_status(*, details=False, surface=None, slice=None):
     groups = {key: manifest[key] for key in ('rpc_methods', 'public_methods', 'extra_surfaces')}
     rows = [row for group in groups.values() for row in group]
     pending = [row for row in rows if row.get('qualification') != 'qualified']
-    campaigns = [item for item in manifest['required_campaigns'] if item['qualification'] != 'qualified']
+    campaigns, reviews = [], {}
+    for item in manifest['required_campaigns']:
+        if item.get('qualification') != 'qualified':
+            campaigns.append(item)
+            continue
+        if item['id'] == 'windows-shared-core-regression':
+            review = item.get('review')
+            review = review if type(review) is dict else {}
+            matches = _review_matches(review)
+            reviews[item['id']] = dict(source_commit=review.get('source_commit'),
+                                       evidence_sha256=review.get('evidence_sha256'),
+                                       implementation_matches=matches)
+            if not matches:
+                campaigns.append(item)
     # This is an observable gate, not a mutation that changes the user's default.
     result = dict(format=manifest['format'], inventory_base=manifest['inventory_base'],
                   status='in_progress' if pending or campaigns else 'qualified',
@@ -48,6 +99,8 @@ def migration_status(*, details=False, surface=None, slice=None):
                       unqualified_surfaces=len(pending), unqualified_campaigns=[item['id'] for item in campaigns],
                       action='review required; this command never changes backend selection'),
                   dosbox_removal_permitted=False)
+    if reviews:
+        result['campaign_reviews'] = reviews
     result['slices'] = []
     for identifier, item in slices.items():
         if slice is not None and identifier != slice:

@@ -6,6 +6,25 @@ import pytest
 from scripts.audit_dos_qemu_coverage import DECISION, PLAN, ROOT, audit
 
 
+def test_disagreement_about_campaign_qualification_is_not_a_pass(sample, tmp_path):
+    sample('-q', 'tests/test_one.py')
+    inventory = json.loads((tmp_path/'inventory.json').read_text())
+    plan = json.loads((tmp_path/PLAN).read_text())
+    campaign = dict(id='windows-shared-core-regression', qualification='qualified')
+    inventory['required_campaigns'] = [campaign]
+    plan['required_campaigns'] = [dict(campaign, qualification='unqualified', existing_test_sets=[])]
+    (tmp_path/'inventory.json').write_text(json.dumps(inventory))
+    (tmp_path/PLAN).write_text(json.dumps(plan))
+    report = audit(tmp_path)
+    assert any('campaign qualification' in e for e in report['errors'])
+    assert campaign['id'] in report['open_campaigns']
+    plan['required_campaigns'][0]['qualification'] = 'qualified'
+    (tmp_path/PLAN).write_text(json.dumps(plan))
+    report = audit(tmp_path)
+    assert any('Windows review' in e for e in report['errors'])
+    assert campaign['id'] in report['open_campaigns']
+
+
 def test_current_plan_is_resolvable_and_keeps_matrix():
     plan = json.loads((ROOT / PLAN).read_text())
     report = audit()
