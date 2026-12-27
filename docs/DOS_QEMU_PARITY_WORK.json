@@ -4390,24 +4390,24 @@
       "qualification": "qualified",
       "execution": "reviewed-local-pinned-profiles",
       "review": {
-        "source_commit": "5d27297d473745f1b4d5061b687f71a16be96a4f",
-        "source_tree": "8e2eab7e299fc2dbb803d756b294cbe053e17817",
-        "modules_sha256": "caec8ed273e9b73cd31a810066c790625bbdb2eb7f370f5ff981a152f5655902",
+        "source_commit": "2cef9fa860c767c9d890d0c99d7dffe4fc913b31",
+        "source_tree": "b2d91b58722b2878ef30179346f394554414078e",
+        "modules_sha256": "9ef551c3f3ebd5fe2fce43f6585aa24a0bc1af6e29446b4e918c934e37d097cb",
         "loaded_module_files": 158,
         "host": "macOS arm64",
         "date": "2026-12-27",
         "wheels": {
-          "fdisbull-0.35.0-py3-none-any.whl": "b5c9bdfbd9f68a75656c2cd3f953bcc40b234a3d486a458ea5e77b40bbccc396",
-          "fdisbull_core-0.1.0.dev7-py3-none-any.whl": "0d9ebd3eccca75df8c6f08a4a94962f7e4eb42406f1da8486f74802a215b5462",
-          "fdisbull_player-0.35.0-py3-none-any.whl": "0689817c77ccb95a30e75b1ba17f63b4f10bee61113d6cdb6b1c6056324e911b"
+          "fdisbull-0.35.0-py3-none-any.whl": "fbda94fed2d6ab247182839ecb30dddce2a3098aab10a72b15ec9e2da208231e",
+          "fdisbull_core-0.1.0.dev7-py3-none-any.whl": "5f4e6b45082781f2c31b42d5890d8c18d7c871072b4bdf7693f27a8afb772b2a",
+          "fdisbull_player-0.35.0-py3-none-any.whl": "e7dd581751b02c8dd3eb9ec53682b4c8683507896971814558de3664394b51a9"
         },
         "scope": "The two local PE32 and Win16 shared-host selections only, at the pinned inputs and tested Python implementation.",
-        "review": "Independent review matched all 167 recorded source and test files against 5d27297d, inspected both application records and checked the 24 passing Windows cases. PE32 interrupted actions were also checked on host fixtures. The Windows campaign covers only these pinned selections. Package-to-source equality was checked by the run verifier.",
+        "review": "Independent review confirmed the split selections, pins, manifests, imports, observations and teardown. PE32 ran at 65619158 and Win16 at 2cef9fa8. The wheel archives differ. All 158 loaded Python files matched across both Git sources, exports, staged installations and wheels. The earlier Win16 failure remains unexplained and separate. The revised Win16 pass establishes bounded compatibility only.",
         "profiles": {
           "windows-pe32": {
             "application_checks": 18,
-            "applications_sha256": "a2916c68442b3f5818be3080359df9750b837003c9f886cd4ba579e99bb971ff",
-            "controller_sha256": "14b8307904dad0b6e3ce97bd0e6bdbdcd5e7d05183b881c0c9810337ad74afff",
+            "applications_sha256": "ff414d3d44e9fd540360248ad76942e81361149e87b7cea2ecd0f19ac93bb114",
+            "controller_sha256": "5a953e70f2e6e9a6d05e0a154ffd8a0e78114621d0644be3a7f2f761aaa249aa",
             "counters": [
               {
                 "clicks": 0,
@@ -4460,7 +4460,7 @@
             ],
             "fresh_reaped": true,
             "guarded_edits_reversed": 2,
-            "guest_agent": "cdb03b54133a4042f7e1c9ddb8ba12015259fa7ceefb3eb7613860dbda6071ff",
+            "guest_agent": "7b6db69f6b456243cac4c52940a9146804c58d12d262ca5371f59b53591654f6",
             "host_input_injected": false,
             "imports": 154,
             "inputs": {
@@ -4469,7 +4469,7 @@
               "FDISBULL_PE_KERNEL": "d8808aa4ca188560da1e6d749dcb930c87a5fd8b11ebff1f3fa6d728af35203d",
               "FDISBULL_PE_QEMU": "b333f1df65c746ee63425d1fee34ec5d27bd5ef8478bfe5d354e0f67a4ba221b"
             },
-            "junit_sha256": "a7bba7d7b5223d6efedcbb4b224ac3ce327745a1efa02016a86060c682735749",
+            "junit_sha256": "913d7f9d557c6b5d547b1eb1c7082fc914ba924c50c20dcdf6b2fca57c7a118e",
             "loaded_files": 154,
             "logger_sha256": "2a23b06d0eb25a4ba5ff2eb5a203b859a9946a3db7ee889159d5cf1caef70359",
             "network": "none",
@@ -4508,6 +4508,14 @@
               "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
               "tests/test_windows_native.py": "1c035c590b117911b5da43e9fd4d259d1db0fcdc6ff8ee81e99b5c694cc51479"
             },
+            "loaded_module_files": 154,
+            "source_commit": "65619158fb40427ea19fb92d3ac166e716c89b70",
+            "source_tree": "0784d991c160e24d6dcdbf648a2c9bb7c6921c02",
+            "wheels": {
+              "fdisbull-0.35.0-py3-none-any.whl": "d2a5744dd4002b2ebc5115f436b8b776826930557c66294f55e58f60ac53b770",
+              "fdisbull_core-0.1.0.dev7-py3-none-any.whl": "b2176d1a66f9c58786ced16780ecea853f338cb65a2fcf1fa587ff2ab6417a63",
+              "fdisbull_player-0.35.0-py3-none-any.whl": "5f8f7706643b1306c540c569481a92e3d20eb3b91bc4542fd7d4bbd68651d5b2"
+            },
             "argv": [
               "python",
               "-m",
@@ -4521,10 +4529,10 @@
             "errors": 0
           },
           "windows-win16": {
-            "application_checks": 17,
-            "applications_sha256": "f94b223c625d42a07945904378648024b0ee748061453774694e509aa808c228",
+            "application_checks": 19,
+            "applications_sha256": "561831d166318b9c78b0bc1f90acdd0d9a5b793bacd738e79041671e02d25a5f",
             "checkpoint_owners_reaped": 3,
-            "controller_sha256": "14b8307904dad0b6e3ce97bd0e6bdbdcd5e7d05183b881c0c9810337ad74afff",
+            "controller_sha256": "31240a105ab3ee2f90aaf0de04b4f6228e2a9003bfe79df9da0957c255af5a27",
             "cpus": 1,
             "debug_probes": true,
             "first_chance_sites": [
@@ -4534,7 +4542,7 @@
               "ne:2:0xaa63"
             ],
             "gpr_probe": true,
-            "guest_agent": "ad3c4522a95c4209b6e52b6f4d58c6625945504a0245010030104fab359b2b2a",
+            "guest_agent": "607c931e518d0a714af624c946d10445b0919d7ef9bcea1a3c59ccdd960f3447",
             "gui_owner_reaped": true,
             "host_input_injected": false,
             "imports": 150,
@@ -4545,7 +4553,7 @@
               "FDISBULL_NE_SNAKE_EXE": "9efbfb2264508bd10f2b20d3614973bea36b8abb2074574f68002fe52aee4804",
               "FDISBULL_NE_SNAKE_INITIAL": "fb3d1d818f01776cd05e7daa7d851b6c948d398250afdfa5ac44894e9cf0b7fa"
             },
-            "junit_sha256": "de3dfed71dd4a99e10cd915168d441ac930ea3c790a533678f4872b4e9043f1a",
+            "junit_sha256": "d22369a3c52e6cb332fbb63e92785398585caffa09b9bb3f4a005b03d32bf333",
             "key_then_reset": [
               [
                 85,
@@ -4609,10 +4617,32 @@
             "step_address": "ne:2:0xa5bd",
             "test_hashes": {
               "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
-              "tests/test_win16_native.py": "5e590766f8b3b678b326d886022d83a9f04d84d19f3c555cb0464838b6588fe6",
+              "tests/test_win16_native.py": "0ed20c44ee30b50b28cc6f0c5e6ebb2cfe3680621f8cec47439dc0847438deef",
               "tests/test_win16_state_native.py": "b125bb7e65412993bac1c7d284af3b73c46a17c563eac3728cce7ab2090de7a8"
             },
             "trace_farcall": true,
+            "confirmed_os_delivery_counts": [
+              3,
+              3,
+              5,
+              7
+            ],
+            "loaded_module_files": 150,
+            "n_submissions_before_reset": 1,
+            "pause_sequences": [
+              2,
+              3,
+              3,
+              5,
+              7
+            ],
+            "source_commit": "2cef9fa860c767c9d890d0c99d7dffe4fc913b31",
+            "source_tree": "b2d91b58722b2878ef30179346f394554414078e",
+            "wheels": {
+              "fdisbull-0.35.0-py3-none-any.whl": "fbda94fed2d6ab247182839ecb30dddce2a3098aab10a72b15ec9e2da208231e",
+              "fdisbull_core-0.1.0.dev7-py3-none-any.whl": "5f4e6b45082781f2c31b42d5890d8c18d7c871072b4bdf7693f27a8afb772b2a",
+              "fdisbull_player-0.35.0-py3-none-any.whl": "e7dd581751b02c8dd3eb9ec53682b4c8683507896971814558de3664394b51a9"
+            },
             "argv": [
               "python",
               "-m",
@@ -4626,6 +4656,16 @@
             "failures": 0,
             "errors": 0
           }
+        },
+        "earlier_failure": {
+          "source_commit": "65619158fb40427ea19fb92d3ac166e716c89b70",
+          "profile": "windows-win16",
+          "phase": "physical N after focus",
+          "unexpected_first_chance": true,
+          "continued": false,
+          "owner_reaped": true,
+          "fault_record_sha256": "9f51d5569515fae772535dcafba601dce9db6b5c3cf0738fd334f6cc3063804c",
+          "disposition": "Retained separately. Cause undetermined. One passing revised run cannot establish reliability."
         }
       }
     },

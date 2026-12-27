@@ -2229,9 +2229,9 @@
       "id": "windows-shared-core-regression",
       "qualification": "qualified",
       "review": {
-        "source_commit": "5d27297d473745f1b4d5061b687f71a16be96a4f",
-        "evidence_sha256": "89d1835bce1fd1cbb7c895d57cac5c2fb83191c0d6ba86cef6f64f2f3390d68b",
-        "modules_sha256": "caec8ed273e9b73cd31a810066c790625bbdb2eb7f370f5ff981a152f5655902",
+        "source_commit": "2cef9fa860c767c9d890d0c99d7dffe4fc913b31",
+        "evidence_sha256": "04ab96b57ffa2bd95e4205098cb7cf4bbb2807fe9e3c5982301b1840bfffc583",
+        "modules_sha256": "9ef551c3f3ebd5fe2fce43f6585aa24a0bc1af6e29446b4e918c934e37d097cb",
         "modules": {
           "fdisbull": [
             "__init__",

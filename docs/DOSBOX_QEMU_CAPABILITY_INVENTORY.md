@@ -40,16 +40,25 @@ primitive remains an open gate.
 
 ### Windows shared-core review on December 27, 2026
 
-The [campaign record](DOS_QEMU_PARITY_WORK.json) qualifies only the two
-pinned local Windows profiles tested on `5d27297d`. The PE32 case exercised
-the original application, keyboard and mouse input, named scenes, spectator
-mode and fresh-session replay. A single click committed before the visible
-change, which appeared after another 250 ms without input. Win16 passed two
-live cases and 21 supporting checks. The original application ran on one CPU
-with debug probes enabled. The viewer remained read-only, the four expected
-startup exceptions matched, and same-session and reopened checkpoints
-restored the expected instruction. All selected cases passed without skips.
-The interrupted PE32 action check used host fixtures.
+The [campaign record](DOS_QEMU_PARITY_WORK.json) qualifies two local
+profiles. PE32 ran at `65619158` and Win16 ran at `2cef9fa8`. The wheel
+archives differ. All 158 loaded Python files matched across the two
+revisions, exported sources, staged installations and wheels.
+
+PE32 exercised the original application, keyboard and mouse input, named
+scenes, spectator mode and fresh-session replay. A single click committed
+before the visible change, which appeared after another 250 ms without
+input. The interrupted action check used host fixtures.
+
+The first Win16 run at `65619158` stopped on an unexpected exception after
+focus. The cause is still unknown. At `2cef9fa8` the test waited for a
+confirmed pause and allowed one input-free interval after focus before
+sending N and R once each. The OS delivery counts went from 3 to 3 to 5
+to 7. All four expected startup exceptions matched. The viewer remained
+read-only. Same-session and reopened checkpoints restored the expected
+instruction. Both live cases and 21 supporting checks passed without skips
+on one CPU with the debugger enabled. This single pass leaves repeatability
+open.
 
 An independent review matched the recorded files and guest observations.
 `dos-migration` checks the contents of the 158 Python module files loaded
@@ -113,10 +122,10 @@ routes, their input and recovery constraints, and the real-game text check.
   game receipts do not qualify audio fidelity or the full real-game campaign.
 - The existing paired Tic-Tac-Toe file now covers full rounds, recovery/replay,
   reset and guest exit. Original Five Dice and Snake add source-assisted
-  complete-game/RNG and keyboard/growth/clock/exit witnesses. Actual
-  QEMM/DESQview, protected real-game media/input,
-  Windows and clean installed fallback campaigns still require their declared
-  evidence. Authored task schedulers and parser tests cannot substitute for
+  complete-game/RNG and keyboard/growth/clock/exit witnesses. The
+  QEMM/DESQview, protected real-game media/input and clean installed fallback
+  campaigns still require their declared evidence. Windows has the separate,
+  limited review above. Authored task schedulers and parser tests cannot substitute for
   vendor execution.
 
 Run the affected existing test groups first, implement each blocked primitive
