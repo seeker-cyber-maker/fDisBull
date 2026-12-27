@@ -78,7 +78,7 @@ def migration_status(*, details=False, surface=None, slice=None):
         raise ValueError('Unknown DOS migration slice: ' + slice)
     groups = {key: manifest[key] for key in ('rpc_methods', 'public_methods', 'extra_surfaces')}
     rows = [row for group in groups.values() for row in group]
-    from .dos_surface_reviews import check_surfaces
+    from .dos_surface_reviews import GROUPS, check_surfaces, digest
     verified, errors, stale = check_surfaces(manifest)
     pending = []
     for row in rows:
@@ -100,22 +100,30 @@ def migration_status(*, details=False, surface=None, slice=None):
                                        implementation_matches=matches)
             if not matches:
                 campaigns.append(item)
+    eligible = not (pending or campaigns or errors or stale)
     # This is an observable gate, not a mutation that changes the user's default.
     result = dict(format=manifest['format'], inventory_base=manifest['inventory_base'],
-                  status='in_progress' if pending or campaigns else 'qualified',
+                  status='qualified' if eligible else 'in_progress',
                   default_backend=manifest['default_backend'], native_backend=manifest['native_backend'],
                   retained_fallback_backends=manifest['retained_fallback_backends'],
                   automatic_runtime_fallback=False, runtime_validation='not_run',
                   policy=manifest['policy'], qualification_notice=manifest['qualification_notice'],
                   inventory_counts={key: len(value) for key, value in groups.items()},
-                  default_switch_gate=dict(eligible=not pending and not campaigns,
+                  default_switch_gate=dict(eligible=eligible,
                       unqualified_surfaces=len(pending), unqualified_campaigns=[item['id'] for item in campaigns],
                       action='review required; this command never changes backend selection'),
                   dosbox_removal_permitted=False)
     if reviews:
         result['campaign_reviews'] = reviews
     if manifest.get('surface_reviews') or errors or stale:
-        result['surface_reviews'] = dict(current=sorted(verified), stale=stale, errors=errors)
+        scopes = {}
+        for group, methods in GROUPS.items():
+            if methods.keys() <= verified:
+                proof = manifest['surface_reviews'][group]
+                scopes[group] = dict(methods=sorted(methods), source_commit=proof['source_commit'],
+                                     evidence_sha256=digest(proof), scope=proof['review']['scope'],
+                                     differences=proof['differences'])
+        result['surface_reviews'] = dict(current=sorted(verified), stale=stale, errors=errors, scopes=scopes)
     result['slices'] = []
     for identifier, item in slices.items():
         if slice is not None and identifier != slice:

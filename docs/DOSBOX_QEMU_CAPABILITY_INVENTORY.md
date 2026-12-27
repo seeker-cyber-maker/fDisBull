@@ -25,8 +25,8 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**142 surfaces and six campaigns remain open**. The ordinary RAM review
-covers three public methods. The Windows review covers one campaign.
+**139 surfaces and six campaigns remain open**. Six public methods have
+bounded reviews. The Windows review covers one campaign.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
 `debug-tracking` and `debug-step`.
@@ -59,6 +59,30 @@ The source audit also checks test files, helpers and inherited environment
 profiles. Use `--require-current-reviews` to fail on stale sources. Runtime
 inputs remain pinned to the configurations actually tested. The report
 does not run or certify other binaries.
+
+### Keyboard controls and host models on December 27, 2026
+
+The installed `73b2768d` selections support three additional contracts.
+
+| Public operation | Reviewed behavior | Exclusions |
+| --- | --- | --- |
+| [`debug-macro`](QEMU_MACROS.md) | One admitted keyboard sequence, refusal before an impossible interval, direct and saved Five Dice effects, first-stop evidence in ATTT | Other input primitives and scene completion |
+| [`debug-move`](QEMU_WITNESSED_MOVEMENT.md) | Held keys, arrival retained after release, RAM-based progress, obstacle detection and first keyboard interrupt | Geometry, maps, timed movement and a diagnostic image of failed movement |
+| [`debug-proof-check`](QEMU_MODEL_PROOFS.md) | Positive and negative finite-width host predictions with solver, source, version and run provenance | Whether the caller's model describes the guest implementation |
+
+An independent reviewer checked eight installed selections, including the
+actual keyboard requests, guest observations and stop receipts. The stable
+DOSBox-X build passed 104 cases of a supplemental workflow run. Its Player
+restart experiment failed because that build lacks instruction layers.
+The required layers-capable reference passed all 105. The original failure
+remains recorded. Host tests exercise deliberate loss of the owner and
+uncertain dispatch. DOSBox-X may capture a diagnostic image on failed
+movement. QEMU retains the stopped state and RAM observations instead.
+
+The report lists each current review under `surface_reviews.scopes`.
+It checks shared implementation files on every report. A changed test
+helper or inherited environment profile also reopens the corresponding
+review in the source audit.
 
 ### Windows shared-core review on December 27, 2026
 
@@ -226,7 +250,7 @@ The separate `retrace_wait()` composes this model with one native timer budget
 and validates the exact next transition window. It refuses unsupported timing
 and preserves timing changes, missed edges and earlier/coincident stops without
 retry. No full-frame or frame-edge input parity is implied. The native profile
-is opt-in; all default-promotion qualifications remain open.
+is opt-in. The retrace requirements remain open.
 
 `clock_sync_start/observe/step/stop` bind a fixed 1:1 mapping with persistent
 host/native anchors. All host elapsed time since start counts; actual guest
@@ -339,7 +363,7 @@ apparently similar operations can have different timing, state or address
 semantics.
 
 Together with the twenty-three extra surfaces, the inventory has 145
-default-switch rows. The ordinary RAM review covers three. Each legacy
+default-switch rows. The two bounded surface reviews cover six. Each legacy
 consumer and compatibility campaign requires its own evidence. DOSBox remains the default
 and both DOSBox selectors remain available.
 

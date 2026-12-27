@@ -47,6 +47,38 @@ TEST_SUPPORT = {'tests/conftest.py', 'tests/support/dos_process_fixture.py',
                 'tests/test_qemu_dos_workloads_native.py', 'tests/test_qemu_dosbox_parity_native.py'}
 
 
+CONTROLS = 'macro-movement-proof'
+CONTROL_METHODS = {'debug-macro': 'macro', 'debug-move': 'move', 'debug-proof-check': 'proof_check'}
+CONTROL_RUNS = {
+    'host': ['macro-host', 'movement-host', 'proof-host'],
+    'direct': ['macro-native', 'movement-native'],
+    'native-layers': ['movement-native'],
+    'actions': ['application-actions-paired', 'application-interruptions-paired'],
+    'layers': ['application-actions-paired', 'application-interruptions-paired'],
+    'legacylayers': ['workflow-legacy'],
+    'clock': ['clock-input-native'],
+    'history': ['histories-native'],
+}
+CONTROL_ACTIONS = {
+    'tests/test_qemu_macro_run_paired_native.py::test_paired_five_dice_timed_macro_and_saved_script',
+    'tests/test_qemu_model_proof_paired_native.py::test_paired_paused_snake_tick_public_and_saved_model_checks',
+    'tests/test_qemu_movement_game_native.py::test_paired_snake_steps_release_before_the_next_movement',
+    'tests/test_qemu_macro_stop_paired_native.py::test_paired_macro_first_key_stop_and_cleanup',
+    'tests/test_qemu_move_stop_paired_native.py::test_paired_script_move_preserves_first_irq_stop',
+}
+CONTROL_DIRECT = {
+    'tests/test_qemu_macros_native.py::test_native_macro_public_input_wait_saved_script_and_cold_evidence',
+    'tests/test_qemu_macros_native.py::test_native_macro_partial_input_stops_once_and_retains_native_receipt',
+    'tests/test_qemu_movement_native.py::test_authored_hold_progress_release_and_two_tick_settle[qemu]',
+    'tests/test_qemu_movement_native.py::test_authored_hold_progress_release_and_two_tick_settle[dosbox]',
+    'tests/test_qemu_movement_native.py::test_native_first_irq_breakpoint_preserves_stop_without_release_or_resume',
+    'tests/test_qemu_movement_native.py::test_native_caller_hold_remains_owned_after_movement_rejection',
+    'tests/test_qemu_movement_native.py::test_guest_update_window_detects_obstacle_and_releases[qemu]',
+    'tests/test_qemu_movement_native.py::test_guest_update_window_detects_obstacle_and_releases[dosbox]',
+}
+GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS}
+
+
 class StaleReview(ValueError):
     """The evidence describes another source tree, selection or installation."""
 
@@ -150,68 +182,126 @@ def _run_result(key, name, run, tests):
            and all(_hash(run[k]) for k in ('junit_sha256', 'nodes_sha256', 'events_sha256', 'imports_sha256'))
            and type(counts) is dict and all(k in tests and type(n) is int and n > 0 for k, n in counts.items())
            and sum(counts.values()) == run['passed'], f'incomplete run {key}')
-    if key.endswith('host'):
+    if key.endswith('host') or key in ('legacylayers', 'clock', 'history'):
         return
     nodes = run['nodes']
     _check(type(nodes) is list and len(nodes) == len(set(nodes)) == run['passed']
            and digest(nodes) == run['nodes_sha256']
            and all(n.partition('::')[2] for n in nodes)
            and Counter(n.partition('::')[0] for n in nodes) == counts, f'incomplete native nodes {key}')
-    if name in REQUIRED_NODES:
+    if isinstance(name, str) and name in REQUIRED_NODES:
         _check(set(nodes) == REQUIRED_NODES[name], f'changed RAM nodes for {key}')
 
 
-def _ram_proof(proof, rows):
-    _check(proof['format'] == 'fdisbull-ram-review-1' and _hash(proof['source_commit'], 40)
+def _proof(group, proof, rows):
+    methods = GROUPS[group]
+    if group == RAM:
+        schema, scope, section = 'fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process'
+        required_runs = RAM_RUNS
+    else:
+        schema, scope, section = 'fdisbull-action-review-1', 'keyboard-controls-and-host-models', 'workflows'
+        required_runs = CONTROL_RUNS
+    _check(proof['format'] == schema and _hash(proof['source_commit'], 40)
            and _hash(proof['source_tree'], 40), 'invalid review identity')
-    _check(proof['contracts'].keys() == RAM_METHODS.keys(), 'incomplete RAM contracts')
-    for name, operation in RAM_METHODS.items():
+    _check(proof['contracts'].keys() == methods.keys(), 'incomplete surface contracts')
+    for name, operation in methods.items():
         row, item = rows[name], proof['contracts'][name]
-        _check(row['operation'] == operation and row['slice'] == 'dos-process'
+        _check(row['operation'] == operation and row['slice'] == section
                and item['disposition'].strip() and item['row_sha256'] == contract(row),
                f'changed contract for {name}')
     review = proof['review']
-    _check(review['decision'] == 'qualified' and review['scope'] == 'ordinary-witnessed-ram'
+    _check(review['decision'] == 'qualified' and review['scope'] == scope
            and review['independent'] is True and review['note'].strip() and proof['differences'].strip(),
            'missing review decision')
     runs = proof['runs']
-    _check(runs.keys() == RAM_RUNS.keys(), 'missing RAM evidence')
+    _check(runs.keys() == required_runs.keys(), 'missing reviewed run')
     _check(all(_hash(proof[k]) for k in ('modules_sha256', 'selection_sha256', 'packages_sha256',
                                           'artifacts_sha256')), 'missing review digest')
     _check(proof['wheels'].keys() == ROOTS.keys() and all(map(_hash, proof['wheels'].values())),
            'missing wheel identity')
     _check({'runtime_observations', 'qemu_runtime_memory', 'qemu_dos_process', 'debugger',
             '__main__', 'cli', 'debug_script'} <=
-           set(proof['modules']['fdisbull']), 'missing RAM implementation')
+           set(proof['modules']['fdisbull']), 'missing reviewed implementation')
     tests = proof['test_hashes']
     _check(TEST_SUPPORT <= tests.keys() and all(
         re.fullmatch(r'tests/(?:support/)?[A-Za-z0-9_]+\.py', path) and _hash(value)
         for path, value in tests.items()), 'invalid test sources')
     required = {'qemu', 'firmware', 'boot', 'mcopy', 'qemu_img', 'nasm', 'freedos', 'stable', 'layers',
-                'qemu_layers', 'layers_firmware', 'machine_qemu', 'status', 'dice', 'snake'}
+                'qemu_layers', 'layers_firmware', 'machine_qemu', 'dice', 'snake'}
+    required.add('status' if group == RAM else 'attt')
     inputs = proof['inputs']
     _check(required <= inputs.keys() and all(map(_hash, inputs.values())), 'missing runtime inputs')
     _check(inputs['stable'] != inputs['layers'], 'two distinct DOSBox-X profiles required')
-    for key, name in RAM_RUNS.items():
+    _check(len({r['junit_sha256'] for r in runs.values()}) == len(runs), 'reused run receipt')
+    for key, name in required_runs.items():
         _run_result(key, name, runs[key], tests)
-        if key.startswith(('stable', 'layers')):
+    if group == RAM:
+        _ram_outcomes(runs, inputs)
+    else:
+        _control_outcomes(proof, runs, inputs)
+
+
+def _ram_outcomes(runs, inputs):
+    for profile in ('stable', 'layers'):
+        for end in ('', '-routes'):
+            key = profile + end
             _pair_result(key, runs[key], inputs)
     _check(runs['stable']['observations_sha256'] == runs['layers']['observations_sha256'],
            'different paired RAM observations')
-    _check(len({r['junit_sha256'] for r in runs.values()}) == len(runs), 'reused run receipt')
     for end in ('', '-routes'):
         _check(runs['stable' + end]['nodes'] == runs['layers' + end]['nodes'],
                'different paired selections')
 
 
-def _ram_source(plan, group, root, proof):
-    _check(set(group['surface_ids']) == RAM_METHODS.keys()
-           and len(group['surface_ids']) == len(RAM_METHODS), 'wrong owner group')
-    _check(set(RAM_RUNS.values()) <= set(group['existing_test_sets']), 'missing reviewed test set')
-    _current(selection(plan, group, RAM_RUNS.values()) == proof['selection_sha256'],
-             'changed RAM selection or profile')
-    for key, name in RAM_RUNS.items():
-        selected = {arg.partition('::')[0] for arg in plan['test_sets'][name]['argv']
+def _control_outcomes(proof, runs, inputs):
+    _check({'legacy_keyboard_type', 'legacy_keyboard_press', 'legacy_mouse_click',
+            'legacy_retrace', 'as', 'ld'} <= inputs.keys(), 'missing clock or build inputs')
+    _check({'qemu_movement', 'movement', 'input_macros', 'qemu_macros', 'proofs', 'qemu_proofs'}
+           <= set(proof['modules']['fdisbull']), 'missing control implementation')
+    _check({'tests/support/observed_movement_fixture.py', 'tests/test_qemu_scene_act_native.py',
+            'tests/test_qemu_movement_native.py', 'tests/test_qemu_dos_game_parity_native.py'}
+           <= proof['test_hashes'].keys(), 'missing control test fixture')
+    _check(set(runs['direct']['nodes']) == CONTROL_DIRECT
+           and set(runs['native-layers']['nodes']) == {n for n in CONTROL_DIRECT if n.endswith('[dosbox]')},
+           'missing movement or macro boundary')
+    for key in ('legacylayers', 'native-layers', 'direct', 'host'):
+        reference = 'layers' if key.endswith('layers') else 'stable'
+        _check(runs[key]['dosbox'] == inputs[reference], f'different reference for {key}')
+    for key, profile in (('actions', 'stable'), ('layers', 'layers')):
+        run = runs[key]
+        _check(set(run['nodes']) == CONTROL_ACTIONS and run['dosbox'] == inputs[profile]
+               and run['qemu'] == inputs['qemu'] and _hash(run['observations_sha256'])
+               and run['applications'] == {n: inputs[n] for n in ('dice', 'snake', 'attt')},
+               f'different paired control profile for {key}')
+        _check(run['short_run_refused'] is True and run['score'] == 37
+               and run['ticks'] == [0, 1, 2] and run['keys'] == [0, 1, 2]
+               and run['draws'] == [1, 2, 3] and run['irq_runs'] == 1
+               and run['cleanup_guest_ms'] == 0 and run['macro_input_count'] == 1
+               and run['macro_suffix_skipped'] is True, f'missing guest evidence for {key}')
+        _check(run['model_results'] == ['equivalent_under_assumptions', 'counterexample']
+               and run['solver'].startswith('Z3 ') and run['solver'] == runs['actions']['solver'],
+               f'missing host model evidence for {key}')
+    _check(runs['actions']['observations_sha256'] == runs['layers']['observations_sha256'],
+           'different paired control outcomes')
+    attempt = proof.get('separate_legacy_attempt')
+    if attempt is not None:
+        _check(attempt['reference'] == 'stable' and attempt['failed'] == 1
+               and _hash(attempt['junit_sha256']) and attempt['reason'].strip()
+               and attempt['junit_sha256'] not in {r['junit_sha256'] for r in runs.values()},
+               'invalid supplemental reference attempt')
+
+
+def _source(plan, group, root, proof):
+    name = group['id']
+    methods = GROUPS[name]
+    selections = ({key: [item] for key, item in RAM_RUNS.items()} if name == RAM else CONTROL_RUNS)
+    sets = {item for values in selections.values() for item in values}
+    _check(set(group['surface_ids']) == methods.keys()
+           and len(group['surface_ids']) == len(methods), 'wrong owner group')
+    _check(sets <= set(group['existing_test_sets']), 'missing reviewed test set')
+    _current(selection(plan, group, sets) == proof['selection_sha256'], 'changed selection or profile')
+    for key, tests in selections.items():
+        selected = {arg.partition('::')[0] for test in tests for arg in plan['test_sets'][test]['argv']
                     if arg.startswith('tests/')}
         _check(selected == proof['runs'][key]['files'].keys(), f'different selected sources {key}')
     for path, pin in proof['test_hashes'].items():
@@ -230,32 +320,36 @@ def check_surfaces(inventory, *, root=None, plan=None):
         return verified, ['duplicate surface identifier'], stale
     if type(reviews) is not dict:
         return verified, ['invalid surface review table'], stale
-    if reviews.keys() - {RAM} or claimed - RAM_METHODS.keys():
+    known = {name for methods in GROUPS.values() for name in methods}
+    if reviews.keys() - GROUPS.keys() or claimed - known:
         errors.append('unknown or missing surface review')
     if plan is not None:
-        declared = [k for k, g in groups.items() if g.get('qualification') == 'qualified']
-        if set(declared) != reviews.keys():
+        declared = {k for k, g in groups.items() if g.get('qualification') == 'qualified'}
+        if declared != reviews.keys():
             errors.append('surface review differs between inventory and plan')
         if plan.get('policy', {}).get('qualified_surfaces_added', len(claimed)) != len(claimed):
             errors.append('surface review count differs from inventory')
-    if RAM in reviews or claimed.intersection(RAM_METHODS):
+    public = {row.get('method') for row in inventory['public_methods']}
+    for group, methods in GROUPS.items():
+        if group not in reviews and not claimed.intersection(methods):
+            continue
         try:
-            _check(RAM_METHODS.keys() <= {row.get('method') for row in inventory['public_methods']},
-                   'RAM operations must be public methods')
-            proof = reviews[RAM]
+            _check(methods.keys() <= public, 'reviewed operations must be public methods')
+            proof = reviews[group]
             pin = digest(proof)
-            _check(claimed >= RAM_METHODS.keys() and all(
-                   named[n].get('review_sha256') == pin for n in RAM_METHODS), 'RAM review mismatch')
-            _ram_proof(proof, named)
+            _check(claimed >= methods.keys() and all(
+                named[n].get('review_sha256') == pin for n in methods), 'surface review mismatch')
+            _proof(group, proof, named)
             if plan is not None:
-                _check(groups[RAM].get('review_sha256') == pin, 'RAM work plan review mismatch')
-                _ram_source(plan, groups[RAM], root, proof)
+                owner = groups[group]
+                _check(owner.get('qualification') == 'qualified' and owner.get('review_sha256') == pin,
+                       'work plan review mismatch')
+                _source(plan, owner, root, proof)
             _current(module_digest(proof['modules'], root) == proof['modules_sha256'],
-                     'changed RAM implementation')
-            if not errors:
-                verified.update(RAM_METHODS)
+                     'changed implementation')
+            verified.update(methods)
         except StaleReview as error:
-            stale[RAM] = str(error)
+            stale[group] = str(error)
         except (AttributeError, ImportError, KeyError, OSError, TypeError, ValueError) as error:
-            errors.append(f'{RAM}: invalid review ({error})')
+            errors.append(f'{group}: invalid review ({error})')
     return verified, errors, stale

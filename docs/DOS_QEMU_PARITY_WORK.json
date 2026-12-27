@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 3,
+    "qualified_surfaces_added": 6,
     "qualified_campaigns_added": 1,
     "test_references_are_not_results": true
   },
@@ -3945,7 +3945,7 @@
         "debug-move",
         "debug-proof-check"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "bounded_macro_host_proof_and_witnessed_held_key_movement_adapters_integrated",
       "source_paths": [
         "src/fdisbull/input_macros.py",
@@ -3973,14 +3973,14 @@
         "movement-native"
       ],
       "remaining_work": [
-        "The original Five Dice comparison adds a timed keyboard hold and reroll through public commands and a saved script. Reject a known impossible virtual interval before input. Review its evidence alongside partial input and the earlier ATTT moves.",
-        "Original Snake adds a physical N key through a public move and a saved script, with a pause witness, tick and draw counts, and release checks. An independent host model of the counter tests both a matching and a wrong prediction. Geometry, map progress, other controls and assisted play require separate evidence. No model fidelity is inferred.",
-        "Paired saved-script interruptions stop after the first key in ATTT and at the first keyboard IRQ during held movement. Keep positive movement, blocked movement and terminal cleanup distinct. Deliberate transport and owner loss use host failure injection. Wider scene and navigation actions require separate evidence."
+        "Review other primitives, scene and map actions and renderer completion separately. The qualified route uses admitted keyboard primitives and held controls with explicit RAM predicates. Native diagnostic frame capture on failed movement is outside the reviewed scope.",
+        "Keep caller-model fidelity separate from the finite-width host result. Deliberate loss of communication and uncertain delivery use host failure injection. See docs/QEMU_MACROS.md, docs/QEMU_WITNESSED_MOVEMENT.md and docs/QEMU_MODEL_PROOFS.md."
       ],
       "minimum_acceptance": [
         "Actions use admitted native primitives once, reconcile holds, preserve original stop and evidence, and never claim an unmet postcondition.",
         "Successful macro composition does not by itself qualify movement, proof, scenes or completed-frame semantics."
-      ]
+      ],
+      "review_sha256": "8f801027876407b8fd9593b02f51ac239c6d2bb7e7d5619b2585921236dcb773"
     },
     {
       "id": "scene-workflows",
