@@ -76,6 +76,9 @@
         "tests/test_qemu_step_rpc.py",
         "tests/test_qemu_step_over.py",
         "tests/test_qemu_step_transfer.py",
+        "tests/test_qemu_step_loop.py",
+        "tests/test_qemu_dos_loop_native.py",
+        "tests/test_paired_dos_loop_native.py",
         "tests/test_dos_step.py",
         "tests/test_paired_public_call.py",
         "tests/test_paired_public_call_native.py",
@@ -772,7 +775,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('execution.step') projects one native into or bounded over stop with the full native result, including a guarded BIOS clock read with stable ticks and mapped near jumps and returns. MachineContext.step(count=2..10000) separately composes observed stops under one deadline. Register and stop schemas differ. Selected QEMM step-into projects the same stopped CPU when available.",
+      "native_route": "QemuDOSProcessSession.call('execution.step') projects one native into or bounded over stop with the full native result, including a guarded BIOS clock read with stable ticks, mapped near jumps and returns, and bounded backward LOOP fallthrough. MachineContext.step(count=2..10000) separately composes observed stops under one deadline. Register and stop schemas differ. Selected QEMM step-into projects the same stopped CPU when available.",
       "qualification": "unqualified"
     },
     {
@@ -1601,7 +1604,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineContext.step on QemuDOSProcessSession counts observed native stops for into. A single over accepts bounded real16 near CALL, ordinary NEXT, mapped real-mode DOS direct Jcc, JCXZ, JMP and C3 RET with a predicted stop, INT 10h for mode 13h or current mode, INT 16h AH=01h for empty, printable and arrow status or AH=00h for exactly one queued printable key or arrow, INT 1Ah AH=00h for stable BIOS ticks and one pending midnight at most, or the pinned CuteMouse INT 33h AX=0003h query. Instruction retirement and DOSBox-X reply parity remain unqualified.",
+      "native_route": "MachineContext.step on QemuDOSProcessSession counts observed native stops for into. A single over accepts bounded real16 near CALL, ordinary NEXT, mapped real-mode DOS direct Jcc, JCXZ, JMP and C3 RET with a predicted stop, backward E2 LOOP to an owned exit with zero CX, INT 10h for mode 13h or current mode, INT 16h AH=01h for empty, printable and arrow status or AH=00h for exactly one queued printable key or arrow, INT 1Ah AH=00h for stable BIOS ticks and one pending midnight at most, or the pinned CuteMouse INT 33h AX=0003h query. Instruction retirement and DOSBox-X reply parity remain unqualified.",
       "qualification": "unqualified"
     },
     {

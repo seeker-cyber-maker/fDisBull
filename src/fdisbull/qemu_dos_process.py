@@ -692,6 +692,9 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                     CLOCK_MODEL, KEYBOARD_MODEL, KEYBOARD_READ_MODEL, MOUSE_MODEL, TRANSFER_MODEL, VIDEO_MODEL,
                     clock_read_profile, keyboard_status_profile,
                 )
+                from .qemu_step_loop import MODEL as LOOP_MODEL
+                self.capabilities.update(loop_step_over=LOOP_MODEL,
+                    loop_step_over_scope='mapped real16 backward LOOP with a consecutive body and at most one near CALL')
                 self.capabilities.update(near_transfer_step_over=TRANSFER_MODEL,
                     near_transfer_step_over_scope='mapped real16 unprefixed direct Jcc, JCXZ, JMP or C3 RET, count=1')
                 if clock_read_profile(self._vectors_before):

@@ -41,7 +41,7 @@ Before dispatch, QEMU checks the original instructions at the source and
 each possible destination. It predicts the destination from FLAGS or CX.
 For C3 it reads the two bytes **at** SS:SP, checks the current allocation
 and expects SP to increase by two. A wrapping stack or displacement, a
-self-target, overlapping instructions, TF, LOOP, a prefix, a far transfer,
+self-target, overlapping instructions, TF, a prefix, a far transfer,
 an indirect jump or an active hook prevents dispatch.
 
 Inspect `before.transfer.expected_ip`, `expected_sp`, `expected_taken`
@@ -60,6 +60,39 @@ JNZ instead reaches 036Ch before the read. The paired case checks these
 positions and the actual stack on both engines. A QEMU-only COM also tests
 a saved JCXZ and a near JNZ with and without a user stop at the first
 destination.
+
+## Stepping over a backward LOOP
+
+Use `step(mode="over")` or `execution.step` at an unprefixed `E2 rel8`
+on a stopped DOS process with `loop_step_over=real16-dos-loop-over-v1`.
+A saved script accepts the same request. Use `into` to observe just the
+current branch. Step-over runs to one private breakpoint immediately
+after the loop. It never automatically continues past another stop.
+
+The backward body must be nonempty. It may contain consecutive instructions
+and one direct E8 near CALL. If a CALL is present, other body instructions
+must leave SS and SP alone and the return word must be clear of the code.
+The adapter checks the mapped body, branch,
+fallthrough and optional callee entry before running, then rechecks the
+original bytes at the exit. A successful result has `kind=loop`,
+`step_over_completed=true`, the original CS, SS and SP and a zero CX.
+With an initial CX of one it also checks unchanged FLAGS. An initial zero
+wraps on the first decrement. Earlier or shared breakpoints, a data watch,
+timeouts and changed observations remain incomplete. Inspect the original
+native stop. The receipt verifies the endpoint. It cannot establish how
+often the body ran, which path a callee took or instruction retirement.
+LOOPE, LOOPNE, forward and self branches and prefixed LOOPs are outside
+this profile.
+
+The public DOSBox-X wrapper refuses LOOP step-over. The
+[comparison](../tests/test_paired_dos_loop_native.py) preserves that refusal
+and uses an explicit breakpoint at the exit. Both engines check an earlier
+body stop and normal completion on the same COM. In original Snake the
+loop at 064Eh calls the drawing routine again for each remaining cell.
+At 0650h, SI has advanced by four and CX is zero. The comparison covers
+192 bytes of VGA memory, including three 7 by 7 blocks and their gutters.
+The [independent QEMU tests](../tests/test_qemu_dos_loop_native.py) also
+cover the saved-script interruption and the wrapping counter.
 
 ## Stepping over VGA BIOS calls
 

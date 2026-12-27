@@ -1,4 +1,4 @@
-"""Bounded real-mode CALL, near transfer and DOS interrupt stops.
+"""Bounded real-mode CALL, LOOP, near transfer and DOS interrupt stops.
 
 The supported CALL is an unprefixed E8 rel16 in ordinary conventional RAM.
 An owned fallthrough stop with the original CS, SS and SP is evidence of a
@@ -12,6 +12,7 @@ import uuid
 
 from .debug_errors import DebuggerError
 from .qemu_step_transfer import MODEL as TRANSFER_MODEL
+from . import qemu_step_loop
 
 
 FORMAT = 'fdisbull-machine-step-over-1'
@@ -375,6 +376,40 @@ def _transfer_bank(session, registers):
     return int(bank['flags'], 16) & 0xffff, int(bank['general']['ecx'], 16) & 0xffff
 
 
+def _dos_loop(session, context, registers, entry, code):
+    """Stop once at the mapped exit, leaving earlier native stops intact."""
+    cpu, source = entry['cpu'], entry['source']
+    if source is None or any(getattr(session, name, None) for name in (
+            '_automatic_internal_pending', '_automatic_runtime_tracker', '_qemu_hook_pending', '_qemu_hooks')):
+        raise _AdmissionRefusal('LOOP requires a mapped DOS source without implicit stops or hooks')
+    ip, base = cpu['ip'], cpu['cs']['base']
+    flags, cx = _transfer_bank(session, registers)
+    try:
+        loop = qemu_step_loop.plan(code, ip, flags, cx)
+        start = loop['body_ip']
+        data = _read(session, context, base + start, ip - start)
+        decoded, callee = qemu_step_loop.body_sites(data, start, ip)
+    except ValueError as error:
+        raise _AdmissionRefusal(str(error)) from error
+    sites = [(base + offset, raw) for offset, raw in decoded] + [(base + ip, code)]
+    entry.update(kind='loop', loop=loop, body=dict(ip=start, address=base + start, bytes=data.hex()))
+    for name, target in (('fallthrough', ip + 2), ('callee', callee)):
+        if target is None:
+            continue
+        address = base + target
+        _span(address, 1)
+        _, raw = _instruction(session, context, cpu, address, target)
+        entry[name] = dict(ip=target, address=address, bytes=raw.hex())
+        sites.append((address, raw))
+    try:
+        qemu_step_loop.validate_layout(entry)
+    except ValueError as error:
+        raise _AdmissionRefusal(str(error)) from error
+    _source_sites(source, cpu, [(address, len(raw)) for address, raw in sites])
+    _mapped_instructions(session, context, source, cpu, sites, 'DOS LOOP')
+    return entry
+
+
 def _dos_transfer(session, context, registers, entry, code):
     """Validate all potential instruction sites before a single native step."""
     from .qemu_step_transfer import predict
@@ -496,6 +531,8 @@ def _entry(session, context):
                                    size=len(code)), fallthrough=None, callee=None)
     if len(code) == 2 and code[0] == 0xcd and code[1] in INTERRUPT_MODELS:
         return _dos_interrupt(session, context, registers, result, code)
+    if len(code) == 2 and code[0] == 0xe2:
+        return _dos_loop(session, context, registers, result, code)
     if instruction.flow_control in (FlowControl.CONDITIONAL_BRANCH, FlowControl.UNCONDITIONAL_BRANCH,
                                     FlowControl.RETURN):
         return _dos_transfer(session, context, registers, result, code)
@@ -641,6 +678,16 @@ def _return_identity(session, context, result):
     for item in (before['instruction'], before['fallthrough']):
         if _read(session, context, item['address'], len(bytes.fromhex(item['bytes']))).hex() != item['bytes']:
             return cpu, 'Stopped or fallthrough instruction bytes changed'
+    if before['kind'] == 'loop':
+        for site in (before['body'], before['callee']):
+            if site is not None:
+                raw = bytes.fromhex(site['bytes'])
+                if _read(session, context, site['address'], len(raw)) != raw:
+                    return cpu, 'LOOP body or callee changed'
+        cpu['flags'], cpu['cx'] = _transfer_bank(session, current)
+        if not qemu_step_loop.at_exit(before['loop'], cpu['flags'], cpu['cx']):
+            return cpu, 'LOOP fallthrough lacks the expected CX or FLAGS'
+        return cpu, None
     slot = before['return_slot']
     if before['kind'] == 'interrupt':
         interrupt = before['interrupt']
@@ -732,6 +779,8 @@ def execute_step_over(session, *, timeout_ms=10000):
         model = interrupt_profile(entry['interrupt'])[0] if interrupt else MODEL
         if entry is not None and entry['kind'] == 'transfer':
             model = TRANSFER_MODEL
+        if entry is not None and entry['kind'] == 'loop':
+            model = qemu_step_loop.MODEL
         return dict(format=FORMAT, model=model, mode='over', count=1,
             outcome=result.get('outcome') if isinstance(result, dict) else 'error',
             timed_out=result.get('timed_out') if isinstance(result, dict) else None,
@@ -742,6 +791,8 @@ def execute_step_over(session, *, timeout_ms=10000):
             instruction_completed=None,
             completion='verified mapped near transfer, predicted PC and stack at one native stop'
                        if completed and model == TRANSFER_MODEL
+                       else 'verified mapped LOOP fallthrough, original stack and zero CX'
+                       if completed and model == qemu_step_loop.MODEL
                        else 'verified BIOS keyboard read, one head advance, returned AX and original flags'
                        if completed and model == KEYBOARD_READ_MODEL
                        else 'verified BIOS keyboard poll, cursors, front word and returned flags'
@@ -757,7 +808,7 @@ def execute_step_over(session, *, timeout_ms=10000):
         vm._active_step_over = deepcopy(owner)
         try:
             entry = _entry(session, context)
-            needs_return = entry['kind'] in ('call', 'interrupt')
+            needs_return = entry['kind'] in ('call', 'interrupt', 'loop')
             if needs_return and len(session.breakpoints) >= 256:
                 raise _AdmissionRefusal('Step-over fallthrough control exceeds the machine breakpoint budget')
         except _AdmissionRefusal as error:
@@ -777,6 +828,8 @@ def execute_step_over(session, *, timeout_ms=10000):
                 vector = entry['interrupt']['vector']
                 label = interrupt_profile(entry['interrupt'])[1]
                 prefix = f'machine-int{vector:02x}-over-'
+            elif entry['kind'] == 'loop':
+                label, prefix = qemu_step_loop.OWNER, qemu_step_loop.PREFIX
             else:
                 label, prefix = _OWNER, 'machine-call-over-'
             point = session._create_machine_breakpoint(entry['fallthrough']['address'], access='x', length=1,
@@ -820,6 +873,7 @@ def execute_step_over(session, *, timeout_ms=10000):
                 completed = reason is None
             if not completed and reason is None:
                 reason = ('first native stop did not establish the DOS INT return' if entry['kind'] == 'interrupt'
+                          else 'first native stop did not establish the LOOP exit' if entry['kind'] == 'loop'
                           else 'first native stop did not establish the owned CALL return' if needs_return
                           else 'first native stop was not an ordinary step')
             stage = 'release'
