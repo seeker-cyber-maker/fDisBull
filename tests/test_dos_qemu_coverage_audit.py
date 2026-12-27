@@ -25,6 +25,45 @@ def test_disagreement_about_campaign_qualification_is_not_a_pass(sample, tmp_pat
     assert campaign['id'] in report['open_campaigns']
 
 
+def test_changed_windows_sources_reopen_without_invalidating_the_plan(sample, tmp_path):
+    from scripts.audit_dos_qemu_coverage import _digest
+
+    sample('-q', 'tests/test_one.py')
+    inventory = json.loads((tmp_path/'inventory.json').read_text())
+    plan = json.loads((tmp_path/PLAN).read_text())
+    name = 'windows-shared-core-regression'
+    keys = ['windows-pe32', 'windows-win16']
+    source = json.loads((ROOT / PLAN).read_text())
+    record = next(r for r in source['required_campaigns'] if r['id'] == name)
+    pinned = json.loads((ROOT / source['inventory']).read_text())
+    campaign = next(r for r in pinned['required_campaigns'] if r['id'] == name)
+    plan['required_campaigns'] = [dict(record, groups=['group'])]
+    inventory['required_campaigns'] = [campaign]
+    for key in keys:
+        profile = source['test_sets'][key]
+        plan['test_sets'][key] = profile
+        env = profile['environment_profile']
+        plan['environment_profiles'][env] = source['environment_profiles'][env]
+        for test in profile['argv'][4:]:
+            (tmp_path/test).write_text('def test_a(): pass')
+    (tmp_path/'tests/conftest.py').write_text('')
+    (tmp_path/PLAN).write_text(json.dumps(plan))
+    def save():
+        (tmp_path/'inventory.json').write_text(json.dumps(inventory))
+    save()
+    report = audit(tmp_path)
+    assert report['errors'] == []
+    assert list(report['stale_reviews']) == report['open_campaigns'] == [name]
+    strict = audit(tmp_path, require_current_reviews=True)
+    assert strict['stale_reviews'] == report['stale_reviews']
+    assert any('stale' in e for e in strict['errors'])
+    campaign['review']['evidence_sha256'] = _digest('mismatch')
+    save()
+    report = audit(tmp_path)
+    assert report['stale_reviews'] == {}
+    assert any('ledger and evidence disagree' in e for e in report['errors'])
+
+
 def test_current_plan_is_resolvable_and_keeps_matrix():
     plan = json.loads((ROOT / PLAN).read_text())
     report = audit()

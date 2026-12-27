@@ -23,12 +23,16 @@ def _package_root(name):
     spec = find_spec(name)
     if spec is None or not spec.origin or not spec.submodule_search_locations:
         raise ValueError('Missing reviewed package')
-    return Path(spec.origin).parent
+    file = Path(spec.origin)
+    if file.name != '__init__.py' or list(spec.submodule_search_locations) != [str(file.parent)]:
+        raise ValueError('Unexpected reviewed package layout')
+    return file.parent
 
 
 def _review_matches(review):
     """A past Windows run covers only the modules actually witnessed on that run."""
     import hashlib
+    from importlib.machinery import PathFinder
     import re
     packages = review.get('modules')
     if (type(packages) is not dict or set(packages) != {'fdisbull', 'fdisbull_player', 'fdisbull_core'}
@@ -47,6 +51,10 @@ def _review_matches(review):
                 path = root / (name + '.py')
                 if path.is_symlink() or not path.is_file():
                     return False
+                if name != '__init__':
+                    spec = PathFinder.find_spec(f'{package}.{name}', [str(root)])
+                    if spec is None or spec.origin != str(path):
+                        return False
                 hashes[f'{package}/{path.name}'] = hashlib.sha256(path.read_bytes()).hexdigest()
     except (OSError, ImportError, TypeError, ValueError):
         return False

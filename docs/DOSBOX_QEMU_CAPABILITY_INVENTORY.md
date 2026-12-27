@@ -54,10 +54,13 @@ The interrupted PE32 action check used host fixtures.
 An independent review matched the recorded files and guest observations.
 `dos-migration` checks the contents of the 158 Python module files loaded
 from the three wheels. If a reviewed file is changed or unavailable, the
-report lists the campaign as open. The source audit also checks the selected
-tests, profile settings and evidence digest. Neither command launches a
-guest. Different inputs or a changed profile require a new review. This
-result covers neither other Windows applications nor any DOS surface.
+report lists the campaign as open. A package that shadows a reviewed module
+also reopens it. The source audit checks the selected tests, profile settings
+and evidence digest. It lists changed sources or tests in `stale_reviews`.
+Use `python scripts/audit_dos_qemu_coverage.py --require-current-reviews`
+to reject stale results. Invalid evidence fails either audit. Neither command
+launches a guest. Different inputs or a changed profile require a new review.
+This result covers neither other Windows applications nor any DOS surface.
 
 ### Public routes
 

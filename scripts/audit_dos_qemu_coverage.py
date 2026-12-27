@@ -6,6 +6,7 @@ import argparse
 import ast
 import hashlib
 from collections import Counter, defaultdict
+from importlib.machinery import PathFinder
 import json
 from pathlib import Path
 
@@ -65,6 +66,10 @@ def _digest(item):
     return hashlib.sha256(json.dumps(item, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+class StaleReview(ValueError):
+    """Historical evidence no longer describes the current source or selection."""
+
+
 def _windows_review(root, plan, declared, binding):
     """Check a previously reviewed run's scope. Never infer approval from test names."""
     review = declared['review']
@@ -84,10 +89,14 @@ def _windows_review(root, plan, declared, binding):
             rel = f'{package}/{name}.py'
             path = root / roots[package] / rel
             if path.resolve() != root.resolve() / roots[package] / rel or not path.is_file():
-                raise ValueError(f'missing or redirected source {rel}')
+                raise StaleReview(f'missing or redirected source {rel}')
+            if name != '__init__':
+                spec = PathFinder.find_spec(f'{package}.{name}', [str(path.parent)])
+                if spec is None or spec.origin != str(path):
+                    raise StaleReview(f'shadowed source {rel}')
             hashes[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
     if _digest(hashes) != binding['modules_sha256']:
-        raise ValueError('shared code changed since the reviewed run')
+        raise StaleReview('shared code changed since the reviewed run')
     selections = ['windows-pe32', 'windows-win16']
     if declared['existing_test_sets'] != selections or sorted(review['profiles']) != selections:
         raise ValueError('changed Windows selections')
@@ -97,17 +106,19 @@ def _windows_review(root, plan, declared, binding):
         config = plan['environment_profiles'][selected['environment_profile']]
         if (observed['argv'] != selected['argv'] or observed['settings'] != config['require']
                 or set(observed['inputs']) != set(config['inputs'])):
-            raise ValueError(f'changed profile {name}')
+            raise StaleReview(f'changed profile {name}')
         for rel, digest in observed['test_hashes'].items():
             path = root / rel
-            if (path.parent != root / 'tests' or path.suffix != '.py' or path.is_symlink()
+            if path.parent != root / 'tests' or path.suffix != '.py':
+                raise ValueError(f'invalid test path {rel}')
+            if (path.is_symlink() or not path.is_file()
                     or hashlib.sha256(path.read_bytes()).hexdigest() != digest):
-                raise ValueError(f'changed test {rel}')
+                raise StaleReview(f'changed test {rel}')
         if set(observed['test_hashes']) != {'tests/conftest.py', *selected['argv'][4:]}:
             raise ValueError(f'changed tests for {name}')
 
 
-def _open_campaigns(root, inventory, plan, errors):
+def _open_campaigns(root, inventory, plan, errors, stale):
     declarations = {c['id']: c for c in plan['required_campaigns']}
     pending = set()
     for item in inventory['required_campaigns']:
@@ -122,13 +133,17 @@ def _open_campaigns(root, inventory, plan, errors):
         elif name == 'windows-shared-core-regression':
             try:
                 _windows_review(root, plan, declared, item['review'])
+            except StaleReview as error:
+                stale[name] = str(error)
+                pending.add(name)
             except (KeyError, ValueError, TypeError, OSError, AttributeError) as error:
-                errors.append(f'{name}: Windows review is unavailable or stale ({error})')
+                errors.append(f'{name}: Windows review is invalid ({error})')
                 pending.add(name)
     return sorted(pending)
 
 
-def audit(root=ROOT, *, require_history=False):
+def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
+    root = root.resolve()
     plan = json.loads((root / PLAN).read_text())
     inventory = json.loads((root / plan['inventory']).read_text())
     entries = [row for key in ('rpc_methods', 'public_methods', 'extra_surfaces') for row in inventory[key]]
@@ -214,6 +229,10 @@ def audit(root=ROOT, *, require_history=False):
                 whole.add(path)
             direct.add(path)
     errors.extend(f'missing file: {path}' for path in sorted(files) if not (root / path).is_file())
+    stale = {}
+    pending = _open_campaigns(root, inventory, plan, errors, stale)
+    if require_current_reviews:
+        errors.extend(f'{name}: stale review ({why})' for name, why in stale.items())
     return dict(
         scope='Static argv references and reviewed Windows source identity. No collection, parameter ID, skip, runtime or parity checks. '
               'A restricted file may have no surviving cases. No qualifications or matrix changes.',
@@ -221,7 +240,7 @@ def audit(root=ROOT, *, require_history=False):
         surfaces=len(rows),
         open_surfaces=sum(row.get('qualification') != 'qualified' for row in rows.values()),
         omitted_qualification=sorted(key for key, row in rows.items() if 'qualification' not in row),
-        open_campaigns=_open_campaigns(root, inventory, plan, errors),
+        open_campaigns=pending, stale_reviews=stale,
         test_sets=len(plan['test_sets']), witness_files=len(witnesses), directly_named_files=len(direct),
         separate_controllers={name: profile['controller_contract']
                               for name, profile in plan['environment_profiles'].items()
@@ -238,6 +257,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--require-history', action='store_true',
                         help='Fail on missing historical evidence in a full checkout.')
-    report = audit(require_history=parser.parse_args().require_history)
+    parser.add_argument('--require-current-reviews', action='store_true',
+                        help='Fail if a reviewed campaign no longer matches the current sources or tests.')
+    options = parser.parse_args()
+    report = audit(require_history=options.require_history, require_current_reviews=options.require_current_reviews)
     print(json.dumps(report, indent=2, sort_keys=True))
     raise SystemExit(bool(report['errors']))
