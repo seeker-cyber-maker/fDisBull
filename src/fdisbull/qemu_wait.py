@@ -108,6 +108,24 @@ def _input_plan(session, *, guest_ms=None, slice_ms=50, now=None):
               'callback lateness may still interrupt it; no consumption, completion or replay is inferred')
 
 
+def _current_input_plan(session, *, guest_ms, slice_ms):
+    """Refresh any already armed schedule before a virtual interval."""
+    owner = session.vm
+    plan = _input_plan(session, guest_ms=guest_ms, slice_ms=slice_ms)
+    if plan is None:
+        return None
+    # Check the native token, epoch, dispatch prefix and lease ledger
+    # under the operation's inherited lock before using cached timing.
+    observed = session.input_schedule_observe()
+    if session.vm is not owner:
+        raise ValueError('QEMU input owner changed before execution')
+    refreshed = _input_plan(session, guest_ms=guest_ms, slice_ms=slice_ms, now=observed['observed_ns'])
+    if refreshed != plan:
+        raise ValueError('QEMU input arm changed before execution; explicit recovery is required')
+    plan['observed_input'] = observed
+    return plan
+
+
 def validate_qemu_wait_session(session, *, guest_ms=None, slice_ms=50):
     """Passive profile/ownership admission, also used before earlier script steps."""
     vm = session.vm
@@ -158,16 +176,7 @@ class QemuWaitMixin:
             slice_ms=slice_ms, timeout_ms=timeout_ms, fast_forward=fast_forward,
             max_polls=max_polls, timeout_screenshot=timeout_screenshot)
         validate_qemu_wait_session(self, guest_ms=guest_ms, slice_ms=slice_ms)
-        input_plan = _input_plan(self, guest_ms=guest_ms, slice_ms=slice_ms)
-        if input_plan is not None:
-            # Fresh public observation validates the native token, epoch, plan,
-            # prefix and lease ledger under the operation's inherited lock.
-            observed_input = self.input_schedule_observe()
-            refreshed = _input_plan(self, guest_ms=guest_ms, slice_ms=slice_ms,
-                                    now=observed_input['observed_ns'])
-            if refreshed is None or refreshed != input_plan:
-                raise ValueError('QEMU wait input arm changed before execution; explicit recovery is required')
-            input_plan['observed_input'] = observed_input
+        input_plan = _current_input_plan(self, guest_ms=guest_ms, slice_ms=slice_ms)
         owner, seed, project = self.vm, _identity(self), self.project
         started = time.monotonic()
         result = dict(format='fdisbull-wait-result-1', complete=False, matched=False,

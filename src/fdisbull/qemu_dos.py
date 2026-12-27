@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from .qemu_machine import MachineDebugSession
+from .qemu_dos_run import QemuDOSRunMixin
 
 
 PROFILE = 'dos-pc-v1'
@@ -81,7 +82,7 @@ def admit_dos_profile(profile, boot_image):
     return current
 
 
-class QemuDOSSession(MachineDebugSession):
+class QemuDOSSession(QemuDOSRunMixin, MachineDebugSession):
     """Native machine semantics; never pretend to be a DOSBox process context."""
     backend_id = 'qemu-dos'
 

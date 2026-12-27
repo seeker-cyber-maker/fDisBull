@@ -112,6 +112,15 @@ def validate_clock_budget(delta_ns, timeout_ms):
         raise ValueError('Clock host timeout must be 1..600000 ms')
 
 
+def require_single_clock_continue(session):
+    """The native timer is disarmed by the first VM stop, including a hidden step."""
+    tracker = getattr(session, '_automatic_runtime_tracker', None)
+    if (getattr(session, '_qemu_hook_pending', None) is not None
+            or getattr(session, '_automatic_internal_pending', None) is not None
+            or getattr(tracker, 'internal_breakpoints', None)):
+        raise ValueError('Resolve the internal step or tracker before arming a virtual clock budget')
+
+
 def clock_timer_stop_is_ordinary(execution):
     """Qualify a timer completion without concealing a coincident stop cause.
 
@@ -309,9 +318,23 @@ class MachineClockMixin:
         vm = self.vm
         if _configuration(vm)['profile'] != 'virtual':
             raise ValueError('clock_advance requires the explicit QEMU virtual clock profile')
+        require_single_clock_continue(self)
+        channel, process = vm.qmp, getattr(vm, 'process', None)
+        remote = getattr(vm, 'gdb', None)
+
+        def check_owner():
+            if (self.vm is not vm or vm.qmp is not channel or getattr(vm, 'process', None) is not process
+                    or remote is not None and vm.gdb is not remote):
+                raise DebuggerError('Native clock owner changed during advancement')
+
         self._execution_preflight('c', timeout_ms)
+        check_owner()
         self._stopped()
+        check_owner()
+        remote = getattr(vm, 'gdb', None)
         before = self.clock_observe()
+        check_owner()
+        require_single_clock_continue(self)
         if before['virtual_ns'] > (1 << 63) - 1 - delta_ns:
             raise ValueError('Native virtual clock deadline would overflow signed nanoseconds')
         token = uuid.uuid4().hex
@@ -326,6 +349,8 @@ class MachineClockMixin:
                     or armed.get('budget-fired-ns') is not None
                     or armed.get('budget-stopped-ns') is not None):
                 _invalid(vm, 'Native clock arm differs from the requested budget')
+            check_owner()
+            require_single_clock_continue(self)
             vm._active_clock_budget = deepcopy(armed)
             # Dynamic dispatch retains DOS exit/TSR and physical input semantics.
             dispatcher = getattr(self, '_run_with_hooks', None) if hook_aware else None
@@ -335,8 +360,10 @@ class MachineClockMixin:
                 error = DebuggerError('Machine closed before its native clock budget could be observed')
                 error.result = result
                 raise error
+            check_owner()
             final = _native_clock(vm, vm.qmp.call('x-fdisbull-cancel-clock-budget',
                                                 {'token': token}))
+            check_owner()
             if (final['budget-state'] not in ('stopped', 'cancelled')
                     or any(final.get(key) != armed.get(key) for key in
                            ('epoch', 'budget-token', 'budget-start-ns', 'budget-deadline-ns'))

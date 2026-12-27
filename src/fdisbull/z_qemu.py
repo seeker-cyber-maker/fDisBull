@@ -49,7 +49,7 @@ def unavailable(session):
         disabled.add('session-click')
     if not checkpoint_available(session):
         disabled.update(('session-save', 'session-restore'))
-    if not caps.get('virtual_clock_budget'):
+    if not caps.get('dos_run_guest_ms'):
         disabled.update(('run', 'session-press'))
     if not (caps.get('virtual_keyboard_press') and caps.get('physical_input')):
         disabled.add('session-press')
@@ -84,12 +84,6 @@ def check_read(method, params=None):
         _request(params)
     elif params is not None and (type(params) is not dict or params):
         raise ValueError(method + ' takes no parameters on the QEMU DOS controller')
-
-
-def check_run(guest_ms, timeout_ms):
-    from .qemu_clock import validate_clock_budget
-
-    validate_clock_budget(guest_ms * 1_000_000, timeout_ms)
 
 
 def _check_pending(schedule, guest_ms):
@@ -160,22 +154,18 @@ def keyboard(session, *, key=None, modifiers=()):
 
 
 def run(session, *, guest_ms, timeout_ms, fast_forward, stop_on_hook):
-    from .qemu_clock import clock_timer_stop_is_ordinary
-
     owner, scheduled = _input_owner(session)
     _check_pending(scheduled, guest_ms)
-    advance = session._clock_advance_with_hooks if stop_on_hook else session.clock_advance
-    native = advance(guest_ms * 1_000_000, timeout_ms=timeout_ms)
+    # Legacy recipes express a speed preference. The fixed virtual
+    # profile has no DOSBox rate switch, so record that request locally.
+    native = session.run(guest_ms=guest_ms, timeout_ms=timeout_ms, stop_on_hook=stop_on_hook)
     _same_machine(session, owner)
-    budget = native['clock_budget']
-    ordinary = clock_timer_stop_is_ordinary(native) and not native.get('hook_hits')
-    # The virtual timer may fire at the same time as a different stop.
-    result = dict(backend='qemu-dos', run=owner[1], timed_out=native['timed_out'],
-                  outcome='guest_time' if ordinary else native['outcome'], native_outcome=native['outcome'],
-                  requested_guest_ms=guest_ms, guest_elapsed_ms=budget['elapsed_ns'] / 1_000_000,
-                  guest_elapsed_ns=budget['elapsed_ns'], clock_domain=budget['clock_domain'],
-                  deadline_reached=budget['deadline_reached'], fast_forward_requested=fast_forward,
-                  fast_forward_effective=None)
+    if native['run'] != owner[1] or native['requested_guest_ms'] != guest_ms:
+        raise ValueError('QEMU timed run receipt changed. Inspect the guest before continuing')
+    fields = ('backend', 'run', 'timed_out', 'outcome', 'native_outcome', 'requested_guest_ms',
+              'guest_elapsed_ms', 'guest_elapsed_ns', 'clock_domain', 'deadline_reached')
+    result = {key: native[key] for key in fields}
+    result.update(fast_forward_requested=fast_forward, fast_forward_effective=None)
     for key in ('stop', 'breakpoints', 'hook_hits'):
         if key in native:
             result[key] = native[key]

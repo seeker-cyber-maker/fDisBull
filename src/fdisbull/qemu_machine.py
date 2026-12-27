@@ -690,7 +690,7 @@ def _machine_operation_guard(vm, name, args=(), kwargs=None):
         check_read_owner()
         authority.public_operation(name)
         check_read_owner()
-    if name in ('step', 'run', 'resume', 'pause', 'trace', 'trace_until', 'execute_step_over'):
+    if name in ('step', 'run', '_run_guest', 'resume', 'pause', 'trace', 'trace_until', 'execute_step_over'):
         require_no_step_over(vm, 'another execution operation')
         check_read_owner()
     if name not in ('close','dos_process_info','tracking_status','dos_source_binding','dos_source_unbind',
@@ -896,8 +896,12 @@ def machine_clock_operation(function):
         previous_vm=getattr(vm,'operation_deadline',None)
         previous_channels=[]
         try:
+            if self.vm is not vm:
+                raise DebuggerError('Native clock owner changed while waiting for admission')
             _machine_operation_guard(vm, function.__name__, (delta_ns,), {'timeout_ms': timeout_ms})
             _machine_async_guard(self)
+            if self.vm is not vm:
+                raise DebuggerError('Native clock owner changed during admission')
             for channel in (getattr(vm,'qmp',None),getattr(vm,'gdb',None)):
                 if channel is not None:
                     previous_channels.append((channel,getattr(channel,'operation_deadline',None)))
@@ -1140,7 +1144,7 @@ def machine_trace_operation(function, *, label='Source trace', default_timeout_m
                         'video_frame_probe', 'video_frame_rgba', 'capture_video_frame', 'video_frame_advance',
                         'frame_probe', 'frame_rgba', '_frame_screenshot', 'frame_step', 'advance_frames',
                         'video_frame_state_observe', 'stopped_control_arm',
-                        'execute_step_over'):
+                        'execute_step_over', '_run_guest'):
                     if not native_cleanup(error):vm.close()
                 elif function.__name__ in ('resume', 'pause', 'status'):
                     expire = getattr(self, '_async_control_outer_expired', None)
@@ -1455,6 +1459,9 @@ class MachineContext(QemuInspectionMixin, QemuPhysicalInputMixin, QemuScheduledI
             breakpoint_hooks=isinstance(self, QemuHookSessionMixin),
             qemm_observation=False,
             stop_scope='all machine vCPUs',threads='machine vCPUs; not operating-system threads')
+        if getattr(self, 'backend_id', None) == 'qemu-dos':
+            self.capabilities['dos_run_guest_ms'] = (virtual and VIRTUAL_CLOCK_COMMANDS
+                <= getattr(vm, 'qmp_commands', frozenset()))
         configure_frame_contract(self)
 
     def bind(self,project,run_id):

@@ -1721,8 +1721,10 @@ and `instruction` profiles continue to work with stock QEMU.
 
 The extension reads `qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL)` directly.
 `clock_observe()['virtual_ns']` therefore includes QEMU's idle-time advances.
-The instruction counter remains a separate value, and `guest_ms` remains
-`None`: this is a declared QEMU clock domain, not the legacy DOSBox scheduler.
+The instruction counter is separate. A passive clock sample keeps
+`guest_ms=None`. On the explicit virtual profile, [DOS run requests](DOS_QEMU_TIMING.md#run-a-dos-guest-for-a-measured-interval)
+can supply `guest_ms` to select a single measured interval. The reported
+duration belongs to QEMU's virtual clock.
 The native epoch, executable identity and admission receipt remain attached
 to the owned machine. A reset, unsupported restore/runstate, changed epoch
 or regressing clock invalidates the observation.

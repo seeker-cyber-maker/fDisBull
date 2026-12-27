@@ -13,13 +13,23 @@ from test_z_session_exchange import op
 @pytest.fixture
 def owner(tmp_path):
     ctl, _, _, session = make_controller(tmp_path, 'ACTIONS = {}')
-    session.vm = SimpleNamespace(qmp_commands=set())
+    from fdisbull.qemu_clock import VIRTUAL_CLOCK_COMMANDS, machine_clock_configuration
+    session.vm = SimpleNamespace(qmp_commands=VIRTUAL_CLOCK_COMMANDS, qmp=object(),
+        machine_configuration=dict(cpus=1, clock_profile=machine_clock_configuration('virtual', 1)))
+    session.project = SimpleNamespace(db=SimpleNamespace(in_transaction=False))
     session.session_id = 'machine-owner'
     session.metadata = dict(backend='qemu-dos')
     session.capabilities = dict(screenshot=True, virtual_keyboard_press=True, physical_input=True,
-                                virtual_clock_budget=True, save_states=False)
+                                virtual_clock_budget=True, dos_run_guest_ms=True, save_states=False)
     session._input_schedule_bound = lambda: False
     session.input_state = lambda: dict(run=session.run_id, session_id='queue-owner', valid=True)
+    def timed_run(*, guest_ms, timeout_ms, stop_on_hook):
+        from fdisbull.qemu_dos_run import _duration_result
+        advance = session._clock_advance_with_hooks if stop_on_hook else session.clock_advance
+        native = advance(guest_ms * 1_000_000, timeout_ms=timeout_ms)
+        return _duration_result(native, session.run_id, guest_ms, None)
+
+    session.run = timed_run
     return ctl, session
 
 
@@ -51,6 +61,22 @@ def test_invalid_suffix_cannot_arm_a_prefix(owner, suffix):
     ctl, session = owner
     steps = [op('session-press', key='q'), suffix]
     response = request(ctl, 'capture-action', name='invalid', steps=steps, execute=True)
+    assert not response['ok'] and not session.calls and not ctl.recipes_path.exists()
+
+
+@pytest.mark.parametrize('conflict', ['hook', 'pending', 'save', 'clock'])
+def test_known_timed_run_conflict_cannot_arm_a_recipe_prefix(owner, conflict):
+    ctl, session = owner
+    if conflict == 'hook':
+        session._qemu_hooks = {'operator': {}}
+    elif conflict == 'pending':
+        session._qemu_hook_pending = 'operator'
+    elif conflict == 'save':
+        session._dos_save_witness = dict(safe_stop=True)
+    else:
+        session.vm._clock_sync = dict(state='running')
+    steps = [op('session-press', key='q'), op('run', guest_ms=500, stop_on_hook=conflict == 'pending')]
+    response = request(ctl, 'capture-action', name='busy', steps=steps, execute=True)
     assert not response['ok'] and not session.calls and not ctl.recipes_path.exists()
 
 
@@ -207,7 +233,7 @@ def test_short_run_after_armed_key_leaves_the_original_queue_untouched(owner):
     assert not reply['ok'] and 'too short' in reply['error']['message'] and not session.calls
 
 
-@pytest.mark.parametrize('interruption', ['breakpoint', 'timeout', 'overlap', 'cancelled', 'hook'])
+@pytest.mark.parametrize('interruption', ['breakpoint', 'timeout', 'overlap', 'cancelled', 'hook', 'layer', 'save'])
 def test_competing_stop_or_unfinished_delivery_does_not_dispatch_recipe_tail(owner, interruption):
     ctl, session = owner
 
@@ -226,6 +252,8 @@ def test_competing_stop_or_unfinished_delivery_does_not_dispatch_recipe_tail(own
                 context='machine', state='cancelled', requires_resolution=True)
         if interruption == 'hook':
             result['hook_hits'] = ['hook']
+        if interruption in ('layer', 'save'):
+            result['layer_conflict' if interruption == 'layer' else 'save_boundary_conflict'] = True
         return result
 
     session._clock_advance_with_hooks = advance
@@ -238,6 +266,6 @@ def test_competing_stop_or_unfinished_delivery_does_not_dispatch_recipe_tail(own
     row, = progress['completed_steps']
     assert row['deadline_reached']
     if interruption == 'cancelled':
-        assert row['input_delivery']['requires_resolution']
+        assert row['outcome'] == 'input_interrupted' and row['input_delivery']['requires_resolution']
     else:
         assert row['outcome'] == row['native_outcome'] != 'guest_time'

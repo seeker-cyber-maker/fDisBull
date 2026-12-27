@@ -22,6 +22,7 @@ import uuid
 from .dos_launch import guest_name
 from .debug_errors import DebuggerError
 from .qemu_dos import QemuDOSSession
+from .qemu_dos_run import QemuDOSRunMixin
 from .qemu_dos_v86 import exec_context
 from . import qemu_execution_rpc, qemu_dos_control_rpc
 from .qemu_dos_checkpoint import process_save_operation
@@ -197,7 +198,7 @@ def observe_devices(read, segment, offset, *, maximum=64):
     return dict(status='incomplete', reason='Device header budget exhausted', headers=headers, scope=scope)
 
 
-class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreenshotHookMixin, QemuSceneObservationMixin, QemuSceneInteractionMixin, QemuTextMixin, QemuMovementMixin, QemuSpatialActionsMixin, QemuSpatialPolicyMixin, QemuProofMixin, QemuRuntimeMemoryMixin, QemuMacroSessionMixin, QemuPagedLETrackingMixin, QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, QemuWorkspaceMixin, QemuExperimentMixin, QemuCpuDeltaMixin, QemuFrameKeysMixin, QemuDOSFramesMixin, QemuDOSHistoryMixin, QemuDOSSchedulerMixin, QemuDOSTaskViewMixin, QemuDOSTaskMixin, QemuDOSSourceTraceMixin, MachineDebugSession):
+class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreenshotHookMixin, QemuSceneObservationMixin, QemuSceneInteractionMixin, QemuTextMixin, QemuMovementMixin, QemuSpatialActionsMixin, QemuSpatialPolicyMixin, QemuProofMixin, QemuRuntimeMemoryMixin, QemuMacroSessionMixin, QemuPagedLETrackingMixin, QemuDOSLEBindingMixin, QemuDOSSourceAdmissionMixin, QemuWorkspaceMixin, QemuExperimentMixin, QemuCpuDeltaMixin, QemuFrameKeysMixin, QemuDOSFramesMixin, QemuDOSHistoryMixin, QemuDOSSchedulerMixin, QemuDOSTaskViewMixin, QemuDOSTaskMixin, QemuDOSSourceTraceMixin, QemuDOSRunMixin, MachineDebugSession):
     """One source-bound DOS process and its still-owned machine, per cold boot.
 
     All controls retain machine address semantics and a single breakpoint

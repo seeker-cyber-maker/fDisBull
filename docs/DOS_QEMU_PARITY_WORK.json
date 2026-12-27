@@ -1300,6 +1300,7 @@
         "-q",
         "tests/test_qemu_io_deadlines.py",
         "tests/test_qemu_clock_budget.py",
+        "tests/test_qemu_dos_guest_run.py",
         "tests/test_qemu_input_schedule.py",
         "tests/test_qemu_keyboard_press_public.py",
         "tests/test_qemu_keyboard_type_public.py",
@@ -1442,6 +1443,7 @@
         "-q",
         "tests/test_qemu_io_native.py",
         "tests/test_qemu_clock_budget_native.py",
+        "tests/test_qemu_dos_guest_run_native.py",
         "tests/test_qemu_input_schedule_native.py",
         "tests/test_qemu_keyboard_press_native.py",
         "tests/test_qemu_keyboard_type_native.py",
@@ -1452,7 +1454,7 @@
         "tests/test_qemu_retrace_native.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Run the listed existing checks; a pass covers only their asserted cases."
+      "scope": "Check virtual time and input. A DOS guest_ms interval covers a raw boot and COM execution, breakpoint and hook precedence, a saved route, IRQ1 bytes, DOS exit and resident return. Each result covers its asserted cases."
     },
     "clock-input-legacy": {
       "environment_profile": "protected-legacy",
@@ -3336,6 +3338,7 @@
       "implementation": "implemented_scoped_native_timers_and_input",
       "source_paths": [
         "src/fdisbull/qemu_clock.py",
+        "src/fdisbull/qemu_dos_run.py",
         "src/fdisbull/qemu_input.py",
         "src/fdisbull/qemu_input_schedule.py",
         "src/fdisbull/qemu_keyboard_press.py",

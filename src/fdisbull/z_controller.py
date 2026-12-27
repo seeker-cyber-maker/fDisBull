@@ -473,8 +473,8 @@ class ZContext:
         if type(fast_forward) is not bool or type(stop_on_hook) is not bool:
             raise ValueError('fast_forward and stop_on_hook must be boolean')
         if self._session_backend() == 'qemu-dos':
-            from .z_qemu import check_run
-            check_run(guest_ms, timeout_ms)
+            from .qemu_dos_run import validate_run
+            validate_run(self.d, guest_ms=guest_ms, timeout_ms=timeout_ms, stop_on_hook=stop_on_hook)
 
     def _check_run_result(self, verb, result):
         if (verb == 'run' and self._session_backend() == 'qemu-dos'

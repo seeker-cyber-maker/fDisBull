@@ -188,8 +188,9 @@ restores the initial board.
 - `session-press` arms one physical chord. A later `run` reports
   `input_delivery` and the elapsed virtual time. A dispatched chord
   still needs an observation from the guest, such as a changed board.
-- Each run requests 1–60,000 virtual milliseconds. The host timeout is a
-  separate limit. The controller records the portable `fast_forward`
+- Each run uses the [DOS debugger timer](DOS_QEMU_TIMING.md#run-a-dos-guest-for-a-measured-interval)
+  for 1–60,000 virtual milliseconds. The host timeout is a separate
+  limit. The controller records the portable `fast_forward`
   preference. The QEMU virtual clock governs execution and does not
   promise wall-clock pacing.
 - Inspect `interrupted_run` and `session-keyboard` after a competing stop.

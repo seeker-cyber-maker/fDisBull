@@ -5,7 +5,8 @@ and local LE media-recovery evidence, see
 [Doom audio and mouse qualification](DOS_DOOM_AUDIO_MOUSE.md). Device dispatch,
 guest consumption and retained mixer samples keep the distinctions below.
 
-The explicit native virtual-clock profile supports two separate controls:
+The explicit native virtual-clock profile supports a [timed DOS run](#run-a-dos-guest-for-a-measured-interval)
+and two synchronization controls.
 
 - **Host clock auto-sync:** maintain a persistent 1:1 mapping between QEMU
   virtual nanoseconds and host monotonic elapsed time, then automatically
@@ -31,6 +32,54 @@ The default standard profile is unchanged. Existing `guest_time_control`,
 `timed_input` and `completed_guest_frames` flags retain their separate meanings.
 Instruction counts, PIT/BIOS ticks, PCM sample duration, renderer IDs and host
 elapsed time are not substituted for native virtual nanoseconds.
+
+## Run a DOS guest for a measured interval
+
+Select `backend="qemu-dos"` and `qemu_clock="virtual"` on a single CPU.
+The session advertises `dos_run_guest_ms` when the timer commands are
+available. This works for an original raw boot image and the COM/MZ
+process session. The plain machine backend keeps its original run API.
+
+```python
+before = debug.clock_observe()
+stop = debug.run(guest_ms=150, timeout_ms=5000, stop_on_hook=True)
+elapsed = stop["guest_elapsed_ns"]
+assert stop["clock_budget"]["start_ns"] == before["virtual_ns"]
+if stop["outcome"] == "guest_time":
+    assert elapsed >= 150_000_000
+```
+
+The JSON operation `debug-run` accepts the same arguments. A saved
+`qemu-dos` script can use `{"op":"run","guest_ms":150,"timeout_ms":5000}`.
+The default expectation for that step is `guest_time`. Omitting
+`guest_ms` or passing null selects ordinary execution and the default
+breakpoint expectation. A script checks literal bounds before its first
+step and checks resolved arguments before shortening the host timeout.
+
+- Request 1 to 60,000 whole milliseconds. One native interval uses
+  `QEMU_CLOCK_VIRTUAL`. It can include idle time. Inspect `guest_elapsed_ns`
+  for the measured duration and `clock_budget.overshoot_ns` for a late
+  cutoff. Host timeout and virtual duration are separate.
+- Check `outcome` before continuing. An ordinary timer expiry reports
+  `guest_time`. The original stop stays in `native_outcome` and
+  `session.stop_reason`. A breakpoint, watchpoint, hook or DOS return
+  takes precedence even if `deadline_reached` is true.
+- A stopped timer with unfinished input can report `input_interrupted`.
+  Inspect `input_delivery` on every stop. The adapter checks an armed
+  fixed schedule before continuation and refuses an interval that would
+  already be too short. Explicitly resolve any unfinished input before
+  proceeding. Never resend a key merely because the timer fired.
+- With hooks installed, set `stop_on_hook=True`. Resolve pending hook
+  steps or tracker controls before asking for a timer. The first stop
+  consumes a native timer, including a step made inside a controller.
+  An active save boundary or clock synchronization also excludes the
+  timed route. Keep `fast_forward` false. There is no speed switch.
+
+The [authored native tests](../tests/test_qemu_dos_guest_run_native.py)
+check application progress, an interrupted saved script, an observed
+IRQ1 sequence for `Aa!`, normal and resident DOS returns and an
+unchanged raw boot image. They make no claim of identical DOSBox-X
+cycle timing.
 
 ## Establish one persistent host mapping
 

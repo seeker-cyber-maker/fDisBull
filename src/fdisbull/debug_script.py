@@ -610,6 +610,9 @@ def validate_script(script, *, session=None):
                             mode, count = params.get('mode','into'), params.get('count',1)
                             if not (isinstance(mode,str) and mode.startswith('$')):
                                 validate_step_mode(mode,1 if isinstance(count,str) and count.startswith('$') else count)
+                    if op=='run' and (backend or actual)=='qemu-dos':
+                        from .qemu_dos_run import validate_run
+                        validate_run(session, allow_references=True, **params)
                     if op=='clock-advance':
                         from .qemu_clock import MAX_CLOCK_BUDGET_NS
                         for key,limits in (('delta_ns',(1,MAX_CLOCK_BUDGET_NS)),
@@ -1089,6 +1092,10 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if step['op']=='vga-configuration':
                 from .qemu_vga_configuration import validate_vga_configuration_parameters
                 validate_vga_configuration_parameters(**params)
+            if step['op']=='run' and qemu_dos:
+                # A reference must be valid before the script deadline can shorten it.
+                from .qemu_dos_run import validate_run
+                validate_run(session, **params)
             if (step['op']=='step'
                     and getattr(session,'metadata',{}).get('backend') in ('qemu-machine','qemu-dos')):
                 # Resolve and validate before the common timeout clamp; a large
@@ -1242,7 +1249,8 @@ def execute_script(session, script, *, timeout_ms=60000, bindings=None, _after_s
             if step['op'] in ('macro','move') and not result.get('ok'):
                 raise ValueError('Semantic input did not complete')
             if step['op']=='run':
-                expected = step.get('expect','guest_time' if 'guest_ms' in params else 'breakpoint')
+                timed = params.get('guest_ms') is not None if qemu_dos else 'guest_ms' in params
+                expected = step.get('expect','guest_time' if timed else 'breakpoint')
                 # Rust-DOS reports changed values as watchpoints even when the
                 # operator used the DOS breakpoint API. Preserve that outcome.
                 data_break = (getattr(session, 'backend_name', None)=='rust-dos'

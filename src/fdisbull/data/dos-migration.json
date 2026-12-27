@@ -84,7 +84,7 @@
       ],
       "scope_limits": [
         "Machine context is available; this does not establish DOS source-address mapping, legacy reply schema, guest process lifecycle or drop-in parity.",
-        "Raw MachineContext.run is host-time bounded and returns machine stops. The COM/MZ process session separately verifies parent return for guest_exit/guest_tsr; neither path supplies guest_ms/fast_forward/stop_on_hook semantics.",
+        "MachineContext.run retains its host bound. The virtual QEMU DOS adapter accepts one guest_ms interval on raw boot and COM/MZ sessions. Active hooks require stop_on_hook. Fast-forward speed control stays separate. COM/MZ sessions verify guest_exit and guest_tsr.",
         "Raw native QEMU exposes one machine context. dosbox-qemu exposes a DOS CPU plus its surrounding Linux machine; those are different CPUs and cannot be renamed into one native DOS context.",
         "The legacy public DOS route intentionally refuses direct writes (use RAM layers, runtime bindings or edited checkpoints); machine context already permits explicit guarded edits. Preserve legacy refusal and expose new context semantics explicitly.",
         "qemu-machine has its own explicit bounded script grammar and operation set. The full legacy DOS script vocabulary is not supported merely because script() exists.",
@@ -231,7 +231,9 @@
         "tests/test_qemu_io_deadlines.py",
         "tests/test_qemu_input_checkpoint_guard.py",
         "tests/test_qemu_clock_budget.py",
+        "tests/test_qemu_dos_guest_run.py",
         "tests/test_qemu_clock_budget_native.py",
+        "tests/test_qemu_dos_guest_run_native.py",
         "tests/test_qemu_audio.py",
         "tests/test_qemu_audio_native.py",
         "tests/test_qemu_display.py",
@@ -1441,7 +1443,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.run",
+      "native_route": "QEMU DOS run accepts 1..60000 guest_ms on the explicit virtual clock. One timer and one continue preserve earlier stops, DOS returns and input interruptions. The speed switch and full DOSBox timing equivalence remain unavailable.",
       "qualification": "unqualified"
     },
     {
