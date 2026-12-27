@@ -135,6 +135,21 @@
       "require": {},
       "note": "One executable must provide guarded execute layers and bridge-issued process identity together."
     },
+    "qemu-fetch": {
+      "inputs": ["FDISBULL_QEMU_TRACE", "FDISBULL_QEMU_DOS_BOOT_IMAGE", "FDISBULL_QEMU_DOS_MCOPY", "FDISBULL_QEMU_DOS_FIRMWARE"],
+      "require": {"FDISBULL_REQUIRE_QEMU_TRACE": "1"},
+      "note": "Select a serial TCG build with v2 instruction context. The boot image and firmware are independent of DOSBox-X."
+    },
+    "qemu-fetch-checkpoints": {
+      "extends": ["qemu-fetch"],
+      "inputs": ["FDISBULL_QEMU_IMG", "NASM"],
+      "require": {}
+    },
+    "paired-fetch-stable": {
+      "extends": ["qemu-fetch", "dosbox-stable-trace"],
+      "inputs": [],
+      "require": {}
+    },
     "dosbox-stable-trace": {
       "extends": ["dosbox"],
       "inputs": [],
@@ -1212,6 +1227,28 @@
       ],
       "execution": "not_run_by_this_reconciliation",
       "scope": "Run the listed existing checks; a pass covers only their asserted cases."
+    },
+    "trace-fetch-native": {
+      "environment_profile": "qemu-fetch-checkpoints",
+      "argv": [
+        "python", "-m", "pytest", "-q", "--maxfail=1",
+        "tests/test_qemu_dos_before_fetch_trace_native.py::test_native_qemu_smc_replay_keeps_both_encodings",
+        "tests/test_qemu_dos_trace_checkpoint_epoch_native.py",
+        "tests/test_qemu_dos_rep_fault_checkpoint_native.py"
+      ],
+      "scope": "Replay self-modified code from the QEMU ring, invalidate stale cursors on hot and cold restore, and finish a partial REP copy in a fresh process without a DOSBox-X executable."
+    },
+    "trace-fetch-paired": {
+      "environment_profile": "paired-fetch-stable",
+      "argv": [
+        "python", "-m", "pytest", "-q", "--require-native", "--maxfail=1",
+        "tests/test_qemu_dos_before_fetch_trace_native.py::test_native_dosbox_qemu_breakpoint_trace_pagination_parity",
+        "tests/test_qemu_dos_before_fetch_trace_native.py::test_native_dosbox_qemu_exact_count_stops_before_third_instruction",
+        "tests/test_qemu_dos_before_fetch_trace_native.py::test_native_dosbox_qemu_smc_translation_bound_bytes_and_context",
+        "tests/test_qemu_dos_divide_fault_frame_native.py",
+        "tests/test_qemu_dos_rep_trace_boundary_native.py"
+      ],
+      "scope": "Compare instruction prefixes at translated dispatches against stable DOSBox-X fetch windows for the authored loop, budget stop, self-modification, divide fault and REP progress. Keep pre-dispatch breakpoint bytes unavailable."
     },
     "trace-stable": {
       "environment_profile": "dosbox-stable-trace",
@@ -3212,6 +3249,8 @@
       "existing_test_sets": [
         "trace-host",
         "trace-native",
+        "trace-fetch-native",
+        "trace-fetch-paired",
         "trace-legacy",
         "trace-stable",
         "protected-source-native"
@@ -3219,7 +3258,7 @@
       "remaining_work": [
         "The patched candidate has bounded paired REP MOVSB partial-progress #GP/retry and scalar DS limit/straddle witnesses, plus QEMU-only cold restore at the REP fault handler. LOCK CMPXCHG across that limit, null-DS offset-zero reads, a read-only DS dword store, a read-only DS INC dword RMW, and an EBP-based read beyond the SS limit are explicit DOSBox-X reference differences: QEMU faults, DOSBox-X completes. Writable INC and in-range SS controls complete on both engines. Selected access-right checking is bounded; paired TF/icount, IRQ, overlay, other access-rights, vector and implicit-stack cases remain open, as does behavior beyond admitted COM/MZ or explicit embedded-LE source.",
         "Extend exact-candidate paired qualification beyond the authored COM loop, self-modifying COM case, divide-fault witness and partial-REP witness. The bounded QEMU host checkpoint-cursor test covers hot and fresh-session cold restore plus producer epoch invalidation; that test is QEMU-only and does not establish paired DOSBox-X checkpoint behavior.",
-        "The v2 ring supplies translated-TB bytes for TCG dispatches and observed x86 code context when valid; breakpoint-pre-dispatch bytes are explicitly unavailable. Parallel TCG trace capture is refused to preserve descriptor lifetime. These observations do not establish canonical source identity or per-event DOSBox byte parity. Completion and retirement remain unknown."
+        "The v2 ring supplies translated-TB bytes for TCG dispatches and observed x86 code context when valid; breakpoint-pre-dispatch bytes are explicitly unavailable. Parallel TCG trace capture is refused to preserve descriptor lifetime. Stable DOSBox-X direct fetch windows now support per-instruction comparison for five authored cases. General byte parity and canonical source identity remain open. Completion and retirement remain unknown."
       ],
       "minimum_acceptance": [
         "Persistent trace cursors remain bound to the native producer epoch and owned machine/source epoch; bounded pages preserve sequence continuity and explicit loss/failure evidence.",
@@ -4024,6 +4063,8 @@
         "legacy-process-identity",
         "debug-stop-native",
         "public-call-paired",
+        "trace-fetch-native",
+        "trace-fetch-paired",
         "dos-interrupt-native",
         "protected-source-native",
         "qemm-edr-native",
@@ -4190,6 +4231,7 @@
       ],
       "existing_test_sets": [
         "checkpoint-native",
+        "trace-fetch-native",
         "protected-source-native",
         "histories-native",
         "workspace-native",
@@ -4244,6 +4286,7 @@
         "consumers-host",
         "window-legacy",
         "trace-stable",
+        "trace-fetch-paired",
         "fallback-host",
         "fallback-paired",
         "paged-identity-legacy",

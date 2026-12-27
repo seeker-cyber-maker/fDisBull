@@ -145,7 +145,7 @@ def _native_page(session, capture, after, limit, *, stop=False, cleanup=False):
         raise DebuggerError("QEMU trace producer returned an invalid page")
     if _trace_version(raw) != capture["trace_version"]:
         raise DebuggerError("QEMU trace producer version changed during capture")
-    if raw.get("epoch") != capture["producer_epoch"]:
+    if _uint(raw.get("epoch"), "producer epoch") != capture["producer_epoch"]:
         raise DebuggerError("QEMU trace producer epoch changed")
     for key in ("instruction-count", "captured-count", "oldest-sequence", "next-sequence", "dropped-count"):
         _uint(raw.get(key), key)
@@ -153,6 +153,8 @@ def _native_page(session, capture, after, limit, *, stop=False, cleanup=False):
         raise DebuggerError("QEMU trace producer count differs from its owner")
     if raw["captured-count"] > capture["instruction_count"]:
         raise DebuggerError("QEMU trace producer exceeded its instruction budget")
+    if raw["captured-count"] < capture["captured_count"]:
+        raise DebuggerError("QEMU trace producer retained count shrank")
     if raw["dropped-count"]:
         raise DebuggerError("QEMU trace ring dropped before-fetch events")
     if type(raw.get("active")) is not bool:
@@ -162,10 +164,13 @@ def _native_page(session, capture, after, limit, *, stop=False, cleanup=False):
         raise DebuggerError("QEMU trace producer exceeded the requested page bound")
     if raw["next-sequence"] != raw["captured-count"] + 1:
         raise DebuggerError("QEMU trace producer sequence is inconsistent")
-    if raw["oldest-sequence"] > raw["next-sequence"]:
+    if (raw["oldest-sequence"] > 1
+            or (raw["captured-count"] and raw["oldest-sequence"] != 1)):
         raise DebuggerError("QEMU trace producer oldest sequence is invalid")
-    if after + 1 < raw["oldest-sequence"] and raw["captured-count"]:
-        raise DebuggerError("QEMU trace cursor expired in the native ring")
+    # Both ring versions return every available row up to the requested limit.
+    # A missing final row must never be reported as the end of the capture.
+    if len(events) != min(limit, raw["captured-count"] - after):
+        raise DebuggerError("QEMU trace producer omitted retained events")
     normalized = []
     previous = after
     for event in events:
@@ -203,10 +208,11 @@ def _native_page(session, capture, after, limit, *, stop=False, cleanup=False):
             normalized_event["fetch_context"] = fetch_context
         normalized.append(normalized_event)
         previous = sequence
-    if normalized and normalized[0]["sequence"] <= after:
-        raise DebuggerError("QEMU trace page did not advance its cursor")
-    if raw["captured-count"] and after + 1 < raw["oldest-sequence"]:
-        raise DebuggerError("QEMU trace page omitted retained events")
+    # A sequence identifies one immutable dispatch, including its translated
+    # bytes. Two dispatches at the same PC may legitimately differ.
+    overlap = min(len(normalized), len(capture["events"]) - after)
+    if normalized[:overlap] != capture["events"][after:after + overlap]:
+        raise DebuggerError("QEMU trace producer changed a retained event")
     return raw, normalized
 
 
@@ -260,8 +266,7 @@ class QemuFetchTraceMixin:
             raise ValueError("QEMU native before-fetch trace producer is unavailable")
         capture = dict(state="starting", owner=owner, detail=detail,
                        instruction_count=instruction_count, trace_id=uuid.uuid4().hex,
-                       events=[], last_sequence=0, available_sequence=0,
-                       captured_count=0)
+                       events=[], captured_count=0)
         self._qemu_fetch_trace = capture
         try:
             raw = owner["qmp"].call("x-fdisbull-trace-start",
@@ -270,17 +275,19 @@ class QemuFetchTraceMixin:
                 raise DebuggerError("QEMU trace producer returned an invalid start receipt")
             epoch = _uint(raw.get("epoch"), "producer epoch")
             trace_version = _trace_version(raw)
-            if (raw.get("instruction-count") != instruction_count
+            if (_uint(raw.get("instruction-count"), "instruction-count") != instruction_count
                     or raw.get("active") is not True):
                 raise DebuggerError("QEMU trace producer did not admit the requested capture")
             capacity = _uint(raw.get("capacity"), "ring capacity", MAX_TRACE_EVENTS)
             first_sequence = _uint(raw.get("next-sequence"), "initial sequence")
-            if capacity != instruction_count or first_sequence < 1:
+            if capacity != instruction_count:
                 raise DebuggerError("QEMU trace producer ring cannot retain the requested capture")
+            if (first_sequence != 1 or _uint(raw.get("captured-count", 0), "captured-count")
+                    or _uint(raw.get("dropped-count", 0), "dropped-count")
+                    or raw.get("events", []) != []):
+                raise DebuggerError("QEMU trace producer did not start an empty capture")
             capture.update(state="active", producer_epoch=epoch, capacity=capacity,
-                           trace_version=trace_version,
-                           captured_count=0, last_sequence=first_sequence - 1,
-                           available_sequence=first_sequence - 1)
+                           trace_version=trace_version)
         except BaseException as error:
             if isinstance(error, QMPCommandError):
                 self._qemu_fetch_trace = None
@@ -314,27 +321,24 @@ class QemuFetchTraceMixin:
                     or int(match.group(2)) != capture["producer_epoch"]):
                 raise DebuggerError("QEMU trace cursor belongs to another capture epoch")
             after = int(match.group(3))
-        if after > capture["available_sequence"]:
-            raise ValueError("Trace cursor is ahead of the producer sequence")
+        # Replay always has a contiguous prefix. The producer may report more
+        # rows than the caller has received, but no cursor may jump over them.
+        cached = capture["events"]
+        if after > len(cached):
+            raise ValueError("Trace cursor is ahead of the retained sequence")
         if capture["state"] == "active":
             raw, events = _native_page(self, capture, after, limit)
-            if events:
-                known = {item["sequence"] for item in capture["events"]}
-                for event in events:
-                    if event["sequence"] not in known:
-                        capture["events"].append(event)
-                capture["last_sequence"] = max(capture["last_sequence"], events[-1]["sequence"])
+            cached.extend(events[len(cached) - after:])
             active = raw["active"]
             capture["captured_count"] = raw["captured-count"]
-            capture["available_sequence"] = raw["next-sequence"] - 1
         else:
-            events = [deepcopy(item) for item in capture["events"] if item["sequence"] > after][:limit]
+            events = cached[after:after + limit]
             active = False
-        more = bool(events and events[-1]["sequence"] < capture["available_sequence"])
+        more = bool(events and events[-1]["sequence"] < capture["captured_count"])
         current = events[-1]["sequence"] if events else after
         current_cursor = f"qtrace:{capture['trace_id']}:{capture['producer_epoch']}:{current}"
         next_cursor = current_cursor if more else None
-        return dict(active=active, events=events, next_cursor=next_cursor,
+        return dict(active=active, events=deepcopy(events), next_cursor=next_cursor,
                     cursor=current_cursor, trace_id=capture["trace_id"],
                     epoch=capture["producer_epoch"], trace_version=capture["trace_version"],
                     requested_count=capture["instruction_count"],
@@ -353,34 +357,27 @@ class QemuFetchTraceMixin:
             capture["state"] = "invalidated"
             raise DebuggerError("QEMU trace owner changed; native capture cannot be safely stopped")
         try:
-            tail = []
-            raw, events = _native_page(self, capture, capture["last_sequence"], MAX_TRACE_PAGE,
+            cached = capture["events"]
+            unread = len(cached)
+            raw, events = _native_page(self, capture, unread, MAX_TRACE_PAGE,
                                        stop=True, cleanup=True)
-            if events:
-                tail.extend(events)
-                capture["events"].extend(events)
-                capture["last_sequence"] = events[-1]["sequence"]
             if raw["active"]:
                 raise DebuggerError("QEMU trace producer remained active after trace.stop")
             final_count = raw["captured-count"]
-            while capture["last_sequence"] < final_count:
-                raw, events = _native_page(self, capture, capture["last_sequence"],
+            cached.extend(events)
+            while len(cached) < final_count:
+                raw, events = _native_page(self, capture, len(cached),
                                            MAX_TRACE_PAGE, cleanup=True)
-                if not events:
-                    raise DebuggerError("QEMU trace stop drain ended before the retained tail")
-                tail.extend(events)
-                capture["events"].extend(events)
-                capture["last_sequence"] = events[-1]["sequence"]
                 if raw["captured-count"] != final_count or raw["active"]:
                     raise DebuggerError("QEMU trace stop drain changed its final capture state")
+                cached.extend(events)
             capture["state"] = "stopped"
-            capture["captured_count"] = raw["captured-count"]
-            capture["available_sequence"] = raw["next-sequence"] - 1
+            capture["captured_count"] = final_count
         except BaseException as error:
             capture["state"] = "stop-uncertain"
             self._trace_close_uncertain(owner["vm"], capture, error, "stop")
             raise
-        return dict(active=False, event_count=raw["captured-count"], events=tail,
+        return dict(active=False, event_count=final_count, events=deepcopy(cached[unread:]),
                     trace_id=capture["trace_id"], epoch=capture["producer_epoch"],
                     trace_version=capture["trace_version"],
                     requested_count=capture["instruction_count"], dropped_count=0)

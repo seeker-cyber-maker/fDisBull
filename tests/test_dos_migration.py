@@ -201,6 +201,32 @@ def test_stable_fetch_evidence_keeps_the_layers_comparison():
     assert 'trace-stable' in fallback['existing_test_sets']
 
 
+def test_persistent_fetch_checks_separate_native_replay_and_stable_comparison():
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    profiles = plan['environment_profiles']
+    assert profiles['qemu-fetch']['require']['FDISBULL_REQUIRE_QEMU_TRACE'] == '1'
+    assert 'FDISBULL_QEMU_TRACE' in profiles['qemu-fetch']['inputs']
+    assert not profiles['qemu-fetch'].get('extends')
+    native = plan['test_sets']['trace-fetch-native']
+    paired = plan['test_sets']['trace-fetch-paired']
+    checkpoint = profiles[native['environment_profile']]
+    assert checkpoint['extends'] == ['qemu-fetch']
+    assert {'FDISBULL_QEMU_IMG', 'NASM'} <= set(checkpoint['inputs'])
+    assert all('DOSBOX' not in key for spec in (checkpoint, profiles['qemu-fetch'])
+               for key in spec['inputs'])
+    assert set(profiles[paired['environment_profile']]['extends']) == {'qemu-fetch', 'dosbox-stable-trace'}
+    assert '--require-native' not in native['argv'] and '--require-native' in paired['argv']
+    assert any(arg.endswith('::test_native_qemu_smc_replay_keeps_both_encodings') for arg in native['argv'])
+    assert any(arg.endswith('::test_native_dosbox_qemu_smc_translation_bound_bytes_and_context')
+               for arg in paired['argv'])
+    group = next(g for g in plan['work_groups'] if g['id'] == 'trace-events')
+    assert {'trace-fetch-native', 'trace-fetch-paired'} <= set(group['existing_test_sets'])
+    assert group['qualification'] == 'unqualified'
+    campaigns = {item['id']: item['existing_test_sets'] for item in plan['required_campaigns']}
+    assert 'trace-fetch-native' in campaigns['cold-restore-and-epoch']
+    assert 'trace-fetch-paired' in campaigns['dosbox-fallback-rehearsal']
+
+
 def test_independent_games_do_not_replace_either_reference_or_fallback():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     games = next(item for item in plan['required_campaigns'] if item['id'] == 'real-game-comparison')

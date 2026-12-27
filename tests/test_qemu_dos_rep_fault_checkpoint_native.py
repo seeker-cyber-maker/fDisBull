@@ -7,7 +7,6 @@ lets the handler widen DS and retry the remaining REP MOVSB iterations.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import shutil
 
 import pytest
@@ -28,7 +27,7 @@ from support.rep_fault_fixture import (
     WIDE_DATA_SELECTOR,
     build,
 )
-from test_qemu_dos_before_fetch_trace_native import paired_runtime
+from test_qemu_dos_before_fetch_trace_native import qemu_checkpoint_runtime
 from test_qemu_dos_process_native import com_address, launch_options, process_record
 
 
@@ -87,37 +86,26 @@ def _fault_state(debug, info, labels):
                 buffer_base=buffer_base, registers=registers)
 
 
-def _qemu_options(runtime, disk, checkpoint_tool):
-    return launch_options({
-        "executable": str(runtime["qemu"]),
-        "mcopy": os.environ["FDISBULL_QEMU_DOS_MCOPY"],
-        "firmware": runtime["firmware"],
-    }, disk, qemu_checkpoint_tool=str(checkpoint_tool))
-
-
-def test_qemu_rep_partial_fault_checkpoint_cold_restore_and_retry(paired_runtime, tmp_path):
-    checkpoint_value = os.environ.get("FDISBULL_QEMU_IMG")
-    if not checkpoint_value:
-        pytest.skip("FDISBULL_QEMU_IMG is required for cold restore")
-    checkpoint_tool = Path(checkpoint_value).expanduser().resolve(strict=True)
-    assert checkpoint_tool.is_file() and os.access(checkpoint_tool, os.X_OK), checkpoint_tool
-
+def test_qemu_rep_partial_fault_checkpoint_cold_restore_and_retry(qemu_checkpoint_runtime, tmp_path):
+    runtime = qemu_checkpoint_runtime
     nasm = os.environ.get("NASM") or shutil.which("nasm")
     if not nasm:
+        if os.environ.get("FDISBULL_REQUIRE_QEMU_TRACE") == "1":
+            pytest.fail("Strict REP checkpoint test needs NASM")
         pytest.skip("NASM is required for the authored protected-mode COM fixture")
 
     code, labels = build(tmp_path / "fixture", nasm, checkpoint_safe=True)
     source = tmp_path / "REPFAULT.COM"
     source.write_bytes(code)
     database = tmp_path / "rep-fault-checkpoint.fdb"
-    options = _qemu_options(paired_runtime, paired_runtime["disk"], checkpoint_tool)
+    options = launch_options(runtime, runtime["disk"], qemu_checkpoint_tool=str(runtime["qemu_img"]))
 
     with Project.create(database, source, image="com") as project:
         project.analyze(max_instructions=256)
         first_dir = tmp_path / "qemu-before-restore"
         first_dir.mkdir()
         (first_dir / source.name).write_bytes(code)
-        with project.debugger(str(paired_runtime["qemu"]), first_dir,
+        with project.debugger(str(runtime["qemu"]), first_dir,
                               **options) as debug:
             info = process_record(debug)
             allocation = info["allocation"]
@@ -149,7 +137,7 @@ def test_qemu_rep_partial_fault_checkpoint_cold_restore_and_retry(paired_runtime
         restored_dir = tmp_path / "qemu-after-restore"
         restored_dir.mkdir()
         (restored_dir / source.name).write_bytes(code)
-        with project.debugger(str(paired_runtime["qemu"]), restored_dir,
+        with project.debugger(str(runtime["qemu"]), restored_dir,
                               **options) as debug:
             fresh_owner = debug.vm.process
             fresh_run = debug.run_id

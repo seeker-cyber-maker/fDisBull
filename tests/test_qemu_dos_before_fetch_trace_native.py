@@ -1,8 +1,9 @@
-"""Paired persistent before-fetch trace over one authored DOS COM loop.
+"""Persistent before-fetch traces over authored DOS COM loops.
 
 Set FDISBULL_QEMU_TRACE to the exact QEMU candidate with the trace QMP
-extension, FDISBULL_DOSBOX to the selected DOSBox-X build, and provide the
-existing private FreeDOS boot image and mcopy selectors. The fixture is
+extension and provide the private FreeDOS boot image and mcopy selectors.
+Only paired cases use FDISBULL_DOSBOX. FDISBULL_REQUIRE_QEMU_TRACE=1
+requires selected inputs, including explicit firmware. The fixture is
 authored here; no private guest output is retained in the repository.
 """
 from __future__ import annotations
@@ -14,9 +15,9 @@ from pathlib import Path
 import time
 
 import pytest
+from iced_x86 import Decoder
 
 from fdisbull.dosbox_rpc import DOSBoxRPC
-from fdisbull.project import Project
 from support.dos_process_fixture import prepare_dos_baseline
 from test_qemu_dos_process_native import (
     com_address, create_project, launch_options, process_record,
@@ -38,31 +39,57 @@ TRACE_COUNT = len(EXPECTED_OFFSETS)
 PAGE_SIZE = 2
 
 
+def _trace_runtime(tmp_path_factory, *, paired, checkpoint=False):
+    names = ["FDISBULL_QEMU_TRACE", "FDISBULL_QEMU_DOS_BOOT_IMAGE",
+             "FDISBULL_QEMU_DOS_MCOPY"]
+    if paired:
+        names.append("FDISBULL_DOSBOX")
+    strict = os.environ.get("FDISBULL_REQUIRE_QEMU_TRACE") == "1"
+    if checkpoint:
+        names.append("FDISBULL_QEMU_IMG")
+    if strict or checkpoint:
+        names.append("FDISBULL_QEMU_DOS_FIRMWARE")
+    missing = [name for name in names if not os.environ.get(name)]
+    if missing:
+        message = "Native trace needs selected inputs: " + ", ".join(missing)
+        if strict:
+            pytest.fail(message)
+        pytest.skip(message)
+    qemu = Path(os.environ["FDISBULL_QEMU_TRACE"]).expanduser().resolve(strict=True)
+    firmware = os.environ.get("FDISBULL_QEMU_DOS_FIRMWARE")
+    if firmware:
+        assert Path(firmware).is_dir()
+    image = Path(os.environ["FDISBULL_QEMU_DOS_BOOT_IMAGE"]).expanduser().resolve(strict=True)
+    # A multicall mtools executable selects its command from the invocation name.
+    mcopy = Path(os.environ["FDISBULL_QEMU_DOS_MCOPY"]).expanduser().absolute()
+    assert image.is_file()
+    runtime = dict(qemu=qemu, mcopy=mcopy, firmware=firmware)
+    if paired:
+        runtime["dosbox"] = Path(os.environ["FDISBULL_DOSBOX"]).expanduser().resolve(strict=True)
+    if checkpoint:
+        runtime["qemu_img"] = Path(os.environ["FDISBULL_QEMU_IMG"]).expanduser().resolve(strict=True)
+    for name in ("qemu", "mcopy", "dosbox", "qemu_img"):
+        if name in runtime:
+            path = runtime[name]
+            assert path.is_file() and os.access(path, os.X_OK), (name, path)
+    directory = tmp_path_factory.mktemp("before-fetch-trace")
+    runtime["disk"] = prepare_dos_baseline(image, directory / "dos-baseline.img", mcopy)
+    return runtime
+
+
 @pytest.fixture(scope="module")
 def paired_runtime(tmp_path_factory):
-    qemu = os.environ.get("FDISBULL_QEMU_TRACE")
-    dosbox = os.environ.get("FDISBULL_DOSBOX")
-    image = os.environ.get("FDISBULL_QEMU_DOS_BOOT_IMAGE")
-    mcopy = os.environ.get("FDISBULL_QEMU_DOS_MCOPY")
-    missing = [name for name, value in (
-        ("FDISBULL_QEMU_TRACE", qemu), ("FDISBULL_DOSBOX", dosbox),
-        ("FDISBULL_QEMU_DOS_BOOT_IMAGE", image),
-        ("FDISBULL_QEMU_DOS_MCOPY", mcopy)) if not value]
-    if missing:
-        pytest.skip("Paired native trace needs selected inputs: " + ", ".join(missing))
-    qemu_path = Path(qemu).expanduser().resolve(strict=True)
-    dosbox_path = Path(dosbox).expanduser().resolve(strict=True)
-    image_path = Path(image).expanduser().resolve(strict=True)
-    mcopy_path = Path(mcopy).expanduser().absolute()
-    for name, path in (("QEMU candidate", qemu_path), ("DOSBox-X", dosbox_path),
-                       ("FreeDOS boot image", image_path), ("mcopy", mcopy_path)):
-        assert path.is_file(), (name, path)
-    assert os.access(qemu_path, os.X_OK) and os.access(dosbox_path, os.X_OK)
-    assert os.access(mcopy_path, os.X_OK)
-    directory = tmp_path_factory.mktemp("paired-before-fetch-trace")
-    disk = prepare_dos_baseline(image_path, directory / "dos-baseline.img", mcopy_path)
-    return dict(qemu=qemu_path, dosbox=dosbox_path, disk=disk,
-                firmware=os.environ.get("FDISBULL_QEMU_DOS_FIRMWARE"))
+    return _trace_runtime(tmp_path_factory, paired=True)
+
+
+@pytest.fixture(scope="module")
+def qemu_trace_runtime(tmp_path_factory):
+    return _trace_runtime(tmp_path_factory, paired=False)
+
+
+@pytest.fixture(scope="module")
+def qemu_checkpoint_runtime(tmp_path_factory):
+    return _trace_runtime(tmp_path_factory, paired=False, checkpoint=True)
 
 
 def _num(value):
@@ -140,16 +167,15 @@ def _assert_qemu_fetch_context(result, expected_bytes):
 
 
 def _qemu_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
-                program=PROGRAM, breakpoint_ip=0x106, expected_guest_code=None):
+                program=PROGRAM, breakpoint_ip=0x106, expected_guest_code=None,
+                stop_early=False):
     directory = tmp_path / f"qemu-{budget}-{breakpoint_ip}"
     directory.mkdir()
     binary, project = create_project(directory, program)
     with project:
         with project.debugger(str(runtime["qemu"]), directory,
                               **launch_options({"executable": str(runtime["qemu"]),
-                                                "mcopy": str(runtime["disk"]["mcopy"])
-                                                if "mcopy" in runtime["disk"] else
-                                                os.environ["FDISBULL_QEMU_DOS_MCOPY"],
+                                                "mcopy": str(runtime["mcopy"]),
                                                 "firmware": runtime["firmware"]},
                                                runtime["disk"])) as debug:
             info = process_record(debug)
@@ -167,9 +193,18 @@ def _qemu_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
                 assert run["outcome"] == "breakpoint", run
                 assert breakpoint["breakpoint_id"] in run["session"]["stop_reason"]["breakpoint_ids"]
 
-            pages = []
-            events, pages = _page_all(debug.call)
-            stopped = debug.call("trace.stop")
+            if stop_early:
+                first = debug.call("trace.read", {"cursor": started["cursor"], "limit": PAGE_SIZE})
+                assert [e["sequence"] for e in first["events"]] == [1, 2]
+                stopped = debug.call("trace.stop")
+                assert [e["sequence"] for e in stopped["events"]] == list(range(3, 9))
+                # Caller modifications must stay private to the returned pages.
+                first["events"][1]["fetch_context"]["translated_bytes"]["hex"] = "ff"
+                stopped["events"][2]["native"]["code-bytes"] = "00"
+                events, pages = _page_all(debug.call)
+            else:
+                events, pages = _page_all(debug.call)
+                stopped = debug.call("trace.stop")
             code = bytes.fromhex(debug.memory(com_address(info, 0x100), length=len(program),
                                               space="physical")["hex"])
             expected_code = program if expected_guest_code is None else expected_guest_code
@@ -230,7 +265,6 @@ def _dosbox_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
             stopped_ip_value = values.get("ip", values.get("eip"))
         stopped_ip = _num(stopped_ip_value)
         assert stopped_ip == stop_ip, (stop, stopped_registers)
-        pages = []
         events, pages = _page_all(call)
         stopped = call("trace.stop")
         memory = call("memory.read", {
@@ -238,12 +272,12 @@ def _dosbox_trace(runtime, tmp_path, *, budget=TRACE_BUDGET, stop_ip=0x106,
             "length": len(program),
         })
         import base64
-        import hashlib as _hashlib
         code = base64.b64decode(memory["data_base64"], validate=True)
         expected_code = program if expected_guest_code is None else expected_guest_code
         assert code == expected_code
         return dict(events=events, pages=pages, stopped=stopped,
-                    producer_sha256=_hashlib.sha256(runtime["dosbox"].read_bytes()).hexdigest(),
+                    capabilities=rpc.capabilities,
+                    producer_sha256=hashlib.sha256(runtime["dosbox"].read_bytes()).hexdigest(),
                     runtime_base=cs * 16 + 0x100, code=code,
                     stop_ip=stopped_ip, budget=budget,
                     source_sha256=hashlib.sha256(binary.read_bytes()).hexdigest())
@@ -253,8 +287,8 @@ def test_native_dosbox_qemu_breakpoint_trace_pagination_parity(paired_runtime, t
     qemu = _qemu_trace(paired_runtime, tmp_path)
     dosbox = _dosbox_trace(paired_runtime, tmp_path)
 
-    # This preserves the original loop fixture and its eight-PC breakpoint
-    # witness. DOSBox contributes only PC order here.
+    _assert_paired_instructions(qemu, dosbox, EXPECTED_OFFSETS,
+                                ["b90300", "40", "e2fd", "40", "e2fd", "40", "e2fd", None])
     qemu_offsets = [_event_offset(event, runtime_base=qemu["runtime_base"])
                     for event in qemu["events"]]
     dosbox_offsets = [_event_offset(event) for event in dosbox["events"]]
@@ -297,6 +331,7 @@ def test_native_dosbox_qemu_exact_count_stops_before_third_instruction(paired_ru
                     for event in qemu["events"]]
     dosbox_offsets = [_event_offset(event) for event in dosbox["events"]]
     assert qemu_offsets == dosbox_offsets == [0x100, 0x103, 0x104]
+    _assert_paired_instructions(qemu, dosbox, qemu_offsets, ["b90300", "40", "e2fd"])
     assert [event.get("native", {}).get("origin") for event in qemu["events"]] == [
         "tcg-dispatch",
     ] * 3
@@ -308,6 +343,62 @@ def test_native_dosbox_qemu_exact_count_stops_before_third_instruction(paired_ru
         assert result["source_sha256"] == hashlib.sha256(PROGRAM).hexdigest()
 
 
+def _assert_smc_dispatches(qemu):
+    assert [_event_offset(event, runtime_base=qemu["runtime_base"])
+            for event in qemu["events"]] == SMC_EXPECTED_OFFSETS
+    assert [event["native"]["origin"] for event in qemu["events"]] == [
+        "tcg-dispatch",
+    ] * 7 + ["breakpoint-pre-dispatch"]
+    assert qemu["trace_version"] == 2
+    _assert_qemu_fetch_context(qemu, SMC_TRANSLATED_BYTES)
+    assert qemu["code"] == SMC_PATCHED_PROGRAM
+    assert qemu["source_sha256"] == hashlib.sha256(SMC_PROGRAM).hexdigest()
+    assert qemu["stopped"]["event_count"] == len(SMC_EXPECTED_OFFSETS)
+    assert qemu["stopped"]["trace_version"] == 2
+    assert all(page["trace_version"] == 2 for page in qemu["pages"])
+    assert [event["sequence"] for event in qemu["events"]] == list(range(1, 9))
+    assert all(event["observation"]["instruction_completed"] is None for event in qemu["events"])
+
+
+def test_native_qemu_smc_replay_keeps_both_encodings(qemu_trace_runtime, tmp_path):
+    qemu = _qemu_trace(qemu_trace_runtime, tmp_path, program=SMC_PROGRAM,
+                       breakpoint_ip=0x10b, stop_ip=0x10b,
+                       expected_guest_code=SMC_PATCHED_PROGRAM, stop_early=True)
+    _assert_smc_dispatches(qemu)
+    assert [len(page["events"]) for page in qemu["pages"]] == [2, 2, 2, 2]
+
+
+def _assert_paired_instructions(qemu, dosbox, offsets, expected):
+    """Compare exactly one decoded instruction per dispatch on byte-capable agents."""
+    trace = dosbox["capabilities"].get("trace", {})
+    layers = dosbox["capabilities"].get("code_layers")
+    strict = os.environ.get("FDISBULL_REQUIRE_DOSBOX_STABLE_TRACE") == "1"
+    if strict:
+        assert not layers
+        assert trace.get("execution_bytes") is True
+        assert trace["execution_bytes_scope"] == "real16_unpaged_direct_fetch_v1"
+    if not (trace.get("execution_bytes") is True or layers):
+        return
+    # Preserve the original PC-only checks for opt-in v1 QEMU producers.
+    if not strict and qemu["trace_version"] == 1:
+        return
+    assert qemu["trace_version"] == 2
+    _assert_qemu_fetch_context(qemu, expected)
+    for offset, left, right in zip(offsets, qemu["events"], dosbox["events"], strict=True):
+        assert _event_offset(left, runtime_base=qemu["runtime_base"]) == _event_offset(right) == offset
+        translated = left["fetch_context"]["translated_bytes"]
+        if not translated["valid"]:
+            assert left["native"]["origin"] == "breakpoint-pre-dispatch"
+            continue
+        # The DOSBox window can extend beyond this instruction. Do not
+        # derive an older encoding from RAM after a guest write.
+        window = bytes.fromhex(right["execution_bytes"])
+        assert len(window) == min(15, 0x10000 - offset)
+        instruction = Decoder(16, window, ip=offset).decode()
+        assert not instruction.is_invalid and instruction.len == translated["count"]
+        assert window[:instruction.len].hex() == translated["hex"], (offset, left, right)
+
+
 def test_native_dosbox_qemu_smc_translation_bound_bytes_and_context(paired_runtime, tmp_path):
     qemu = _qemu_trace(paired_runtime, tmp_path, program=SMC_PROGRAM,
                        breakpoint_ip=0x10b, stop_ip=0x10b,
@@ -315,18 +406,9 @@ def test_native_dosbox_qemu_smc_translation_bound_bytes_and_context(paired_runti
     dosbox = _dosbox_trace(paired_runtime, tmp_path, program=SMC_PROGRAM,
                            breakpoint_ip=0x10b, stop_ip=0x10b,
                            expected_guest_code=SMC_PATCHED_PROGRAM)
-    qemu_offsets = [_event_offset(event, runtime_base=qemu["runtime_base"])
-                    for event in qemu["events"]]
-    dosbox_offsets = [_event_offset(event) for event in dosbox["events"]]
-    assert qemu_offsets == dosbox_offsets == SMC_EXPECTED_OFFSETS
-    assert [event.get("native", {}).get("origin") for event in qemu["events"]] == [
-        "tcg-dispatch",
-    ] * 7 + ["breakpoint-pre-dispatch"]
-    assert qemu["trace_version"] == 2
-    _assert_qemu_fetch_context(qemu, SMC_TRANSLATED_BYTES)
-    assert qemu["code"] == dosbox["code"] == SMC_PATCHED_PROGRAM
-    assert qemu["source_sha256"] == dosbox["source_sha256"] == hashlib.sha256(SMC_PROGRAM).hexdigest()
-    assert qemu["stopped"].get("event_count") == len(SMC_EXPECTED_OFFSETS)
-    assert qemu["stopped"].get("trace_version") == 2
-    assert all(page.get("trace_version") == 2 for page in qemu["pages"])
+    _assert_smc_dispatches(qemu)
+    assert [_event_offset(event) for event in dosbox["events"]] == SMC_EXPECTED_OFFSETS
+    assert qemu["code"] == dosbox["code"]
+    assert qemu["source_sha256"] == dosbox["source_sha256"]
     assert dosbox["stopped"].get("event_count") == len(SMC_EXPECTED_OFFSETS)
+    _assert_paired_instructions(qemu, dosbox, SMC_EXPECTED_OFFSETS, SMC_TRANSLATED_BYTES)

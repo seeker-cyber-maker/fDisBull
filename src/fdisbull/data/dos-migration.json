@@ -171,6 +171,12 @@
         "tests/test_qemu_step_policy.py",
         "tests/test_gdb_standard_replies.py",
         "tests/test_qemu_trace_identity.py",
+        "tests/test_qemu_fetch_trace.py",
+        "tests/test_qemu_dos_before_fetch_trace_native.py",
+        "tests/test_qemu_dos_trace_checkpoint_epoch_native.py",
+        "tests/test_qemu_dos_rep_fault_checkpoint_native.py",
+        "tests/test_qemu_dos_divide_fault_frame_native.py",
+        "tests/test_qemu_dos_rep_trace_boundary_native.py",
         "tests/test_qemu_dos_le_trace.py",
         "tests/test_qemu_dos_le_trace_native.py",
         "tests/test_qemu_dos_le_events.py",
@@ -181,7 +187,7 @@
         "Original real-mode COM/MZ captures verify instruction bytes, PSP/MCB ownership and the initial epoch. Canonical source sites account for ordered MZ relocations and exact loader writes; persistent event searches rederive identity from original source and ordered entry/artifact receipts.",
         "Unsupported source bytes, module departures, allocation/epoch or mode changes stop the source binding. An unbound final observation cannot close a source window or narrow absence. Live overlay rebinding, protected/V86 tasks, input-to-source-trace causality and whole-program timing remain unqualified.",
         "Opt-in paged LE tracking revalidates selectors and corroborates walked instruction bytes at each observed stop, including 4 MiB PSE pages and 4 KiB or 2 MiB PAE pages in observed low RAM. Counted traces retain independently replayable source matches, leave unmatched stops unbound and can reacquire the source. Full machine restore requires fresh binding in the current epoch.",
-        "Raw machine traces remain separately available and do not acquire a DOS process source map. Streaming fetch capture/cursors are not supplied by bounded stopped observations.",
+        "Persistent trace.start/read/stop is separate from stopped machine and source traces. Each cursor replays a contiguous prefix within one capture. Translated bytes can differ at the same PC. A breakpoint before translation supplies no instruction bytes. The five authored stable comparisons cover only matching instruction prefixes where QEMU translated the instruction.",
         "Explicit source_view=embedded-le now uses stopped LE source revalidation for trace and trace-until, with retained source/event identity. This is a code relation, not DOS allocation/task lifetime, streaming before-fetch capture or whole-program parity."
       ]
     },
@@ -948,7 +954,7 @@
       "slice": "trace-events",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('trace.read') pages v2 native before-execution events through epoch-bound opaque cursors; TCG events may carry translation-bound bytes and valid x86 code context, while breakpoint-pre-dispatch bytes are explicitly unavailable; source identity, completion, and retirement remain unknown",
+      "native_route": "QemuDOSProcessSession.call('trace.read') pages v2 native before-execution events through epoch-bound opaque cursors and retains an independent contiguous replay after stop; TCG events may carry translation-bound bytes and valid x86 code context, while breakpoint-pre-dispatch bytes are explicitly unavailable; source identity, completion, and retirement remain unknown",
       "qualification": "unqualified"
     },
     {

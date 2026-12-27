@@ -7,60 +7,22 @@ stay in pytest's private temporary directory.
 from __future__ import annotations
 
 import hashlib
-import os
-from pathlib import Path
 
 import pytest
 
 from fdisbull.dosbox_rpc import DebuggerError
 from fdisbull.project import Project
-from support.dos_process_fixture import prepare_dos_baseline
-from test_qemu_dos_before_fetch_trace_native import _event_offset
-from test_qemu_dos_process_native import com_address, process_record
+from test_qemu_dos_before_fetch_trace_native import _event_offset, qemu_checkpoint_runtime
+from test_qemu_dos_process_native import com_address, launch_options, process_record
 
 
 PROGRAM = bytes.fromhex("b9010040ebfe")  # MOV CX,1; INC AX; JMP $
 
 
-def _runtime():
-    candidate = os.environ.get("FDISBULL_QEMU_TRACE")
-    values = {
-        "FDISBULL_QEMU_TRACE": candidate,
-        "FDISBULL_QEMU_DOS_BOOT_IMAGE": os.environ.get("FDISBULL_QEMU_DOS_BOOT_IMAGE"),
-        "FDISBULL_QEMU_DOS_MCOPY": os.environ.get("FDISBULL_QEMU_DOS_MCOPY"),
-        "FDISBULL_QEMU_DOS_FIRMWARE": os.environ.get("FDISBULL_QEMU_DOS_FIRMWARE"),
-        "FDISBULL_QEMU_IMG": os.environ.get("FDISBULL_QEMU_IMG"),
-    }
-    missing = [key for key, value in values.items() if not value]
-    if missing:
-        pytest.skip("Trace checkpoint test needs selected native inputs: " + ", ".join(missing))
-    executable = Path(candidate).expanduser().resolve(strict=True)
-    assert executable.is_file() and os.access(executable, os.X_OK), executable
-    for key, value in values.items():
-        if key == "FDISBULL_QEMU_DOS_FIRMWARE":
-            assert Path(value).expanduser().is_dir(), key
-        elif key != "FDISBULL_QEMU_TRACE":
-            path = Path(value).expanduser().absolute() if key.endswith("MCOPY") else Path(value).expanduser().resolve(strict=True)
-            assert path.is_file(), (key, path)
-            if key.endswith("MCOPY"):
-                assert os.access(path, os.X_OK), (key, path)
-    return {
-        "executable": executable,
-        "mcopy": values["FDISBULL_QEMU_DOS_MCOPY"],
-        "firmware": values["FDISBULL_QEMU_DOS_FIRMWARE"],
-        "qemu_img": values["FDISBULL_QEMU_IMG"],
-        "boot_image": Path(values["FDISBULL_QEMU_DOS_BOOT_IMAGE"]).expanduser().resolve(strict=True),
-    }
-
-
-def _launch(project, runtime, directory, disk):
-    return project.debugger(
-        str(runtime["executable"]), directory, backend="qemu-dos",
-        dos_boot_image=str(disk["image"]), dos_mcopy=str(runtime["mcopy"]),
-        dos_startup_batch="FDAUTO.BAT", qemu_transport="pipe",
-        qemu_firmware=runtime["firmware"], qemu_checkpoint_tool=runtime["qemu_img"],
-        boot_timeout_ms=30000,
-    )
+def _launch(project, runtime, directory):
+    return project.debugger(str(runtime["qemu"]), directory, **launch_options(
+        runtime, runtime["disk"], qemu_checkpoint_tool=str(runtime["qemu_img"]),
+        boot_timeout_ms=30000))
 
 
 def _assert_fresh_inc(debug, info, old_epoch=None):
@@ -93,10 +55,9 @@ def _assert_fresh_inc(debug, info, old_epoch=None):
     return started
 
 
-def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(tmp_path):
-    runtime = _runtime()
-    disk = prepare_dos_baseline(
-        runtime["boot_image"], tmp_path / "baseline.img", runtime["mcopy"])
+def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(
+        qemu_checkpoint_runtime, tmp_path):
+    runtime = qemu_checkpoint_runtime
     source = tmp_path / "TRACE-CHECKPOINT.COM"
     source.write_bytes(PROGRAM)
     source_sha = hashlib.sha256(PROGRAM).hexdigest()
@@ -108,7 +69,7 @@ def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(tmp_
         hot_dir = tmp_path / "hot"
         hot_dir.mkdir()
         (hot_dir / source.name).write_bytes(PROGRAM)
-        with _launch(project, runtime, hot_dir, disk) as debug:
+        with _launch(project, runtime, hot_dir) as debug:
             info = process_record(debug)
             initial = debug.breakpoint(com_address(info, 0x103))
             first = debug.call("trace.start", {"detail": "normal", "instruction_count": 8})
@@ -147,7 +108,7 @@ def test_checkpoint_restore_invalidates_trace_cursor_and_rearms_fresh_epoch(tmp_
         cold_dir = tmp_path / "cold"
         cold_dir.mkdir()
         (cold_dir / source.name).write_bytes(PROGRAM)
-        with _launch(project, runtime, cold_dir, disk) as cold:
+        with _launch(project, runtime, cold_dir) as cold:
             cold.load_state(artifact)
             cold_info = process_record(cold)
             assert bytes.fromhex(cold.memory(

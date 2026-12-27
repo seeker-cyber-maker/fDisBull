@@ -7,11 +7,10 @@ from __future__ import annotations
 
 from contextlib import closing
 import base64
-import os
 
 from fdisbull.dosbox_rpc import DOSBoxRPC
 from test_qemu_dos_before_fetch_trace_native import (
-    _event_offset, _num, paired_runtime,
+    _assert_paired_instructions, _event_offset, _num, paired_runtime,
 )
 from test_qemu_dos_process_native import (
     com_address, create_project, launch_options, process_record,
@@ -114,7 +113,8 @@ def _dosbox_case(runtime, directory):
         call("trace.stop")
         pcs = [_event_offset(e) for e in events]
         assert pcs == [DIV_IP, HANDLER_IP], events
-        return pcs, (before_ax, _word(after, "ax", "eax")), (before_sp, sp), raw
+        return dict(pcs=pcs, ax=(before_ax, _word(after, "ax", "eax")), sp=(before_sp, sp),
+                    frame=raw, events=events, capabilities=rpc.capabilities)
 
 
 def _qemu_case(runtime, directory):
@@ -122,9 +122,7 @@ def _qemu_case(runtime, directory):
     _, project = create_project(directory, PROGRAM, filename="FAULT.COM")
     with project:
         with project.debugger(str(runtime["qemu"]), directory,
-                **launch_options({"executable": str(runtime["qemu"]),
-                                  "mcopy": os.environ["FDISBULL_QEMU_DOS_MCOPY"],
-                                  "firmware": runtime["firmware"]}, runtime["disk"])) as debug:
+                **launch_options(runtime, runtime["disk"])) as debug:
             info = process_record(debug)
             assert _num(info["entry"]["ip"]) == 0x100
             div_bp = debug.breakpoint(com_address(info, DIV_IP))
@@ -157,14 +155,17 @@ def _qemu_case(runtime, directory):
             debug.call("trace.stop")
             pcs = [_event_offset(e, runtime_base=com_address(info, 0x100)) for e in events]
             assert pcs == [DIV_IP, HANDLER_IP], events
-            return pcs, (before_ax, _word(after, "rax", "ax")), (before_sp, sp), frame
+            return dict(pcs=pcs, ax=(before_ax, _word(after, "rax", "ax")), sp=(before_sp, sp),
+                        frame=frame, events=events, trace_version=trace.get("trace_version"),
+                        runtime_base=com_address(info, 0x100))
 
 
 def test_native_dosbox_qemu_divide_fault_before_fetch_and_cpu_frame(paired_runtime, tmp_path):
     qemu = _qemu_case(paired_runtime, tmp_path / "qemu")
     dosbox = _dosbox_case(paired_runtime, tmp_path)
-    assert qemu[0] == dosbox[0] == [DIV_IP, HANDLER_IP]
+    assert qemu["pcs"] == dosbox["pcs"] == [DIV_IP, HANDLER_IP]
+    _assert_paired_instructions(qemu, dosbox, [DIV_IP, HANDLER_IP], ["f6f3", None])
     for result in (qemu, dosbox):
-        assert result[1] == (0x1234, 0x1234), result
-        assert result[2][1] == (result[2][0] - 6) & 0xFFFF, result
-        assert int.from_bytes(result[3][:2], "little") == DIV_IP
+        assert result["ax"] == (0x1234, 0x1234), result
+        assert result["sp"][1] == (result["sp"][0] - 6) & 0xFFFF, result
+        assert int.from_bytes(result["frame"][:2], "little") == DIV_IP

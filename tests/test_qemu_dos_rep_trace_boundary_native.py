@@ -5,10 +5,10 @@ existing paired trace fixture. Fetch records do not certify retirement.
 """
 from __future__ import annotations
 
-import os
-
 from fdisbull.project import Project
-from test_qemu_dos_before_fetch_trace_native import _event_offset, paired_runtime
+from test_qemu_dos_before_fetch_trace_native import (
+    _assert_paired_instructions, _event_offset, paired_runtime,
+)
 from test_qemu_dos_process_native import com_address, launch_options, process_record
 
 
@@ -68,7 +68,8 @@ def _observe(debug, *, qemu, rep_address, destination, runtime_base=None):
     assert all(event.get("observation", {}).get("instruction_completed") is not True
                for event in events), events
     return dict(before=before, progress=progress, offsets=offsets,
-                events=events, trace_version=started.get("trace_version"))
+                events=events, trace_version=started.get("trace_version"), runtime_base=runtime_base,
+                capabilities=None if qemu else debug.rpc.capabilities)
 
 
 def _next_fetch(debug, *, qemu, runtime_base=None):
@@ -94,9 +95,7 @@ def test_dosbox_qemu_partial_rep_fetch_progress_and_terminal_step_parity(paired_
         (qemu_dir / source.name).write_bytes(PROGRAM)
         with project.debugger(
             str(paired_runtime["qemu"]), qemu_dir,
-            **launch_options(dict(mcopy=os.environ["FDISBULL_QEMU_DOS_MCOPY"],
-                                  firmware=paired_runtime["firmware"]),
-                             paired_runtime["disk"]),
+            **launch_options(paired_runtime, paired_runtime["disk"]),
         ) as debug:
             info = process_record(debug)
             base = com_address(info, 0x100)
@@ -134,4 +133,5 @@ def test_dosbox_qemu_partial_rep_fetch_progress_and_terminal_step_parity(paired_
         "tcg-dispatch"] * 3
     assert [event["native"]["code-bytes"] for event in qemu["events"]] == [
         "f3a4"] * 3
+    _assert_paired_instructions(qemu, dosbox, [REP_IP] * 3, ["f3a4"] * 3)
     assert source.read_bytes() == PROGRAM

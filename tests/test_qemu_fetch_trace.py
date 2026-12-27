@@ -215,6 +215,114 @@ def test_trace_cursor_is_strict_and_stopped_read_retains_cached_events():
     assert [event["sequence"] for event in page["events"]] == [1, 2]
 
 
+@pytest.mark.parametrize("change", [
+    {"next-sequence": 2}, {"captured-count": 1}, {"events": [{}]}, {"dropped-count": 1},
+    {"instruction-count": True},
+])
+def test_inconsistent_start_cannot_create_a_cursor(monkeypatch, change):
+    session = Session()
+    qmp = session.vm.qmp
+    call = qmp.call
+
+    def inconsistent(method, arguments):
+        return {**call(method, arguments), **change}
+
+    monkeypatch.setattr(qmp, "call", inconsistent)
+    with pytest.raises(DebuggerError):
+        session.call("trace.start", {"detail": "normal", "instruction_count": 1})
+    assert session.vm.close_count == 1
+    assert session._qemu_fetch_trace["state"] == "start-uncertain"
+
+
+def test_empty_and_growing_trace_keeps_each_cursor_at_the_returned_prefix():
+    session = Session()
+    start = session.call("trace.start", {"detail": "normal", "instruction_count": 4})
+    empty = session.call("trace.read", {"cursor": None, "limit": 2})
+    assert empty["events"] == [] and empty["cursor"] == start["cursor"]
+    session.vm.qmp.dispatch(1)
+    first = session.call("trace.read", {"cursor": empty["cursor"], "limit": 2})
+    session.vm.qmp.dispatch(2)
+    second = session.call("trace.read", {"cursor": first["cursor"], "limit": 1})
+    assert second["captured_count"] == 3 and second["events"][0]["sequence"] == 2
+    assert [e["sequence"] for e in session.call("trace.stop")["events"]] == [3]
+    assert session.call("trace.read", {"cursor": second["cursor"], "limit": 2})["next_cursor"] is None
+
+
+def _started_v2(count=4):
+    session = Session()
+    session.vm.qmp.trace_version = 2
+    session.call("trace.start", {"detail": "normal", "instruction_count": count})
+    session.vm.qmp.dispatch(count)
+    return session
+
+
+def test_returned_pages_and_stop_tail_do_not_alias_replay():
+    session = _started_v2()
+    first = session.call("trace.read", {"cursor": None, "limit": 2})
+    tail = session.call("trace.stop")
+    expected = deepcopy(first["events"] + tail["events"])
+    first["events"][0]["fetch_context"]["translated_bytes"]["hex"] = "43"
+    tail["events"][0]["native"]["pc"] = 0
+    replay = session.call("trace.read", {"cursor": None, "limit": 4})
+    assert replay["events"] == expected
+    replay["events"][1]["sequence"] = 0
+    assert session.call("trace.read", {"cursor": None, "limit": 4})["events"] == expected
+
+
+def test_cursor_cannot_skip_unread_rows_before_stop():
+    session = _started_v2()
+    first = session.call("trace.read", {"cursor": None, "limit": 1})
+    ahead = first["cursor"].rsplit(":", 1)[0] + ":3"
+    before = len(session.vm.qmp.calls)
+    with pytest.raises(ValueError, match="ahead"):
+        session.call("trace.read", {"cursor": ahead, "limit": 1})
+    assert len(session.vm.qmp.calls) == before
+    assert [e["sequence"] for e in session.call("trace.stop")["events"]] == [2, 3, 4]
+
+
+def test_overlapping_pages_require_the_same_bytes_and_accept_new_tail():
+    session = _started_v2()
+    first = session.call("trace.read", {"cursor": None, "limit": 2})
+    row = session.vm.qmp.trace["events"][0]
+    row["code-bytes"] = "43"
+    with pytest.raises(DebuggerError, match="changed"):
+        session.call("trace.read", {"cursor": None, "limit": 3})
+    row["code-bytes"] = "40"
+    again = session.call("trace.read", {"cursor": None, "limit": 3})
+    assert again["events"][:2] == first["events"]
+    assert [e["sequence"] for e in session.call("trace.stop")["events"]] == [4]
+    cached = session.call("trace.read", {"cursor": first["cursor"], "limit": 4})
+    assert [e["sequence"] for e in cached["events"]] == [3, 4]
+
+
+@pytest.mark.parametrize("method", ["trace.read", "trace.stop"])
+def test_retained_total_must_not_shrink_after_first_page(method):
+    session = _started_v2()
+    first = session.call("trace.read", {"cursor": None, "limit": 1})
+    session.vm.qmp.trace["events"].pop()
+    params = {"cursor": first["cursor"], "limit": 1} if method == "trace.read" else None
+    with pytest.raises(DebuggerError, match="shrank"):
+        session.call(method, params)
+    assert session.vm.close_count == int(method == "trace.stop")
+
+
+@pytest.mark.parametrize("length", [0, 1])
+def test_truncated_page_cannot_silently_end_a_trace(monkeypatch, length):
+    session = _started_v2()
+    qmp = session.vm.qmp
+    call = qmp.call
+
+    def truncated(method, arguments):
+        reply = call(method, arguments)
+        reply["events"] = reply["events"][:length]
+        return reply
+
+    monkeypatch.setattr(qmp, "call", truncated)
+    with pytest.raises(DebuggerError, match="omitted"):
+        session.call("trace.read", {"cursor": None, "limit": 2})
+    assert not session._qemu_fetch_trace["events"]
+
+
 def test_v1_producer_keeps_new_context_unknown_for_backward_compatibility():
     session = Session()
     started = session.call("trace.start", {"detail": "normal", "instruction_count": 1})

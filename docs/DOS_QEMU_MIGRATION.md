@@ -1408,6 +1408,47 @@ parent-return observation has a five-second bounded budget, capped by an
 enclosing source-trace deadline when present. These are
 host control budgets, not DOS cycle or guest-time guarantees.
 
+## Read a persistent QEMU fetch trace
+
+The opt-in QEMU build with the [v2 trace extension](../native/qemu-instruction-context/README.md)
+records dispatches while a verified DOS program runs. The example assumes
+an active, stopped COM process and a breakpoint already set in the program.
+Choose a capture budget from 1 to 10,000 dispatches. Reaching it stops the
+guest at a before-execution boundary.
+
+```python
+start = debug.call("trace.start", {"detail": "normal", "instruction_count": 256})
+run = debug.run(timeout_ms=5000)
+# Check the stop reason and confirm the guest is stopped before draining.
+page = debug.call("trace.read", {"cursor": start["cursor"], "limit": 16})
+end = debug.call("trace.stop")
+events = page["events"] + end["events"]
+assert len(events) == end["event_count"]
+```
+
+`trace.stop` returns the unread tail. To replay the complete saved prefix
+in this process, start at `cursor=None` after stopping and follow
+`next_cursor` until it is null. Each page holds up to 4,096 events.
+Editing a reply leaves the replay unchanged. Use the returned cursors
+unchanged. Starting another capture or replacing the machine invalidates
+earlier cursors. Truncated pages, changing rows and a decreasing total
+raise an error. Check the stop state before attempting any further action.
+
+For v2, read `event["fetch_context"]["translated_bytes"]`. When `valid`
+is true, `hex` holds the instruction bytes QEMU translated for this
+dispatch. At the same PC, two visits to the authored self-modifying loop
+yield `40` and then `43`. Reading RAM at the end sees only `43`.
+A breakpoint before translation reports `valid=False` and a reason.
+The v1 producer omits the context altogether. Successful completion,
+retirement and source-file identity remain unknown from these rows alone.
+
+The `trace-fetch-native` checks exercise replay and restores without a
+DOSBox-X executable. The `trace-fetch-paired` checks compare each available
+translated instruction against the decoded prefix of the stable DOSBox-X
+fetch window. In both cases select an explicit `FDISBULL_QEMU_TRACE`
+executable and set `FDISBULL_REQUIRE_QEMU_TRACE=1`. The
+[work plan](DOS_QEMU_PARITY_WORK.json) lists each required input and selector.
+
 ## Trace the verified DOS process
 
 After original COM/MZ launch stops at its real DOS entry, the existing public
