@@ -1,10 +1,12 @@
-"""Standalone VGA BIOS step-over on a DOS guest with no reference executable."""
+"""Standalone DOS BIOS step-over with no reference executable."""
 import os
 
 import pytest
 
 from support.dos_process_fixture import BASELINE_CONFIG, digest, prepare_dos_baseline
-from test_paired_public_call_native import _video_case
+from fdisbull.project import Project
+from test_paired_public_call_native import KEYBOARD, _keyboard_case, _points, _script_results, _video_case
+from test_qemu_dosbox_parity_native import _exit_code, _ip, _qemu_launch_options, _word
 from test_qemu_dos_workloads_native import _workload_inputs
 
 
@@ -30,3 +32,86 @@ def test_video_interrupt_returns_or_preserves_first_stop(tmp_path, video_runtime
     record_property("route", route)
     record_property("boot_sha256", video_runtime["boot_sha256"])
     record_property("emulator_sha256", digest(video_runtime["qemu"]))
+
+
+def _interrupt_keyboard(debug, entry, base, reach, qemu):
+    assert qemu
+    reach(0x105)
+    vector = bytes.fromhex(debug.memory(0x58, space="physical", length=4)["hex"])
+    assert vector == bytes.fromhex("2ee800f0")
+    handler = debug.breakpoint(0xfe82e)["breakpoint_id"]
+    armed = _points(debug)
+    script = {"format": "fdisbull-script-1", "backend": "qemu-dos",
+              "steps": [{"op": "step", "mode": "over"}, {"op": "step", "mode": "into"}]}
+    saved = debug.project.debug_save_script("keyboard-stop.json", script)
+    report = debug.script(script_id=saved["script_id"], timeout_ms=10000)
+    result, suffix = _script_results(report, saved, True)
+    assert suffix is None and result["outcome"] == "breakpoint" and not result["step_over_completed"]
+    assert result["native_result"]["breakpoints"] == [handler]
+    assert result["control"]["released"] and _points(debug) == armed
+    regs = debug.registers()
+    assert _word(regs, "cs") == 0xf000 and _ip(regs) == 0xe82e
+    assert _word(regs, "ss") == _word(entry, "ss")
+    assert _word(regs, "sp", "esp", "rsp") == _word(entry, "sp", "esp", "rsp") - 6
+    slot = result["before"]["return_slot"]
+    assert debug.memory(slot["address"], space="physical", length=6)["hex"] == slot["expected_hex"]
+    assert slot["expected_hex"] != slot["expected_return_hex"]
+    debug.delete_breakpoint(handler)
+
+    # Continue explicitly. Save a buffered BIOS word after both host edges
+    # were dispatched, before the guest observes or consumes it.
+    reach(0x109)
+    assert debug.keyboard_press("k", hold_ms=40, gap_ms=40)
+    reach(0x11e)
+    assert debug.input_schedule_observe()["state"] == "dispatched"
+    assert not debug._input_schedule_bound()
+    assert not debug.input_state()["pending_edges"] and not debug.input_state()["leases"]
+    epoch = debug.dos_process_info()["capture_epoch"]
+    checkpoint = debug.save_state()
+    reach(0x131)
+    assert debug.memory(base + 0x170, length=4)["hex"] == "6b256b25"
+    assert _exit_code(debug.run(timeout_ms=10000), qemu=True) == 37
+    return checkpoint["artifact"], epoch, base
+
+
+def test_keyboard_bios_stop_and_reopened_buffer(tmp_path, video_runtime, record_property):
+    tool = os.environ.get("FDISBULL_QEMU_IMG")
+    assert tool
+    directory = tmp_path / "qemu"
+    artifact, prior_epoch, base = _keyboard_case(
+        directory, video_runtime, True, _interrupt_keyboard, checkpoint_tool=tool)
+    options = dict(_qemu_launch_options(video_runtime), qemu_clock="virtual", qemu_checkpoint_tool=tool)
+    game = directory / "game"
+    with Project(directory / "keys.fdb") as project:
+        with project.debugger(str(video_runtime["qemu"]), game, **options) as session:
+            initial = session.vm.process
+            entry_epoch = session.dos_process_info()["capture_epoch"]
+            restored = session.load_state(artifact)
+            owner = session.vm.process
+            assert initial.poll() == 0 and owner is not initial
+            assert restored["source_binding_restored"]
+            assert restored["capture_epoch"] not in (prior_epoch, entry_epoch)
+            assert _ip(session.registers()) == 0x11e
+            assert not session._input_schedule_bound()
+            assert not session.input_state()["pending_edges"] and not session.input_state()["leases"]
+            # No new input on the recipient. The status query leaves K for
+            # the program's own read, then its final poll must report empty.
+            result = session.call("execution.step", {"mode": "over"})
+            assert result["outcome"] == "breakpoint" and result["step_over_completed"] is True
+            assert _ip(result["registers"]) == 0x120
+            assert _word(result["registers"], "eax", "rax") == 0x256b
+            assert not (_word(result["registers"], "flags", "eflags", "rflags") & 0x40)
+            assert result["native_result"]["after"]["keyboard"]["front_word"] == 0x256b
+            assert session.memory(base + 0x170, length=4)["hex"] == "ffffffff"
+            point = session.breakpoint(base + 0x131)["breakpoint_id"]
+            assert session.run(timeout_ms=10000)["breakpoints"] == [point]
+            session.delete_breakpoint(point)
+            assert session.memory(base + 0x170, length=4)["hex"] == "6b256b25"
+            assert _exit_code(session.run(timeout_ms=10000), qemu=True) == 37
+        assert owner.poll() == 0
+    assert (game / "KEYS.COM").read_bytes() == KEYBOARD
+    assert digest(video_runtime["boot_image"]) == video_runtime["boot_sha256"]
+    assert digest(video_runtime["boot"]["image"]) == video_runtime["boot"]["prepared_sha256"]
+    record_property("boot_sha256", video_runtime["boot_sha256"])
+    record_property("emulator_sha256", digest(video_runtime["qemu"]))
+    record_property("checkpoint_tool_sha256", digest(tool))

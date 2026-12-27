@@ -97,11 +97,12 @@ def _prepare(d, mode, previous):
     # mode switch, REP group, far transfer or unqualified indirect call.
     branch = ins.flow_control in (ix.FlowControl.CONDITIONAL_BRANCH, ix.FlowControl.UNCONDITIONAL_BRANCH)
     near_call = ins.code == ix.Code.CALL_REL16 and data[0] == 0xe8
-    # Admit only mode 13h, current video mode, and mouse position/buttons.
+    # Admit mode 13h, current mode, keyboard status and mouse position/buttons.
     # Inspect the original unprefixed INT and live AX, never the vector alone.
     ax = int(regs["general"]["eax"], 16) & 0xffff
     interrupt = (mode == "over" and ins.code == ix.Code.INT_IMM8 and ins.len == 2
                  and ((ins.immediate8 == 0x10 and (ax == 0x13 or ax >> 8 == 0x0f))
+                      or (ins.immediate8 == 0x16 and ax >> 8 == 1)
                       or (ins.immediate8 == 0x33 and ax == 3)))
     if (index < 0 or ins.is_invalid or ip + ins.len > 0xffff or regs.get("stack_bits") != 16
             or data[:ins.len] != d.expected[index:index + ins.len]

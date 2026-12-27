@@ -111,7 +111,7 @@
       "extends": ["native-dos"],
       "inputs": [],
       "require": {"FDISBULL_REQUIRE_QEMU_DOS_INTERRUPTS": "1"},
-      "note": "Use the supplied FreeDOS floppy and an option-ROM video BIOS. No legacy executable is required."
+      "note": "Use the supplied FreeDOS floppy, qemu-img, an option-ROM video BIOS and the PC BIOS keyboard vector at F000:E82E. No legacy executable is required."
     },
     "debug-stop": {
       "extends": ["native-dos"],
@@ -239,7 +239,7 @@
       "extends": ["paired-dos"],
       "inputs": ["NASM"],
       "require": {"FDISBULL_REQUIRE_PAIRED_PUBLIC_CALL": "1", "FDISBULL_REQUIRE_QEMU_DOS_OS": "1"},
-      "note": "Authored near CALL and VGA INT 10h cases. Use the DOSBox-X public wrapper and QEMU with a video BIOS in the option ROM range. Run serially and stop at the first failure."
+      "note": "Authored near CALL, VGA INT 10h and keyboard INT 16h status cases. Use the DOSBox-X public wrapper and QEMU with a video option ROM and keyboard vector at F000:E82E. Run serially and stop at the first failure."
     },
     "paired-dos-execution": {
       "extends": ["paired-dos"],
@@ -1101,7 +1101,7 @@
     "dos-interrupt-native": {
       "environment_profile": "dos-bios-interrupt",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_interrupt_native.py"],
-      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Preserve the first BIOS breakpoint when a saved script is interrupted."
+      "scope": "QEMU-only single step over VGA mode set and query on a COM and a relocated EXE. Preserve the first BIOS breakpoint when a saved script is interrupted. Reopen a checkpoint with a buffered key and verify the BIOS status and guest read without another press."
     },
     "mouse-interaction-native": {
       "environment_profile": "native-application-mouse",
@@ -1123,7 +1123,7 @@
     "public-call-paired": {
       "environment_profile": "paired-public-call",
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_paired_public_call_native.py"],
-      "scope": "Compare DOSBox-X and QEMU at a direct near CALL through Python, JSON and a stored script. Check IP, stack, three counters, retained operator control, release of the return control and the exact executed prefix. Also compare mapped INT 10h mode 13h and mode query returns on COM and relocated MZ. The separate dos-interrupt-native set checks QEMU-only stops inside the BIOS and the local client. Each request covers a single stop."
+      "scope": "Compare DOSBox-X and QEMU at a direct near CALL through Python, JSON and a stored script. Check IP, stack, three counters, retained operator control, release of the return control and the exact executed prefix. Also compare mapped INT 10h mode 13h and mode query returns on COM and relocated MZ, and INT 16h status before and after a COM reads one BIOS word. The separate dos-interrupt-native set checks QEMU-only stops inside the BIOS and the local client. Each request covers a single stop."
     },
     "dos-execution-host": {
       "environment_profile": "host",
@@ -3043,7 +3043,7 @@
       ],
       "remaining_work": [
         "Extend the local client beyond real mode and the selected QEMM read-only cases. Compare remote consumers, other reply fields, running controls and guest timing. See docs/QEMU_EXECUTION_RPC.md.",
-        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. Extend other control flow and keep the independently owned counted campaign separate. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
+        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. The INT 16h AH=01h profile checks an empty queue or a conventional printable key and a reopened K press. Enhanced keys, other keyboard handlers and blocking reads remain separate. Extend other control flow and keep the independently owned counted campaign separate. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
         "Extend paired tracking beyond the real-mode COM and the separate quarantine controls. An ordinary QEMU DOS process uses process epochs and reports no automatic tracker.",
         "Review the stopped diagnostic client on both DOSBox-X profiles. Compare additional consumers, parsed register formats and failures across lifetimes. Engine text, process-log byte cursors and remote output transport remain separate. See docs/DOS_QEMU_CONTROL_CLIENT.md.",
         "The scoped stop closes the entire owned QEMU machine. Stopping one guest program while keeping the rest of a live machine is separate. See docs/QEMU_EXECUTION_RPC.md."

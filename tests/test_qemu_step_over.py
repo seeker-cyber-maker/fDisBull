@@ -299,6 +299,111 @@ def test_video_int_admission_precedes_control_and_run(video_int, fault):
     assert m.vm._active_step_over is None and m._step_over_context is None
 
 
+def test_step_help_names_the_supported_interrupts():
+    help_text = respond({"id": 1, "method": "help", "params": {"method": "debug-step"}})
+    assert help_text["ok"]
+    detail = help_text["result"]["methods"]["debug-step"]
+    for service in ("INT 10h", "INT 16h AH=01h", "printable front key", "INT 33h"):
+        assert service in detail
+
+
+@pytest.fixture
+def keyboard_int(video_int):
+    m = video_int
+    m.ax = 0x0101
+    m.ram[CALL+1] = 0x16
+    m.binding['project_bytes'] = m.binding['expected_bytes'] = bytes(m.ram[BASE+0x100:BASE+0x107])
+    m.ram[0x58:0x5c] = bytes.fromhex('2ee800f0')
+    m._vectors_before = bytes(m.ram[:1024])
+    m.ram[0x480:0x484] = bytes.fromhex('1e003e00')
+    m.ram[0x41a:0x420] = bytes.fromhex('1e0020006b25')
+    return m
+
+
+@pytest.mark.parametrize('fault', [
+    'blocking', 'enhanced', 'prefix', 'vector', 'bios', 'launch', 'bounds', 'head',
+    'tail', 'extended', 'control', 'ascii-only',
+])
+def test_keyboard_poll_admission_precedes_control_and_run(keyboard_int, fault):
+    m = keyboard_int
+    if fault == 'blocking':
+        m.ax = 0
+    elif fault == 'enhanced':
+        m.ax = 0x1100
+    elif fault == 'prefix':
+        m.ram[CALL:CALL+3] = bytes.fromhex('2ecd16')
+    elif fault == 'vector':
+        m.ram[0x58] ^= 1
+    elif fault == 'bios':
+        m.ram[0x58] ^= 1
+        m._vectors_before = bytes(m.ram[:1024])
+    elif fault == 'launch':
+        m._vectors_before = None
+    elif fault == 'bounds':
+        m.ram[0x480] = 0x20
+    elif fault == 'head':
+        m.ram[0x41a] = 0x3e
+    elif fault == 'tail':
+        m.ram[0x41c] = 0x21
+    elif fault == 'extended':
+        m.ram[0x41e] = 0xe0
+    elif fault == 'control':
+        m.ram[0x41e] = 0x03
+    elif fault == 'ascii-only':
+        m.ram[0x41f] = 0
+    with pytest.raises(ValueError):
+        m.step(mode='over', timeout_ms=100)
+    assert not m.vm.closed and not m.breakpoints and not m.events
+    assert m.remote.calls == [] and m.remote.requests == []
+
+
+@pytest.mark.parametrize('change', [
+    None, 'empty', 'wrap', 'vector', 'cursor', 'word', 'consumed', 'ip', 'cs',
+    'frame-zf', 'frame-carry', 'live-zf', 'flags-disagree', 'wrong-ax',
+])
+def test_keyboard_poll_requires_bios_queue_and_return_flags(keyboard_int, change):
+    m = keyboard_int
+    empty = change == 'empty'
+    if empty:
+        m.ram[0x41c] = 0x1e
+    elif change == 'wrap':
+        m.ram[0x41a:0x41e] = bytes.fromhex('3c001e00')
+        m.ram[0x43c:0x43e] = bytes.fromhex('6b25')
+    m.observed_flags = 0x202 if empty else 0x242
+    m.bank['eflags'] = hex(m.observed_flags)
+
+    def observed(machine):
+        start = SLOT - 4
+        flags = 0x242 if empty else 0x202
+        machine.ram[start:start+6] = bytes.fromhex('0401 0020') + flags.to_bytes(2, 'little')
+        machine.observed_flags = flags ^ (0x40 if change == 'live-zf' else 0)
+        machine.bank['eflags'] = hex(machine.observed_flags)
+        if change == 'flags-disagree':
+            machine.bank['eflags'] = hex(flags ^ 1)
+        if change == 'consumed':
+            machine.ram[0x41a] = 0x20
+        if change == 'frame-zf':
+            machine.ram[SLOT] ^= 0x40
+        if change == 'frame-carry':
+            machine.ram[SLOT] ^= 1
+        if change in ('ip', 'cs', 'vector', 'cursor', 'word'):
+            at = dict(ip=start, cs=start+2, vector=0x58, cursor=0x41c, word=0x41e)
+            machine.ram[at[change]] ^= 1
+
+    reply(m, pc=CALL+2, ax=0xbad if empty or change == 'wrong-ax' else 0x256b,
+          return_slot=False, change=observed)
+    result = m.step(mode='over', timeout_ms=100)
+    assert result['model'] == 'real16-dos-int16-status-v1'
+    assert result['control']['owner'] == 'keyboard-step-over'
+    assert result['outcome'] == result['native_result']['outcome'] == 'breakpoint'
+    assert result['step_over_completed'] is (change in (None, 'empty', 'wrap'))
+    if result['step_over_completed']:
+        assert 'cursors, front word and returned flags' in result['completion']
+    assert result['instruction_completed'] is None
+    assert result['control']['released'] and not m.breakpoints and not m.vm.closed
+    assert m.remote.calls == ['c'] and len(m.remote.requests) == 2
+
+
 @pytest.mark.parametrize('fault', ['reset', 'high-byte', 'vector', 'mode', 'driver', 'dispatch', 'query'])
 def test_int33_step_requires_native_query_and_resident_code(video_int, monkeypatch, fault):
     from fdisbull import qemu_int33_mouse as mouse

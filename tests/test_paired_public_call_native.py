@@ -401,3 +401,132 @@ def _video_steps(debug, qemu, route):
 def test_paired_public_video_step_over(tmp_path, parity_inputs, route):
     legacy = _video_case(tmp_path / "dosbox", parity_inputs, False, route)
     assert _video_case(tmp_path / "qemu", parity_inputs, True, route) == legacy
+
+
+# Original COM. Each poll starts with ZF opposite to the required result.
+# The guest waits three BIOS ticks for a real press and release, records
+# the peeked word and the later blocking read, then checks for a duplicate.
+KEYBOARD = bytes.fromhex(
+    "b80101 08c0 cd16 7557"                   # 0105 status, nonempty -> fail
+    "30e4 cd1a 89d3 30e4 cd1a 29da 83fa03 72f5"
+    "31c0 b401 cd16 743e a37001"              # 011E status, empty -> fail
+    "31c0 cd16 a37201"                        # 0127 read the same BIOS word
+    "b80101 08c0 cd16 752b b8254c cd21"       # 0131 status, nonempty -> fail
+).ljust(0x60, b"\x90") + bytes.fromhex("b8014c cd21").ljust(0x10, b"\x90") + b"\xff" * 4
+
+
+def _keyboard_case(directory, runtime, qemu, exercise, *, checkpoint_tool=None):
+    game = directory / "game"
+    game.mkdir(parents=True)
+    program = game / "KEYS.COM"
+    program.write_bytes(KEYBOARD)
+    database = directory / "keys.fdb"
+    options = (dict(_qemu_launch_options(runtime), qemu_clock="virtual")
+               if qemu else {"backend": "dosbox"})
+    if checkpoint_tool is not None:
+        options["qemu_checkpoint_tool"] = checkpoint_tool
+    owner = None
+    try:
+        with Project.create(database, program, image="com") as project:
+            project.analyze(max_instructions=64)
+            executable = runtime["qemu" if qemu else "dosbox"]
+            with project.debugger(str(executable), game, **options) as debug:
+                owner = _owned_process(debug, qemu=qemu)
+                entry = debug.registers()
+                base = 16 * (_word(entry, "cs") if qemu else debug.status()["mapping"]["static_load_segment"])
+
+                def reach(ip):
+                    point = debug.breakpoint(base + ip)["breakpoint_id"]
+                    stop = debug.run(timeout_ms=15000)
+                    assert stop["outcome"] == "breakpoint" and _ip(debug.registers()) == ip
+                    debug.delete_breakpoint(point)
+                    assert _position(debug.registers(), entry) == (ip, 0)
+
+                result = exercise(debug, entry, base, reach, qemu)
+                assert _owned_process(debug, qemu=qemu) is owner
+                return result
+    finally:
+        if owner is not None:
+            assert owner.poll() == 0
+        assert program.read_bytes() == KEYBOARD
+        assert digest(runtime["boot_image"]) == runtime["boot_sha256"]
+        assert digest(runtime["boot"]["image"]) == runtime["boot"]["prepared_sha256"]
+
+
+def _keyboard_polls(debug, entry, base, reach, qemu):
+    """Stop before each conditional jump, with a normal read between polls."""
+    initial = _points(debug)
+    if qemu:
+        assert debug.capabilities['keyboard_interrupt_step_over'] == 'real16-dos-int16-status-v1'
+
+    def words():
+        return struct.unpack("<HH", bytes.fromhex(debug.memory(base + 0x170, length=4)["hex"]))
+
+    def poll(ip, *, empty, route):
+        reach(ip)
+        before = debug.registers()
+        assert bool(_word(before, "flags", "eflags", "rflags") & 0x40) is not empty
+        if ip == 0x11e:
+            if qemu:
+                assert debug.input_schedule_observe()["state"] == "dispatched"
+                assert not debug._input_schedule_bound() and not debug.input_state()["pending_edges"]
+                assert not debug.input_state()["leases"]
+            else:
+                keys = debug.keyboard_state()["keyboard"]
+                assert keys["pending_events"] == keys["owned_keys"] == 0
+        if route == "script":
+            script = {"format": "fdisbull-script-1", "steps": [{"op": "step", "mode": "over"}]}
+            if qemu:
+                script["backend"] = "qemu-dos"
+            saved = debug.project.debug_save_script("last-poll.json", script)
+            report = debug.script(script_id=saved["script_id"], timeout_ms=10000)
+            assert report["ok"] and report["completed_steps"] == 1
+            assert report["script_sha256"] == saved["sha256"]
+            result = report["steps"][0]["result"]
+        elif route == "client" and qemu:
+            reply = debug.call("execution.step", {"mode": "over"})
+            assert reply["step_over_completed"] and reply["outcome"] == "breakpoint"
+            assert reply["register_projection"] == "real16"
+            assert _position(reply["registers"], entry) == (ip + 2, 0)
+            assert int(reply["registers"]["general"]["eax"], 16) & 0xffff == 0x256b
+            result = reply["native_result"]
+        else:
+            result = debug.step(mode="over", timeout_ms=5000)
+        after = debug.registers()
+        assert _position(after, entry) == (ip + 2, 0) and _points(debug) == initial
+        assert bool(_word(after, "flags", "eflags", "rflags") & 0x40) is empty
+        if not empty:
+            assert _word(after, "ax", "eax", "rax") == 0x256b
+        if qemu:
+            assert result["model"] == "real16-dos-int16-status-v1"
+            assert result["step_over_completed"] is True and result["instruction_completed"] is None
+            assert result["control"]["released"] and result["outcome"] == "breakpoint"
+            assert result["native_result"]["breakpoints"] == [result["control"]["breakpoint_id"]]
+            queue = result["before"]["interrupt"]["keyboard"]
+            assert queue["front_word"] == (None if empty else 0x256b)
+            assert result["after"]["keyboard"] == dict(queue, zero_flag=empty)
+        else:
+            assert result["interrupt"] == {"vector": 0x16, "ax": _word(before, "eax", "rax")}
+            assert result["completed"] and result["return_point"]["released_by"] == "breakpoints.delete"
+
+    poll(0x105, empty=True, route="python")
+    assert debug.keyboard_press("k", hold_ms=40, gap_ms=40)
+    poll(0x11e, empty=False, route="client")
+    assert words() == (0xffff, 0xffff)
+    reach(0x127)
+    assert words() == (0x256b, 0xffff)
+    # AH=00h is a blocking read, even when there happens to be a key.
+    with pytest.raises(ValueError, match="AH=01h|ordinary mapped"):
+        debug.step(mode="over", timeout_ms=5000)
+    assert _points(debug) == initial and _ip(debug.registers()) == 0x127
+    poll(0x131, empty=True, route="script")
+    stored = words()
+    assert stored == (0x256b, 0x256b)
+    exited = _exit_code(debug.run(timeout_ms=10000), qemu=qemu)
+    assert exited == 37
+    return stored, exited
+
+
+def test_paired_keyboard_poll_preserves_one_key(tmp_path, parity_inputs):
+    legacy = _keyboard_case(tmp_path / "dosbox", parity_inputs, False, _keyboard_polls)
+    assert _keyboard_case(tmp_path / "qemu", parity_inputs, True, _keyboard_polls) == legacy

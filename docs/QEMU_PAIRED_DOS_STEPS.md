@@ -71,11 +71,42 @@ query on a fresh machine and repeats the observation through the local
 client. This check covers a stationary query. Frame-scoped input, clicks
 and other driver versions have separate requirements.
 
+## Checking for a key without reading it
+
+At a mapped real-mode `CD 16` with AH = 01h, use `debug.step(mode="over")`.
+QEMU also accepts `debug.call("execution.step", {"mode": "over"})`. Inspect
+`step_over_completed` and the returned ZF before interpreting AX. For an
+empty queue ZF is set and AX is unspecified. When ZF is clear, AX contains
+the BIOS word the program can read next. Leave the blocking AH = 00h read
+to the program under ordinary execution.
+
+The QEMU profile `real16-dos-int16-status-v1` requires the original
+F000:E82E keyboard vector, the conventional 001Eh..003Eh BIOS ring and
+an empty queue or a printable ASCII key with an ordinary scan code at
+the head. Resolve scheduled input first. QEMU checks the vector, both
+cursors and the head word before and after the stop. The CPU initially
+pushes the caller's FLAGS. The BIOS returns ZF in that word, so the
+debugger predicts ZF from the original queue and compares both the frame
+and the stopped CPU to this prediction. The other flag bits must match.
+These observations cover the two boundaries. They cannot establish every
+intermediate queue change or prove that IRET executed.
+
+The paired COM starts each poll with the opposite ZF. After an empty
+poll it receives a single K press and release. Both backends must stop
+before the guest's conditional jump and return 256Bh on the ready poll.
+The COM stores the peeked word, reads the same word with AH = 00h, and
+checks that a final poll reports empty before exiting 37. The DOSBox-X
+public wrapper observes the return site and stack. The BIOS ring checks
+are specific to QEMU.
+
 ## Running without DOSBox-X
 
 The [test sets](DOS_QEMU_PARITY_WORK.json) separate two independent
 checks from the paired runs. `dos-interrupt-native` checks VGA return
-and interruption on the supplied QEMU and FreeDOS images.
+and interruption on the supplied QEMU and FreeDOS images. It also stops
+a saved script at the keyboard BIOS entry and preserves the operator
+breakpoint. After explicit resume it saves the queued K. A reopened
+project verifies that the new machine reads that word without reinjection.
 `mouse-interaction-native` adds the pinned CuteMouse driver, a restored
 position query, and popup and target clicks. Neither requires a DOSBox-X
 executable. Only the paired sets compare engines.
