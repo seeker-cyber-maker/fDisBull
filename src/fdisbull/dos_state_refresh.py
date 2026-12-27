@@ -75,6 +75,10 @@ class DOSStateRefreshMixin:
         v = self._require_dos_pointer_facts_current(version)
         return super().memory_accesses(address, size, v, access, limit, offset, include_unresolved)
 
+    def field_accesses(self, field, size=1, version=None, access='all', kind='all', limit=200, offset=0):
+        v = self._require_dos_pointer_facts_current(version)
+        return super().field_accesses(field, size, v, access, kind, limit, offset)
+
     def function_analysis(self, address, version=None, cs=None):
         v = self._require_dos_pointer_facts_current(version)
         return super().function_analysis(address, v, cs)

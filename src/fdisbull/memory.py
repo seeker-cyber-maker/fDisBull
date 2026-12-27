@@ -419,7 +419,180 @@ def instruction_memory_accesses(raw, address, arch, bits, cs=None, registers=Non
     return result
 
 
+# Without relocation evidence, only a constant this large that is also mapped is
+# called an address. Smaller mapped values (a raw image at base 0, for example)
+# can equally be ordinary field offsets.
+_ADDRESS_SIZED = 0x10000
+_FIELD_KINDS = ('field_offset', 'ambiguous', 'global_table', 'stack_slot')
+_STACK_REGISTERS = ('sp', 'esp', 'rsp', 'wsp')
+_FRAME_REGISTERS = ('bp', 'ebp', 'rbp', 'x29', 'fp')
+
+
+def _displacement_kind(fact, raw, source, bits, regions, fixups):
+    """Say what the constant in one register-relative operand most likely is.
+
+    ``fixups`` is None when the format keeps no complete relocation record;
+    otherwise it holds every byte address that the loader relocates.
+    """
+    base = fact['base_register']
+    # A frame/stack register settles nothing about a relocated constant, so
+    # relocation evidence is considered first.
+    if fixups is not None:
+        decoder = ix.Decoder(bits, raw[:15], ip=source)
+        offsets = decoder.get_constant_offsets(decoder.decode())
+        if offsets.has_displacement and any(
+                source + offsets.displacement_offset + i in fixups for i in range(offsets.displacement_size)):
+            return 'global_table', 'the loader relocates this constant, so it is an address'
+    if base in _STACK_REGISTERS:
+        return 'stack_slot', 'the base is the stack pointer'
+    if bits == 16:
+        return 'ambiguous', 'a 16-bit constant can be a field offset or a table offset within its segment'
+    value = fact['displacement'] & ((1 << fact['address_bits']) - 1)
+    if any(start <= value < end for start, end in regions):
+        if fixups is not None:
+            return 'ambiguous', 'the constant is a mapped address, but the loader does not relocate it'
+        if value >= _ADDRESS_SIZED:
+            return 'global_table', 'the constant is a mapped address'
+        return 'ambiguous', 'the constant is small, but it is also a mapped address'
+    if base in _FRAME_REGISTERS:
+        return 'ambiguous', 'the base can be a frame pointer (local or argument) or a record pointer'
+    if not base:
+        return 'ambiguous', 'only a scaled index is present, with no record pointer'
+    return 'field_offset', 'the constant is not an address in the mapped image'
+
+
 class MemoryMixin:
+    def _stored_memory_facts(self, version_id):
+        """Return (persisted, rows); rows yield each stored row with its facts."""
+        tables = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        revision = self.db.execute('SELECT revision FROM analysis_facts_revision WHERE version=?', (version_id,)).fetchone() if 'analysis_facts_revision' in tables else None
+        persisted = bool('memory_refs' in tables and revision and revision[0] == MEMORY_FACTS_REVISION)
+        state_join = 'LEFT JOIN dos_states s ON s.version=i.version AND s.context=i.context AND s.address=i.address' if 'dos_states' in tables else ''
+        state_fields = ',s.registers AS state_registers,s.state AS state_status,s.reason AS state_reason' if state_join else ',NULL AS state_registers,NULL AS state_status,NULL AS state_reason'
+        fields = 'i.context,i.address,i.bytes,i.mnemonic,i.operands' + state_fields
+        if persisted:
+            query = f'SELECT {fields},m.detail FROM memory_refs m JOIN instructions i ON i.version=m.version AND i.context=m.context AND i.address=m.source {state_join} WHERE i.version=? ORDER BY i.address,i.context,m.fact_key'
+        else:
+            query = f'SELECT {fields} FROM instructions i {state_join} WHERE i.version=? ORDER BY i.address,i.context'
+
+        def rows():
+            for row in self.db.execute(query, (version_id,)):
+                source = int(row['address'], 16)
+                match = re.fullmatch(r'x86:16:little:cs=([0-9a-fA-F]{4})', row['context'])
+                source_cs = int(match[1], 16) if match else None
+                state = json.loads(row['state_registers']) if row['state_registers'] else {}
+                if persisted:
+                    facts = [json.loads(row['detail'])]
+                elif self.meta['format'] == 'NE':
+                    from .ne_processor import memory_accesses
+                    facts = memory_accesses(bytes.fromhex(row['bytes']), source)
+                else:
+                    facts = instruction_memory_accesses(bytes.fromhex(row['bytes']), source, self.arch, self.bits, cs=source_cs, registers=state)
+                yield row, source, source_cs, state, facts
+        return persisted, rows()
+
+    def _decoded_coverage(self, version_id, regions):
+        """Count executable bytes that stored instructions do and do not cover."""
+        spans = sorted((r.start, r.start + len(r.data)) for r in regions if r.executable)
+        decoded, index, reached = 0, 0, 0
+        for row in self.db.execute('SELECT address,max(size) AS size FROM instructions WHERE version=? GROUP BY address ORDER BY address', (version_id,)):
+            start = int(row['address'], 16)
+            end, start = start + row['size'], max(start, reached)
+            while index < len(spans) and spans[index][1] <= start:
+                index += 1
+            if index < len(spans):
+                decoded += max(0, min(end, spans[index][1]) - max(start, spans[index][0]))
+            reached = max(reached, end)
+        total = sum(end - start for start, end in spans)
+        return dict(executable_bytes=total, decoded_bytes=decoded, undecoded_bytes=total - decoded)
+
+    def field_accesses(self, field, size=1, version=None, access='all', kind='all', limit=200, offset=0):
+        """Find [register+constant] operands whose constant covers a field offset.
+
+        The base register's value is not needed or guessed, so a match says that
+        an instruction uses this offset, not which record type it points to.
+        """
+        if isinstance(field, str):
+            try:
+                field = int(field, 0)
+            except ValueError as error:
+                raise ValueError('field must be an integer or integer string') from error
+        _integer(field, 'field', -(1 << (self.bits - 1)), (1 << self.bits) - 1)
+        _integer(size, 'size', 1, 1 << 16)
+        _integer(limit, 'limit', 1, 10000)
+        _integer(offset, 'offset', 0, 1000000)
+        if access not in ('all', 'read', 'write', 'read_write', 'conditional_write', 'address_only'):
+            raise ValueError('access must be all, read, write, read_write, conditional_write, or address_only')
+        if kind not in ('all', *_FIELD_KINDS):
+            raise ValueError('kind must be all, ' + ', '.join(_FIELD_KINDS))
+        with self.transaction():
+            version_id = self.version(version)['id']
+            image = self.regions(version_id)
+            regions = [(r.start, r.start + len(r.data)) for r in image]
+            fixups = None
+            if self.meta['format'] == 'LE':
+                # LE files can be shipped without fixups; an empty list is then
+                # no evidence that a constant is not an address.
+                fixups = {f['linear_address'] + i for f in self.meta['loader_metadata']['le']['fixups']
+                          for i in range(f['width'])} or None
+            persisted, rows = self._stored_memory_facts(version_id)
+            matches, seen, counts = [], set(), dict.fromkeys(_FIELD_KINDS, 0)
+            scanned, truncated = 0, False
+            for row, source, source_cs, _, facts in rows:
+                scanned += 1
+                if scanned > (1000000 if persisted else 250000):
+                    truncated = True
+                    break
+                for fact in facts:
+                    if fact.get('implicit') or fact.get('ip_relative') or not (fact['base_register'] or fact['index_register']):
+                        continue
+                    if access == 'read' and fact.get('may_read') is False or access == 'write' and fact.get('may_write') is False:
+                        continue
+                    if access not in ('all', 'read', 'write') and fact.get('access') != access:
+                        continue
+                    # Offsets wrap at the address width: 0xfffffffc and -4 are
+                    # the same 32-bit constant.
+                    modulus = 1 << fact['address_bits']
+                    ahead = (fact['displacement'] - field) % modulus
+                    if ahead >= size and (field - fact['displacement']) % modulus >= (fact['width'] or 1):
+                        continue
+                    # DOS state alternatives repeat one operand with other segments.
+                    identity = (row['context'], source, fact['operand_index'])
+                    if identity in seen:
+                        continue
+                    seen.add(identity)
+                    category, reason = _displacement_kind(fact, bytes.fromhex(row['bytes']), source, self.bits, regions, fixups)
+                    counts[category] += 1
+                    if kind in ('all', category):
+                        signed = fact['displacement'] % modulus
+                        signed -= modulus if signed >= modulus // 2 else 0
+                        matches.append((_FIELD_KINDS.index(category), source, row['context'], dict(
+                            source=f'0x{source:x}', context=row['context'], source_cs=source_cs, bytes=row['bytes'],
+                            mnemonic=row['mnemonic'], operands=row['operands'], kind=category, reason=reason,
+                            access=fact['access'], may_read=fact['may_read'], may_write=fact['may_write'],
+                            width=fact['width'], displacement=signed, base_register=fact['base_register'],
+                            index_register=fact['index_register'], scale=fact['scale'],
+                            segment_register=fact['segment_register'])))
+            matches.sort(key=lambda match: match[:3])
+            items = [match[3] for match in matches[offset:offset+limit]]
+            for item in items:
+                source = int(item['source'], 16)
+                item['source_name'] = self._dos_label(version_id, source, item['context']) if self.meta['format'] in ('MZ', 'COM', 'SYS') else self._label(version_id, source)
+            coverage = self._decoded_coverage(version_id, image)
+            warnings = ['A match shows the offset, not the record type: unrelated records can use the same offset.',
+                        'Accesses through a pointer already moved to the field, whole-record copies and computed offsets are not matched.',
+                        'For records in a static array, the constant is the table address plus the field offset; query that sum separately.']
+            if coverage['undecoded_bytes']:
+                warnings.append(f"{coverage['undecoded_bytes']} of {coverage['executable_bytes']} executable bytes are not decoded (code not yet reached, data or padding); uses there are not listed.")
+            if truncated:
+                warnings.append('Field query scan budget exhausted; counts cover only the scanned prefix.')
+            return dict(version=version_id, field=field, size=size, access=access, kind=kind, items=items,
+                        total=len(matches), counts=counts, offset=offset, has_more=offset+len(items) < len(matches),
+                        facts_source='persisted' if persisted else 'decoded_stored_instructions',
+                        candidates_examined=scanned, budget_exhausted=truncated, coverage=coverage,
+                        scope='register-relative operands of stored instructions',
+                        analysis=self.analysis_status(version_id), warnings=warnings)
+
     def memory_accesses(self, address, size=1, version=None, access='all', limit=200,
                         offset=0, include_unresolved=True):
         """Find overlapping accesses, with unknown candidates explicitly separate.
@@ -451,32 +624,15 @@ class MemoryMixin:
             raise ValueError('queried interval exceeds the 64-bit address range')
         with self.transaction():
             version_id = self.version(version)['id']
-            tables = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            revision = self.db.execute('SELECT revision FROM analysis_facts_revision WHERE version=?', (version_id,)).fetchone() if 'analysis_facts_revision' in tables else None
-            persisted = 'memory_refs' in tables and revision and revision[0] == MEMORY_FACTS_REVISION
-            state_join = 'LEFT JOIN dos_states s ON s.version=i.version AND s.context=i.context AND s.address=i.address' if 'dos_states' in tables else ''
-            state_fields = ',s.registers AS state_registers,s.state AS state_status,s.reason AS state_reason' if state_join else ',NULL AS state_registers,NULL AS state_status,NULL AS state_reason'
-            fields = 'i.context,i.address,i.bytes,i.mnemonic,i.operands' + state_fields
-            if persisted:
-                query = f'SELECT {fields},m.detail FROM memory_refs m JOIN instructions i ON i.version=m.version AND i.context=m.context AND i.address=m.source {state_join} WHERE i.version=? ORDER BY i.address,i.context,m.fact_key'
-            else:
-                query = f'SELECT {fields} FROM instructions i {state_join} WHERE i.version=? ORDER BY i.address,i.context'
-            exact, uncertain, exact_count, uncertain_count, scanned = [], [], 0, 0, 0
+            persisted, rows = self._stored_memory_facts(version_id)
+            exact, uncertain, exact_count, uncertain_count, excluded_count, scanned = [], [], 0, 0, 0, 0
             warnings = ['Static stored-instruction scope: unknown control flow, register state, and runtime-generated code prevent a proof of all runtime writers.']
             truncated = False
-            for row in self.db.execute(query, (version_id,)):
+            for row, source, source_cs, state, facts in rows:
                 scanned += 1
                 if scanned > (1000000 if persisted else 250000):
                     truncated = True
                     break
-                source = int(row['address'], 16)
-                match = re.fullmatch(r'x86:16:little:cs=([0-9a-fA-F]{4})', row['context'])
-                source_cs = int(match[1], 16) if match else None
-                state = json.loads(row['state_registers']) if row['state_registers'] else {}
-                facts = [json.loads(row['detail'])] if persisted else instruction_memory_accesses(bytes.fromhex(row['bytes']), source, self.arch, self.bits, cs=source_cs, registers=state)
-                if not persisted and self.meta['format'] == 'NE':
-                    from .ne_processor import memory_accesses
-                    facts = memory_accesses(bytes.fromhex(row['bytes']), source)
                 for fact in facts:
                     if access == 'read' and fact.get('may_read') is False or access == 'write' and fact.get('may_write') is False:
                         continue
@@ -490,10 +646,11 @@ class MemoryMixin:
                             continue
                         kind = 'overlap'
                     else:
-                        if not include_unresolved:
-                            continue
                         low, high = fact.get('possible_start'), fact.get('possible_end')
                         if low is not None and high is not None and not (low < end and high > queried):
+                            continue
+                        if not include_unresolved:
+                            excluded_count += 1
                             continue
                         kind = 'unresolved_candidate'
                     item = dict(fact, source=f'0x{source:x}', context=row['context'], bytes=row['bytes'],
@@ -510,6 +667,11 @@ class MemoryMixin:
                             uncertain.append(item)
             if truncated:
                 warnings.append('Memory query scan budget exhausted; counts cover only the scanned prefix.')
+            if excluded_count:
+                warnings.append(f'{excluded_count} accesses with unknown addresses were left out; they are not proven to miss this interval.')
+            if not exact_count and self.bits != 16 and not any(
+                    r.start < end and queried < r.start + len(r.data) for r in self.regions(version_id)):
+                warnings.append('This address is outside the mapped image. If it is a record field offset, as in [register+constant], use field-accesses.')
             total = exact_count + uncertain_count
             # Confirmed address overlaps precede unresolved candidates; both keep
             # their actual read/write/conditional classifications.
@@ -526,7 +688,7 @@ class MemoryMixin:
                 item['target_name']=self._label(version_id,target) if target is not None else None
             return dict(version=version_id, address=f'0x{queried:x}', name=self._label(version_id,queried), size=size, selector=selector,
                         access=access, items=items, total=total, address_matches=exact_count,
-                        unresolved_candidates=uncertain_count, offset=offset, has_more=offset+len(items)<total,
+                        unresolved_candidates=uncertain_count, unresolved_excluded=excluded_count, offset=offset, has_more=offset+len(items)<total,
                         facts_source='persisted' if persisted else 'decoded_stored_instructions',
                         facts_revision=MEMORY_FACTS_REVISION, candidates_examined=scanned,
                         budget_exhausted=truncated, scope='stored instructions and established static register state',

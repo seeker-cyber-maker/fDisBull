@@ -125,6 +125,14 @@ fdisbull render-cfg examples/dinopark/local/dinopark.fdb '38ff:2b66' routine.svg
 
 Memory queries classify reads, writes, read/modify/write, conditional writes and address-only operands, including implicit stack/string accesses and interval overlaps. Unknown effective addresses remain separate unresolved candidates. A concrete overlap establishes an address under stored assumptions; it does not establish runtime execution. The [DinoPark field audit](../examples/dinopark/notes/DINOPARK_FIELD_AUDIT.md) records indexed staff-array writers, initialization and save loading without assigning a settled gameplay meaning to either field.
 
+To find what uses a record field, give its byte offset to `field-accesses`, not `memory-accesses`:
+
+```bash
+fdisbull field-accesses game.fdb 0x4c --size 2 --access write --kind field_offset
+```
+
+It lists `[register+constant]` operands that cover the offset and separates constants that are really global table addresses. A match does not say which record type the register points to. Check `coverage` first: code that analysis has not reached is not searched.
+
 `analysis-status` reports the current persisted queue and seed states. New disassembly JSON and PNG/SVG exports include this state, so an earlier budget-limited receipt is distinguishable from a later fixed point. See [QUERYING.md](QUERYING.md) for hexadecimal address queries and evidence limits.
 
 `calls` groups stored function and library call targets with incoming call-site xrefs. Try `fdisbull calls examples/dinopark/local/dinopark.fdb --limit 50` or `fdisbull calls examples/windows.fdb --kind library`. Shared renames resolve when queried. Unresolved indirect calls remain visible; DOS compiled-in library helpers retain their current function labels until independently identified.
