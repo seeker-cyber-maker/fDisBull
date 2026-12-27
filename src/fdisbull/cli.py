@@ -338,7 +338,7 @@ METHODS = {
     "debug-dos-task-scheduler-observe": "Inspect the native DOS task scheduler and run queue; run",
     "debug-dos-task-scheduler-disable": "Disable the native DOS task scheduler at a supported stop; run",
     "debug-dos-task-preemption": "Configure native PIC timer/IRQ preemption after real guest EOI; run,[enabled,irq,quantum]",
-    "debug-registers": "Live CPU registers with project address mapping; run",
+    "debug-registers": "Live CPU registers. Use run and optional view=dos for DOS fields and project address",
     "debug-diagnostics": "Read bounded owned QEMU diagnostic bytes by cursor; run,[cursor,limit,identity,timeout_ms,context]",
     "debug-cpu-inventory": "Read architecture-neutral QEMU target, CPU and status inventory; run,[timeout_ms,context]",
     "debug-layer": "Save an immutable guarded RAM or execution layer; name,kind,patches,[version]",

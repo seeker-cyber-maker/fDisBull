@@ -228,6 +228,14 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
         from .qemu_dos_block_services import service
         return service(self, action, session_id=session_id, **params)
 
+    def registers(self, *, view='native'):
+        """Keep the native CPU bank by default. Request the DOS fields explicitly."""
+        if type(view) is not str or view not in ('native', 'dos'):
+            raise ValueError('QEMU DOS register view must be native or dos')
+        if view == 'native':
+            return super().registers()
+        return qemu_dos_control_rpc.control_rpc(self, 'state.get_registers', None, dos_register_view=True)
+
     def call(self, method, params=None):
         if method in ('state.save', 'state.load'):
             from .qemu_dos_checkpoint_rpc import checkpoint_rpc
@@ -631,6 +639,7 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
             self.capabilities['dos_protected_source_admission'] = True
             self.capabilities['dos_paged_le_tracking'] = True
             self.capabilities['dos_control_rpc'] = list(qemu_dos_control_rpc.METHODS)
+            self.capabilities['register_views'] = ['native', 'dos']
             from .qemu_keyboard_rpc import available as keyboard_methods
             from .qemu_mouse_rpc import available as mouse_methods
             self.capabilities['dos_keyboard_rpc'] = keyboard_methods(self.capabilities)

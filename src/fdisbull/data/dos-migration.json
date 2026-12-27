@@ -64,6 +64,7 @@
         "tests/test_qemu_dos_breakpoints_host.py",
         "tests/test_qemu_dos_control_rpc_native.py",
         "tests/test_qemu_register_rpc_native.py",
+        "tests/test_qemu_dos_register_view_native.py",
         "tests/test_qemu_memory_rpc_native.py",
         "tests/test_qemu_breakpoint_rpc_native.py",
         "tests/test_qemu_dos_watch_rpc_native.py",
@@ -935,7 +936,7 @@
       "slice": "core",
       "legacy_profile": "stable_and_layers",
       "current_status": "partial",
-      "native_route": "QemuDOSProcessSession.call('state.get_registers') projects one observed register bank, selectors, flags, widths and address context. Real mode and selected paged QEMM V86 and flat protected stops retain native evidence.",
+      "native_route": "QemuDOSProcessSession.call('state.get_registers') projects one observed register bank, selectors, flags, widths and address context. Real mode and selected paged QEMM and JemmEx V86 and flat protected stops retain native evidence.",
       "qualification": "unqualified"
     },
     {
@@ -1397,7 +1398,7 @@
       "slice": "core",
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
-      "native_route": "MachineDebugSession.registers",
+      "native_route": "QemuDOSProcessSession.registers(view='dos') through Python, JSON and saved scripts. Retains native registers and checks an unlayered initial COM or MZ instruction before reporting a project address. Paged observations have no source address. The default is the native machine view.",
       "qualification": "unqualified"
     },
     {

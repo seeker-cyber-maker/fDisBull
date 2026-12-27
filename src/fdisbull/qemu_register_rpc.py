@@ -97,6 +97,83 @@ def register_rpc(session, params):
     return dict(projected_registers(native, session=session), **identity)
 
 
+def _project_site(session, native):
+    """Prove a live original instruction without a second register observation."""
+    from copy import deepcopy
+    from .qemu_dos_checkpoint import _verify_process_allocation
+    from .qemu_dos_process import observe_mcbs
+    from .qemu_dos_tasks import require_task
+    from .qemu_trace_identity import load_trace_binding, qualify_instruction
+
+    def boundary(reason):
+        return dict(qualified=False, project_address=None, reason=reason)
+
+    process = session._process
+    mapping = process.get('source_mapping')
+    if (native['cpu_mode'] != 'real' or not mapping or mapping.get('live') is not True
+            or any(getattr(session, key, None) for key in ('_layer_active', '_layer_exec',
+                '_layer_ram_applied', '_dos_task_binding', '_dos_task_monitor', '_dos_task_views',
+                '_le_source')) or (getattr(session, '_dos_scheduler', None) or {}).get('enabled')):
+        return boundary('Only an active original real-mode DOS image has project addresses in this view')
+    cs = int(native['registers']['cs'], 16)
+    cache = native['address_state']['segments']['cs']
+    ip, pc = int(native['instruction_pointer'], 16), int(native['linear_pc'], 16)
+    if (int(cache['base'], 16) != cs * 16 or int(cache['limit'], 16) != 0xffff
+            or not 0x500 <= pc < 0xa0000 or pc != cs * 16 + ip):
+        return boundary('PC is outside ordinary unwrapped real-mode DOS memory')
+    ranges = [row for row in mapping.get('live_ranges', [])
+              if row['runtime_address'] <= pc < row['runtime_address'] + row['length']]
+    if len(ranges) != 1:
+        return boundary('PC is outside an unambiguous live range of the initial image')
+    row = ranges[0]
+    version_id = session.version['id']
+    observed = deepcopy(mapping)
+    binding = load_trace_binding(session.project, version_id, session.metadata)
+    identity, derived = binding['identity'], binding['mapping']
+    expected = identity['process']
+    if (binding['capture_epoch'] != session._runtime_epoch
+            or any(process.get(k) != expected[k] for k in ('psp_segment', 'parent_psp_segment', 'allocation'))
+            or any(mapping.get(k) != derived[k] for k in ('runtime_base', 'static_base', 'module_size'))
+            or row['project_address'] - row['runtime_address'] != derived['static_base'] - derived['runtime_base']):
+        raise DebuggerError('Live DOS register mapping differs from the original load')
+    # An AH=4Ah shrink can legitimately split the original MCB. Apply
+    # the same complete chain, module and saved-stack checks as a restore.
+    require_task(session)
+    blocks = observe_mcbs(session._read, session._ready['first_mcb_segment'])
+    child = identity['psp_segment']
+    psp = session._read(child * 16, 0x32)
+    if (type(psp) is not bytes or len(psp) != 0x32 or psp[:2] != b'\xcd\x20'
+            or int.from_bytes(psp[0x16:0x18], 'little') != identity['parent_psp_segment']):
+        raise DebuggerError('DOS register view lost the original PSP or parent')
+    _verify_process_allocation(expected['allocation'], blocks, child, derived, psp, 'real')
+    length = min(15, 0x10000 - ip, 0xa0000 - pc, row['runtime_address'] + row['length'] - pc,
+                 derived['runtime_base'] + derived['module_size'] - pc)
+    if length < 1 or pc < derived['runtime_base']:
+        raise DebuggerError('Live DOS register range leaves the loaded module')
+    raw = session._read(pc, length)
+    if type(raw) is not bytes or len(raw) != length:
+        raise DebuggerError('Incomplete stopped DOS instruction observation')
+    if (session._process is not process or session.version['id'] != version_id
+            or process.get('source_mapping') is not mapping or mapping != observed
+            or any(process.get(k) != expected[k] for k in ('psp_segment', 'parent_psp_segment', 'allocation'))):
+        raise DebuggerError('DOS instruction identity changed during register projection')
+    return qualify_instruction(binding, pc, raw, segment=cs, offset=ip)
+
+
+def dos_view(session, result):
+    """Enrich an already projected bank under its original stopped control lock."""
+    reader, revision = session._dos_control_reader, session.vm.session_revision
+    reader.check()
+    site = _project_site(session, result['native_result'])
+    reader.check()
+    if any(result[k] != value for k, value in revision.snapshot().items()):
+        raise DebuggerError('DOS session revision changed during register projection')
+    address = site.pop('project_address')
+    return dict(result, cs=result['segments']['cs'], ip=result['instruction_pointer'],
+                project_address=hex(address) if site['qualified'] else None,
+                project_mapping=dict(site, capture_epoch=session._runtime_epoch))
+
+
 def register_write_rpc(session, params):
     """Set one full general register on the original stopped DOS owner."""
     if (type(params) is not dict or set(params) != {'register', 'value'}

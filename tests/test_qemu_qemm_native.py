@@ -211,6 +211,11 @@ def check_v86_controls(tmp_path, runtime, record_property):
         entry = debug.call('state.get_registers')
         assert entry['cpu_mode'] == 'v86' and entry['address_context']['paging_enabled']
         assert int(entry['segments']['cs'], 16) == info['psp_segment']
+        view = debug.registers(view='dos')
+        assert view['general'] == entry['general'] and view['segments'] == entry['segments']
+        assert view['cs'] == entry['segments']['cs'] and view['ip'] == entry['instruction_pointer']
+        assert not view['project_mapping']['qualified'] and view['project_address'] is None
+        assert view['native_result']['cpu_mode'] == 'v86'
         address = dict(space='segmented', segment=entry['segments']['cs'], offset='0x00000100')
         loaded = debug.call('memory.read', dict(address=address, length=len(code)))
         assert base64.b64decode(loaded['data_base64'], validate=True) == code

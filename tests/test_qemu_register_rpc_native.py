@@ -55,6 +55,12 @@ def _exercise(debug, qemu):
     assert regs['segments'] == dict.fromkeys(('cs', 'ds', 'es', 'ss', 'fs', 'gs'), cs)
     flags = int(regs['flags'], 16)
     assert regs['flags'] == f'0x{flags:08X}'
+    public = debug.registers(view='dos')
+    assert public['general'] == regs['general'] and public['segments'] == regs['segments']
+    assert public['ip'] == regs['instruction_pointer'] and public['cs'] == cs
+    assert int(public['project_address'], 16) == debug.project.regions(1)[0].start + _OFFSET
+    if qemu:
+        assert public['project_mapping']['qualified'] and public['project_mapping']['instruction_size'] == 3
     # Compare only the arithmetic flags and DF established by the guest.
     assert flags & 0xcd5 == 0x45
     if qemu:
@@ -93,3 +99,22 @@ def test_paired_registers(tmp_path, parity_inputs, record_property):
     record_property('register_com_sha256', digest(binary))
     assert digest(parity_inputs['boot_image']) == parity_inputs['boot_sha256']
     assert digest(parity_inputs['boot']['image']) == parity_inputs['boot']['prepared_sha256']
+
+
+@pytest.mark.parametrize('high_load', [False, True])
+def test_paired_mz_register_view(tmp_path, parity_inputs, high_load, record_property):
+    from test_qemu_dos_register_view_native import observe_mz
+    from test_qemu_dosbox_parity_native import _qemu_launch_options
+    results = []
+    for qemu, name in [(False, 'dosbox'), (True, 'qemu')]:
+        directory = tmp_path / name
+        options = dict(_qemu_launch_options(parity_inputs), qemu_clock='virtual') if qemu else {'backend':'dosbox'}
+        results.append(observe_mz(directory, parity_inputs[name], options, qemu=qemu, high_load=high_load))
+        record_property(name + '_sha256', digest(parity_inputs[name]))
+    left, right = [digest(tmp_path / name / 'game/VIEW.EXE') for name in ('dosbox', 'qemu')]
+    assert left == right and results[0] == results[1] == ((0x20, 0x21, 0x2c), 42)
+    assert digest(parity_inputs['boot_image']) == parity_inputs['boot_sha256']
+    assert digest(parity_inputs['boot']['image']) == parity_inputs['boot']['prepared_sha256']
+    record_property('source_sha256', left)
+    record_property('project_offsets', '20,21,2c')
+    record_property('guest_exit', 42)

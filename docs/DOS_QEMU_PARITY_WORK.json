@@ -1156,10 +1156,15 @@
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_watch_rpc_native.py"],
       "scope": "Verify repeated one-byte read and write stops, competing controls, a separate unclassified trap after a watch and restored data controls with fresh ownership."
     },
+    "dos-register-view-native": {
+      "environment_profile": "native-dos-control",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "tests/test_qemu_dos_register_view_native.py"],
+      "scope": "One active CPU from Python, JSON and saved scripts. Check two MZ placements, a saved relocation, DOS allocation shrink and a changed instruction."
+    },
     "dos-control-paired-native": {
       "environment_profile": "paired-dos-control",
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_qemu_dos_control_rpc_native.py", "tests/test_qemu_register_rpc_native.py", "tests/test_qemu_register_write_rpc_native.py", "tests/test_qemu_memory_rpc_native.py", "tests/test_qemu_memory_write_rpc_native.py", "tests/test_qemu_breakpoint_rpc_native.py"],
-      "scope": "Independent DOSBox-X reference and paired register read/write, RAM read/write, execution breakpoints, one-byte data controls and shared-client checks. See docs/DOS_QEMU_CONTROL_CLIENT.md."
+      "scope": "Independent DOSBox-X reference and paired register read/write, RAM read/write, execution breakpoints, one-byte data controls and shared-client checks. Compare normal and high-load MZ register views through Python, JSON and saved scripts. See docs/DOS_QEMU_CONTROL_CLIENT.md."
     },
     "dos-loop-native": {
       "environment_profile": "dos-bios-interrupt",
@@ -3158,6 +3163,7 @@
         "debug-stop-native",
         "tracking-lifetime-paired",
         "dos-control-host",
+        "dos-register-view-native",
         "dos-control-paired-native",
         "dos-byte-watch-native",
         "dos-once-native",

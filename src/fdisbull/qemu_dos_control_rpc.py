@@ -258,7 +258,9 @@ def _dispatch(session, method, params):
     raise ValueError('Unknown local DOS control')
 
 
-def control_rpc(session, method, params):
+def control_rpc(session, method, params, *, dos_register_view=False):
+    if dos_register_view and method != 'state.get_registers':
+        raise ValueError('Only a stopped register read can request the DOS view')
     if params is not None and type(params) is not dict:
         raise ValueError('DOS control parameters must be an object')
     params = dict(params or {})
@@ -285,6 +287,9 @@ def control_rpc(session, method, params):
         scope = nullcontext() if method == 'session.status' else _native_limits(session, vm, owner, bound)
         with scope:
             result = _dispatch(session, method, params)
+            if dos_register_view:
+                from .qemu_register_rpc import dos_view
+                result = dos_view(session, result)
             try:
                 if (method == 'session.status' and session.vm is vm
                         and result.get('machine_state') == 'closed'

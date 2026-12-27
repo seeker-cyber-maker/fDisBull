@@ -1036,7 +1036,9 @@ class DebugSession(ExecutionTraceSessionMixin, DesqviewSessionMixin, MemoryRuleS
             return None
         return hex(runtime-self.delta) if self.runtime_base <= runtime < self.runtime_base+self.module_size else None
 
-    def registers(self):
+    def registers(self, *, view='dos'):
+        if type(view) is not str or view != 'dos':
+            raise ValueError('DOSBox register view must be dos')
         result = self.call('state.get_registers')
         result.update(cs=result['segments']['cs'],ip=result['instruction_pointer'])
         # Protected-mode CS is a selector, never a DOS paragraph. The stopped

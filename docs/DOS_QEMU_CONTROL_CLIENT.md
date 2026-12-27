@@ -14,7 +14,7 @@ context and the bytes at a single stop.
 | `session.status` | Reports the selected DOS process state alongside `machine_state`. The historical `last_stop` describes an observed stop in the current lifetime. |
 | `session.stop` | [Explicit owned-machine shutdown](QEMU_EXECUTION_RPC.md#stop-the-owned-dos-machine) on a stopped QEMU DOS session with its current `session_id`. Read the terminal operation through `execution.wait`. |
 | `state.save`, `state.load` | [Full project checkpoints](#full-project-checkpoints) for a stopped source-bound DOS process or private workspace. Both calls require the current `session_id`. |
-| `state.get_registers`, `state.set_register` | [One observed real-mode CPU](DOS_QEMU_REGISTER_RPC.md), including general registers, segment selectors, flags, widths and address context. The setter edits one full general register with a native expected-value guard and readback. |
+| `state.get_registers`, `state.set_register` | [One observed CPU](DOS_QEMU_REGISTER_RPC.md), including general registers, segment selectors, flags, widths and address context. Use [the public DOS view](DOS_QEMU_REGISTER_RPC.md#public-register-view) to request a project address. The setter edits one full general register with a native expected-value guard and readback. |
 | `memory.read`, `memory.write` | [Stopped conventional RAM](QEMU_MEMORY_RPC.md) with explicit segmented, linear or physical addressing. Writes compare a prior SHA-256 and verify the native receipt and readback. |
 | `breakpoints.create`, `breakpoints.list`, `breakpoints.delete` | [Persistent or one-shot execution breakpoints and persistent one-byte data watches](QEMU_DOS_BREAKPOINT_RPC.md) in the verified real-mode DOS image. The list preserves the native address and adds the original `rpc_address` for owned requests. |
 | `execution.step` | [One into or over step](QEMU_PAIRED_DOS_STEPS.md). A verified real-mode stop supplies DOS register fields from the step's own snapshot. |
@@ -236,7 +236,7 @@ Only the `dos-control-paired-native` set in
 emulators. Use the listed environment, one worker, first failure stop and
 the host's VM admission procedure. Check for skipped tests.
 
-The [QEMM tests](DOS_QEMU_VENDOR_GUESTS.md) exercise read-only
+The [QEMM and JemmEx tests](DOS_QEMU_VENDOR_GUESTS.md) exercise read-only
 `state.get_registers` and `memory.read` with selected V86 and flat protected
 stops. V86 permits paragraph addresses. A flat protected stop requires linear
 or physical addresses. Single-step-into retains its original register snapshot.

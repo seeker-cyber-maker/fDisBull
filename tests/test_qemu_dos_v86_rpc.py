@@ -151,6 +151,10 @@ def test_protected_clock_stop_is_explicit_and_never_a_dos_exec_boundary(protecte
     result = session.call('state.get_registers')
     assert result['cpu_mode'] == 'protected' and result['code_bits'] == result['stack_bits'] == 32
     assert result['instruction_pointer'] == '0x0011ABD0'
+    from fdisbull.qemu_dos_process import QemuDOSProcessSession
+    view = QemuDOSProcessSession.registers(session, view='dos')
+    assert view['cs'] == result['segments']['cs'] and view['ip'] == result['instruction_pointer']
+    assert view['project_address'] is None and not view['project_mapping']['qualified']
     with pytest.raises(ValueError, match='explicit linear or physical'):
         session.call('memory.read', REQUEST)
     assert not protected.requests
