@@ -210,9 +210,9 @@
     },
     "qemu-z-controller": {
       "extends": ["independent-games"],
-      "inputs": [],
+      "inputs": ["NASM"],
       "require": {"FDISBULL_REQUIRE_QEMU_Z": "1"},
-      "note": "Use the original ATTT and Snake inputs. The virtual clock, physical keyboard and private disk are supplied by the explicitly selected QEMU build."
+      "note": "Select NASM for the authored sampling program and supply the original ATTT and Snake inputs. The virtual clock, physical keyboard and private disk are supplied by the explicitly selected QEMU build."
     },
     "qemu-z-mouse": {
       "extends": ["native-application-mouse"],

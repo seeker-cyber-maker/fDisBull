@@ -210,7 +210,9 @@ restores the initial board.
 
 The `z-controller-native` selection checks a reloaded ATTT action, the
 Snake MZ in a nested directory, interruption during a queued task, and
-a DOS exit. The `z-controller-paired` selection shares the same BANDS
+a DOS exit. Set `NASM` to the assembler executable before starting this
+selection. It also builds an original DOS loop to check interval sampling,
+guest timer progress and competing stops. The `z-controller-paired` selection shares the same BANDS
 recipe between DOSBox-X and QEMU. Each engine produces and restores its
 own checkpoint. The test compares both saved 320×200 frames in six-bit
 RGB and checks the guest's stored character and input count.

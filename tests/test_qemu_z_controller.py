@@ -179,6 +179,7 @@ def test_controller_plan_keeps_game_and_reference_selection_separate():
     paired = plan['test_sets']['z-controller-paired']
     profiles = plan['environment_profiles']
     assert profiles[native['environment_profile']]['extends'] == ['independent-games']
+    assert 'NASM' in profiles[native['environment_profile']]['inputs']
     assert profiles[native['environment_profile']]['require'] == {'FDISBULL_REQUIRE_QEMU_Z': '1'}
     assert profiles[paired['environment_profile']]['extends'] == ['paired-dos']
     assert profiles[paired['environment_profile']]['require'] == {'FDISBULL_REQUIRE_PAIRED_Z': '1'}
