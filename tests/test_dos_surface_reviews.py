@@ -981,3 +981,77 @@ def test_dos_source_rejects_rebound_or_incomplete_receipts(review_groups, damage
     current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
     assert current == _methods_except(reviews.DOS_SOURCE) and not stale and len(errors) == 1
     assert 'changed independent' not in errors[0] and 'different linked observations' not in errors[0]
+
+
+@pytest.mark.parametrize(('path', 'value'), [
+    (('paging', 0, 'fixup_fragments'), [3, 1]),
+    (('paging', 1, 'restored'), False),
+    (('paging', 2, 'physical'), [0, 0]),
+    (('remap', 'restored'), 31),
+    (('remap', 'original_binding_reused'), True),
+    (('remap', 'mode_targets', 'pae-2m', 1, 1), 0x810400),
+    (('remap', 'export_children'), 7),
+    (('game', 'execution_proven'), True),
+    (('game', 'target_object'), 2),
+    (('game', 'fresh_binding'), False),
+    (('client', 'qemu_layer_stops'), '1111/1111'),
+    (('client', 'restored_layer_generation'), '0'),
+    (('commands', 2, 'answers'), '[1, 1]'),
+    (('commands', 6, 'normalized_return'), 'False'),
+])
+def test_layer_review_checks_observations_after_rehash(review_groups, path, value):
+    inv, plan, groups, records = review_groups
+    group = reviews.LAYER_CONTROL
+    proof = records[group]
+    target = proof['observations']
+    for key in path[:-1]:
+        target = target[key]
+    assert target[path[-1]] != value
+    target[path[-1]] = value
+    proof['runs'][path[0]]['observations_sha256'] = reviews.digest(proof['observations'][path[0]])
+    _bind(inv, groups[group], proof)
+    current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
+    assert current == _methods_except(group) and not stale and len(errors) == 1
+    assert 'changed independent' not in errors[0] and 'different linked observations' not in errors[0]
+
+
+@pytest.mark.parametrize('damage', ['older image', 'wrong exporter', 'missing helper', 'full game', 'case',
+                                     'parent', 'missing observer', 'no cleanup', 'reference swap'])
+def test_layer_review_rejects_incomplete_or_substituted_evidence(review_groups, damage):
+    inv, plan, groups, records = review_groups
+    group = reviews.LAYER_CONTROL
+    proof = records[group]
+    runs = proof['runs']
+    if damage == 'older image':
+        runs['remap']['qemu'] = proof['inputs']['qemu']
+    elif damage == 'wrong exporter':
+        runs['remap']['processes']['interpreters'] -= 1
+    elif damage == 'missing helper':
+        proof['test_hashes'].pop('tests/support/le_remap_qemu.py')
+    elif damage == 'full game':
+        runs['game']['supplying_selection'] = 'protected-doom-code-native'
+    elif damage == 'case':
+        runs['game']['selected_node'] = runs['game']['nodes'][0]
+    elif damage == 'parent':
+        runs['protected']['reviewed_run'] = 'layers'
+    elif damage == 'missing observer':
+        runs['paging']['processes'].pop('files_sha256')
+    elif damage == 'no cleanup':
+        runs['identity']['leader_reaped'] = False
+    elif damage == 'reference swap':
+        runs['client']['dosbox'] = proof['inputs']['stable']
+    proof['review']['observations_sha256'] = reviews.digest({k: v for k, v in proof.items() if k != 'review'})
+    _bind(inv, groups[group], proof)
+    current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
+    assert current == _methods_except(group) and not stale and len(errors) == 1
+    assert 'changed independent' not in errors[0]
+
+
+def test_layer_review_requires_the_actual_supplying_game_selection(review_groups):
+    inv, plan, groups, records = review_groups
+    group = reviews.LAYER_CONTROL
+    selected = plan['test_sets']['doom-qemu-only']
+    selected['argv'][-1] += '::test_native_original_doom_hud_and_no_input_control'
+    current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
+    assert current == _methods_except(group) and not errors
+    assert stale == {group: 'changed supplying game selection'}

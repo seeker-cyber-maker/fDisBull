@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 103,
+    "qualified_surfaces_added": 115,
     "qualified_campaigns_added": 3,
     "test_references_are_not_results": true
   },
@@ -4001,7 +4001,7 @@
         "debug-layer-stack",
         "layers.configure"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "implemented_bounded_ram_fetch_hooks_controls",
       "source_paths": [
         "src/fdisbull/qemu_layers.py",
@@ -4032,14 +4032,15 @@
         "layer-client-paired"
       ],
       "remaining_work": [
-        "Provide and qualify source-addressed LE layer/hook/trial authority where absent. Existing LE binding proves a stopped code relation and does not revive the old MZ source/allocation authority; explicit machine addresses remain a separate control contract.",
-        "Complete paired hook/layer ordering, guards, repeat/once, self-modification, active precedence and cold control rebinding.",
-        "The local layers.configure call selects existing project source definitions. Verify wider applications, hooks, guest mutation and task-specific controls separately. See docs/CODE_LAYERS.md."
+        "Keep source-addressed LE controls separate from the reviewed real-mode authority. A fresh LE match does not restore the retired MZ mapping.",
+        "Device reads beyond the declared RAM and fetch boundaries, broader task coverage and high-memory paging need their own evidence.",
+        "The reviewed PAE remap selection uses the earlier video image. A new runtime must reproduce the stopped and cold observations with current approvals."
       ],
       "minimum_acceptance": [
         "Guest data, instruction fetch, debugger RAM and device views obey declared separate visibility; warmed translations and aliases cannot bypass guards.",
         "Callbacks act only at an owned stopped boundary; partial actions and stale mappings never masquerade as full completion."
-      ]
+      ],
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "id": "screenshot-hooks",

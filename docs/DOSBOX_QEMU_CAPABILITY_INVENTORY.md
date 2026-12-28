@@ -25,8 +25,8 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**42 surfaces and four campaigns remain open**. The 103 bounded decisions
-cover 62 public methods, 20 local RPCs and 21 additional operations.
+**30 surfaces and four campaigns remain open**. The 115 bounded decisions
+cover 73 public methods, 21 local RPCs and 21 additional operations.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -39,6 +39,47 @@ primitives, and the minimum independent observations for each campaign. The
 listed test sets are reusable selections; only separately linked execution
 receipts establish results. A missing runtime, skipped native case or absent
 primitive remains an open gate.
+
+### Guarded DOS layers and controls on December 28, 2026
+
+The eleven public methods and the local `layers.configure` operation
+cover stopped sessions with verified source or explicit live backing.
+On the same authored input, QEMU and DOSBox-X both produced these
+instruction-fetch and ordinary data pairs as the stack changed.
+
+| Stage | Fetch | Data |
+| --- | --- | --- |
+| Original | 1111 | 1111 |
+| RAM overlay | 3333 | 3333 |
+| First execution view | 2222 | 3333 |
+| Second execution view on top | 4444 | 3333 |
+| RAM removed, first view on top | 2222 | 1111 |
+| Original restored | 1111 | 1111 |
+
+Short and near branches used three guarded choices each. The second
+iteration always used the original instructions. A counter in a specified
+cave advanced once and returned. In the host failure cases the first
+layer action completed, the guarded register edit failed, and no third
+action or continuation followed. The run retained the original stop.
+`debug-controls` describes logical points and hooks. Use
+`debug-layer-stack` for the active layer list.
+
+The protected comparisons covered a five-byte instruction split 2+3
+across backing pages and a four-byte relocation in two file fragments.
+The two low-memory PAE cases used QEMU `54434b72` for both required
+selectors. They matched the legacy reference's common instruction
+sequence across 39 stops and the 32-stop suffix after restoration.
+The legacy engine ran its own paging mode. On QEMU `77f3e5f4`
+the reader on this branch rejected the observed bit 5 in the directory
+pointer. A separate candidate branch tests that additional image.
+The one protected-game case was part of the eight-case native-only
+run. It checked two independent stopped captures at tic 5.
+
+These decisions leave the retired MZ control mapping unavailable after
+a fresh LE match. They do not establish high-bank PAE, unrestricted
+protected control rights, identical callback timing, DMA visibility,
+or checkpoint exchange between engines. Device coverage here is
+limited to refusal of unsupported memory and page-table registration.
 
 ### DOS source and process review on December 28, 2026
 

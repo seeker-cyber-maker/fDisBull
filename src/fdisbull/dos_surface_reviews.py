@@ -417,8 +417,42 @@ DOS_SOURCE_RUNS = {
         ('returned', 'tsr-parent-return-paired'), ('execution', 'dos-execution-paired-native'))},
 }
 
-OBSERVED_GROUPS = {DOS_SOURCE, TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE, DISPLAY, CONSUMERS}
+LAYER_CONTROL = 'layers-and-controls'
+LAYER_CONTROL_FILES = {'src/fdisbull/dos_guest/process_loader.asm'}
+LAYER_CONTROL_METHODS = {
+    'debug-branch': 'branch',
+    'debug-capture-code': 'capture_code',
+    'debug-cave': 'cave',
+    'debug-code': 'code',
+    'debug-controls': 'controls',
+    'debug-delete-hook': 'delete_hook',
+    'debug-hook': 'hook',
+    'debug-hooks': 'hooks',
+    'debug-layer-enable': 'layer_enable',
+    'debug-layer-patch': 'layer_patch',
+    'debug-layer-stack': 'layers',
+    'layers.configure': 'layers.configure',
+}
+LAYER_CONTROL_RUNS = {
+    'layers': 'layers-native',
+    'layers-host': 'layers-host',
+    'legacy': 'layers-legacy',
+    'protected': 'protected-source-native',
+    'client-host': 'layer-client-host',
+    'le-host': 'le-authority-host',
+    'commands': 'layer-commands-native',
+    'identity': 'layers-identity-legacy',
+    'real': 'real-mode-code-paired',
+    'client': 'layer-client-paired',
+    'paging': 'protected-paged-le-code-paired',
+    'remap': 'protected-remap-tracking-paired',
+    'game': 'protected-doom-code-native',
+    'partial-host': 'layer-hook-partial-host',
+}
+
+OBSERVED_GROUPS = {LAYER_CONTROL, DOS_SOURCE, TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE, DISPLAY, CONSUMERS}
 OBSERVED_RPC = {
+    'layers.configure',
     'session.start',
     'trace.read', 'trace.start', 'trace.stop',
     'execution.timing', 'input.keyboard.down', 'input.keyboard.press',
@@ -433,8 +467,12 @@ BLOCK_FIXTURES = {'src/fdisbull/dos_guest/score_service.asm', 'src/fdisbull/data
 
 # The plan and the ledger both point to the same evidence. Rewriting both
 # pointers cannot turn a changed outcome into the one independently reviewed.
-_BOUND_ORIGINS = {DOS_SOURCE: 'd7c03039fb0a069fef0decf8cf2a56a306f7c64bfa85e634dfd7f57e72d96156'}
+_BOUND_ORIGINS = {
+    LAYER_CONTROL: '98c59b0c625f677269fd3e5672173f46b803cf56204e07d85862111e85ff0983',
+    DOS_SOURCE: 'd7c03039fb0a069fef0decf8cf2a56a306f7c64bfa85e634dfd7f57e72d96156',
+}
 _REVIEWED = {
+    LAYER_CONTROL: 'd6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5',
     DOS_SOURCE: 'd870c4a706c89c559afd70639b590897af2f510cd38adce05d49b9e799661d55',
     RAM: '54d8fd7c0740578a098d40b938c774b6b4984389f25d9895705182d1baba082d',
     CONTROLS: '0215657a7a695e5ef4999a862434e6661320f1290e1f3098469fe7b60c03c3d0',
@@ -458,9 +496,11 @@ GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METH
           HOOKS: HOOKS_METHODS, BLOCKS: BLOCKS_METHODS,
           CHECKPOINT: CHECKPOINT_METHODS, SCENE: SCENE_METHODS,
           DISPLAY: {DISPLAY: 'dot_mode'}, CONSUMERS: {'remote-tool-consumers': 'remote_tool_consumers'},
-          DOS_SOURCE: DOS_SOURCE_ROUTES}
+          DOS_SOURCE: DOS_SOURCE_ROUTES, LAYER_CONTROL: LAYER_CONTROL_METHODS}
 # The packaged inventory and the source audit must validate the same selectors.
 _PROFILES = {
+    LAYER_CONTROL: ('fdisbull-layer-control-review-1', 'guarded-code-views-controls-and-stopped-hook-actions',
+                    'layers-hooks', LAYER_CONTROL_RUNS),
     DOS_SOURCE: ('fdisbull-source-review-1', 'selected-dos-load-process-and-stopped-source',
                  'dos-process', DOS_SOURCE_RUNS),
     RAM: ('fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process', RAM_RUNS),
@@ -695,6 +735,8 @@ def _proof(group, proof, rows):
             required.add('trace')
         if group == DOS_SOURCE:
             required.update(('attt', 'dice', 'qemm', 'dv'))
+        if group == LAYER_CONTROL:
+            required.update(('remap_qemu', 'primary_pse', 'pse', 'original'))
         if group == TIMING:
             required.update(('driver', 'snake', 'legacy_keyboard_type', 'legacy_keyboard_press',
                              'legacy_mouse_click', 'legacy_retrace'))
@@ -1554,6 +1596,110 @@ def _dos_source_results(proof, runs, facts, inputs):
     _check(len(checkpoints) == 8 and all(map(_hash, checkpoints)), 'missing distinct IRET checkpoints')
 
 
+def _layer_cold_observations(facts, inputs):
+    # The two legacy translations compare the guest-visible sequence. Their
+    # page-table formats and accessed/dirty bit histories can differ.
+    paging = facts['paging']
+    _check(len(paging) == 3 and {(x['table'], x['paging']) for x in paging} ==
+           {('gdt', True), ('ldt', False), ('ldt', True)}, 'missing LE translation case')
+    for case in paging:
+        paths = [0x200ffe, 0x205000] if case['paging'] else [0x120ffe, 0x121000]
+        _check(type(case['paging']) is bool and case['physical'] == paths and case['restored'] is True
+               and case['instruction_bytes'] == [2, 3] and case['fixup_fragments'] == [1, 3]
+               and case['second_fragment_precedes_first'] is True and _hash(case['source_sha256'])
+               and (case['canonical'], case['runtime']) == ('b880000200', 'b880001300'),
+               'wrong split LE instruction, relocation or restore')
+    remap = facts['remap']
+    _check(remap['assisted'] is False and remap['original_binding_reused'] is False
+           and (remap['events'], remap['restored'], remap['accessed_pdpt']) == (39, 32, 0x301021)
+           and remap['mode_targets'] == {
+               'pae-4k': [[12, 0x801400], [12, 0x810400], [28, 0x810400]],
+               'pae-2m': [[12, 0x801400], [12, 0xa01400], [28, 0xa01400]]}
+           and remap['observations'] == {'qemu-legacy-4k': 1, 'qemu-legacy-4m': 3, 'qemu-pae-4k': 2,
+                                         'qemu-pae-2m': 2, 'dosbox-legacy-4k': 2, 'dosbox-legacy-4m': 2}
+           and remap['helpers'] == {'le_remap_dosbox.py': 8, 'le_remap_qemu.py': 16, 'python': 17}
+           and remap['export_children'] == 8 and _hash(remap['closed_review_sha256'])
+           and remap['normalized_sha256'] == 'dbca89bab33d0a39de88b795fd25ab67148f228666db1962cc72f3c82fc9dc55',
+           'wrong restored remap suffix, physical address or owner')
+    traces = remap['projected_traces']
+    _check(Counter(row['mode'] for row in traces) == {'pae-4k': 2, 'pae-2m': 2}
+           and all(_hash(row[key]) for row in traces for key in ('source', 'events', 'suffix')),
+           'incomplete remap traces')
+    game = facts['game']
+    _check(game['source_sha256'] == game['launch_files']['DOOM.EXE']
+           and digest(game['launch_files']) == inputs['original'] and game['execution_proven'] is False
+           and game['same_cpu_tick_location'] is game['fresh_binding'] is True
+           and (game['observed_tick'], game['source_object'], game['target_object'], game['offset_width']) ==
+           (5, 1, 3, 4) and len(set(game['capture_sha256'])) == len(game['capture_sha256']) ==
+           game['independent_analyses'] == 2 and all(map(_hash, game['capture_sha256'])),
+           'protected capture lacks independent relocation and cold observations')
+
+
+def _layer_control_results(proof, runs, facts, inputs):
+    _check(facts.keys() == {'commands', 'client', 'remap', 'paging', 'game'},
+           'missing layer observations')
+    _check(proof['dependencies'].keys() == {HOOKS, CHECKPOINT}
+           and {'qemu_layers', 'qemu_hooks', 'qemu_experiments', 'qemu_dos_layer_rpc', 'qemu_dos_control_rpc',
+                'qemu_checkpoint_controls', 'qemu_paged_le_capture', 'qemu_paged_le_tracking',
+                'qemu_paged_le_trace_replay'} <= set(proof['modules']['fdisbull']),
+           'incomplete layer dependencies')
+    _check({'tests/support/le_remap_qemu.py', 'tests/support/le_remap_dosbox.py',
+            'tests/support/le_translation_native.py', 'tests/support/doom_le_dosbox.py',
+            'tests/support/qemu_dos_le_fixture.py', 'tests/support/doom_le_qemu.py',
+            'tests/test_qemu_hook_partial_actions.py'} <= proof['test_hashes'].keys(),
+           'missing child helper or hook refusal tests')
+    _check(inputs['remap_qemu'] == '54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df'
+           and inputs['qemu'] != inputs['remap_qemu']
+           and len({inputs[k] for k in ('stable', 'layers', 'primary_pse', 'pse')}) == 4,
+           'missing distinct reference or remap image')
+    for key, row in runs.items():
+        native = inputs['remap_qemu'] if key == 'remap' else inputs['qemu']
+        if key.endswith('host') or key in ('identity', 'legacy'):
+            native = None
+        legacy = inputs['layers'] if key in ('identity', 'legacy', 'client', 'real', 'paging') else None
+        if key == 'remap':
+            legacy = inputs['primary_pse']
+            _check(row['dosbox_large_page'] == inputs['pse']
+                   and all(row[k] == facts[key][k] for k in ('nodes_sha256', 'junit_sha256')),
+                   'mismatched remap reference')
+        _check((row.get('qemu'), row.get('dosbox')) == (native, legacy), 'wrong layer runtime ' + key)
+    roles = {'identity': {'layers': 2}, 'real': {'layers': 1, 'qemu': 4, 'qemu_img': 2},
+             'client': {'layers': 1, 'qemu': 4, 'qemu_img': 3},
+             'paging': {'layers': 6, 'python': 12, 'qemu': 18, 'qemu_img': 15},
+             'remap': {'primary_pse': 6, 'pse': 8, 'python': 40, 'qemu': 64, 'qemu_img': 48},
+             'game': {'qemu': 22, 'python': 4}}
+    for key, expected in roles.items():
+        record = runs[key]['processes']
+        _check(record['spawns'] == expected and record['interpreters'] == 1 + expected.get('python', 0)
+               and record['loaded_files'] > 0 and all(_hash(record[k]) for k in
+                   ('observer_sha256', 'children_sha256', 'files_sha256')), 'unverified layer processes ' + key)
+    _check(runs['partial-host']['passed'] == 5 and runs['le-host']['passed'] == 1
+           and runs['remap']['passed'] == 13 and runs['paging']['passed'] == 3,
+           'missing partial action, retired source or remap case')
+    focused = runs['game']
+    _check(focused['supplying_selection'] == 'doom-qemu-only' and _hash(focused['supplying_selection_sha256'])
+           and focused['selected_node'] == 'tests/test_doom_qemu_only_native.py::'
+           'test_native_original_doom_protected_capture_after_cold_restore'
+           and focused['nodes'].count(focused['selected_node']) == 1, 'missing selected game capture')
+    choices = facts['commands']
+    _check(len(choices) == runs['commands']['passed'] == 7 and
+           all(x['guest_exit'] == '0' and _hash(x['source_sha256']) and x['qemu_sha256'] == inputs['qemu']
+               for x in choices), 'missing guarded layer command result')
+    _check([x['observed_fetch'] for x in choices[:-1]] ==
+           ['7505', 'eb05', '9090', '0f850500', 'e9060090', '90909090']
+           and [json.loads(x['answers']) for x in choices[:-1]] == [[1, 2], [2, 2], [1, 2]] * 2
+           and choices[-1]['counter'] == '1' and choices[-1]['normalized_return'] == 'True',
+           'branch did not restore original iteration or cave return')
+    client = facts['client']
+    _check(client['qemu_layer_stops'] == client['dosbox_layer_stops'] ==
+           '1111/1111,3333/3333,2222/3333,4444/3333,2222/1111,1111/1111'
+           and client['restored_layer_generation'] == '1' and _hash(client['layer_checkpoint_sha256'])
+           and _hash(client['source_sha256']) and client['qemu_sha256'] == inputs['qemu']
+           and client['qemu_img_sha256'] == inputs['qemu_img'] and client['dosbox_sha256'] == inputs['layers'],
+           'wrong ordered client layers, input or restore generation')
+    _layer_cold_observations(facts, inputs)
+
+
 def _observed_outcomes(group, proof, runs, inputs):
     """Check the envelopes and guest observations shared by these profiles."""
     if group != DISPLAY:
@@ -1574,6 +1720,8 @@ def _observed_outcomes(group, proof, runs, inputs):
                    f'changed guest observations for {key}')
         else:
             _check('observations_sha256' not in run, f'missing guest observations for {key}')
+    if group == LAYER_CONTROL:
+        return _layer_control_results(proof, runs, facts, inputs)
     if group == DOS_SOURCE:
         return _dos_source_results(proof, runs, facts, inputs)
     if group == CONSUMERS:
@@ -1769,6 +1917,18 @@ def _source(plan, group, root, proof, read):
             expected.update(CONSUMER_FILES)
         if name == DOS_SOURCE:
             expected.update(DOS_SOURCE_FILES)
+        if name == LAYER_CONTROL:
+            expected.update(LAYER_CONTROL_FILES)
+            # The single protected capture was part of a larger native-only
+            # invocation. Bind both selections and keep the entire report.
+            run = proof['runs']['game']
+            parent = run['supplying_selection']
+            whole = plan['test_sets'][parent]
+            part = plan['test_sets'][run['selection']]
+            _current(selection(plan, group, [parent]) == run['supplying_selection_sha256']
+                     and whole['environment_profile'] == part['environment_profile'] == 'private-doom-native'
+                     and whole['argv'] == [*part['argv'][:-1], part['argv'][-1].partition('::')[0]]
+                     and run['selected_node'] == part['argv'][-1], 'changed supplying game selection')
         _check(proof['native_inputs'].keys() == expected, 'incomplete native inputs')
         for path, pin in proof['native_inputs'].items():
             _current(read(root, path) == pin, f'changed {path}')
@@ -2300,7 +2460,7 @@ def check_surfaces(inventory, *, root=None, plan=None):
             _check(claimed >= methods.keys() and all(
                 named[n].get('review_sha256') == pin for n in methods), 'surface review mismatch')
             _proof(group, proof, named)
-            if group == DOS_SOURCE:
+            if group in (DOS_SOURCE, LAYER_CONTROL):
                 submitted = {k: v for k, v in proof.items() if k != 'review'}
                 _check(proof['scope'] == proof['review']['scope']
                        and digest(submitted) == proof['review']['observations_sha256'],
@@ -2313,10 +2473,10 @@ def check_surfaces(inventory, *, root=None, plan=None):
                 _source(plan, owner, root, proof, read)
             _current(module_digest(proof['modules'], root, read=read) == proof['modules_sha256'],
                      'changed implementation')
-            if group in (BLOCKS, DISPLAY, CONSUMERS, DOS_SOURCE) and root is None:
+            if group in (BLOCKS, DISPLAY, CONSUMERS, DOS_SOURCE, LAYER_CONTROL) and root is None:
                 parent = Path(find_spec('fdisbull').origin).parent
                 fixtures = {BLOCKS: BLOCK_FIXTURES, DISPLAY: DISPLAY_FIXTURES, CONSUMERS: CONSUMER_FILES,
-                            DOS_SOURCE: DOS_SOURCE_FILES}[group]
+                            DOS_SOURCE: DOS_SOURCE_FILES, LAYER_CONTROL: LAYER_CONTROL_FILES}[group]
                 _check(proof['native_inputs'].keys() == fixtures, 'incomplete packaged fixtures')
                 for path in fixtures:
                     if path.startswith('src/fdisbull/'):

@@ -966,7 +966,8 @@
       "legacy_profile": "layers",
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.call('layers.configure') selects up to 64 ordered project source layers with the current session_id and expected_generation. QEMU checks the stopped RAM and fetch transition. Runtime and task-private definitions stay on their native APIs.",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "memory.read",
@@ -1117,7 +1118,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuLayerSessionMixin.branch; verified 16-bit DOS source address",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-breakpoint",
@@ -1135,7 +1137,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuLayerSessionMixin.capture_code supports temporal children for verified real-mode COM/MZ source captures. With a fresh protected LE binding, debug-analyze-le-code decodes a linear capture offline and normalizes verified internal offset32 operands in LE object coordinates.",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-cave",
@@ -1144,7 +1147,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuLayerSessionMixin.cave; guarded real-mode DOS source extent",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-click",
@@ -1173,7 +1177,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuLayerSessionMixin.code; verified native RAM and fetch views with real-mode source and runtime CS:IP.",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-compare-experiment",
@@ -1201,7 +1206,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuDOSProcessSession.controls; bounded native full-checkpoint comparative trials",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-delete-breakpoint",
@@ -1219,7 +1225,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuHookSessionMixin; owned native stops and bounded paused actions",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-delta-record",
@@ -1318,7 +1325,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuHookSessionMixin; owned native stops and bounded paused actions",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-hooks",
@@ -1327,7 +1335,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuHookSessionMixin; owned native stops and bounded paused actions",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-keyboard-down",
@@ -1386,7 +1395,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuLayerSessionMixin.layer_enable; scoped to one native layer stack",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-layer-patch",
@@ -1395,7 +1405,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuLayerSessionMixin.layer_patch; version-bound source or run/epoch-bound backing",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-layer-stack",
@@ -1404,7 +1415,8 @@
       "legacy_status": "available_with_profile_guards",
       "current_status": "partial",
       "native_route": "QemuLayerSessionMixin.layers; stopped guarded physical backing stack",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review_sha256": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5"
     },
     {
       "method": "debug-load-anchor-stone",
@@ -21768,6 +21780,1576 @@
         "scope": "selected-dos-load-process-and-stopped-source",
         "observations_sha256": "6d615150c3a6474e43a15cfb746bf9d2c9fc7494e790d5e584a054df4a85064d",
         "note": "The independent review covers the selected COM and MZ load boundaries, resident child and parent lifetimes, stopped memory actions, protected source fixtures and the two vendor layouts. Linked tests retain the original build and execution identity."
+      }
+    },
+    "layers-and-controls": {
+      "artifacts_sha256": "24b514195320a6285e75ee0cb478e8cd2fddddfd241f215587fdd2e0e5741cca",
+      "contracts": {
+        "debug-branch": {
+          "disposition": "Apply one of three checked 16-bit branch choices on an authored short or near conditional instruction. Restore source fetch for the next iteration.",
+          "row_sha256": "7597e61723a325032556feb4402a0cc31f1c261d41116038262ca9e36d648f73"
+        },
+        "debug-capture-code": {
+          "disposition": "Capture a real-mode view with its observed backing. At the supported protected stops, reopen the saved instruction and relocation evidence without asserting execution.",
+          "row_sha256": "d1eec865e6957c56b5e33ad99781b5fe57a43df1fc1c9c56ad5875ad789a841c"
+        },
+        "debug-cave": {
+          "disposition": "Use a caller-selected real-mode source span with verified bytes, a fetch-only counter and an observed return. Allocation and free-space discovery are outside scope.",
+          "row_sha256": "fccecd907123f74f18dda0d9dff2ecd655c18fb116b03244a043a8319fe213eb"
+        },
+        "debug-code": {
+          "disposition": "Read the stopped RAM or instruction fetch view on the selected mapping. Guest reads and debugger RAM retain the underlying data during a fetch overlay.",
+          "row_sha256": "96f142b58a24a7ec37d4fb9f793907306a6810688d9d0a71c9fc842ebb89d3cf"
+        },
+        "debug-controls": {
+          "disposition": "Report logical breakpoint and hook ownership, hit counts and recovery for the reviewed trials. Inspect active layers through the separate stack operation.",
+          "row_sha256": "57acc731177138a210dc9dff306df7f2edfa1dab0185c871c021ba00dd6fd36b"
+        },
+        "debug-delete-hook": {
+          "disposition": "Remove the owned stop through its hook identity. Refuse deletion through a foreign or stale identity.",
+          "row_sha256": "8c4c594c142c5e47eba3e88f30089034b1e19ca06f7d80ce6d8436b079e206b3"
+        },
+        "debug-hook": {
+          "disposition": "Run bounded ordered actions on an owned, committed stop. Failure records the completed prefix and prevents a later action or resume.",
+          "row_sha256": "8b88b3b29ef6f4d6aa81796e81e877823711d9943ef8b8689a883e5c48db8c83"
+        },
+        "debug-hooks": {
+          "disposition": "List the live run's registered hooks and their hit budgets. The trial checks recovery under fresh native identities.",
+          "row_sha256": "89a6ab309bb3f1b8e15a905116f618af65eff3789d7a94b9a8a5fdb304983eba"
+        },
+        "debug-layer-enable": {
+          "disposition": "Enable or remove a guarded definition in the current stack. Refuse conflicting backing and preserve guest changes.",
+          "row_sha256": "11b4397d5cf46f58e43f91f0210424a9c59c13c3a6b54c841cbafd1853cb4ff8"
+        },
+        "debug-layer-patch": {
+          "disposition": "Bind reviewed source spans or explicit live backing for stopped RAM and fetch views. A linear patch stays on physical backing A through the tested A to B to A remap. It leaves B unchanged and becomes visible again when A returns in the same run and epoch.",
+          "row_sha256": "70e248577785e99af115f3f8563a003b9aa8130d0737b3ed1f5c2e22451a6c38"
+        },
+        "debug-layer-stack": {
+          "disposition": "Apply the ordered stack with checked backing, precedence and generation changes. Preserve both views during the tested cold restore.",
+          "row_sha256": "d825c1fb35b43a5a08a50934099b23ab27095bc1d2f90952a19e01293078fe16"
+        },
+        "layers.configure": {
+          "disposition": "Select existing project source definitions through the local session and expected generation. Reject stale owners and generations, malformed IDs and mixed stacks.",
+          "row_sha256": "d69fc04e8feb5cf1bdbe2c963c3fde9cc89101629a9996f926cc0d24c02b71ae"
+        }
+      },
+      "date": "2026-12-28",
+      "dependencies": {
+        "checkpoint-contract": "4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8",
+        "screenshot-hooks": "ad5b21358db8082f8c8ecb2133badb8b841dd9f50f757fe8f57fd458a2343233"
+      },
+      "differences": "Guarded operations at selected stops. The remap comparison uses the earlier low-memory PAE image. DOSBox-X supplies legacy translation and common instruction observations. No high bank, identical hook timing, DMA read oracle, cross-engine state exchange or permanent LE control authority. The original source mapping stays retired.",
+      "format": "fdisbull-layer-control-review-1",
+      "host": "macOS arm64",
+      "inputs": {
+        "as": "7b72da025cb30f1e8f569b7bb64ff91b6e284b8a17a05c6cddf4ae8b9fc0b867",
+        "boot": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+        "clock": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+        "firmware": "74ad5368eeed5724b5b882fb6a36ba9965614bf1a75c01453672b29729a14378",
+        "freedos": "17e32ebb1e38f26052772ae72ce001a537c0c2f450228ea70b7264d6281fa958",
+        "layers": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+        "layers_firmware": "74ad5368eeed5724b5b882fb6a36ba9965614bf1a75c01453672b29729a14378",
+        "ld": "554048d086e67726c7f5d9328d500224b44731a19a586579ea8b48ed77ff18cb",
+        "machine_qemu": "b333f1df65c746ee63425d1fee34ec5d27bd5ef8478bfe5d354e0f67a4ba221b",
+        "mcopy": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+        "nasm": "5d22db7ed80aee4eb0e1cb5ff8a87e40294012f6ddf943601556922d5128b725",
+        "objcopy": "c7e9e7cc4f7bcf553bda6c68ae15a4841188c3a88bc80f57353a5fce89fc453c",
+        "original": "7dd37bfd7ec56bc237bf044361442bc260c9ecedc4489a1458ca5fc9a6a69a01",
+        "primary_pse": "71ca5fbf890bd3c95819817d85175caba228ecbfa21026bdcb921cb68a079a1e",
+        "pse": "fbfe6df320fda5b58f05395cfe5ef86b0f54382eafa663c2a0b02ab5bb10be30",
+        "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+        "qemu_img": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+        "qemu_layers": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+        "remap_qemu": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+        "stable": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382"
+      },
+      "modules": {
+        "fdisbull": [
+          "__init__",
+          "__main__",
+          "advanced",
+          "ail",
+          "analysis",
+          "anchor_stones",
+          "assisted_travel",
+          "behavior_diff",
+          "boundaries",
+          "calls",
+          "cfg",
+          "cfg_render",
+          "chip8",
+          "cli",
+          "code_backings",
+          "code_blocks",
+          "code_layers",
+          "code_layout",
+          "codec_dcl",
+          "codec_fab",
+          "common_uil",
+          "cortex_m",
+          "debug_cpu_deltas",
+          "debug_errors",
+          "debug_experiments",
+          "debug_rewind",
+          "debug_script",
+          "debug_semantics",
+          "debug_state",
+          "debug_timeline",
+          "debug_wait",
+          "debugger",
+          "decoder",
+          "desqview_runtime",
+          "dos",
+          "dos_analysis",
+          "dos_block_services",
+          "dos_decoder",
+          "dos_driver",
+          "dos_file_layers",
+          "dos_keep_policy",
+          "dos_launch",
+          "dos_launch_profile",
+          "dos_memory",
+          "dos_mode13",
+          "dos_process_helper",
+          "dos_process_image",
+          "dos_state_refresh",
+          "dos_udc_project",
+          "dos_views",
+          "dos_workspace_fat",
+          "dos_workspace_guest",
+          "dos_workspace_helper",
+          "dos_workspace_launch",
+          "dosbox_rpc",
+          "event_search",
+          "execution_clock",
+          "execution_events",
+          "execution_trace",
+          "external_files",
+          "facts",
+          "file_references",
+          "flowdata",
+          "frame_state_codec",
+          "frames",
+          "freedos_runtime",
+          "function_analysis",
+          "gdb_rpc",
+          "il_recovery",
+          "image_views",
+          "incremental",
+          "indirect",
+          "input_macros",
+          "inspection",
+          "interaction_il",
+          "jemmex_runtime",
+          "keyboard_input",
+          "le",
+          "linkage",
+          "loader",
+          "mads_media",
+          "mads_media_adapters",
+          "mads_resources",
+          "media",
+          "membership_view",
+          "memory",
+          "memory_rules",
+          "memory_search",
+          "memory_search_runtime",
+          "model",
+          "movement",
+          "native_udc",
+          "navigation_geometry",
+          "operation_budget",
+          "output_artifacts",
+          "output_limits",
+          "processor",
+          "progressive_scenes",
+          "project",
+          "proofs",
+          "qemm_runtime",
+          "qemu_audio",
+          "qemu_breakpoint_rpc",
+          "qemu_checkpoint",
+          "qemu_checkpoint_controls",
+          "qemu_checkpoint_script",
+          "qemu_clock",
+          "qemu_clock_sync",
+          "qemu_control",
+          "qemu_coordinate_click",
+          "qemu_cpu_deltas",
+          "qemu_cpu_undo_guard",
+          "qemu_cpu_undo_runtime",
+          "qemu_diagnostic_rpc",
+          "qemu_diagnostics",
+          "qemu_display",
+          "qemu_dos",
+          "qemu_dos_address_space",
+          "qemu_dos_async_controls",
+          "qemu_dos_checkpoint",
+          "qemu_dos_checkpoint_rpc",
+          "qemu_dos_control_rpc",
+          "qemu_dos_frames",
+          "qemu_dos_history",
+          "qemu_dos_layer_rpc",
+          "qemu_dos_le_binding",
+          "qemu_dos_le_checkpoint",
+          "qemu_dos_le_history",
+          "qemu_dos_le_identity",
+          "qemu_dos_le_match",
+          "qemu_dos_preemption",
+          "qemu_dos_process",
+          "qemu_dos_provenance",
+          "qemu_dos_run",
+          "qemu_dos_scheduler",
+          "qemu_dos_source_admission",
+          "qemu_dos_task_views",
+          "qemu_dos_tasks",
+          "qemu_dos_trace",
+          "qemu_dos_v86",
+          "qemu_execution_rpc",
+          "qemu_experiments",
+          "qemu_fetch_trace",
+          "qemu_frame_contract",
+          "qemu_frame_key_batch",
+          "qemu_frame_keys",
+          "qemu_frame_read",
+          "qemu_frame_step",
+          "qemu_frame_storage",
+          "qemu_hooks",
+          "qemu_image",
+          "qemu_input",
+          "qemu_input_schedule",
+          "qemu_instrumented_checkpoint",
+          "qemu_int33_click",
+          "qemu_int33_mouse",
+          "qemu_int33_mouse_control",
+          "qemu_keyboard_press",
+          "qemu_keyboard_rpc",
+          "qemu_keyboard_type",
+          "qemu_layers",
+          "qemu_le_translation",
+          "qemu_long_mode_fence",
+          "qemu_machine",
+          "qemu_macros",
+          "qemu_mapped_mouse",
+          "qemu_memory_rpc",
+          "qemu_memory_rules",
+          "qemu_memory_views",
+          "qemu_mixer",
+          "qemu_mouse_click",
+          "qemu_mouse_rpc",
+          "qemu_movement",
+          "qemu_native_window",
+          "qemu_observation_authority",
+          "qemu_owned_checkpoint",
+          "qemu_paged_le_capture",
+          "qemu_paged_le_match",
+          "qemu_paged_le_observation",
+          "qemu_paged_le_trace_replay",
+          "qemu_paged_le_tracking",
+          "qemu_pending_events",
+          "qemu_proofs",
+          "qemu_ram",
+          "qemu_register_rpc",
+          "qemu_retrace",
+          "qemu_runtime_capture",
+          "qemu_runtime_memory",
+          "qemu_save_stop",
+          "qemu_scene_act",
+          "qemu_scene_interaction",
+          "qemu_scene_script",
+          "qemu_scene_wait",
+          "qemu_scenes",
+          "qemu_screenshot_hooks",
+          "qemu_screenshot_source",
+          "qemu_selected_state",
+          "qemu_session_revision",
+          "qemu_source_timeline",
+          "qemu_spatial_actions",
+          "qemu_spatial_policy",
+          "qemu_spectator",
+          "qemu_step_loop",
+          "qemu_step_over",
+          "qemu_step_policy",
+          "qemu_step_rpc",
+          "qemu_step_transfer",
+          "qemu_steps",
+          "qemu_stopped_control",
+          "qemu_surface",
+          "qemu_text",
+          "qemu_trace_identity",
+          "qemu_transport",
+          "qemu_trial_observations",
+          "qemu_vga_configuration",
+          "qemu_video_checkpoint",
+          "qemu_video_control",
+          "qemu_video_frame",
+          "qemu_video_frame_state",
+          "qemu_wait",
+          "qemu_workspace",
+          "qemu_workspace_output",
+          "render",
+          "rom_disc",
+          "rom_nes",
+          "rom_sega",
+          "rom_snes",
+          "roms",
+          "runtime_code",
+          "runtime_desqview",
+          "runtime_desqview_physical",
+          "runtime_identity",
+          "runtime_mappings",
+          "runtime_observations",
+          "runtime_scene_actions",
+          "runtime_scenes",
+          "runtime_source_matching",
+          "runtime_tracking",
+          "scene_bundles",
+          "scene_geometry",
+          "scene_values",
+          "scenes",
+          "screenshot_codecs",
+          "screenshot_grid",
+          "screenshot_hooks",
+          "semantics",
+          "shared_labels",
+          "snippet_links",
+          "source_api",
+          "spatial",
+          "spatial_map",
+          "spatial_modes",
+          "summaries",
+          "target_sources",
+          "target_storage",
+          "text_projection",
+          "type_catalog",
+          "typesystem",
+          "udc",
+          "udc_api",
+          "udl_blocks",
+          "uil_runtime",
+          "uil_store",
+          "windows_ui",
+          "z_qemu",
+          "zmachine"
+        ],
+        "fdisbull_core": [
+          "__init__",
+          "memory_search",
+          "pipe_rpc"
+        ],
+        "fdisbull_player": [
+          "__init__",
+          "batch",
+          "live",
+          "player",
+          "runtime"
+        ]
+      },
+      "modules_sha256": "5dde1060b1bcb995716215bd04a12bb6e2bcb81e10d8ce4b279feffaab5936e4",
+      "native_inputs": {
+        "src/fdisbull/dos_guest/process_loader.asm": "d62a674e4feaeec3f45101829fee0cb655590f5e8015c0057eb918bd3038950e"
+      },
+      "observations": {
+        "client": {
+          "dosbox_layer_stops": "1111/1111,3333/3333,2222/3333,4444/3333,2222/1111,1111/1111",
+          "dosbox_sha256": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "layer_checkpoint_sha256": "4eba3c791c36f94e4ffd3159f8ff1a175562ba47f61fef0c72c1c877682b13a0",
+          "qemu_img_sha256": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+          "qemu_layer_stops": "1111/1111,3333/3333,2222/3333,4444/3333,2222/1111,1111/1111",
+          "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "restored_layer_generation": "1",
+          "source_sha256": "8f0ed255ae794d549ac4f33c78e2d68ab6383d208f1810b894be7a3107705dc0"
+        },
+        "commands": [
+          {
+            "answers": "[1, 2]",
+            "guest_exit": "0",
+            "observed_fetch": "7505",
+            "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "source_sha256": "949742512a25a45bfcc6d195abc88596ec0de828dc44e4d344535134310e072e"
+          },
+          {
+            "answers": "[2, 2]",
+            "guest_exit": "0",
+            "observed_fetch": "eb05",
+            "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "source_sha256": "949742512a25a45bfcc6d195abc88596ec0de828dc44e4d344535134310e072e"
+          },
+          {
+            "answers": "[1, 2]",
+            "guest_exit": "0",
+            "observed_fetch": "9090",
+            "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "source_sha256": "949742512a25a45bfcc6d195abc88596ec0de828dc44e4d344535134310e072e"
+          },
+          {
+            "answers": "[1, 2]",
+            "guest_exit": "0",
+            "observed_fetch": "0f850500",
+            "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "source_sha256": "95536793f043f7efca028afa1bf1b47c7d0945c1e5cba4695ff79b9d4cbfaab5"
+          },
+          {
+            "answers": "[2, 2]",
+            "guest_exit": "0",
+            "observed_fetch": "e9060090",
+            "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "source_sha256": "95536793f043f7efca028afa1bf1b47c7d0945c1e5cba4695ff79b9d4cbfaab5"
+          },
+          {
+            "answers": "[1, 2]",
+            "guest_exit": "0",
+            "observed_fetch": "90909090",
+            "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "source_sha256": "95536793f043f7efca028afa1bf1b47c7d0945c1e5cba4695ff79b9d4cbfaab5"
+          },
+          {
+            "counter": "1",
+            "guest_exit": "0",
+            "normalized_return": "True",
+            "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "source_sha256": "507937e4815d6b58739475bc8ef593098e2cbd6189fd6a25086652006f345d2e"
+          }
+        ],
+        "game": {
+          "capture_sha256": [
+            "f2589ae299b957cef743b00452663d69a136b5e2f2e76e2d37cbecf6c358bf81",
+            "8c16e2ada853f948b9235ea063bb8b5afeaabbda8ededff34fd88859429227fe"
+          ],
+          "execution_proven": false,
+          "fresh_binding": true,
+          "independent_analyses": 2,
+          "launch_files": {
+            "AUD512.LMP": "47978643dcc56e0aaec7c234c12e5d9e0f8800b2aab643338d2899be2e9bd213",
+            "DEFAULT.CFG": "a5fb4d6791aa01ccb704f7cb6370cff9d69d0b898c30832295e91c53a33baa9d",
+            "DOOM.EXE": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+            "DOOM.WAD": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f"
+          },
+          "observed_tick": 5,
+          "offset_width": 4,
+          "same_cpu_tick_location": true,
+          "source_object": 1,
+          "source_sha256": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+          "target_object": 3
+        },
+        "paging": [
+          {
+            "canonical": "b880000200",
+            "fixup_fragments": [
+              1,
+              3
+            ],
+            "instruction_bytes": [
+              2,
+              3
+            ],
+            "paging": true,
+            "physical": [
+              2101246,
+              2117632
+            ],
+            "restored": true,
+            "runtime": "b880001300",
+            "second_fragment_precedes_first": true,
+            "source_sha256": "ff1c524a72e085c8b5dbe4df9379194ab5a018740f8091a777369a78a77aaee1",
+            "table": "gdt"
+          },
+          {
+            "canonical": "b880000200",
+            "fixup_fragments": [
+              1,
+              3
+            ],
+            "instruction_bytes": [
+              2,
+              3
+            ],
+            "paging": false,
+            "physical": [
+              1183742,
+              1183744
+            ],
+            "restored": true,
+            "runtime": "b880001300",
+            "second_fragment_precedes_first": true,
+            "source_sha256": "ada39a2b00d7f24a1e9d25bebcdf9a0144443c15cb2ff1d3c823f4fbeb835427",
+            "table": "ldt"
+          },
+          {
+            "canonical": "b880000200",
+            "fixup_fragments": [
+              1,
+              3
+            ],
+            "instruction_bytes": [
+              2,
+              3
+            ],
+            "paging": true,
+            "physical": [
+              2101246,
+              2117632
+            ],
+            "restored": true,
+            "runtime": "b880001300",
+            "second_fragment_precedes_first": true,
+            "source_sha256": "a6e2a3931e56219f79639d19343451e40bcba7a3c45b424eb168d402177a6437",
+            "table": "ldt"
+          }
+        ],
+        "remap": {
+          "accessed_pdpt": 3149857,
+          "assisted": false,
+          "closed_review_sha256": "e542deaccd522dd80565ce922b29ebcf9e59fef742df2829a26f86b149945745",
+          "events": 39,
+          "export_children": 8,
+          "helpers": {
+            "le_remap_dosbox.py": 8,
+            "le_remap_qemu.py": 16,
+            "python": 17
+          },
+          "junit_sha256": "41c6ce4a4953c94255ca49d153fc648fede4dda4eb474caae93735a0c1dbf347",
+          "mode_targets": {
+            "pae-2m": [
+              [
+                12,
+                8393728
+              ],
+              [
+                12,
+                10490880
+              ],
+              [
+                28,
+                10490880
+              ]
+            ],
+            "pae-4k": [
+              [
+                12,
+                8393728
+              ],
+              [
+                12,
+                8455168
+              ],
+              [
+                28,
+                8455168
+              ]
+            ]
+          },
+          "nodes_sha256": "b2b484a92181353cd0fc46d2ea43454b89a60dc463b5c3ddfe87f716ed3772fa",
+          "normalized_sha256": "dbca89bab33d0a39de88b795fd25ab67148f228666db1962cc72f3c82fc9dc55",
+          "observations": {
+            "dosbox-legacy-4k": 2,
+            "dosbox-legacy-4m": 2,
+            "qemu-legacy-4k": 1,
+            "qemu-legacy-4m": 3,
+            "qemu-pae-2m": 2,
+            "qemu-pae-4k": 2
+          },
+          "original_binding_reused": false,
+          "projected_traces": [
+            {
+              "events": "7bbf8c804b2c3c3d7a893c0123df3c34ea7e3f509c399e79b624b2ff9e9f0e26",
+              "mode": "pae-4k",
+              "source": "54a608781ab8301333a1dedf188e450238d395a90f2e15fbe4cfe70b7819a683",
+              "suffix": "9b37b0666d9906074d27696f816e783a59c13c7321cbe60a2a9870e6dadf7f44"
+            },
+            {
+              "events": "c289534eb379a82a2f89e840fa1e114217b1171e49db574034ce21461fdf3bb5",
+              "mode": "pae-2m",
+              "source": "1fb9b65c452a0dead72fdecb5efbe22085424820dee0bb4bbad59407cc4304bf",
+              "suffix": "29a4efedc2501503c6ba798454292bbd2d14c1b27d6c8627df20675c4e2b3338"
+            },
+            {
+              "events": "c289534eb379a82a2f89e840fa1e114217b1171e49db574034ce21461fdf3bb5",
+              "mode": "pae-2m",
+              "source": "1fb9b65c452a0dead72fdecb5efbe22085424820dee0bb4bbad59407cc4304bf",
+              "suffix": "29a4efedc2501503c6ba798454292bbd2d14c1b27d6c8627df20675c4e2b3338"
+            },
+            {
+              "events": "7bbf8c804b2c3c3d7a893c0123df3c34ea7e3f509c399e79b624b2ff9e9f0e26",
+              "mode": "pae-4k",
+              "source": "54a608781ab8301333a1dedf188e450238d395a90f2e15fbe4cfe70b7819a683",
+              "suffix": "9b37b0666d9906074d27696f816e783a59c13c7321cbe60a2a9870e6dadf7f44"
+            }
+          ],
+          "restored": 32
+        }
+      },
+      "packages_sha256": "df070839533d898591a61f038a21a0a712a5817494141bd8810b8c9cc0792a3a",
+      "plan_commit": "8386bd0eb0482cee1fa34d6d23fe6768df11c0a3",
+      "runs": {
+        "client": {
+          "build": "0f8c8c2f",
+          "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "f104123ad6fe913f71de97ab45f1c0d8de67e5bc39fb0f415deddb1f7646b188",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_dos_layer_rpc_native.py": 1
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "5514a1f2a3b9b1fff0f36bfb080e09bd9390c8ad54f2b9091154a02d943c794f",
+          "inputs": [
+            "boot",
+            "firmware",
+            "layers",
+            "mcopy",
+            "nasm",
+            "qemu",
+            "qemu_img"
+          ],
+          "inputs_sha256": "2cd5e081c6f991c3b13aecff29f83a6372510dcbcf5e39c37902f4331e002135",
+          "junit_sha256": "42aea742a5b614085b5343f7d15a0a543d6f4cb3dcc95898b7afbf2852a97c98",
+          "leader_reaped": true,
+          "nodes": [
+            "tests/test_qemu_dos_layer_rpc_native.py::test_guest_reads_match_reordered_and_restored_project_layers"
+          ],
+          "nodes_sha256": "ecddbc2237fe12362129196ca18436c8e0550e689bfc83ca9ffe05497492428e",
+          "observations_sha256": "8191c8154269a830307252a4512c07da28954730506162f355b0c5ca5a069e5a",
+          "origin": "staged",
+          "passed": 1,
+          "processes": {
+            "children_sha256": "773e324f7fb04fd570bc06a2f6951d7cb95abf83e4e6651bbbd1bf1509251f2d",
+            "files_sha256": "5514a1f2a3b9b1fff0f36bfb080e09bd9390c8ad54f2b9091154a02d943c794f",
+            "interpreters": 1,
+            "loaded_files": 219,
+            "observer_sha256": "a5f15f2a83ce57c164ede9673881e9e03e4d5a210d01a60ee89440c03a62a741",
+            "spawns": {
+              "layers": 1,
+              "qemu": 4,
+              "qemu_img": 3
+            }
+          },
+          "properties_sha256": "602859f4c8a74f0b11f9ea198d11a6be98dcb83d3d6e5de4a5f16a4ec15b005c",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "result_sha256": "bc45b3d630b7503cac4739e5660088458d47e8b0543b6db3ffe554490e436542",
+          "revision": "0f8c8c2f",
+          "runner_sha256": "faea7bde44770c5db0554305751900aff8adfe46a210c3e2d799996d42dd8846",
+          "runtime_sha256": "1423fdf2a3297bae8033a81a181faa15531df45a952b9ecdd09a4c4333b421ab",
+          "selection": "layer-client-paired",
+          "skipped": 0,
+          "test_commit": "0f8c8c2f",
+          "tests_sha256": "090b77363b36c0edf39d9f7110224783ad06d984271073ccec4da9568183e5a1"
+        },
+        "client-host": {
+          "build": "86992f5e",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "70cb05e095991ad239cf29d70b44caeadfd9ab974f6ed8e73fd213bb8d92474e",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_checkpoint_controls_failures.py": 24,
+            "tests/test_qemu_dos_control_rpc.py": 23,
+            "tests/test_qemu_dos_layer_rpc.py": 49
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "a4fb2709e471af0cd2897417b2367a2ba5069aa50f27a7e07c3a24f9498b112f",
+          "inputs": [],
+          "inputs_sha256": "23587e1ff65961a714bed9bb44ace4507a9d115240d4fecbf08d29a16e741a60",
+          "junit_sha256": "9b00bbf22e0433a41409d9fdd91150e638688fc120324692e032e3f0372909a2",
+          "leader_reaped": true,
+          "nodes_sha256": "58fd80790f0a03557c928ce404998d2fd80c3d848bf6cf7cb68b9b07ac5ea537",
+          "origin": "staged",
+          "passed": 96,
+          "result_sha256": "420b201abcf7263aea38d7afafad701f1418d8972b424d4f7e4907071e0a31da",
+          "revision": "0558a13d",
+          "runner_sha256": "57aaa0b1201faf989a8e4057b4d0e6eab02f52758857fa3db3bc15c6205b8b2f",
+          "runtime_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "selection": "layer-client-host",
+          "skipped": 0,
+          "test_commit": "0558a13d",
+          "tests_sha256": "c1b4d9fcd561d82c3a8c6a49cf6b61fc53ff20f7de8b04f3078b2c32d9472673"
+        },
+        "commands": {
+          "build": "86992f5e",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "23a168db214ff62afdd254d4ea31f701267d0873175d756b3ab718592e74d46e",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_layer_commands_native.py": 7
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "d3bac10b3141b72a23f14c152142c1193c67eadb6841d96e48c56545ea651905",
+          "inputs": [
+            "boot",
+            "firmware",
+            "machine_qemu",
+            "mcopy",
+            "nasm",
+            "qemu",
+            "qemu_img"
+          ],
+          "inputs_sha256": "eff93eda0245058012894e097f07c3743bf5926787564541da1bbfc7b02c132f",
+          "junit_sha256": "4d1ffeda464726a537bd74cf81d3e48c716eae51bd3f5b6a13332a2851c35327",
+          "leader_reaped": true,
+          "nodes": [
+            "tests/test_qemu_layer_commands_native.py::test_public_branch_then_original_iteration[short-invert-1]",
+            "tests/test_qemu_layer_commands_native.py::test_public_branch_then_original_iteration[short-taken-2]",
+            "tests/test_qemu_layer_commands_native.py::test_public_branch_then_original_iteration[short-fallthrough-1]",
+            "tests/test_qemu_layer_commands_native.py::test_public_branch_then_original_iteration[near-invert-1]",
+            "tests/test_qemu_layer_commands_native.py::test_public_branch_then_original_iteration[near-taken-2]",
+            "tests/test_qemu_layer_commands_native.py::test_public_branch_then_original_iteration[near-fallthrough-1]",
+            "tests/test_qemu_layer_commands_native.py::test_public_counter_hook_and_return"
+          ],
+          "nodes_sha256": "661eedcfe88b88a246429c8d3007483f2042e4a076aeb4651946b72f1fda984a",
+          "observations_sha256": "f2a64bb1236bf8b0fc320d366c9bf1ef66dacfbf066753bc75d83bb6625263f9",
+          "origin": "staged",
+          "passed": 7,
+          "properties_sha256": "f2a64bb1236bf8b0fc320d366c9bf1ef66dacfbf066753bc75d83bb6625263f9",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "result_sha256": "0442969398aa822b1008904b9e5aecd21c3ed9ed99140107a35cc2d54e472777",
+          "revision": "0558a13d",
+          "runner_sha256": "57aaa0b1201faf989a8e4057b4d0e6eab02f52758857fa3db3bc15c6205b8b2f",
+          "runtime_sha256": "834a0d720719e3ca8156cdef4de44900663e6caeb82d905d01f3cc44ddf9d43d",
+          "selection": "layer-commands-native",
+          "skipped": 0,
+          "test_commit": "1b6e4e24",
+          "tests_sha256": "4b68574a11aea3f74722b5bb36bf60549c7a76257eb90b4cc62405786f9b410d"
+        },
+        "game": {
+          "build": "0f8c8c2f",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "1b49700b781882ad9e49aa3dfaba6dc9838ed6f9275033261bc57f5a27408573",
+          "failures": 0,
+          "files": {
+            "tests/test_doom_qemu_only_native.py": 8
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "44213de0bd65b063a10eaa46ccaf791c91d5ecb72b71c67c8a740482aaf13350",
+          "inputs": [
+            "boot",
+            "firmware",
+            "mcopy",
+            "original",
+            "qemu",
+            "qemu_img"
+          ],
+          "inputs_sha256": "96ef45331f17c635d05f7fba43838050f5cdd87491bb999143e326748c9e703c",
+          "junit_sha256": "23e092ebd5bab3faa6df3dcb71e7970a16738cf50b88ce8fc571df434ba1d73a",
+          "leader_reaped": true,
+          "nodes": [
+            "tests/test_doom_qemu_only_native.py::test_native_original_doom_hud_and_no_input_control",
+            "tests/test_doom_qemu_only_native.py::test_native_original_doom_protected_capture_after_cold_restore",
+            "tests/test_doom_qemu_only_native.py::test_native_original_doom_leveltime_audio_interval",
+            "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[300]",
+            "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[900]",
+            "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[1800]",
+            "tests/test_doom_qemu_only_native.py::test_native_original_doom_earlier_clock_window",
+            "tests/test_doom_qemu_only_native.py::test_native_original_doom_saves_and_loads_in_a_fresh_machine"
+          ],
+          "nodes_sha256": "4ff067b4e441f4c4850cf439d02d2860359b492ae63ed5b93df5a12ffda8ba5d",
+          "observations_sha256": "e7c9e0027e86f1296bcbfa8afbce1572e1111bc7b293fb98978fc7d7e22f3f0d",
+          "origin": "staged",
+          "passed": 8,
+          "processes": {
+            "children_sha256": "95548e371b51af5151ea756db43ab6a8a7cd83cee4e332aeb26334d93d440c7d",
+            "files_sha256": "c4a009106be8d2340061c055f2f98c4c42458d2b1cda3c589f38776f2af6d9f0",
+            "interpreters": 5,
+            "loaded_files": 233,
+            "observer_sha256": "40604298f630eea408fdc7a25ef3116385c46d41c99811d99b0297d1dbea5f77",
+            "spawns": {
+              "python": 4,
+              "qemu": 22
+            }
+          },
+          "properties_sha256": "8ebd1c90f29d8c7e750266a63ac7efdb733a988f0584a104eab479c0b6240c4a",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "result_sha256": "a637060fbaa936635dc1112171539326f5d108c981f4d72081d248fe2b5b8c97",
+          "revision": "0f8c8c2f",
+          "runner_sha256": "94db09e2a9fed16fceb00a51c895299247be3df8fab3f4832f3c99916e96f3ad",
+          "runtime_sha256": "1feb97a1b310decccf9820aaecb6d8372f7ccbcb37653fded67c558b9b7d8d00",
+          "selected_node": "tests/test_doom_qemu_only_native.py::test_native_original_doom_protected_capture_after_cold_restore",
+          "selection": "protected-doom-code-native",
+          "skipped": 0,
+          "supplying_selection": "doom-qemu-only",
+          "supplying_selection_sha256": "100bcdadc83289cf196b78b1f02003f6cf6b5b8712d8433411cc489751f1b9d5",
+          "test_commit": "0f8c8c2f",
+          "tests_sha256": "bc65a558afe36aaba776ddf57d68a68a84ba8dd2b64e91fa02a89275e24810e3"
+        },
+        "identity": {
+          "build": "0f8c8c2f",
+          "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "d832dca81074f6d040aa5ce7976082db5cc368c6c89a527c1cb57f7dd655bf8f",
+          "failures": 0,
+          "files": {
+            "tests/test_dosbox_layers_identity.py": 1
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "41f9f413c75fb9a5881e3712276c7ebbe08c193317c9b2973df6153bb5c4b34f",
+          "inputs": [
+            "layers"
+          ],
+          "inputs_sha256": "1d520d9cab6967420db8b5117684b0d7f4d6992decffcf3c8b68ce39a7cfe877",
+          "junit_sha256": "615451b83c8bbd1103f6bb857296881733a6ae848ba2b5bd6606905b6ad39997",
+          "leader_reaped": true,
+          "nodes": [
+            "tests/test_dosbox_layers_identity.py::test_native_cold_restore_clears_foreign_layers_and_exits_with_saved_fetch_byte"
+          ],
+          "nodes_sha256": "7077b07a1341efaf931199461ebbce9b90074e9af2edf5812cc8261b97a96b24",
+          "origin": "staged",
+          "passed": 1,
+          "processes": {
+            "children_sha256": "12d2b9ab74b4f04698c040cb77ce5421d79c7e363ea9779186f47d15e809c8af",
+            "files_sha256": "41f9f413c75fb9a5881e3712276c7ebbe08c193317c9b2973df6153bb5c4b34f",
+            "interpreters": 1,
+            "loaded_files": 106,
+            "observer_sha256": "1416f8f47f2ac61694e17e908691d2dc914f8273005764eacc5d0daab0ab951e",
+            "spawns": {
+              "layers": 2
+            }
+          },
+          "result_sha256": "0fa969457e37227efbbb5720204f84537de1a8622c95c2e4f8a2adac1921de1f",
+          "revision": "0f8c8c2f",
+          "runner_sha256": "faea7bde44770c5db0554305751900aff8adfe46a210c3e2d799996d42dd8846",
+          "runtime_sha256": "8e18fee9ecb5fa3d6ce6dde44bdd7e0973a6a23b054a736f14bcf824a091884f",
+          "selection": "layers-identity-legacy",
+          "skipped": 0,
+          "test_commit": "0f8c8c2f",
+          "tests_sha256": "12011b987f0082951fdc2bf10e3597ee6b6a77dae8956027822bbc9a33c68637"
+        },
+        "layers": {
+          "build": "72fccdaa",
+          "errors": 0,
+          "events_sha256": "1141a08f6a331325bdff32e7ee9c66618ea58ceeafacf273db78e244887523e6",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_dos_alias_task_layers_native.py": 2,
+            "tests/test_qemu_dos_task_private_guards_native.py": 8,
+            "tests/test_qemu_experiments_native.py": 6,
+            "tests/test_qemu_hooks_native.py": 4,
+            "tests/test_qemu_layers_native.py": 7,
+            "tests/test_qemu_memory_rules_native.py": 12,
+            "tests/test_qemu_task_commit_hook_native.py": 1
+          },
+          "imports_sha256": "a477b44d235d840c8e39f2aa2b865c76f08fdf7421c4b935773529462b1bbe0f",
+          "junit_sha256": "05be5a09868510bcbb291fb47a1ad1f0505de343f43b0b61d74c3ec7e6dd8b7a",
+          "linked_fields": {
+            "original": {},
+            "retained": [
+              "errors",
+              "events_sha256",
+              "failures",
+              "files",
+              "imports_sha256",
+              "junit_sha256",
+              "nodes",
+              "nodes_sha256",
+              "passed",
+              "qemu",
+              "selection",
+              "skipped"
+            ]
+          },
+          "nodes": [
+            "tests/test_qemu_layers_native.py::test_native_fetch_overlay_warmed_translation_and_ram_layer",
+            "tests/test_qemu_layers_native.py::test_native_ram_layer_tracks_a_b_a_physical_backing",
+            "tests/test_qemu_layers_native.py::test_native_portable_source_layer_on_real_dos_com",
+            "tests/test_qemu_layers_native.py::test_native_self_modification_stops_before_fetching_stale_layer",
+            "tests/test_qemu_layers_native.py::test_native_fetch_layer_tracks_a_b_a_physical_backing",
+            "tests/test_qemu_layers_native.py::test_native_source_fetch_layer_preserves_mz_relocations",
+            "tests/test_qemu_layers_native.py::test_native_fxsave_reserved_byte_is_not_a_guest_write",
+            "tests/test_qemu_hooks_native.py::test_native_one_shot_hook_stops_and_edits_guarded_register",
+            "tests/test_qemu_hooks_native.py::test_native_repeat_hook_steps_over_and_exhausts",
+            "tests/test_qemu_hooks_native.py::test_native_dos_source_hook_activates_portable_layer",
+            "tests/test_qemu_hooks_native.py::test_native_write_watch_hook_observes_guest_change_and_repeats",
+            "tests/test_qemu_task_commit_hook_native.py::test_restored_linear_trap_cannot_act_before_private_view_commit",
+            "tests/test_qemu_dos_alias_task_layers_native.py::test_native_aliased_task_layers_cold_restore[standard]",
+            "tests/test_qemu_dos_alias_task_layers_native.py::test_native_aliased_task_layers_cold_restore[virtual-precise]",
+            "tests/test_qemu_dos_task_private_guards_native.py::test_retired_lifetime_reuse_does_not_restore_old_task_view",
+            "tests/test_qemu_dos_task_private_guards_native.py::test_invalid_guest_commit_revokes_current_view[odd]",
+            "tests/test_qemu_dos_task_private_guards_native.py::test_invalid_guest_commit_revokes_current_view[unknown]",
+            "tests/test_qemu_dos_task_private_guards_native.py::test_native_registration_rejects_mmio_and_page_table_atomically",
+            "tests/test_qemu_dos_task_private_guards_native.py::test_registered_unconfigured_task_survives_cold_vm_restore[ready]",
+            "tests/test_qemu_dos_task_private_guards_native.py::test_registered_unconfigured_task_survives_cold_vm_restore[pm]",
+            "tests/test_qemu_dos_task_private_guards_native.py::test_monitor_commit_single_step_and_checkpoint_of_selected_b",
+            "tests/test_qemu_dos_task_private_guards_native.py::test_reset_revokes_private_view_and_invalidates_host_owner",
+            "tests/test_qemu_experiments_native.py::test_native_experiment_compares_source_fetch_and_exports_real_frame[com-source]",
+            "tests/test_qemu_experiments_native.py::test_native_experiment_compares_source_fetch_and_exports_real_frame[mz-source]",
+            "tests/test_qemu_experiments_native.py::test_native_experiment_compares_source_fetch_and_exports_real_frame[com-physical]",
+            "tests/test_qemu_experiments_native.py::test_native_failed_baseline_skips_candidate_and_restores_controls",
+            "tests/test_qemu_experiments_native.py::test_native_experiment_restores_private_irq_and_held_keys",
+            "tests/test_qemu_experiments_native.py::test_native_experiment_full_restore_recovers_frozen_projection_and_keeps_frame_dag",
+            "tests/test_qemu_memory_rules_native.py::test_native_virtual_periodic_rules_capture_fresh_values_and_persist[python]",
+            "tests/test_qemu_memory_rules_native.py::test_native_virtual_periodic_rules_capture_fresh_values_and_persist[json]",
+            "tests/test_qemu_memory_rules_native.py::test_native_virtual_periodic_rules_capture_fresh_values_and_persist[script]",
+            "tests/test_qemu_memory_rules_native.py::test_native_periodic_rule_stops_before_next_tick_on_guest_event[breakpoint]",
+            "tests/test_qemu_memory_rules_native.py::test_native_periodic_rule_stops_before_next_tick_on_guest_event[exit]",
+            "tests/test_qemu_memory_rules_native.py::test_saved_rule_or_clock_preserves_first_breakpoint[rule-again]",
+            "tests/test_qemu_memory_rules_native.py::test_saved_rule_or_clock_preserves_first_breakpoint[clock-key]",
+            "tests/test_qemu_memory_rules_native.py::test_saved_rule_or_clock_preserves_first_breakpoint[clock-inspect]",
+            "tests/test_qemu_memory_rules_native.py::test_native_rule_preflight_refuses_without_effects[nonvirtual]",
+            "tests/test_qemu_memory_rules_native.py::test_native_rule_preflight_refuses_without_effects[active layers]",
+            "tests/test_qemu_memory_rules_native.py::test_native_hook_interrupts_periodic_interval_once_without_extra_tick",
+            "tests/test_qemu_memory_rules_native.py::test_native_rule_overlays_preserve_authored_ram_and_fetch_layers"
+          ],
+          "nodes_sha256": "83090cd70f3d8b33fda4a59871158cfc33cbed0841a13326e8e030ffc5bf54d5",
+          "origin": "staged",
+          "passed": 40,
+          "properties_sha256": "a19dab1a576505bf38d66158f05f6199f8817fd16f5e375eabf71c5c7210d3c8",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "reviewed_group": "screenshot-hooks",
+          "reviewed_run": "layers",
+          "reviewed_sha256": "86a56b93d16348a01da51c3c26929b4b3ec4f75be9a046bf2b4e5ab52a24119b",
+          "revision": "72fccdaa",
+          "selection": "layers-native",
+          "skipped": 0,
+          "test_commit": "72fccdaa"
+        },
+        "layers-host": {
+          "build": "72fccdaa",
+          "errors": 0,
+          "events_sha256": "fda22527ea4f8efd7d6d45adc85613102b738f90d3bfe56cf92491c909885e46",
+          "failures": 0,
+          "files": {
+            "tests/test_dosbox_layers_identity.py": 4,
+            "tests/test_qemu_code_inspection.py": 24,
+            "tests/test_qemu_experiment_admission.py": 14,
+            "tests/test_qemu_experiments_public.py": 2,
+            "tests/test_qemu_hooks.py": 11,
+            "tests/test_qemu_runtime_capture_admission.py": 25,
+            "tests/test_qemu_task_commit_hook.py": 31,
+            "tests/test_qemu_task_lifetime.py": 20,
+            "tests/test_qemu_trial_observations.py": 13
+          },
+          "imports_sha256": "09ea691f68066539c77f790f770c2438925907e7b845e09353395ff8bf66c180",
+          "junit_sha256": "0da3b843a4ce77f5c769d9acbb378a8ff8886295addef1fe5a30d17d6f49d567",
+          "linked_fields": {
+            "original": {},
+            "retained": [
+              "errors",
+              "events_sha256",
+              "failures",
+              "files",
+              "imports_sha256",
+              "junit_sha256",
+              "nodes_sha256",
+              "passed",
+              "selection",
+              "skipped"
+            ]
+          },
+          "nodes_sha256": "559db92c130fbf6a13c9a56cf979e872086c15537e1afab053a08655e001ab4b",
+          "origin": "staged",
+          "passed": 144,
+          "reviewed_group": "screenshot-hooks",
+          "reviewed_run": "layers-host",
+          "reviewed_sha256": "521cfe8e7da17f80abcfa117d9ecadab9fd22c4db66af444eed253745cd04255",
+          "revision": "72fccdaa",
+          "selection": "layers-host",
+          "skipped": 0,
+          "test_commit": "72fccdaa"
+        },
+        "le-host": {
+          "build": "86992f5e",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "486efb195a2341bf8d01252983afb937d8122f01f6d6158965413ccfc464c87f",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_le_control_guards.py": 1
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "409bbb74671d8c68bfb869ed48b8d3f29a944e6864bd0a43db2b373e970e2ecb",
+          "inputs": [],
+          "inputs_sha256": "edcef52919d250ec638f92cd4794ba57d42a0c6a92696721bde571599daba51d",
+          "junit_sha256": "a904b235d8d2b85320db9e71d94cf836ef8f2264684bb05d5befa18d5d7bfd75",
+          "leader_reaped": true,
+          "nodes_sha256": "b75064c227eeafa9e63d1eaf69026cd81d04af1bc489447289c08f5768d1de05",
+          "origin": "staged",
+          "passed": 1,
+          "result_sha256": "0b11f46f6dad25a5dd9d6ab725adf8a1b1b3f0150e80bb658ed69eebc58a2430",
+          "revision": "0558a13d",
+          "runner_sha256": "57aaa0b1201faf989a8e4057b4d0e6eab02f52758857fa3db3bc15c6205b8b2f",
+          "runtime_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "selection": "le-authority-host",
+          "skipped": 0,
+          "test_commit": "0558a13d",
+          "tests_sha256": "f2739dd10644296d904a94d7720c97169710e77e16e189ecb5373ccb75ba0b6c"
+        },
+        "legacy": {
+          "build": "72fccdaa",
+          "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "errors": 0,
+          "events_sha256": "569640f28b652a70c90689c988db4b7becf9336ebce9c58dc530594e8ee4f17a",
+          "failures": 0,
+          "files": {
+            "tests/test_code_layers.py": 18,
+            "tests/test_code_overlap_native.py": 3,
+            "tests/test_runtime_code.py": 4,
+            "tests/test_screenshot_hooks.py": 15
+          },
+          "imports_sha256": "4803d8b101173e92635127d1cf49207f77ccd04a38edc9e0466bf465b54f8dac",
+          "junit_sha256": "e6d16cc6da48a3a6f76258dce17330353104a19a03a1ac2ef5da3c9d7781e184",
+          "linked_fields": {
+            "original": {},
+            "retained": [
+              "dosbox",
+              "errors",
+              "events_sha256",
+              "failures",
+              "files",
+              "imports_sha256",
+              "junit_sha256",
+              "nodes",
+              "nodes_sha256",
+              "passed",
+              "selection",
+              "skipped"
+            ]
+          },
+          "nodes": [
+            "tests/test_code_layers.py::test_layer_definitions_survive_restart_without_changing_static_bytes",
+            "tests/test_code_layers.py::test_real_fetch_overlay_preserves_guest_data_and_stacks_over_ram",
+            "tests/test_code_layers.py::test_real_breakpoint_actions_and_zero_ram_cave",
+            "tests/test_code_layers.py::test_real_layered_checkpoint_restarts_with_both_views",
+            "tests/test_code_layers.py::test_real_guest_self_modification_stops_stale_overlay_before_execution",
+            "tests/test_code_layers.py::test_real_short_and_near_branch_theories_leave_original_bytes[31c07405b81111eb03b82222ebfe-12-invert-4369]",
+            "tests/test_code_layers.py::test_real_short_and_near_branch_theories_leave_original_bytes[31c07405b81111eb03b82222ebfe-12-taken-8738]",
+            "tests/test_code_layers.py::test_real_short_and_near_branch_theories_leave_original_bytes[31c07405b81111eb03b82222ebfe-12-fallthrough-4369]",
+            "tests/test_code_layers.py::test_real_short_and_near_branch_theories_leave_original_bytes[31c00f840600b81111e90300b82222ebfe-15-invert-4369]",
+            "tests/test_code_layers.py::test_real_short_and_near_branch_theories_leave_original_bytes[31c00f840600b81111e90300b82222ebfe-15-taken-8738]",
+            "tests/test_code_layers.py::test_real_short_and_near_branch_theories_leave_original_bytes[31c00f840600b81111e90300b82222ebfe-15-fallthrough-4369]",
+            "tests/test_code_layers.py::test_real_guest_crc_reads_original_code_while_overlay_executes",
+            "tests/test_code_layers.py::test_real_guest_self_integrity_can_disable_and_restore_ram_layer",
+            "tests/test_code_layers.py::test_real_native_layer_preflight_is_atomic",
+            "tests/test_code_layers.py::test_real_script_layer_controls_and_hook_removal",
+            "tests/test_code_layers.py::test_real_observation_wait_reports_hook_without_resuming",
+            "tests/test_code_layers.py::test_layer_guards_reject_malformed_or_overlapping_definitions",
+            "tests/test_code_layers.py::test_real_dword_immediate_fetch_has_a_separate_data_view",
+            "tests/test_code_overlap_native.py::test_native_source_and_rebuilt_overlapping_test_stosb_entries",
+            "tests/test_code_overlap_native.py::test_native_67_stosb_address_override_in_both_layouts",
+            "tests/test_code_overlap_native.py::test_native_negative_naive_concatenation_adds_an_extra_store",
+            "tests/test_runtime_code.py::test_known_loader_words_normalize_without_fabricating_modified_pointers",
+            "tests/test_runtime_code.py::test_explicit_flat_analysis_seed_is_attempted_within_its_budget",
+            "tests/test_runtime_code.py::test_native_capture_normalizes_fixups_and_rejects_partial_or_corrupt_observations",
+            "tests/test_runtime_code.py::test_native_capture_promotes_offline_with_new_edges_and_preserved_parent",
+            "tests/test_screenshot_hooks.py::test_real_screenshot_hooks_visible_capture_restore_grid_click_and_restart",
+            "tests/test_screenshot_hooks.py::test_real_screenshot_hook_breakpoint_stop_and_failed_capture_restore_layers",
+            "tests/test_screenshot_hooks.py::test_real_hook_failures_and_stale_frame_are_not_success",
+            "tests/test_screenshot_hooks.py::test_real_post_hook_failure_preserves_capture_and_restores_layers",
+            "tests/test_screenshot_hooks.py::test_real_freshness_only_and_layer_change_after_repaint_reject_stale_frames[freshness-only]",
+            "tests/test_screenshot_hooks.py::test_real_freshness_only_and_layer_change_after_repaint_reject_stale_frames[layer-after-repaint]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hooks_reject_recursive_unbounded_and_post_execution[config0]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hooks_reject_recursive_unbounded_and_post_execution[config1]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hooks_reject_recursive_unbounded_and_post_execution[config2]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hooks_reject_recursive_unbounded_and_post_execution[config3]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hooks_reject_recursive_unbounded_and_post_execution[config4]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hooks_reject_recursive_unbounded_and_post_execution[config5]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hooks_reject_recursive_unbounded_and_post_execution[config6]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hooks_reject_recursive_unbounded_and_post_execution[config7]",
+            "tests/test_screenshot_hooks.py::test_screenshot_hook_configuration_is_atomic_and_hash_checked"
+          ],
+          "nodes_sha256": "022c08a082c0c9d0225d20ca4196b9fc0fe51430060c5d8301bc38d87b9d2139",
+          "origin": "staged",
+          "passed": 40,
+          "reviewed_group": "screenshot-hooks",
+          "reviewed_run": "legacy",
+          "reviewed_sha256": "e780172aeaf325ba09b99e1d31a6f020dafd02b9300388aac5100486332e4e29",
+          "revision": "72fccdaa",
+          "selection": "layers-legacy",
+          "skipped": 0,
+          "test_commit": "72fccdaa"
+        },
+        "paging": {
+          "build": "0f8c8c2f",
+          "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "f2a931df589e00d0873ca492064ab5627f2bdc73a622a27dbe083a5d23671585",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_le_translation_paired_native.py": 3
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "eacae47195ed021203f456c526d13f9d6a88276d0b126d94b4da11c938dfb015",
+          "inputs": [
+            "boot",
+            "firmware",
+            "layers",
+            "mcopy",
+            "nasm",
+            "qemu",
+            "qemu_img"
+          ],
+          "inputs_sha256": "dd3f502f2c7b5a46e04ea7ccc9164923bf2741260503dd24fce3d2b737ee4c9f",
+          "junit_sha256": "4ed4e5fd0c18aa9b1ee7b0863dc53e02cd5c984d0ad94c794c05cd390aa706c5",
+          "leader_reaped": true,
+          "nodes": [
+            "tests/test_qemu_le_translation_paired_native.py::test_paired_le_translation_after_cold_restore[paged-gdt]",
+            "tests/test_qemu_le_translation_paired_native.py::test_paired_le_translation_after_cold_restore[unpaged-ldt]",
+            "tests/test_qemu_le_translation_paired_native.py::test_paired_le_translation_after_cold_restore[paged-ldt]"
+          ],
+          "nodes_sha256": "17e914c6177c597c2459733ea60458d1790fcb6f3eeb6faf52ff6f4f081636c1",
+          "observations_sha256": "f6e3013d2d3cdeff63862ed3fef6178e1bff0c56dde5cf8ada3a87f7425252bb",
+          "origin": "staged",
+          "passed": 3,
+          "processes": {
+            "children_sha256": "f4c5ea890e9b4549bbf181838afe928bbc022099aae830ab43b02a9b845ad838",
+            "files_sha256": "6b44c8adea9559c49a577412d98af4f0f6835ea1d64ffea01a9ed500cbd62d19",
+            "interpreters": 13,
+            "loaded_files": 220,
+            "observer_sha256": "c3ba136b3cddb6a32b429eb913870217be71ff6b78c446cc627129586c16e0c8",
+            "spawns": {
+              "layers": 6,
+              "python": 12,
+              "qemu": 18,
+              "qemu_img": 15
+            }
+          },
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "result_sha256": "f9e889c78f2fef6e8772c84107a8a4a8492530fecee796320bb9477b468dc4da",
+          "revision": "0f8c8c2f",
+          "runner_sha256": "faea7bde44770c5db0554305751900aff8adfe46a210c3e2d799996d42dd8846",
+          "runtime_sha256": "1423fdf2a3297bae8033a81a181faa15531df45a952b9ecdd09a4c4333b421ab",
+          "selection": "protected-paged-le-code-paired",
+          "skipped": 0,
+          "test_commit": "0f8c8c2f",
+          "tests_sha256": "aadaab953be91b868cb9c8b4626a69ff5f83b049abd9f28f69775380603207a2"
+        },
+        "partial-host": {
+          "build": "f73bdca2",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "da4cd72c9b5b478f51c769fb92cec015cd0051fe457b6f6213a8078bf38404a9",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_hook_partial_actions.py": 5
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "52a4e902250203d8a1c5bcdadce30b613c0352dfa9234819ffde0b772b95f219",
+          "inputs": [],
+          "inputs_sha256": "8bcec5d5c3e5873b2b3535e302e8721811571f385885b7056f25d2588f3d345f",
+          "junit_sha256": "11877629f6e29decccb8eae8cbce93defac4428b4cd2ffefefe1b5f3b50fc8c7",
+          "leader_reaped": true,
+          "nodes_sha256": "6080609a40d7511d61ec74679d902ba091839a47ba1b76c47c35322f6883ef6b",
+          "origin": "staged",
+          "passed": 5,
+          "result_sha256": "34e51610177bc3560bde7e6a8148da378b7ffb5efc54d89af3bea11d576f8c91",
+          "revision": "8386bd0e",
+          "runner_sha256": "516400a8160a2a54fbc0eef5e007e2237834a59e49ab2eb60b4880bfbb3f0291",
+          "runtime_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "selection": "layer-hook-partial-host",
+          "skipped": 0,
+          "test_commit": "8386bd0e",
+          "tests_sha256": "c92a7b6698a1bf60e96f6ae2450c6d2f03003993f4b647001f5eaa7909bb1a10"
+        },
+        "protected": {
+          "build": "72fccdaa",
+          "errors": 0,
+          "events_sha256": "d881f0be9675f8497740f13cff959b8fb3aca5d38e680c070422e047e63194c6",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_dos_le_checkpoint_native.py": 2,
+            "tests/test_qemu_dos_le_trace_native.py": 5,
+            "tests/test_qemu_dos_modes_checkpoint_native.py": 6,
+            "tests/test_qemu_memory_rule_views_native.py": 1,
+            "tests/test_qemu_remapped_tasks_checkpoint_native.py": 4
+          },
+          "imports_sha256": "41422244a8a83ad3a4db2f3cecb9fe5949dd99cbf945892129dc73d8d96878f0",
+          "junit_sha256": "9fd9c70a98285fc28f9379dbfbf96b7b2d58c66f2883021f93c6f7b37d098a56",
+          "linked_fields": {
+            "original": {},
+            "retained": [
+              "build",
+              "errors",
+              "events_sha256",
+              "failures",
+              "files",
+              "imports_sha256",
+              "junit_sha256",
+              "nodes",
+              "nodes_sha256",
+              "passed",
+              "qemu",
+              "selection",
+              "skipped"
+            ]
+          },
+          "nodes": [
+            "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[protected-standard]",
+            "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[v86-standard]",
+            "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[paged-standard]",
+            "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[paged-virtual-precise]",
+            "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_protected_loaded_descriptors_checkpoint_and_return[v86]",
+            "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_protected_loaded_descriptors_checkpoint_and_return[paged]",
+            "tests/test_qemu_remapped_tasks_checkpoint_native.py::test_remapped_task_checkpoint_rebinds_only_original_context[standard]",
+            "tests/test_qemu_remapped_tasks_checkpoint_native.py::test_remapped_task_checkpoint_rebinds_only_original_context[virtual-precise]",
+            "tests/test_qemu_remapped_tasks_checkpoint_native.py::test_remapped_protected_checkpoint_preserves_descriptors_and_future_task_hook[com]",
+            "tests/test_qemu_remapped_tasks_checkpoint_native.py::test_remapped_protected_checkpoint_preserves_descriptors_and_future_task_hook[mz]",
+            "tests/test_qemu_dos_le_trace_native.py::test_authored_carrier_structure_assembles_without_native_execution",
+            "tests/test_qemu_dos_le_trace_native.py::test_native_loader_le_binding_traces_and_cold_readback[standard]",
+            "tests/test_qemu_dos_le_trace_native.py::test_native_loader_le_binding_traces_and_cold_readback[virtual]",
+            "tests/test_qemu_dos_le_trace_native.py::test_native_owned_restore_fresh_le_rebind_and_cold_traces[standard]",
+            "tests/test_qemu_dos_le_trace_native.py::test_native_owned_restore_fresh_le_rebind_and_cold_traces[virtual]",
+            "tests/test_qemu_dos_le_checkpoint_native.py::test_native_le_checkpoint_capture_history_branch_and_cold_restore[standard]",
+            "tests/test_qemu_dos_le_checkpoint_native.py::test_native_le_checkpoint_capture_history_branch_and_cold_restore[virtual]",
+            "tests/test_qemu_memory_rule_views_native.py::test_private_rule_irq_hooks_and_cold_restore"
+          ],
+          "nodes_sha256": "e4e9094d86fae4c6b2f1e6775716770ce17cce2a9bfe76fa79de53d65a0c19a4",
+          "origin": "staged",
+          "passed": 18,
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "reviewed_group": "checkpoint-contract",
+          "reviewed_run": "protected",
+          "reviewed_sha256": "46c997e8316eb01313994c470fb36ce91403ea9f99b70ab815951ed6f2862630",
+          "revision": "72fccdaa",
+          "selection": "protected-source-native",
+          "skipped": 0,
+          "test_commit": "72fccdaa"
+        },
+        "real": {
+          "build": "0f8c8c2f",
+          "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "86653136bc058b4047a0499f7e4b9ee6760a8668178c0e5910f45ff6151aff3b",
+          "failures": 0,
+          "files": {
+            "tests/test_qemu_dos_code_relocation_native.py": 1,
+            "tests/test_qemu_dos_code_views_native.py": 1
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "af19841eeb66d0f09c79f1a2a3ffc9cb442e312ac9b35c2aebe2d41a324ba4bd",
+          "inputs": [
+            "boot",
+            "firmware",
+            "layers",
+            "mcopy",
+            "nasm",
+            "qemu",
+            "qemu_img"
+          ],
+          "inputs_sha256": "625ccde0c080e9673f7af97725cb054e7f6321363497a587cf99a6974b23c70c",
+          "junit_sha256": "4d5a75ae8bb9d9ef0941012b1e87bee56e3cbdb983710069b4d18eed424bd400",
+          "leader_reaped": true,
+          "nodes": [
+            "tests/test_qemu_dos_code_views_native.py::test_paired_native_runtime_code_views_capture_and_promotion",
+            "tests/test_qemu_dos_code_relocation_native.py::test_qemu_mz_capture_promotes_complete_relocation_after_reopen"
+          ],
+          "nodes_sha256": "63a29189a2ff20a36acba8d495102313d0329a8dfadcacc158af10f60be8a107",
+          "origin": "staged",
+          "passed": 2,
+          "processes": {
+            "children_sha256": "00f528e84810da80b2448e71e69ba0cf62e0323684e21801cd5041e33b60b701",
+            "files_sha256": "af19841eeb66d0f09c79f1a2a3ffc9cb442e312ac9b35c2aebe2d41a324ba4bd",
+            "interpreters": 1,
+            "loaded_files": 220,
+            "observer_sha256": "a5f15f2a83ce57c164ede9673881e9e03e4d5a210d01a60ee89440c03a62a741",
+            "spawns": {
+              "layers": 1,
+              "qemu": 4,
+              "qemu_img": 2
+            }
+          },
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "result_sha256": "dd554fb39184387dda92850df06250dc79443a33142af3bec1060425f43831f8",
+          "revision": "0f8c8c2f",
+          "runner_sha256": "faea7bde44770c5db0554305751900aff8adfe46a210c3e2d799996d42dd8846",
+          "runtime_sha256": "1423fdf2a3297bae8033a81a181faa15531df45a952b9ecdd09a4c4333b421ab",
+          "selection": "real-mode-code-paired",
+          "skipped": 0,
+          "test_commit": "0f8c8c2f",
+          "tests_sha256": "1a908a670ef16077cba6561f13dafa268d92809f442b3b9a27ff12fcd59dca0d"
+        },
+        "remap": {
+          "build": "0f8c8c2f",
+          "dosbox": "71ca5fbf890bd3c95819817d85175caba228ecbfa21026bdcb921cb68a079a1e",
+          "dosbox_large_page": "fbfe6df320fda5b58f05395cfe5ef86b0f54382eafa663c2a0b02ab5bb10be30",
+          "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+          "errors": 0,
+          "events_sha256": "2f791573d5adb0cf0e678615fe5a0402819d13f2d4819be956a88464bdf734c1",
+          "failures": 0,
+          "files": {
+            "tests/test_dosbox_pse_checkpoint_format_native.py": 6,
+            "tests/test_qemu_le_remap_tracking_native.py": 7
+          },
+          "group_gone": true,
+          "import_layer": "wheel",
+          "import_roots": [
+            "fdisbull/__init__.py",
+            "fdisbull_core/__init__.py",
+            "fdisbull_player/__init__.py"
+          ],
+          "imports_sha256": "d95e0d0019de1b085c74967898c5305fcef2ad3ebf35c8ffe2cf7bca478eedfb",
+          "inputs": [
+            "boot",
+            "firmware",
+            "mcopy",
+            "nasm",
+            "primary_pse",
+            "pse",
+            "qemu_img",
+            "remap_qemu"
+          ],
+          "inputs_sha256": "59b00dd1e10de084414deee50ac8bc6f9cee9c7494b8be886b519b8a6794070a",
+          "junit_sha256": "41c6ce4a4953c94255ca49d153fc648fede4dda4eb474caae93735a0c1dbf347",
+          "leader_reaped": true,
+          "nodes": [
+            "tests/test_dosbox_pse_checkpoint_format_native.py::test_candidate_loads_or_rejects_raw_cpu_zip_entry[valid-True]",
+            "tests/test_dosbox_pse_checkpoint_format_native.py::test_candidate_loads_or_rejects_raw_cpu_zip_entry[legacy-True]",
+            "tests/test_dosbox_pse_checkpoint_format_native.py::test_candidate_loads_or_rejects_raw_cpu_zip_entry[bad-marker-False]",
+            "tests/test_dosbox_pse_checkpoint_format_native.py::test_candidate_loads_or_rejects_raw_cpu_zip_entry[short-trailer-False]",
+            "tests/test_dosbox_pse_checkpoint_format_native.py::test_candidate_loads_or_rejects_raw_cpu_zip_entry[trailing-byte-False]",
+            "tests/test_dosbox_pse_checkpoint_format_native.py::test_candidate_loads_or_rejects_raw_cpu_zip_entry[short-prefix-False]",
+            "tests/test_qemu_le_remap_tracking_native.py::test_tracking_observes_guest_remaps_selectors_and_cold_restore",
+            "tests/test_qemu_le_remap_tracking_native.py::test_native_large_and_pae_remap_cold_restore[legacy-4m]",
+            "tests/test_qemu_le_remap_tracking_native.py::test_native_large_and_pae_remap_cold_restore[pae-4k]",
+            "tests/test_qemu_le_remap_tracking_native.py::test_native_large_and_pae_remap_cold_restore[pae-2m]",
+            "tests/test_qemu_le_remap_tracking_native.py::test_dosbox_large_page_cold_restore_observations",
+            "tests/test_qemu_le_remap_tracking_native.py::test_pae_semantics_against_restored_legacy_reference",
+            "tests/test_qemu_le_remap_tracking_native.py::test_dosbox_large_page_candidate_paired_unassisted"
+          ],
+          "nodes_sha256": "b2b484a92181353cd0fc46d2ea43454b89a60dc463b5c3ddfe87f716ed3772fa",
+          "observations_sha256": "b53a27622874a05890ddff94bd55d5077b5c57d6bf1b42530a8a838f27b06ea7",
+          "origin": "staged",
+          "passed": 13,
+          "processes": {
+            "children_sha256": "c0984961cd4aafa88a212b519811b26a731f07ea60e1d5a53a2c948bfedf2cbc",
+            "files_sha256": "d7d260fb4460e946d6728b3e3c0ce3b7e356c9a7f86725969daef4609495727c",
+            "interpreters": 41,
+            "loaded_files": 240,
+            "observer_sha256": "7a47a0bd56bd389f4875160219845f65b9d85714b0bec61c5012f75a366c8ba0",
+            "spawns": {
+              "primary_pse": 6,
+              "pse": 8,
+              "python": 40,
+              "qemu": 64,
+              "qemu_img": 48
+            }
+          },
+          "qemu": "54434b72d53908d81bd6d1c115e62f175ef14216b664ee7809bd96ddf73f30df",
+          "result_sha256": "5f4840145cab13c2a06d0d77270864c7bc9a07cb4ccca795ca6dc8b44cab6069",
+          "revision": "0f8c8c2f",
+          "runner_sha256": "1d5efd07b3c9daeb4f34a39c48c78aa75f190b742fc0be4ba43f73351a4ed139",
+          "runtime_sha256": "424ad78c8f0de48de6bbc0fd8e94f9df5248a0c492eb7212e26214135e2a49bc",
+          "selection": "protected-remap-tracking-paired",
+          "skipped": 0,
+          "test_commit": "0f8c8c2f",
+          "tests_sha256": "7cfc69e8b2b059bd6c797481ac903e24c1692e3ff86bfc3da75db2d82a85129b"
+        }
+      },
+      "scope": "guarded-code-views-controls-and-stopped-hook-actions",
+      "selection_sha256": "46e4cd784a10a21eb63fc848b00439a63f11ce974b617ac35cef9eb7e54d1565",
+      "source_builds": {
+        "0f8c8c2f": {
+          "artifacts_sha256": "24b514195320a6285e75ee0cb478e8cd2fddddfd241f215587fdd2e0e5741cca",
+          "source_commit": "0f8c8c2fb3bc91c32f1aa6be127cd62bc3fb8a68",
+          "source_tree": "04557eb7a8c6e13179596fe6b5d875c9d1169bb7",
+          "wheels": {
+            "fdisbull": "7925ebcef202b9e081f6d7ba07fc81f1f8556d3f9cc1b35a0577d8578881fe34",
+            "fdisbull_core": "80d768763f7ef1b4f5c7b01f00e239f917772fd92cf4fe16ea8a53d2b7dc732f",
+            "fdisbull_player": "2ff1e96d61a9bc54ad6e7af9f9abfdcc76e923963d330543cb0f831454d954ad"
+          }
+        },
+        "72fccdaa": {
+          "artifacts_sha256": "59f1e3a9992a75733a9da2f16b2a14d769ff1b4e2fcff66f258d551b6d92d02a",
+          "source_commit": "72fccdaa4ba4f82faeb2fbd77e8ebcf32a4371e5",
+          "source_tree": "1404b1f68c6f4a38cb4a0355c1c86a94de056674",
+          "wheels": {
+            "fdisbull": "5e8f4a776617ce143fb8c9991fd32959d71db7d81f2d5eed4163382660d726ab",
+            "fdisbull_core": "308ae216b49a2b1120b2b538fbffb1ab31884bc4187bbcc87e2243eee3addf7b",
+            "fdisbull_player": "cb3ad8d3b356a2bc6b5625e22cd142db2df2afc018a3dfbcc96997e88c1b9ff3"
+          }
+        },
+        "86992f5e": {
+          "artifacts_sha256": "7f1adf7ff532ed5f29df73399f32e8eeaa5862a0d34914ebc775edb349bdf19d",
+          "source_commit": "86992f5e87116195a1278ddf8d6a4d5896b1b739",
+          "source_tree": "c1a4bf6a165a033bf5f3049841b68d1c1dcd3d8e",
+          "wheels": {
+            "fdisbull": "ed6f5f4b2d4b9b89f3bd3622724ec5c79cb44342efece7f4cfea4935e7e61423",
+            "fdisbull_core": "c899cd819d51e691a4e3b38d6f1d627227e8de69a487c8724f300092cdd7158a",
+            "fdisbull_player": "7d930f4630a9d0fa2e9ab75c40ee376b72fcacce48f5a5c73cdffdf081402414"
+          }
+        },
+        "f73bdca2": {
+          "artifacts_sha256": "952509f1c57d348736e1e6cabee30b859ca67fed64ae915351bb6a46144a18c9",
+          "source_commit": "f73bdca2496064305fb753bb631cfdbebea3bc17",
+          "source_tree": "3ef430dfbe45338e7c20e42c9123f45e7595c26c",
+          "wheels": {
+            "fdisbull": "8b75188ee01af3b916d91cfffed24a367a9bddee9a8adc114dacfa309569b33b",
+            "fdisbull_core": "e1b8e3255cca1622781c2ffd4ba3e07c01657ccaf42b8c6d50cd3c9da2ee38bd",
+            "fdisbull_player": "2daff6e3f4e99ac5b7cd49c1e558f1ea50ac69b3a9cc62b22e659cbb8faec9e3"
+          }
+        }
+      },
+      "source_commit": "0f8c8c2fb3bc91c32f1aa6be127cd62bc3fb8a68",
+      "source_tree": "04557eb7a8c6e13179596fe6b5d875c9d1169bb7",
+      "test_hashes": {
+        "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
+        "tests/native_fixture.py": "b47fe94fb5f82e1e0421289ef7b4d3078f4c9c6b461312cc2b667454ea7a10f2",
+        "tests/support/doom_gameplay.py": "2616b98ce31cefee5481c3e64c1c0bc467571eda830b1a68cc3f1826fc8addd4",
+        "tests/support/doom_le_dosbox.py": "cdb3a19673ad1894a950f6d1b672cf5ec2047e1334fc9676c4231d107f7857eb",
+        "tests/support/doom_le_qemu.py": "bbba3216e59041a23dc7c769f722bd1b871e74f802dd69c81c5a4bddc4aea7ca",
+        "tests/support/dos_process_fixture.py": "bfe5bf83768ea24a6152a7136ac40285e68afe8a6b866d2d7550445581897f28",
+        "tests/support/le_remap_dosbox.py": "c1b7b735c6839c529d698f207e7d2145142376327bec1483bc98d1dbe10aa54c",
+        "tests/support/le_remap_qemu.py": "dc7df314accbd7bcea32c2f914a801d3f66d6b0f79bd8694a30a4176105a1cca",
+        "tests/support/le_translation_native.py": "2d0cffe67119b624e4d7d27a3913eb76371cd9a654771b36816b3756a01f7c7f",
+        "tests/support/qemu_audio_fixture.py": "0de426726b6196a43b49140fa7b412da349ebbab3af6cbf02814cc5e58778151",
+        "tests/support/qemu_checkpoint_io.py": "3604f4601563533a5841c4f32c61aad254fd9d7f3fe33ff49f7cd210f0d417a7",
+        "tests/support/qemu_child_python.py": "3169df47f9cb7e6ea47142039a55eac321ff3cb59b85ba97a2373b37a230bb9b",
+        "tests/support/qemu_clock_fixture.py": "566fc6402d5334232ee5bffc5306e4cf656cf12cfd5b1a242d39e5a90950931e",
+        "tests/support/qemu_dos_alias_task_fixture.py": "3a0048bd1f36b18ba32f1a641795fc6df5e27d171cd9dbe3e89f99f76fbc3a25",
+        "tests/support/qemu_dos_fixture.py": "ec67aa8a6af60ee065002d293a993d3518c12dc349351e629f24aaa277d5a401",
+        "tests/support/qemu_dos_irq_fixture.py": "0694a4c00af8cad51176ed77504f9f95c89c4d55586df82d23eccb77b245a551",
+        "tests/support/qemu_dos_le_fixture.py": "9f1cf67dbaa5d88e8476673d0e5ae44a151ebf529dd60b97de7c57657bd2957d",
+        "tests/support/qemu_dos_task_fixture.py": "41059e373ed83cfade77377d98581372296a25968854308437781b02dc2f5af9",
+        "tests/support/qemu_game_admission.py": "da110aaf930fba3c97727c1aa6d5edbdd0af8d4e44d355060ae10d8d6b6caada",
+        "tests/support/qemu_image_fixture.py": "7679f707250caca9f1388e4727ea4916bb9ee39bfd39996f91413a7e5fdb9e71",
+        "tests/support/qemu_io_fixture.py": "3cbc4a9476edd0cb79e785926ef842bee2cb726b049dea981960acec6d5fbe17",
+        "tests/support/qemu_paging_aba_fixture.py": "d92aaadd1605d682a77bd19fe2963491e94251bf4fc8f11696641a5b486dcd7f",
+        "tests/test_code_layers.py": "5e0ce77ee4d07de6f5a1a644d129e22915ceea57e106019e9d4beb6e79857fa2",
+        "tests/test_code_overlap_native.py": "5ea058bc3554426ea32f5f7c08c4670e19f665d123a03cfc25f15d61dc3b60c5",
+        "tests/test_debugger.py": "38c3609e82165c58e639b0a4c0867b8f6853c149cd61d6c244235c2338307077",
+        "tests/test_doom_gameplay_paired_native.py": "5ccbacecef19c1648cda91aa8bf9a8e4b81ae6e32e34fc0c574a5dfa1f0070d9",
+        "tests/test_doom_le_paired_public_native.py": "4b28e9123c2c97438aa91bec728b900e51aea2c56c0652337097e592cf03f58e",
+        "tests/test_doom_leveltime_paired_native.py": "fadd9eeb15a4dc195337fa2081ae69cf19bd2d00c83c6ee236634086a8350cf8",
+        "tests/test_doom_qemu_only_native.py": "1fc3b34cd1f76ca5052c9e905143f1db38cfcd83d34d72df7e4f47e2d15c4b03",
+        "tests/test_doom_save_cross_engine_native.py": "4673b618aa31e94ce93b6bae63d9cb24e4e57460effd000ae3328916c48e213c",
+        "tests/test_doom_timing_bda_paired_native.py": "db6455444c750e18dee2809992cfa5d037eb8a66ab03b16dd6835094b58cf432",
+        "tests/test_dos_loader.py": "1be1fc49ba4d8c3ad7b88bea34aff28fc6d8197cbc9f8f980df12080e5039b27",
+        "tests/test_dosbox_layers_identity.py": "31c9d792203e054e6acb316ace1d6cb041305401209ff280b6d40febdc87431f",
+        "tests/test_dosbox_pse_checkpoint_format_native.py": "f1276b0a27e8624694448d875e793685c9738c4d1a2c6bc6429371fcc67d5855",
+        "tests/test_le_loader.py": "5925482162ad2148ad18b29dfac00d2d7ae994c1f18484e442f8f8ebb92b4f1a",
+        "tests/test_le_runtime_carrier.py": "69121ce59d2b5b1bc8a9959bc51c1bd0b20ebe1417fef7d34b4d87b4caeeafdd",
+        "tests/test_qemu_audio.py": "9658e519b01cf7405cf88a915ce40440766ed848db5d5b10df1edcedb16e6855",
+        "tests/test_qemu_checkpoint_controls_failures.py": "7def169d5f8565f054e44a15fe1b88a7e23e8cf1bc5b8666a482241d2ece9385",
+        "tests/test_qemu_clock_budget.py": "d6a8f4fe40350d96f96985d62a8310c0ad13d949b8155c261eaa98b12c45299b",
+        "tests/test_qemu_clock_budget_native.py": "e04f2471e789a48049125f5011b95811f16a1fd3d5fcae341583f47db814f438",
+        "tests/test_qemu_code_inspection.py": "65fca9de7796b2f1c7ad877d44a5c2c5cfdfa6032fd43fa7502517ebaea6d38c",
+        "tests/test_qemu_cpu_deltas_native.py": "34a3ae9fd5d42f0f17015ba84e6e3530f840b6ca7acbfce6a8712bfc3d4757b6",
+        "tests/test_qemu_display.py": "04713b91c346195cc4f91f843bd2e21b0095969bd8f735011d07f5478bfd0bda",
+        "tests/test_qemu_dos_alias_task_layers_native.py": "0af82ebac720191d859e5d8e0d4f5b095438e1fd44dec2ab9e63ffa453308ab4",
+        "tests/test_qemu_dos_async_resume.py": "6652ebde8308eb315a11c58aec06726b36ecf882e72bf0e897cb3302de39c3e4",
+        "tests/test_qemu_dos_checkpoint_sessions_native.py": "75941ea715100b690e2aa12940de19b804151c7de9c88f207cd0ae82d164009f",
+        "tests/test_qemu_dos_code_relocation_native.py": "100f6c10c284220cabadd0c7887b74396f9c36177c34038cd3b344861d7047f9",
+        "tests/test_qemu_dos_code_views_native.py": "febb05eec9443698b10cb9fc9fc2de97af7d5fafbc7f0fb7ff7f5a1bcee630e2",
+        "tests/test_qemu_dos_control_rpc.py": "7eaa81613577ab3198bc1b60fe1741660a3c7c12d868759076e0d7aea35d4ec9",
+        "tests/test_qemu_dos_frames_native.py": "666813022ca472b4affa62d23ae9d7c49f11b12c8828f050294fbef0fdbe0fb0",
+        "tests/test_qemu_dos_history.py": "cdb363bb04f9504e3dcddd55eccd2f994d598e2e15e7efb3a3204434f2410792",
+        "tests/test_qemu_dos_history_native.py": "0e0048606cba0dad37fa9f7aa15098436f7f75c6971749340ece17364854349f",
+        "tests/test_qemu_dos_irq_preemption_native.py": "3ee41d26a79cbdc43ed6636335d14a27457d58ee153b4c223bbc92a9e406a95d",
+        "tests/test_qemu_dos_layer_rpc.py": "b694210f8ee40a075387af52cd2aea6d853057f3be9a60b84dd67573f687b897",
+        "tests/test_qemu_dos_layer_rpc_native.py": "f57acfd386f4d8c35a0a3573d28515a072a68b9672f43f9543d7d0e95752963a",
+        "tests/test_qemu_dos_le_checkpoint_native.py": "b636548cc375b382e99b5b3107eea769790d81f8a92f3bc15f16cfb609a57130",
+        "tests/test_qemu_dos_le_match.py": "dd1d8ab43d072d9c97b9b2a482fa661605eeca485611f3c281c5e7e802761b27",
+        "tests/test_qemu_dos_le_trace.py": "27f31a49c80fbc52fd678d0152b46d0b1821d48ad3f75017bfc3741aef61b382",
+        "tests/test_qemu_dos_le_trace_native.py": "7258210374bb32d58f9a3bd278e33f2c83af25f5551037ea5a40aacea0925f89",
+        "tests/test_qemu_dos_modes_checkpoint_native.py": "a69a69592465459b59e4c5f2c14d9e54cd8ca7c0a02e48a6e323441a3f8a40ae",
+        "tests/test_qemu_dos_process_native.py": "fdeef836bbd9ce9bdc49f57d4e12492de74a8714508d29460f160ea8491b2ac6",
+        "tests/test_qemu_dos_source_admission.py": "00543f49b1b6ecee138f1e46b29b17355bf95cffc87d16ace5f3c56f88da52ab",
+        "tests/test_qemu_dos_task_private_guards_native.py": "aa50feae630c0af65fc60928765b3fda6ed6c16faa8e9b570732fd7dcee0f0ed",
+        "tests/test_qemu_dos_task_views.py": "f71b30fa18466799a3c79039eb0469bde8b51de6103114e455ad2667d3a63df7",
+        "tests/test_qemu_dos_tasks.py": "7fbe97bc7259b15ade2744781d320758e7f9c37ec994f13d5f398938dff72446",
+        "tests/test_qemu_dosbox_keyboard_parity_native.py": "c36de0f120c6ba568a52237956439a3555266ebf7ec780c93ec4899a34e0f134",
+        "tests/test_qemu_dosbox_parity_native.py": "b00c7d1b92e5a2316987b4f443bd54c38c3e0566a0ba1bdd4497407cce1def04",
+        "tests/test_qemu_execution_rpc.py": "a58e2c873a21e4444cf64bbf61deaaa9e85a735a2b79fa430c80b16f6a3d689b",
+        "tests/test_qemu_experiment_admission.py": "82d53d48ce4d5ba8f87de97639eef1f6c5e0e045e0f2e79f9699f60deb87cf5e",
+        "tests/test_qemu_experiments_native.py": "2914ca8b22bb8eae9b29b7d46ac9fbb8f6f88376b85a45e54e540f9e0271a2cb",
+        "tests/test_qemu_experiments_public.py": "511c16dc619342a2aeefd010952561498f252eedf1e4b4073766776fb88a6bd2",
+        "tests/test_qemu_frame_keys_native.py": "55e9d29588be3628ca97f76f3f72ca7e5dcfe61a104cea01f48a86709034c40c",
+        "tests/test_qemu_hook_partial_actions.py": "dab6b339967a5e59b9edf1e31f9666268cbb9ae06b7519023a63db8275dd3818",
+        "tests/test_qemu_hooks.py": "eeffb908fa6208c138282cbd134f2439e74f741c97278e6f6a1796c2d7428284",
+        "tests/test_qemu_hooks_native.py": "e75c97205e4eda02e7553a1581fbc672470d0829958d6d14201e39c2287ee923",
+        "tests/test_qemu_instrumented_checkpoint_native.py": "87cefe02b34d7d68a6d8f15b38f45e512a755eb4e46e7544e6b75648d159094e",
+        "tests/test_qemu_io_deadlines.py": "4c37e264ab175126a4e627a906d9ff8019bbb120f1433fe31e1ef271a98f8fc0",
+        "tests/test_qemu_io_public.py": "8968743ba99dbb85090972b1bf80111a219acb9ce53ed469375e60d114c36330",
+        "tests/test_qemu_layer_commands_native.py": "7935d04046433c04675c77d7d7a731af6c24b1899ebccd6214dfc599ba429680",
+        "tests/test_qemu_layers_native.py": "23b042a688c618cc003c07d070a4c5c01ce7f61c3ff96b3a0dd3ea002685b07c",
+        "tests/test_qemu_le_control_guards.py": "4546b4d42e0e8e6a23dc5bdd2cb835fa54e4860e35d32de35a44f3548848ac4d",
+        "tests/test_qemu_le_remap_tracking_native.py": "1159696df5ce0969ea1bacc38a62b694d557977ef4ae36b129a0c69c6781edf0",
+        "tests/test_qemu_le_translation_paired_native.py": "b91a0f4ca6df682ca45d78f9f437148aa826d3d552ccff1e407fd21177eacbeb",
+        "tests/test_qemu_memory_rule_views_native.py": "9e9b809dcf5c3e758fc328cff7d4661c83aa293ddf865367bf52e26ac8b0a932",
+        "tests/test_qemu_memory_rules_native.py": "84917989350f47c2c1bb78faa259a0ae5c5030fd14891f737159a6a4d859ea34",
+        "tests/test_qemu_observation_cleanup.py": "aff6b76f637e265a745f5c11cfb3c98bea02625310d76278fcc0a6f701d85a7b",
+        "tests/test_qemu_pending_event_dos.py": "e3199a021a941569b16ae41f7e19b27093daa909340e68c68eee2c731108bf5e",
+        "tests/test_qemu_pending_events.py": "acdab10c57ed009b45a60e53c9652f4a43afc268980bf89227f7608c779ba646",
+        "tests/test_qemu_remapped_tasks_checkpoint_native.py": "a2e9acddf1d68e1cd10d8ac6de0a60c285b04398996b895d17812a4491fdebe2",
+        "tests/test_qemu_retrace.py": "dfe6e7300cf4e025362f882f1cb7cf36b8c4908cd3fb22d11d1eff1a8580825c",
+        "tests/test_qemu_runtime_capture_admission.py": "9727d3fa54621fdced64e16aebbca3b1dfb420de730c8f10581fd1e4eaadf2b9",
+        "tests/test_qemu_task_commit_hook.py": "dde36d7f425beedae761e8cdd53b52aea67e8ba5e031447a7d89e15c7c228e20",
+        "tests/test_qemu_task_commit_hook_native.py": "d98866fd4986b1d803bede034e7fb78ea6a1b9670648873163574336d385eb4a",
+        "tests/test_qemu_task_lifetime.py": "ad14172f254e0e2b5f137c6b7dc51d0d1106252f365da8ef3e08d94247fe78c2",
+        "tests/test_qemu_trial_observations.py": "f587eb91fb4d08ea28a7e14c10817e8039b2c05abb48f7464063ecd3c7f2d595",
+        "tests/test_qemu_vga_configuration.py": "831f1832eec46be12468f1ab25df1b78c1bde55f640cc43941eabe2dec92ba93",
+        "tests/test_qemu_video_checkpoint.py": "2d780fc995733e2131b72938a412eb5659b52451dbbb25b893c8057e0049bc35",
+        "tests/test_runtime_code.py": "dd91c98e91f12e02fc2cc83f6c564e16496187049e20ad2d6d288b9b9e43f346",
+        "tests/test_screenshot_hooks.py": "c2833422450b8383b6a6662452764a5f55f5e84a18bdc1b04f8c1f0f70696f55"
+      },
+      "wheels": {
+        "fdisbull": "7925ebcef202b9e081f6d7ba07fc81f1f8556d3f9cc1b35a0577d8578881fe34",
+        "fdisbull_core": "80d768763f7ef1b4f5c7b01f00e239f917772fd92cf4fe16ea8a53d2b7dc732f",
+        "fdisbull_player": "2ff1e96d61a9bc54ad6e7af9f9abfdcc76e923963d330543cb0f831454d954ad"
+      },
+      "review": {
+        "decision": "qualified",
+        "independent": true,
+        "scope": "guarded-code-views-controls-and-stopped-hook-actions",
+        "observations_sha256": "f06d4a8f0117f570571ab64147a600e522b7cfe5c6e7d9c796fb944fdf079bb7",
+        "note": "The independent review covers the declared stopped layer choices, partial hook actions and refusals, public commands, client readbacks and protected captures. The PAE remap comparison uses the earlier video image. The larger game selection supplies only its stated capture case."
       }
     }
   },
