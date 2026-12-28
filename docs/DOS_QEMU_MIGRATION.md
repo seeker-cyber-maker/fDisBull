@@ -4,6 +4,20 @@
 disk and can launch an original COM/MZ project through real DOS. `dosbox` remains the default
 for DOS programs while replacement capabilities and compatibility are being qualified.
 
+For the current status of your installation, run `fdisbull dos-migration`.
+The command reads the installed inventory and compares the loaded product
+with its reviewed implementation. It launches no guest. In the result,
+`default_switch_gate` lists the number of open operations and names each
+open campaign. `surface_reviews.current` lists the accepted operations.
+Use `surface_reviews.scopes` and `campaign_reviews` to check the conditions
+and differences behind a result. Older counts in the development history
+describe the revision tested at the time.
+
+For one operation, try `fdisbull dos-migration --surface debug-click --details`.
+The method details refer to that operation. The switch decision still covers
+the entire installation. See [the checkout audit](#run-the-migration-gates)
+for the additional source, test and history checks.
+
 For a private installation from local wheels, follow the
 [offline QEMU DOS client](QEMU_DOS_OFFLINE.md) guide. It covers package identity,
 Player resume, a FreeDOS checkpoint and an interactive keyboard and VGA check.
@@ -1064,17 +1078,16 @@ page, they share that page's RAM/fetch layer effects. The separate experimental
 task-private layer interface below is intended to isolate cooperating tasks
 that alias the same backing. When a cooperating task is bound, its source
 views, source tracing and hooks require that task; source tracing and hook
-redirects still require real mode. There is no automatic
-inference of QEMM or DESQview task IDs, and these observations do not
-qualify either vendor installation, arbitrary DPMI clients or DOSBox parity.
-DOSBox stays available and remains the default while the separate gates remain
-unqualified.
+redirects still require real mode. This cooperating monitor supplies its own task IDs. See
+[the separate QEMM and DESQview checks](DOS_QEMU_VENDOR_GUESTS.md) for
+observations of real installations. Keep arbitrary DPMI clients and wider
+DOSBox compatibility outside the scope of this fixture.
 
 ### Experimental task-private page views
 
-The task-private extension is opt-in. The local x86 TCG build and bounded
-same-page, reset and checkpoint witnesses have passed; the formal migration
-and vendor compatibility gates remain unqualified.
+The task-private extension is opt-in. The local x86 TCG build and the
+same-page, reset and checkpoint cases passed on the cooperating fixture.
+Vendor installations have separate requirements.
 In this monitor-committed mode, the guest remains responsible for saving CPU
 state, selecting its task and restoring its interrupt frame; fDisBull does not
 infer a vendor scheduler. After writing a complete even
@@ -2022,7 +2035,9 @@ prefix and owned held leases; cancelling the suffix never releases those holds.
 A partially delivered chord cannot be replayed or converted into a batch.
 Explicitly cancel pending steps, then explicitly release retained leases.
 See [the workflow and recovery contract](DOS_QEMU_TIMING.md#queue-one-timed-keyboard-press).
-Coordinate clicks and full DOSBox input parity remain unqualified.
+The [coordinate click cases](DOS_QEMU_CONTROL_CLIENT.md#coordinate-clicks-and-interrupted-holds)
+check a separate contract, including guest consumption. Timed keyboard
+acceptance alone establishes no mouse behavior.
 
 ### Queue bounded US-layout text
 
@@ -2423,9 +2438,9 @@ caller/script bounds continue to apply. Caller-owned transactions are refused.
 Malformed, contradictory, control, persistence or late-result failures close
 ownership without retry and retain available native evidence and clock brackets
 on `error.result`. Successful `machine-vga-configuration-observe` events survive
-project reopening as history, without recreating ownership. Generic frame
-probes, coordinate/frame clicks and scenes remain unqualified, and all 134
-default-promotion qualifications remain open.
+project reopening as history, without recreating ownership. At the time of this VGA check, the
+inventory still had 134 open operations. Frame probes, coordinate clicks and
+scenes now have separate reviews. Use the installed report for their scope.
 
 ### Move with a declared image-to-relative scale
 
@@ -2627,9 +2642,10 @@ protected-mode fixture each retain their platform or tool requirements.
 
 The [December decisions](DECISION_qemu-parity-gates-2026-12-07.md) retain the
 declared matrix. Only the QEMU part of a paired Doom check counts toward
-retirement. A paired selector can still require both engines. The audit flags
-save interchange and cross-loading separately so that a single-engine run
-cannot be mistaken for a test of both ends.
+retirement. The audit rejects a retired paired Doom selector in an active
+work group or required campaign. The old definitions remain available for
+history. [The native selections](DOS_QEMU_NATIVE_GAME_GATES.md) cover their
+QEMU portions. Game-file interchange and cross-loading have separate scopes.
 
 ```sh
 python -m pytest -q tests/test_dos_migration.py tests/test_qemu_dos.py tests/test_qemu_pipe.py
