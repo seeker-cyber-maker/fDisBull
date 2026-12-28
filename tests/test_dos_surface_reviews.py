@@ -1063,5 +1063,10 @@ def test_layer_review_requires_the_actual_supplying_game_selection(review_groups
     selected = plan['test_sets']['doom-qemu-only']
     selected['argv'][-1] += '::test_native_original_doom_hud_and_no_input_control'
     current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
-    assert current == _methods_except(group) and not errors
-    assert stale == {group: 'changed supplying game selection'}
+    expected = {group: 'changed supplying game selection'}
+    # Hardware selects this game directly. The layer review uses the
+    # supplying game campaign. Each must lose its own decision.
+    if reviews.HARDWARE in records:
+        expected[reviews.HARDWARE] = 'changed selected arguments or profiles'
+    assert not errors and stale == expected
+    assert current == _methods_except(*expected)
