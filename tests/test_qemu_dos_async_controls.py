@@ -145,6 +145,42 @@ def test_independent_client_stop_retains_first_reply_without_using_qmp_continue(
     assert not client.closed and s.call('breakpoints.delete', dict(breakpoint_id=point))['deleted']
 
 
+def test_diagnostics_wait_for_the_original_client_stop_reply(client):
+    s, peer = client.session, client.peer
+    point = client.arm()
+    s.call('debugger.execute_command', dict(command='HELP'))
+    first, = s.call('debug.output.read', dict(limit=1))['output']
+    assert first['sequence'] == 1
+
+    start = s.call('execution.continue')
+    client.stop(None)
+    pending = wait(s, start)
+    assert pending['running'] and pending['awaiting_stop_reply'] and not pending['native_running']
+    # QMP has stopped, but the pending operation still owns the GDB reply.
+    streams = (peer.commands, peer.requests, peer.reads, client.issued, client.reads)
+    before = tuple(map(len, streams))
+    with pytest.raises(ValueError, match='stopped active DOS child'):
+        s.call('debug.output.read', dict(limit=1))
+    with pytest.raises(ValueError, match='stopped active DOS child'):
+        s.call('debugger.execute_command', dict(command='CPU'))
+    assert tuple(map(len, streams)) == before
+
+    client.stop()
+    received = wait(s, start)
+    assert received['stop_reason']['breakpoint_id'] == point
+    assert received['native_stop']['native_reply'] == 'T05thread:p01.01;'
+    cpu = s.call('debugger.execute_command', dict(command='CPU'))
+    assert 'EIP=00000101' in cpu['raw_output']
+    page = s.call('debug.output.read', dict(limit=1))
+    assert page['output'] == [first] and page['next_cursor'] == 'out-1'
+    tail = s.call('debug.output.read', dict(cursor=page['next_cursor'], limit=2))
+    second, = tail['output']
+    assert second['sequence'] == 2 and second['message'] == cpu['raw_output']
+    assert tail['next_cursor'] is None and tail['state_revision'] == received['state_revision']
+    assert wait(s, start) == received
+    assert len(client.issued) == 1 and len(client.reads) == 2 and not dispatches(peer)
+
+
 @pytest.mark.parametrize('access,field', [('r', 'rwatch'), ('w', 'watch'), ('rw', 'awatch')])
 def test_immediate_watchpoint_wins_over_an_execution_alias(client, access, field):
     s = client.session

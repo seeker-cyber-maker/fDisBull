@@ -5,6 +5,14 @@ The declared matrix retains its historical paired names. A QEMU-only run
 supplies no new result for the DOSBox-X half of a comparison. The retained
 DOSBox-X fallback is a separate rehearsal.
 
+The layers group selects `protected-doom-code-native` for the cold protected
+capture and independent fixup check. The real-game campaign already includes
+`doom-qemu-only`, which checks the HUD with a no-input control and measures
+the interval from tick 64 to 128. These replace the sunset references to
+`protected-doom-code-paired`, `doom-gameplay-paired` and
+`doom-leveltime-paired`. Their definitions and historical results remain
+available. Cross-engine save compatibility still needs its own review.
+
 ## Inputs
 
 Place temporary databases, guest disks, WAV files and screenshots outside

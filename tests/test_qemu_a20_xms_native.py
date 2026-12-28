@@ -6,29 +6,24 @@ import pytest
 from fdisbull.project import Project
 from fdisbull.qemu_dos import prepare_dos_profile
 from support.dos_memory_services import xms_a20_client
-from support.dos_process_fixture import BASELINE_BATCH, BASELINE_CONFIG, digest, prepare_dos_baseline
-from test_qemu_dos_memory_services_native import required_path, stop
+from support.dos_process_fixture import BASELINE_CONFIG, digest
+from test_qemu_dos_memory_services_native import required_path, service_disk, stop
 from test_qemu_dos_process_native import process_runtime, read_bytes
 
 
 @pytest.mark.parametrize('checkpoint_stage', [1, 7], ids=['off', 'nested'])
 @pytest.mark.parametrize('method', ['BIOS', 'PORT92'])
-def test_native_himemx_local_gate_restore(tmp_path, process_runtime, method, checkpoint_stage, record_property):
+def test_native_himemx_local_gate_restore(
+        tmp_path, process_runtime, service_disk, method, checkpoint_stage, record_property):
     runtime = process_runtime
-    driver = required_path('FDISBULL_HIMEMX_EXE')
     checkpoint = required_path('FDISBULL_QEMU_IMG')
-    record_property('qemu_sha256', digest(runtime['executable']))
-    record_property('himemx_sha256', digest(driver))
     config = f'SWITCHES=/F\r\nDOS=LOW\r\nDEVICE=\\HIMEMX.EXE /METHOD:{method}\r\n'
     nested = checkpoint_stage == 7
     client = xms_a20_client(tmp_path, runtime['nasm'], nested=nested)
     stages = (0, 1, 2, 3, 7, 4, 5, 6) if nested else tuple(range(7))
     split = stages.index(checkpoint_stage) + 1
-    disk = prepare_dos_baseline(
-        runtime['boot_image'], tmp_path / 'xms-a20.img', runtime['mcopy'],
-        config=config.encode('ascii') + BASELINE_CONFIG, batch=BASELINE_BATCH + b'A:\\GATE.COM\r\n',
-        extra_files={'HIMEMX.EXE': driver.read_bytes(), 'GATE.COM': client})
-    record_property('boot_sha256', disk['source_sha256'])
+    disk = service_disk('xms-a20.img', client, driver='HIMEMX', boot_client='GATE.COM',
+                        config=config.encode('ascii') + BASELINE_CONFIG)
     database = tmp_path / 'gate.fdb'
     options = dict(backend='qemu-dos', qemu_transport='pipe', qemu_firmware=runtime['firmware'],
                    guest_profile=prepare_dos_profile(disk['image']), qemu_checkpoint_tool=str(checkpoint))

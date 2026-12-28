@@ -1,4 +1,5 @@
 """Functional DOS memory service acceptance on private, driver-equipped boot disks."""
+from hashlib import sha256
 import os
 from pathlib import Path
 import struct
@@ -6,6 +7,7 @@ import struct
 import pytest
 
 from fdisbull.project import Project
+from fdisbull.qemm_runtime import _FATVolume
 from support.dos_memory_services import ems_client, hma_client, xms_client
 from support.dos_process_fixture import BASELINE_BATCH, BASELINE_CONFIG, digest, prepare_dos_baseline
 from test_qemu_dos_process_native import (
@@ -21,10 +23,40 @@ def required_path(key):
     return Path(os.environ[key]).resolve(strict=True)
 
 
-@pytest.fixture(autouse=True)
-def record_inputs(process_runtime, record_property):
+@pytest.fixture
+def service_disk(tmp_path, process_runtime, record_property, request):
+    """Pin the exact client and driver bytes supplied to the private disk."""
     record_property('qemu_sha256', digest(process_runtime['executable']))
-    record_property('boot_sha256', digest(process_runtime['boot_image']))
+
+    def prepare(filename, client, *, config, driver=None, boot_client=None):
+        members = {}
+        if driver:
+            path = required_path(f'FDISBULL_{driver}_EXE')
+            data = path.read_bytes()
+            driver_hash = sha256(data).hexdigest()
+            record_property(driver.lower() + '_sha256', driver_hash)
+            members[driver + '.EXE'] = data
+
+            def verify_driver():
+                assert digest(path) == driver_hash
+
+            request.addfinalizer(verify_driver)
+        record_property('client_sha256', sha256(client).hexdigest())
+        batch = BASELINE_BATCH
+        if boot_client:
+            members[boot_client] = client
+            batch += f'A:\\{boot_client}\r\n'.encode('ascii')
+        disk = prepare_dos_baseline(process_runtime['boot_image'], tmp_path / filename,
+                                    process_runtime['mcopy'], config=config, batch=batch, extra_files=members)
+        record_property('boot_sha256', disk['source_sha256'])
+        record_property('prepared_sha256', disk['prepared_sha256'])
+        volume = _FATVolume(disk['image'].read_bytes())
+        for name, expected in members.items():
+            actual = volume.read('\\' + name, maximum=len(expected))
+            assert sha256(actual).digest() == sha256(expected).digest(), name
+        return disk
+
+    return prepare
 
 
 def stop(debug, address):
@@ -35,19 +67,15 @@ def stop(debug, address):
     debug.delete_breakpoint(bp)
 
 
-def test_native_himemx_locked_block_survives_cold_restore(tmp_path, process_runtime, record_property):
+def test_native_himemx_locked_block_survives_cold_restore(tmp_path, process_runtime, service_disk, record_property):
     runtime = process_runtime
-    driver = required_path('FDISBULL_HIMEMX_EXE')
     checkpoint = required_path('FDISBULL_QEMU_IMG')
-    record_property('himemx_sha256', digest(driver))
-    disk = prepare_dos_baseline(
-        runtime['boot_image'], tmp_path / 'xms.img', runtime['mcopy'],
-        config=b'SWITCHES=/F\r\nDEVICE=\\HIMEMX.EXE\r\n' + BASELINE_CONFIG,
-        extra_files={'HIMEMX.EXE': driver.read_bytes()})
     code, offsets = xms_client(tmp_path, runtime['nasm'])
+    disk = service_disk('xms.img', code, driver='HIMEMX',
+                        config=b'SWITCHES=/F\r\nDEVICE=\\HIMEMX.EXE\r\n' + BASELINE_CONFIG)
     payload = bytes((i * 73 + (i >> 3) + 19) & 255 for i in range(1024))
     options = launch_options(runtime, disk, qemu_checkpoint_tool=str(checkpoint))
-    _, project = create_project(tmp_path, code)
+    binary, project = create_project(tmp_path, code)
 
     def locked_state(debug):
         state = read_bytes(debug, addr['stage'], 9)
@@ -90,37 +118,36 @@ def test_native_himemx_locked_block_survives_cold_restore(tmp_path, process_runt
         finish(debug)
         receiver = debug.vm.process
     assert receiver.poll() is not None
+    assert binary.read_bytes() == code
     assert digest(runtime['boot_image']) == disk['source_sha256']
     assert digest(disk['image']) == disk['prepared_sha256']
 
 
-def test_native_xms_client_detects_absent_manager(tmp_path, process_runtime):
+def test_native_xms_client_detects_absent_manager(tmp_path, process_runtime, service_disk):
     runtime = process_runtime
-    disk = prepare_dos_baseline(runtime['boot_image'], tmp_path / 'plain.img', runtime['mcopy'],
-                                config=b'SWITCHES=/F\r\n' + BASELINE_CONFIG)
     code, _ = xms_client(tmp_path, runtime['nasm'])
-    _, project = create_project(tmp_path, code)
+    disk = service_disk('plain.img', code, config=b'SWITCHES=/F\r\n' + BASELINE_CONFIG)
+    binary, project = create_project(tmp_path, code)
     with project, project.debugger(runtime['executable'], tmp_path, **launch_options(runtime, disk)) as debug:
         process_record(debug)
         assert_completion(debug, debug.run(timeout_ms=15000), exit_code=0x50)
         owner = debug.vm.process
     assert owner.poll() is not None
+    assert binary.read_bytes() == code
     assert digest(runtime['boot_image']) == disk['source_sha256']
+    assert digest(disk['image']) == disk['prepared_sha256']
 
 
-def test_native_jemmex_ems_remap_survives_cold_restore(tmp_path, process_runtime, record_property):
+@pytest.mark.parametrize('checkpoint_page', [1, 0], ids=['page1', 'page0'])
+def test_native_jemmex_ems_remap_survives_cold_restore(
+        tmp_path, process_runtime, service_disk, record_property, checkpoint_page):
     from fdisbull.qemu_dos import prepare_dos_profile
 
     runtime = process_runtime
-    driver = required_path('FDISBULL_JEMMEX_EXE')
     checkpoint = required_path('FDISBULL_QEMU_IMG')
-    record_property('jemmex_sha256', digest(driver))
     client = ems_client(tmp_path, runtime['nasm'])
-    disk = prepare_dos_baseline(
-        runtime['boot_image'], tmp_path / 'ems.img', runtime['mcopy'],
-        config=b'SWITCHES=/F\r\nDEVICE=\\JEMMEX.EXE NORAM\r\n' + BASELINE_CONFIG,
-        batch=BASELINE_BATCH + b'A:\\EMS.COM\r\n',
-        extra_files={'JEMMEX.EXE': driver.read_bytes(), 'EMS.COM': client})
+    disk = service_disk('ems.img', client, driver='JEMMEX', boot_client='EMS.COM',
+                        config=b'SWITCHES=/F\r\nDEVICE=\\JEMMEX.EXE NORAM\r\n' + BASELINE_CONFIG)
     database = tmp_path / 'ems.fdb'
     options = dict(backend='qemu-dos', qemu_transport='pipe', qemu_firmware=runtime['firmware'],
                    guest_profile=prepare_dos_profile(disk['image']), qemu_checkpoint_tool=str(checkpoint))
@@ -128,59 +155,68 @@ def test_native_jemmex_ems_remap_survives_cold_restore(tmp_path, process_runtime
     def virtual(debug, address, size):
         return bytes.fromhex(debug.memory(address, length=size, space='virtual')['hex'])
 
-    def observe(debug, stage, seed=None):
+    # The guest maps pages 1, 0, 1 through the same window, then releases
+    # its handle. Stages 1 and 3 share a PC but have distinct report bytes.
+    stops = {1: 0x71234, 2: 0x71244, 3: 0x71234, 4: 0x71254}
+    checkpoint_stage = 1 if checkpoint_page == 1 else 2
+    pages = [struct.pack('<8192H', *((seed + i * 257) & 65535 for i in range(8192)))
+             for seed in (0x1357, 0x2468)]
+
+    def observe(debug, stage, *, resume=False):
+        if not resume:
+            stop(debug, stops[stage])
         raw = virtual(debug, 0x71200, 12)
         magic, phase, error, psp, handle, segment = struct.unpack('<4sBBHHH', raw)
         assert magic == b'EMS1' and phase == stage and error == 0, raw.hex()
         registers = debug.registers()
+        assert int(registers['linear_pc'], 16) == stops[stage]
         assert registers['cpu_mode'] == 'v86' and registers['address_state']['paging']
         assert 0 < psp < 0x6000 and 0xa000 <= segment <= 0xf000
-        if seed is not None:
-            expected = struct.pack('<8192H', *((seed + i * 257) & 65535 for i in range(8192)))
-            assert virtual(debug, segment * 16, len(expected)) == expected
-        return psp, handle, segment
-
-    def finish(debug):
-        stop(debug, 0x71244)
-        assert observe(debug, 2, 0x1357) == identity
-        stop(debug, 0x71234)
-        assert observe(debug, 3, 0x2468) == identity
-        stop(debug, 0x71254)
-        assert observe(debug, 4) == identity
+        if stage == 4:
+            return raw, None  # Guest confirmed INT 67h release. The window is no longer owned.
+        page = virtual(debug, segment * 16, 16384)
+        assert page == pages[stage % 2]
+        return raw, sha256(page).hexdigest()
 
     with Project.create(database, disk['image'], arch='x86', bits=32, base=0x7c00, entry=0x7c00) as project, \
             project.debugger(runtime['executable'], tmp_path, **options) as debug:
-        stop(debug, 0x71234)
-        identity = observe(debug, 1, 0x2468)
-        record_property('ems_frame_segment', hex(identity[2]))
-        artifact = debug.save_state()['artifact']
+        states = {i: observe(debug, i) for i in range(1, checkpoint_stage + 1)}
+        saved = debug.save_state()
         original, run = debug.vm.process, debug.run_id
-        finish(debug)
+        for i in range(checkpoint_stage + 1, 5):
+            states[i] = observe(debug, i)
+        assert all(raw[6:] == states[1][0][6:] for raw, _ in states.values())
     assert original.poll() is not None
 
     with Project(database) as reopened, reopened.debugger(runtime['executable'], tmp_path, **options) as debug:
         fresh = debug.vm.process
         assert debug.run_id != run and debug.registers()['cpu_mode'] == 'real'
-        restored = debug.load_state(artifact)
+        restored = debug.load_state(saved['artifact'])
+        assert restored['sha256'] == saved['sha256']
         assert restored['checkpoint_epoch'] == 1 and fresh.poll() is not None
-        assert observe(debug, 1, 0x2468) == identity
-        finish(debug)
         receiver = debug.vm.process
+        assert receiver is not fresh and receiver.poll() is None
+        assert observe(debug, checkpoint_stage, resume=True) == states[checkpoint_stage]
+        for i in range(checkpoint_stage + 1, 5):
+            assert observe(debug, i) == states[i]
     assert receiver.poll() is not None
     assert digest(runtime['boot_image']) == disk['source_sha256']
     assert digest(disk['image']) == disk['prepared_sha256']
+    record_property('ems_frame_segment', hex(struct.unpack_from('<H', states[1][0], 10)[0]))
+    record_property('ems_checkpoint_page', checkpoint_page)
+    record_property('ems_checkpoint_stage', checkpoint_stage)
+    record_property('checkpoint_sha256', saved['sha256'])
+    record_property('ems_page0_sha256', states[2][1])
+    record_property('ems_page1_sha256', states[3][1])
+    record_property('ems_release_stage', states[4][0][4])
 
 
-def test_native_himemx_high_memory_a20_alias_control(tmp_path, process_runtime, record_property):
+def test_native_himemx_high_memory_a20_alias_control(tmp_path, process_runtime, service_disk, record_property):
     runtime = process_runtime
-    driver = required_path('FDISBULL_HIMEMX_EXE')
-    record_property('himemx_sha256', digest(driver))
-    disk = prepare_dos_baseline(
-        runtime['boot_image'], tmp_path / 'hma.img', runtime['mcopy'],
-        config=b'SWITCHES=/F\r\nDOS=LOW\r\nDEVICE=\\HIMEMX.EXE\r\n' + BASELINE_CONFIG,
-        extra_files={'HIMEMX.EXE': driver.read_bytes()})
     code, offsets = hma_client(tmp_path, runtime['nasm'])
-    _, project = create_project(tmp_path, code)
+    disk = service_disk('hma.img', code, driver='HIMEMX',
+                        config=b'SWITCHES=/F\r\nDOS=LOW\r\nDEVICE=\\HIMEMX.EXE\r\n' + BASELINE_CONFIG)
+    binary, project = create_project(tmp_path, code)
     with project, project.debugger(runtime['executable'], tmp_path, **launch_options(runtime, disk)) as debug:
         base = process_record(debug)['psp_segment'] * 16
         stop(debug, base + offsets['written'])
@@ -203,4 +239,6 @@ def test_native_himemx_high_memory_a20_alias_control(tmp_path, process_runtime, 
         assert_completion(debug, debug.run(timeout_ms=15000), exit_code=42)
         owner = debug.vm.process
     assert owner.poll() is not None
+    assert binary.read_bytes() == code
     assert digest(runtime['boot_image']) == disk['source_sha256']
+    assert digest(disk['image']) == disk['prepared_sha256']

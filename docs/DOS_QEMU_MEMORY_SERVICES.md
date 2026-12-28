@@ -46,13 +46,14 @@ python -m pytest -q -rs -o junit_family=legacy --junitxml="$PRIVATE_DIR/memory.x
 * **EMS.** The raw boot project runs JemmEx with `NORAM` and executes
   the COM client from FDAUTO.BAT. The client allocates two 16 KiB EMS
   pages via INT 67h, fills them with distinct word sequences through
-  window zero and saves with page 1 visible. The guest maps page 0,
-  verifies all 8,192 words, maps page 1 again, verifies it and releases
-  the handle. The host independently reads the complete virtual window
+  window zero and checks two separate cold restores. The first saves
+  with page 1 visible. The second saves after the guest maps page 0 and
+  verifies all 8,192 words. Both continuations map page 1 again, verify
+  it and release the handle. The host independently reads the complete virtual window
   at each mapping and checks V86 paging. Repeating these actions after
   cold restore tests the hidden page as well as the visible window. The
   last observation is the successful release, before DOS termination.
-* **Cold restore.** Both cases close the original VM and project, reopen
+* **Cold restore.** The XMS and EMS cases close the original VM and project, reopen
   the database, launch a fresh machine and load the saved artifact.
   The tests check process retirement for the original owner, the fresh
   launch replaced by restore and the final receiver. The XMS case also
@@ -63,6 +64,16 @@ python -m pytest -q -rs -o junit_family=legacy --junitxml="$PRIVATE_DIR/memory.x
   The host checks both addresses, and the guest restores the old word
   before releasing the local A20 request and HMA. The test checks
   driver return values, the final A20 query and restored physical data.
+
+## Two EMS checkpoint positions, 2026-12-28
+
+Both checkpoints recovered the entire selected 16 KiB page on the local
+QEMU build. The original and restored continuations agreed on the guest
+report, handle, frame segment, both page digests and release at stage 4.
+Each case records the prepared disk, client and driver hashes. The fixture
+checks the staged driver bytes against the bytes it read, then checks the
+original file again at teardown. The prepared disks can have different
+directory timestamps.
 
 ## Local observations, 2026-12-11
 

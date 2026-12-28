@@ -1286,6 +1286,16 @@
       "argv": ["python", "-m", "pytest", "-q", "--require-native", "--maxfail=1", "tests/test_paired_public_call_native.py"],
       "scope": "Compare DOSBox-X and QEMU at a direct near CALL through Python, JSON and a stored script. Check IP, stack, three counters, retained operator control, release of the return control and the exact executed prefix. Also compare mapped INT 10h mode 13h and mode query returns on COM and relocated MZ, and INT 16h status before and after a COM reads one BIOS word. Compare QEMU step-over with explicit DOSBox-X stops around the read and a sequence of three timed keys with repeated K. The separate dos-interrupt-native set checks QEMU-only stops inside the BIOS and the local client. Each request covers a single stop."
     },
+    "dos-owner-loss-native": {
+      "environment_profile": "native-dos",
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_owner_loss_native.py"],
+      "scope": "Lose the owned QEMU process at the authored COM entry stop. Require retired source ranges and a persistent observation failure without a DOS exit, a resident return or a user close."
+    },
+    "desqview-report-native": {
+      "environment_profile": "native-dos",
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_desqview_report_native.py"],
+      "scope": "Run FDVAPI.COM on FreeDOS and ingest the verified absence report through debug-desqview-observe. Refuse an incorrect nonce and a displaced stop without publishing a report. This does not establish task scheduling."
+    },
     "guest-counter-native": {
       "environment_profile": "native-dos",
       "argv": [
@@ -1933,6 +1943,11 @@
       ],
       "scope": "Use the DOSBox-X layers build. Compare guest execution and data reads through six ordered COM stacks, then verify the QEMU stack survives restore and rejects its old session ID."
     },
+    "le-authority-host": {
+      "environment_profile": "host",
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_le_control_guards.py"],
+      "scope": "With the original real-mode mapping retired, a stopped LE match still permits explicit linear analysis. It cannot restore source control rights. The host fixture isolates the epoch check."
+    },
     "layers-host": {
       "environment_profile": "host",
       "argv": [
@@ -1982,6 +1997,11 @@
       ],
       "execution": "local-paired-COM-and-native-MZ",
       "scope": "Paired stopped RAM/fetch inspection, independent execution and offline promotion. The MZ relocation case uses the layer-capable QEMU executable, matching firmware, FreeDOS boot image, mcopy and qemu-img."
+    },
+    "protected-doom-code-native": {
+      "environment_profile": "private-doom-native",
+      "argv": ["python", "-m", "pytest", "-q", "tests/test_doom_qemu_only_native.py::test_native_original_doom_protected_capture_after_cold_restore"],
+      "scope": "Check the native protected capture and the original offset32 record across a fresh binding after recovery. The December 7 decision retains the historical paired selector outside the sunset requirements."
     },
     "protected-doom-code-paired": {
       "environment_profile": "protected-doom-code",
@@ -3195,7 +3215,7 @@
     "memory-services-native": {
       "environment_profile": "native-memory-services",
       "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_memory_services_fixture.py", "tests/test_qemu_dos_memory_services_native.py", "tests/test_qemu_a20_fixture.py", "tests/test_qemu_a20_native.py", "tests/test_qemu_a20_xms_native.py"],
-      "scope": "XMS and EMS cold recovery, direct chipset, BIOS and local HimemX A20 transitions."
+      "scope": "XMS and EMS cold recovery with JemmEx checkpoints on both mapped pages, direct chipset, BIOS and local HimemX A20 transitions."
     },
     "appkit-window-native": {
       "environment_profile": "native-window",
@@ -3532,6 +3552,8 @@
       ],
       "existing_test_sets": [
         "guest-counter-native",
+        "desqview-report-native",
+        "dos-owner-loss-native",
         "dos-execution-host",
         "dos-execution-paired-native",
         "checkpoint-child-paired",
@@ -3981,8 +4003,9 @@
         "layers-native",
         "layers-legacy",
         "layers-identity-legacy",
+        "le-authority-host",
         "real-mode-code-paired",
-        "protected-doom-code-paired",
+        "protected-doom-code-native",
         "protected-paged-le-code-paired",
         "protected-remap-tracking-paired",
         "protected-source-native",
@@ -4635,8 +4658,6 @@
         "z-controller-mouse",
         "direct-restore-legacy",
         "audio-paired",
-        "doom-gameplay-paired",
-        "doom-leveltime-paired",
         "qemm-game-paired",
         "fallback-paired",
         "consumer-qemu-native",

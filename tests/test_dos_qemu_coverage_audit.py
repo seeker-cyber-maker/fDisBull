@@ -110,6 +110,25 @@ def test_changed_windows_sources_reopen_without_invalidating_the_plan(sample, tm
     assert any('ledger and evidence disagree' in e for e in report['errors'])
 
 
+def test_retired_doom_comparisons_have_native_sunset_selections():
+    plan = json.loads((ROOT / PLAN).read_text())
+    doom = audit()['doom_sets']
+    for name in ('doom-gameplay-paired', 'doom-leveltime-paired', 'protected-doom-code-paired'):
+        # Keep the historical selector and make accidental execution visible.
+        assert 'QEMU half only' in doom[name]['scope']
+        assert doom[name]['referenced_by'] == []
+    native = plan['test_sets']['protected-doom-code-native']
+    profile = plan['environment_profiles'][native['environment_profile']]
+    assert profile['require'] == {'FDISBULL_REQUIRE_DOOM_QEMU_ONLY': '1'}
+    assert not profile.get('extends') and 'FDISBULL_DOSBOX' not in profile['inputs']
+    path = 'tests/test_doom_qemu_only_native.py'
+    assert native['argv'] == ['python', '-m', 'pytest', '-q',
+                              path + '::test_native_original_doom_protected_capture_after_cold_restore']
+    assert doom['protected-doom-code-native']['referenced_by'] == ['layers-and-controls']
+    assert 'real-game-comparison' in doom['doom-qemu-only']['referenced_by']
+    assert plan['test_sets']['doom-qemu-only']['argv'] == ['python', '-m', 'pytest', '-q', path]
+
+
 def test_current_plan_is_resolvable_and_keeps_matrix():
     plan = json.loads((ROOT / PLAN).read_text())
     report = audit()
