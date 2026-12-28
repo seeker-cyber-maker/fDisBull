@@ -58,6 +58,33 @@ then verifies automatic save and resume of one Player action. An interrupted
 install may leave a partial private environment. Choose a new destination
 for a fresh attempt.
 
+## Check installed selection before running a guest
+
+Use this check for the reviewed 0.35 client on a matching host. Use the
+source scripts from the same build, the ZIP application's SHA-256 from the
+trusted builder and the full 40-character source commit. Choose an existing
+private working directory outside Git. The check removes its temporary
+projects on exit.
+
+```sh
+"$OUT/client-env/bin/python3" -I -B scripts/verify_qemu_dos_install.py \
+  --client "$OUT/client.pyz" --archive-sha256 "$CLIENT_SHA256" \
+  --commit "$COMMIT" --work-dir "$OUT"
+```
+
+The check compares the installed files with the three application wheels,
+checks CLI and Python agreement and requires all 145 scoped operations and
+seven campaigns. It creates original COM and MZ projects with no emulator
+binary. The omitted and explicit DOSBox routes must reject an unterminated
+argument. The bridge needs its kernel and initramfs. Native DOS accepts
+the raw tail but must refuse missing FreeDOS. None of these refusals
+may leave a persisted run.
+
+The report says `runtime_validation=not_run`. Run the separate exercise
+below to verify the actual guest. Keep the regular kit and the chat kit on
+their explicit `dosbox` launchers for their existing acceptance tests.
+The installed check permits no change to the default or removal policy.
+
 ## Exercise the installed runtime
 
 This step launches virtual machines. Use the host's normal VM supervisor.

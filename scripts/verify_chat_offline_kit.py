@@ -587,6 +587,11 @@ def verify_packaged_cli(cli, target, workspace):
             'persisted_instructions':value['result']['counts']['instructions'],'commands':receipts}
 
 
+def dos_debugger(project, kit, directory):
+    # This kit ships its own DOSBox launcher and native state format.
+    return project.debugger(kit / 'bin/dosbox', directory, backend='dosbox')
+
+
 def verify(root, workspace, archive):
     root, workspace, archive = root.resolve(), workspace.resolve(), archive.resolve()
     if root == workspace or root.is_relative_to(workspace) or workspace.is_relative_to(root):
@@ -639,7 +644,7 @@ def verify(root, workspace, archive):
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, timeout=30)
     dos_directory,dos=prepare_dos_fixture(workspace)
     cli_result=verify_packaged_cli(cli,dos,workspace)
-    with Project.create(dos_directory/'dos.fdb',dos) as project, project.debugger(root/'bin/dosbox',dos_directory) as debug:
+    with Project.create(dos_directory / 'dos.fdb', dos) as project, dos_debugger(project, root, dos_directory) as debug:
         debug.run(guest_ms=100,timeout_ms=5000,fast_forward=True); state=debug.save_state('before.sav')
         debug.keyboard.press('a');debug.run(guest_ms=250,timeout_ms=5000,fast_forward=True)
         if debug.memory('1000:0100',length=1)['hex'] != '61': raise ValueError('DOS keyboard failed')

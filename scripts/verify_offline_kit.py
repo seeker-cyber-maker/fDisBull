@@ -13,6 +13,11 @@ from fdisbull.project import Project
 from fdisbull.proofs import check_equivalence
 
 
+def dos_debugger(project, kit, directory):
+    # This kit ships its own DOSBox launcher and native state format.
+    return project.debugger(kit / 'bin/dosbox', directory, backend='dosbox')
+
+
 def verify(kit):
     kit=Path(kit).resolve()
     import fdisbull
@@ -56,7 +61,7 @@ def verify(kit):
                 second['restore'].get('status')!='restored' or second['checkpoint'].get('status')!='saved' or
                 resumed.state['count']!=1 or resumed.tick!=1):
             raise ValueError('Installed player automatic turn save/resume failed')
-        with Project.create(project_path,program) as project,project.debugger(kit/'bin/dosbox',root) as session:
+        with Project.create(project_path, program) as project, dos_debugger(project, kit, root) as session:
             session.run(guest_ms=100,timeout_ms=5000,fast_forward=True)
             state=session.save_state('before.sav')
             session.keyboard.press('a');session.run(guest_ms=250,timeout_ms=5000,fast_forward=True)
