@@ -18,6 +18,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 from PIL import Image
 import pytest
@@ -266,6 +267,38 @@ def _same_client(frame, observed):
         raise RuntimeError('Win16 client changed during input observation')
 
 
+def _named_step(session, scene_id, previous, idle, receipt):
+    """Verify the actual scene pauses. Never poll or continue after a guest exception."""
+    advance = session.scene_advance
+    slices = []
+    proof = receipt['named_step'] = dict(previous_pause=previous, slices=slices,
+                                         delivered_before=idle['delivered_to_OS'])
+
+    def observed(*, slice_ms, timeout_ms):
+        nonlocal previous
+        entry = dict(slice_ms=slice_ms, timeout_ms=timeout_ms)
+        slices.append(entry)
+        result = advance(slice_ms=slice_ms, timeout_ms=timeout_ms)
+        outcome = result['outcome']
+        entry['outcome'] = outcome if outcome in ('slice', 'timeout', 'exception') else 'other'
+        elapsed = result.get('scene_elapsed_ms')
+        if type(elapsed) in (float, int) and 0 <= elapsed <= 600000:
+            entry['host_elapsed_ms'] = round(elapsed, 3)
+        if outcome == 'slice':
+            previous = _verified_pause(result, previous)
+            entry['verified_pause'] = previous
+        return result
+
+    with patch.object(session, 'scene_advance', observed):
+        action = session.scene(scene_id).act('snake.step', slice_ms=1000)
+    assert action['complete'] and action['status'] == 'matched', action
+    if not slices or action['input']['kind'] != 'keyboard':
+        raise RuntimeError('Win16 named step lacks a keyboard continuation')
+    after = _idle_input(session, idle, action['input'], receipt=receipt)
+    proof['delivered_after'] = after['delivered_to_OS']
+    return action
+
+
 def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probes=True,trace_farcall=True,gpr_probe=False):
     original=Path(fixture).resolve(strict=True);initial_source=Path(initial).resolve(strict=True)
     if hashlib.sha256(original.read_bytes()).hexdigest()!=SNAKE_EXE_SHA256 or hashlib.sha256(initial_source.read_bytes()).hexdigest()!=SNAKE_INITIAL_SHA256:
@@ -429,8 +462,10 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
        _same_client(settled['metadata'],before['metadata'])
        predicate=lambda rgb:{'pixels':{'samples':[{'x':x,'y':y,'rgb':list(rgb)}]}}
        scene=project.debug_save_scene('win16-snake-step',{'format':'fdisbull-scene-1','width':initial.width,'height':initial.height,'mode_id':before['metadata']['mode_id'],'reference':before['artifact'],'context':{'state':'native Win16 Snake paused after ordinary R reset','triggers':['normal program startup and reset key']},'match':predicate(before_rgb),'objects':[{'name':'snake.step','context':{'state':'paused board','triggers':['ordinary N key']},'area':{'rect':[x,y,x+1,y+1]},'point':[x,y],'visible':{'constant':True},'enabled':{'constant':True},'ready':predicate(before_rgb),'action':{'kind':'press','key':'n','hold_ms':40,'gap_ms':40},'outcome':predicate(after_rgb),'outcome_phase':'state','guest_ms':15000,'timeout_ms':30000}]})
-       action=session.scene(scene['id']).act('snake.step',slice_ms=1000);assert action['complete'] and action['status']=='matched',action
-       assert session.frame_probe([[x,y]])['samples'][0]['rgb']==list(after_rgb)
+       action=_named_step(session,scene['id'],pause_sequence,idle,receipt)
+       probe=session.frame_probe([[x,y]])
+       _same_client(before['metadata'],probe)
+       assert probe['samples'][0]['rgb']==list(after_rgb)
        mark('actual-ne-named-scene-replayed-physical-transition',scene_revision=scene['id'],action=action)
        dot=session.dot_mode();assert dot['enabled'] and dot['view_only'] and not dot['host_input_capture'];sequence=session.rpc.sequence
        with urllib.request.urlopen(dot['viewer_url'],timeout=3) as response:assert response.status==200

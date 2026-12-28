@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from windows_sequence_campaign import WIN16_CASES, fault_family, observe, retain_campaign, run_bounded, select_corpus
-from test_win16_native import (_continue_to_slice, _idle_input, _same_client, _verified_pause,
+from test_win16_native import (_continue_to_slice, _idle_input, _named_step, _same_client, _verified_pause,
                                qualify_win16_snake)
 
 FULL, ENTRY, BOOTSTRAP = WIN16_CASES
@@ -25,6 +25,49 @@ def _queue(revision, delivered, clock, scheduled):
     return SimpleNamespace(keyboard_state=lambda: dict(
         pending=0, held=[], owned_leases=[], idle=True, revision=revision,
         delivered_to_OS=delivered, clock_ms=clock, scheduled_until_ms=scheduled))
+
+
+@pytest.mark.parametrize('case', ['matched', 'missing_edge', 'reused_pause', 'exception'])
+def test_named_step_separates_delivery_from_paint_and_first_stop(case):
+    before = _idle_input(_queue(10, 7, 100, 100))
+    queued = dict(kind='keyboard', queued=2, pending=2, revision=11, dispatch_outcome='queued')
+    session = _queue(13, 8 if case == 'missing_edge' else 9, 200, 180)
+    calls, receipt = [], {}
+    stop = RuntimeError('original guest exception')
+
+    def advance(**kwargs):
+        calls.append(kwargs)
+        if case == 'exception':
+            return dict(outcome='exception', scene_elapsed_ms=0.25)
+        result = _pause(5 if case == 'reused_pause' else 6)
+        result.update(outcome='slice', scene_elapsed_ms=1001.25)
+        result['session']['stop_reason']['kind'] = 'slice'
+        return result
+
+    def act(name, *, slice_ms):
+        result = session.scene_advance(slice_ms=slice_ms, timeout_ms=29000)
+        if result['outcome'] == 'exception':
+            raise stop
+        return dict(complete=True, status='matched', input=queued)
+
+    session.scene_advance = advance
+    session.scene = lambda scene: SimpleNamespace(act=act)
+    if case == 'matched':
+        assert _named_step(session, 'scene', 5, before, receipt)['complete']
+        assert receipt['named_step']['delivered_after'] == 9
+        assert receipt['named_step']['slices'][0]['verified_pause'] == 6
+    else:
+        with pytest.raises(RuntimeError) as failure:
+            _named_step(session, 'scene', 5, before, receipt)
+        if case == 'exception':
+            assert failure.value is stop and 'last_input_observation' not in receipt
+            assert receipt['named_step']['slices'][0]['outcome'] == 'exception'
+        elif case == 'missing_edge':
+            assert receipt['last_input_observation']['delivered_to_OS'] == 8
+        else:
+            assert 'matching native pause' in str(failure.value)
+    assert session.scene_advance is advance
+    assert calls == [dict(slice_ms=1000, timeout_ms=29000)]
 
 
 def test_win16_gui_focus_and_key_use_separate_completed_pauses():
