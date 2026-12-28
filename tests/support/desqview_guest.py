@@ -34,10 +34,14 @@ def run(debug, ms):
     assert not debug.tracking_status()['fenced']
 
 
-def _deliver(debug, count):
+def _deliver(debug, count, *, release=False):
     """Wait for the current batch without ever submitting another copy."""
-    for _ in range(8):
-        run(debug, 190)
+    # The first run includes the QMP status check and input acknowledgement.
+    # Give the release more of its 1,520 ms here. A longer key-down interval
+    # could trigger auto-repeat. A transport timeout still ends the attempt.
+    intervals = (540,) + (140,) * 7 if release else (190,) * 8
+    for ms in intervals:
+        run(debug, ms)
         state = debug.input_state()
         assert state['valid']
         if not state['pending_edges']:
@@ -54,7 +58,7 @@ def tap(debug, *chord):
     _deliver(debug, len(held))
     for lease in reversed(held):
         debug.keyboard_key_up(lease)
-    assert not _deliver(debug, len(held))['leases']
+    assert not _deliver(debug, len(held), release=True)['leases']
 
 
 def keys(debug, *names):

@@ -30,6 +30,29 @@ def test_tap_never_requeues_while_waiting_for_ack(monkeypatch, ready_at):
     assert sum(ms for ms, _ in slices) <= 3200
 
 
+def test_release_dispatch_has_room_for_status_and_ack_without_longer_key_hold(monkeypatch):
+    debug, calls, slices = control(monkeypatch, 8)
+    guest.tap(debug, 'shift', '.')
+    held, released = [ms for ms, _ in slices[:8]], [ms for ms, _ in slices[8:]]
+    assert held == [190] * 8
+    assert released[0] >= 2 * held[0]
+    assert len(released) == 8 and min(released) > 0 and sum(released) == sum(held)
+    assert len(calls) == 4
+
+
+def test_timeout_after_release_dispatch_is_terminal(monkeypatch):
+    debug, calls, slices = control(monkeypatch, 1)
+    def lost_reply(debug, ms):
+        slices.append((ms, len(calls)))
+        if len(calls) == 4:
+            raise TimeoutError('no acknowledgement')
+    monkeypatch.setattr(guest, 'run', lost_reply)
+    with pytest.raises(TimeoutError, match='no acknowledgement'):
+        guest.tap(debug, 'shift', '.')
+    assert calls == [('down', 'shift'), ('down', '.'), ('up', '.-lease'), ('up', 'shift-lease')]
+    assert [n for _, n in slices] == [2, 4]
+
+
 def test_deferred_tap_exhaustion_never_resends(monkeypatch):
     debug, calls, slices = control(monkeypatch, 9)
     with pytest.raises(TimeoutError):
