@@ -53,7 +53,7 @@
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
     "qualified_surfaces_added": 95,
-    "qualified_campaigns_added": 1,
+    "qualified_campaigns_added": 2,
     "test_references_are_not_results": true
   },
   "execution": {
@@ -4651,8 +4651,9 @@
         "Real DESQview task transitions agree with guest-observed identity/lifetime; address/CR3 coincidence never transfers authority.",
         "FDBTASK1 cooperation and native authored PIC scheduling remain separate supporting tests, not vendor equivalence."
       ],
-      "qualification": "unqualified",
-      "execution": "not_run_by_this_reconciliation"
+      "qualification": "qualified",
+      "execution": "reviewed-desqview-2.8-32mib",
+      "review_sha256": "28e693cb3ec922f39db231ddafa1705c976e00cfcd961b6adbb7ba03c05f50fb"
     },
     {
       "id": "real-game-comparison",

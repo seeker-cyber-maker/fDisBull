@@ -25,7 +25,7 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**50 surfaces and six campaigns remain open**. The 95 bounded decisions
+**50 surfaces and five campaigns remain open**. The 95 bounded decisions
 cover 58 public methods, 19 local RPCs and 18 additional operations.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
@@ -298,12 +298,23 @@ stayed at 80 columns with the selected combined build. The retained
 process without confirming that process's exit. External desktop clients,
 published kits and other platforms remain outside the review.
 
+### DESQview task switching on December 28, 2026
+
+The [DESQview 2.8 review](DOS_QEMU_VENDOR_GUESTS.md#scope-of-the-local-desqview-review)
+covers the selected 32 MiB layout. Seven selections include the two-window
+monitor, task relocation under memory pressure, two applications and separate
+supporting checks. The three private scenarios passed from both the checkout
+and the installed development wheels. The review retains three earlier input
+failures and the observation gaps. It covers identity at the checked stops.
+It does not extend to continuous residency, other memory managers or general
+hardware compatibility.
+
 ### Local fallback campaign on December 28, 2026
 
 The first reviewed compatibility campaign covers **explicit local
 fallback**. The default remains `dosbox`, and `dosbox-qemu` remains an
 explicit alternative. No client automatically switches engines or retries
-an uncertain action. The other six campaigns are open.
+an uncertain action. Each remaining campaign has a separate decision.
 
 The assessment binds eleven selections to the installed development
 packages, the [console profile](QEMU_INDEPENDENT_GAMES.md) at `902a8c88`,

@@ -1617,7 +1617,7 @@ FALLBACK = 'dosbox-fallback-rehearsal'
 FALLBACK_REVIEW = '633cc7d06daf34a103c2242f158e0077479bdbd71f3456ae9e27cd8905645feb'
 
 
-def fallback_selection(plan, declaration):
+def campaign_selection(plan, declaration):
     """Bind the full selector arguments, inherited inputs and acceptance criteria."""
     contract = dict(minimum_acceptance=declaration['accept'], source_paths=[])
     chosen = declaration['existing_test_sets']
@@ -1643,7 +1643,7 @@ def check_fallback(inventory, verified, *, declaration=None, plan=None):
             _check(len(declaration['existing_test_sets']) == len(set(declaration['existing_test_sets']))
                    and set(declaration['existing_test_sets']) == review['selections'].keys(),
                    'incomplete fallback selection')
-            _current(fallback_selection(plan, declaration) == review['selection_sha256'],
+            _current(campaign_selection(plan, declaration) == review['selection_sha256'],
                      'changed fallback profile or acceptance criteria')
         proofs = inventory['surface_reviews']
         selected = review['selections']
@@ -1694,6 +1694,202 @@ def check_fallback(inventory, verified, *, declaration=None, plan=None):
     except StaleReview as error:
         return 'stale', str(error)
     except (AttributeError, KeyError, TypeError, ValueError) as error:
+        return 'invalid', str(error)
+    return 'current', None
+
+
+DESQVIEW = 'desqview-task-switching'
+DESQVIEW_FILES = {'src/fdisbull/data/desqview-probe.json', 'src/fdisbull/data/FdisbullDesqviewProbe.txt'}
+VENDOR_RUNS = {'protected': 'protected-source-native', 'vendor-host': 'vendor-observation-host',
+               'scheduler': 'authored-task-native'}
+DESQVIEW_RUNS = {**VENDOR_RUNS, 'absence': 'desqview-absence-legacy',
+                 'dv': 'desqview-native', 'dvgame': 'desqview-game-native', 'dvdice': 'desqview-dice-native'}
+DESQVIEW_ORIGINS = ('dv', 'dvgame', 'dvdice')
+
+
+def _desqview_results(review):
+    inputs, facts, runs = review['inputs'], review['observations'], review['runs']
+    _check(runs['absence']['dosbox'] == inputs['stable']
+           and inputs['dv'] == 'ab93f28f921ade6e00cb2e80ed2b4981d0f94ad0275131f9a7ac5de0cd8de2cb',
+           'different DESQview installation or absence reference')
+    _check(set(facts) == {key + suffix for key in DESQVIEW_ORIGINS for suffix in ('', '-src')},
+           'incomplete DESQview application observations')
+    menus = review['menu_intervals']
+    _check(menus.keys() == facts.keys() and all(
+        m['taps'] > 0 and 0 <= m['tracked_release'] <= m['interrupted'] <= m['taps']
+        and (2 if m['interrupted'] else 1) <= m['windows_max'] <= 8
+        and m['deferred'] >= 0 and _hash(m['intervals_sha256']) for m in menus.values()),
+        'incomplete menu observations')
+    for suffix in ('', '-src'):
+        state = facts['dv' + suffix]
+        first, pressure = state['transition'], state['relocation']
+        for identity in (first, facts['dvgame' + suffix], facts['dvdice' + suffix]):
+            _check(identity['image_sha256'] == inputs['dv'] and identity['qemu_sha256'] == inputs['qemu']
+                   and identity['qemu_img_sha256'] == inputs['qemu_img']
+                   and identity['program_sha256'] == facts['dv']['transition']['program_sha256'],
+                   'different DESQview disk, monitor or emulator')
+        a, b = first['generations']
+        _check(first['imports_match'] is True and first['restored_window_bytes'] == 734
+               and type(first['observation_gaps']) is int and first['observation_gaps'] >= 0
+               and 0 < first['window_bytes_changed'] <= 734
+               and 1 <= first['handle_reused_after_reopens'] <= 5 and 0 <= a < b
+               and _hash(first['program_sha256']) and _hash(first['checkpoint_sha256']),
+               'missing DESQview window, handle generation or cold receiver')
+        _check(pressure['same_task_and_process'] is True and pressure['changed_physical_extents'] == 3
+               and pressure['source_bytes_per_observation'] == 364
+               and (pressure['pressure_available_ems_pages'], pressure['pressure_total_ems_pages']) == (48, 1963)
+               and _hash(pressure['checkpoint_sha256']) and _hash(pressure['relocated_window_sha256'])
+               and pressure['checkpoint_sha256'] != first['checkpoint_sha256'],
+               'missing physical relocation after EMS pressure')
+        for key, app, size in (('dvgame', 'attt', 1736), ('dvdice', 'dice', 504)):
+            row = facts[key + suffix]
+            _check(row['application_sha256'] == inputs[app] and row['game_verified_code_bytes'] == size
+                   and row['imports_match'] is True and row['distinct_retired_tasks'] == 6
+                   and _hash(row['prepared_sha256']) and _hash(row['checkpoint_sha256'])
+                   and row['prepared_sha256'] == facts[key]['prepared_sha256']
+                   and _hash(row['continuation_sha256'])
+                   and row['continuation_sha256'] == facts[key]['continuation_sha256'],
+                   'missing application identity, task retirement or continuation')
+        game, dice = facts['dvgame' + suffix], facts['dvdice' + suffix]
+        _check(game['file_reverted'] is True and game['observed'] == 5 and game['midgame_marks'] == 4
+               and (game['winner'], game['reset_player'], game['reset_points']) == (1, 2, 1)
+               and dice['data_bytes'] == 18 and dice['scores'] == [0, 25, 37]
+               and dice['scored_after_consumed_key'] is True and dice['exit_to_shell'] is True,
+               'missing game, file or consumed-input recovery')
+    failed = review['prior_attempts']['pressure']
+    _check(failed['delivery'] == 'unknown' and failed['phase'] == 'keyboard release'
+           and failed['passed'] == 1 and failed['reaped'] is True
+           and failed['failed_node'] in runs['dv']['nodes']
+           and failed['junit_sha256'] != runs['dv']['junit_sha256']
+           and _hash(failed['junit_sha256']) and _hash(failed['end_sha256']),
+           'missing DESQview pressure failure history')
+    menu = review['prior_attempts']['menu']
+    _check(menu['guest_consumed'] is None and menu['next_command'] is False and menu['reaped'] is True
+           and menu['phase'] == 'menu before checkpoint' and menu['stop'] == 'tracking-budget'
+           and menu['dispatches'] == ['not_dispatched', 'qmp_accepted', 'qmp_accepted']
+           and menu['failed_node'] in runs['dvgame']['nodes']
+           and menu['junit_sha256'] != runs['dvgame']['junit_sha256']
+           and _hash(menu['events_sha256']) and _hash(menu['junit_sha256']) and _hash(menu['end_sha256']),
+           'missing DESQview menu failure history')
+    held = review['prior_attempts']['tracking']
+    _check(held['phase'] == 'held Alt under EMS pressure' and held['passed'] == 1
+           and held['failed_node'] == failed['failed_node'] and held['reaped'] is True
+           and held['guest_consumed'] is None and held['release_sent'] is False
+           and held['dispatches'] == ['qmp_accepted'] and held['tracking_stops'] == [6, 6, 5, 6, 5, 6, 4, 6]
+           and held['junit_sha256'] not in (failed['junit_sha256'], runs['dv']['junit_sha256'])
+           and _hash(held['events_sha256']) and _hash(held['junit_sha256']) and _hash(held['end_sha256']),
+           'missing tracking-only Alt deadline history')
+
+
+def _vendor_record(review, required, mirrored, inputs):
+    runs = review['runs']
+    expected = {**required, **{k + '-src': required[k] for k in mirrored}}
+    _check(runs.keys() == expected.keys()
+           and len({r['junit_sha256'] for r in runs.values()}) == len(expected),
+           'incomplete or reused vendor receipts')
+    builds = review['source_builds']
+    _check(digest(builds) == review['packages_sha256']
+           and all(_hash(item['source_commit'], 40) and item['source_commit'].startswith(prefix)
+                   and _hash(item['source_tree'], 40) and _hash(item['artifacts_sha256'])
+                   and item['wheels'].keys() == ROOTS.keys() and all(map(_hash, item['wheels'].values()))
+                   for prefix, item in builds.items()), 'missing vendor package identity')
+    primary = builds[review['source_commit'][:8]]
+    _check(all(primary[k] == review[k] for k in ('source_commit', 'source_tree', 'wheels', 'artifacts_sha256')),
+           'different installed vendor candidate')
+    for key, name in expected.items():
+        row = runs[key]
+        _run_result(key, name, row, review['test_hashes'])
+        _check(row['build'] in builds and row['origin'] == ('source' if key.endswith('-src') else 'staged'),
+               'wrong import origin for ' + key)
+        if key != 'protected':
+            source = key.endswith('-src')
+            origins = sorted(str(Path(base if source else '') / pkg / '__init__.py')
+                             for pkg, base in ROOTS.items())
+            selected = {f: review['test_hashes'][f] for f in set(row['files']) | {'tests/conftest.py'}}
+            _check(row['import_layer'] == ('source' if source else 'wheel')
+                   and row['import_roots'] == origins and row['tests_sha256'] == digest(selected),
+                   'different product origin or selected tests for ' + key)
+            _check(row['leader_reaped'] is row['group_gone'] is True
+                   and row['build'] == review['source_commit'][:8]
+                   and all(_hash(row[k]) for k in ('inputs_sha256', 'result_sha256', 'runner_sha256',
+                                                    'environment_sha256'))
+                   and set(row['inputs']) <= inputs.keys(), 'incomplete vendor cleanup or input identity')
+        if 'qemu' in row:
+            _check(row['qemu'] == inputs['qemu'], 'different vendor QEMU executable')
+    for key in mirrored:
+        wheel, source = runs[key], runs[key + '-src']
+        _check(all(wheel[k] == source[k] for k in ('nodes', 'inputs', 'imports_sha256', 'files', 'tests_sha256', 'build'))
+               and all(_hash(r['properties_sha256']) for r in (wheel, source)),
+               'inconsistent source and installed runs for ' + key)
+
+
+def _vendor_sources(review, declaration, plan, root, fixtures):
+    tests = review['test_hashes']
+    _check({'tests/conftest.py', 'tests/support/dos_guest_receiver.py', 'tests/support/vendor_receiver.py',
+            'tests/support/qemu_child_python.py', 'tests/test_vendor_receiver.py'} <= tests.keys()
+           and all(re.fullmatch(r'tests/(?:support/)?[A-Za-z0-9_]+\.py', key) and _hash(pin)
+                   for key, pin in tests.items()), 'incomplete vendor test sources')
+    _current(module_digest(review['modules'], root) == review['modules_sha256'], 'changed vendor implementation')
+    _check(review['native_inputs'].keys() == fixtures, 'incomplete vendor fixtures')
+    for path, pin in review['native_inputs'].items():
+        package = root / ROOTS['fdisbull'] / 'fdisbull' if root else Path(find_spec('fdisbull').origin).parent
+        _current(_file(package, path.removeprefix('src/fdisbull/')) == pin, 'changed ' + path)
+    if root is not None:
+        for path, pin in tests.items():
+            _current(_file(root, path) == pin, 'changed ' + path)
+    if plan is None:
+        return
+    _check(declaration['review_sha256'] == digest(review), 'changed vendor review acceptance')
+    chosen = declaration['existing_test_sets']
+    _check(len(chosen) == len(set(chosen)) and set(chosen) == {r['selection'] for r in review['runs'].values()},
+           'changed vendor selection')
+    _current(campaign_selection(plan, declaration) == review['selection_sha256'],
+             'changed vendor inputs or acceptance criteria')
+    for key, row in review['runs'].items():
+        selected = {a.partition('::')[0] for a in plan['test_sets'][row['selection']]['argv'] if a.startswith('tests/')}
+        _check(row['files'].keys() == selected, 'incomplete vendor test files for ' + key)
+
+
+VENDOR_REVIEWS = {
+    DESQVIEW: ('desqview-2.8-32mib',
+               '28e693cb3ec922f39db231ddafa1705c976e00cfcd961b6adbb7ba03c05f50fb',
+               DESQVIEW_RUNS, DESQVIEW_ORIGINS, DESQVIEW_FILES, _desqview_results),
+}
+
+
+def check_vendor(inventory, verified, name, *, root=None, declaration=None, plan=None):
+    """Validate the independently reviewed installation and both Python origins."""
+    try:
+        scope, accepted, required, mirrored, files, check_results = VENDOR_REVIEWS[name]
+        item, = [c for c in inventory['required_campaigns'] if c.get('id') == name]
+        review = item['review']
+        _check(review['format'] == 'fdisbull-vendor-campaign-1' and review['scope'] == scope
+               and review['decision'] == 'qualified' and review['independent'] is True
+               and review['note'].strip() and review['differences'].strip()
+               and _hash(review['plan_commit'], 40), 'missing vendor decision')
+        inputs = review['inputs']
+        _check({'qemu', 'firmware', 'boot', 'qemu_img', 'mcopy', 'nasm', 'layers', 'stable'} <= inputs.keys()
+               and all(map(_hash, inputs.values())) and inputs['layers'] != inputs['stable'],
+               'incomplete vendor runtime inputs')
+        prior = inventory['surface_reviews'][CHECKPOINT]
+        _current(GROUPS[CHECKPOINT].keys() <= verified
+                 and review['dependencies'] == {CHECKPOINT: digest(prior)}, 'changed protected checkpoint review')
+        for key in ('qemu', 'qemu_img', 'firmware', 'boot', 'mcopy', 'nasm'):
+            _check(inputs[key] == prior['inputs'][key], 'different vendor input ' + key)
+        protected = review['runs']['protected']
+        _check(protected['reviewed_sha256'] == digest(prior['runs']['protected'])
+               and all(protected[k] == v for k, v in prior['runs']['protected'].items()),
+               'different protected source evidence')
+        _vendor_record(review, required, mirrored, inputs)
+        check_results(review)
+        _vendor_sources(review, declaration, plan, root, files)
+        submitted = {k: v for k, v in review.items() if k not in
+                     ('decision', 'independent', 'observations_sha256')}
+        _check(digest(submitted) == review['observations_sha256'], 'different vendor observations submitted')
+        _check(digest(review) == accepted, 'changed independent vendor decision')
+    except StaleReview as error:
+        return 'stale', str(error)
+    except (AttributeError, ImportError, KeyError, OSError, OverflowError, TypeError, ValueError) as error:
         return 'invalid', str(error)
     return 'current', None
 

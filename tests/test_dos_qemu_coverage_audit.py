@@ -55,7 +55,7 @@ def test_matching_labels_cannot_qualify_a_campaign_without_a_validator(sample, t
     sample('-q', 'tests/test_one.py')
     inventory = json.loads((tmp_path / 'inventory.json').read_text())
     plan = json.loads((tmp_path / PLAN).read_text())
-    name = 'desqview-task-switching'
+    name = 'unknown-review-format'
     campaign = dict(id=name, qualification='qualified', review={'passed': 99, 'independent': True})
     inventory['required_campaigns'] = [campaign]
     plan['required_campaigns'] = [dict(campaign, existing_test_sets=[])]
@@ -108,6 +108,21 @@ def test_changed_windows_sources_reopen_without_invalidating_the_plan(sample, tm
     report = audit(tmp_path)
     assert report['stale_reviews'] == {}
     assert any('ledger and evidence disagree' in e for e in report['errors'])
+
+
+def test_matching_vendor_labels_cannot_replace_a_reviewed_installation(sample, tmp_path):
+    sample('tests/test_one.py')
+    inventory = json.loads((tmp_path / 'inventory.json').read_text())
+    plan = json.loads((tmp_path / PLAN).read_text())
+    name = 'desqview-task-switching'
+    item = dict(id=name, qualification='qualified', review={'independent': True, 'passed': 99})
+    inventory['required_campaigns'] = [item]
+    plan['required_campaigns'] = [dict(item, existing_test_sets=[])]
+    (tmp_path / 'inventory.json').write_text(json.dumps(inventory))
+    (tmp_path / PLAN).write_text(json.dumps(plan))
+    report = audit(tmp_path)
+    assert name in report['open_campaigns']
+    assert any('invalid vendor review' in message for message in report['errors'])
 
 
 def test_retired_doom_comparisons_have_native_sunset_selections():

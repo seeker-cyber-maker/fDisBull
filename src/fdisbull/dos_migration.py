@@ -79,7 +79,8 @@ def migration_status(*, details=False, surface=None, slice=None):
     groups = {key: manifest[key] for key in ('rpc_methods', 'public_methods', 'extra_surfaces')}
     rows = [row for group in groups.values() for row in group]
     from .dos_surface_reviews import (
-        FALLBACK, GROUPS, REQUIRED_CAMPAIGNS, check_fallback, check_surfaces, digest,
+        FALLBACK, GROUPS, REQUIRED_CAMPAIGNS, VENDOR_REVIEWS, check_fallback,
+        check_surfaces, check_vendor, digest,
     )
     verified, errors, stale = check_surfaces(manifest)
     pending = []
@@ -108,8 +109,11 @@ def migration_status(*, details=False, surface=None, slice=None):
                                        implementation_matches=matches)
             if not matches:
                 campaigns.append(name)
-        elif name == FALLBACK:
-            status, reason = check_fallback(manifest, verified)
+        elif name == FALLBACK or name in VENDOR_REVIEWS:
+            if name == FALLBACK:
+                status, reason = check_fallback(manifest, verified)
+            else:
+                status, reason = check_vendor(manifest, verified, name)
             if status == 'current':
                 review = item['review']
                 reviews[name] = dict(source_commit=review['source_commit'], evidence_sha256=digest(review),

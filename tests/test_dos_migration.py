@@ -10,6 +10,7 @@ import pytest
 
 from fdisbull.cli import main, respond
 from fdisbull.debugger import DebugSession, DebugWorkspace
+from fdisbull.dos_surface_reviews import VENDOR_REVIEWS
 from fdisbull.dos_migration import migration_status
 from scripts.dosbox_rpc_census import census
 
@@ -588,7 +589,8 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     assert len(reviewed) <= declared_count
     declared = [r['id'] for r in plan['required_campaigns'] if r.get('qualification') == 'qualified']
     assert 'dosbox-fallback-rehearsal' in declared
-    assert set(declared) <= {'windows-shared-core-regression', 'dosbox-fallback-rehearsal'}
+    assert set(VENDOR_REVIEWS) <= set(declared)
+    assert set(declared) <= {'windows-shared-core-regression', 'dosbox-fallback-rehearsal', *VENDOR_REVIEWS}
     assert plan['policy']['qualified_campaigns_added'] == len(declared)
 
 
@@ -725,7 +727,8 @@ def test_private_vendor_campaigns_pin_images_and_require_separate_native_evidenc
     campaigns = {item['id']: item for item in plan['required_campaigns']}
     for name, label, key in [('qemm-and-protected-v86', 'QEMM', 'qemm-edr-native'),
                              ('desqview-task-switching', 'DESQVIEW', 'desqview-native')]:
-        assert campaigns[name]['qualification'] == 'unqualified'
+        expected = 'qualified' if name in VENDOR_REVIEWS else 'unqualified'
+        assert campaigns[name]['qualification'] == expected
         assert key in campaigns[name]['existing_test_sets']
         assert key in campaigns['cold-restore-and-epoch']['existing_test_sets']
         spec = plan['test_sets'][key]
@@ -1021,7 +1024,8 @@ def test_desqview_second_application_uses_its_own_profile_and_retains_monitor_on
     assert profile['inputs'] == [*monitor['inputs'], 'FDISBULL_QEMU_DOS_MCOPY']
     campaigns = {row['id']: row for row in plan['required_campaigns']}
     for name in ('cold-restore-and-epoch', 'desqview-task-switching'):
-        assert campaigns[name]['qualification'] == 'unqualified'
+        expected = 'qualified' if name in VENDOR_REVIEWS else 'unqualified'
+        assert campaigns[name]['qualification'] == expected
         assert {key, 'desqview-native', 'desqview-dice-native'} <= set(campaigns[name]['existing_test_sets'])
     for name in ('hardware-and-driver-compatibility', 'protected-v86-memory'):
         row, = migration_status(surface=name, details=True)['extra_surfaces']

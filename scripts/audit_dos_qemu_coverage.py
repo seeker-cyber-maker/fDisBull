@@ -169,13 +169,19 @@ def _open_campaigns(root, inventory, plan, errors, stale, validator, verified):
             except (KeyError, ValueError, TypeError, OSError, AttributeError) as error:
                 errors.append(f'{name}: Windows review is invalid ({error})')
                 pending.add(name)
-        elif name == validator.FALLBACK:
-            status, reason = validator.check_fallback(inventory, verified, declaration=declared, plan=plan)
+        elif name == validator.FALLBACK or name in validator.VENDOR_REVIEWS:
+            if name == validator.FALLBACK:
+                kind = 'local fallback'
+                status, reason = validator.check_fallback(inventory, verified, declaration=declared, plan=plan)
+            else:
+                kind = 'vendor'
+                status, reason = validator.check_vendor(inventory, verified, name, root=root,
+                                                        declaration=declared, plan=plan)
             if status == 'stale':
                 stale[name] = reason
                 pending.add(name)
             elif status != 'current':
-                errors.append(f'{name}: invalid local fallback review ({reason})')
+                errors.append(f'{name}: invalid {kind} review ({reason})')
                 pending.add(name)
         else:
             errors.append(f'{name}: no campaign review validator')

@@ -327,3 +327,25 @@ The next two S presses must reach 37 and return to the DOS prompt. The
 original disk, the prepared copy and the COM must remain unchanged. These
 observations leave continuous residency, arbitrary scheduling and other
 disk layouts open.
+
+### Scope of the local DESQview review
+
+The source checkout and the installed test wheels used the same private
+32 MiB layout, QEMU build and application inputs. The two MS.COM windows
+distinguished a reused handle from a new lifetime. Under expanded-memory
+pressure the same task retained its process across three moved physical
+ranges. ATTT.COM recovered its board. The DOS shell independently
+confirmed that its file had reverted to the earlier contents. The Five
+Dice checkpoint retained an already consumed key, and the two
+continuations produced the same scores and shell return.
+
+One earlier pressure run lost a key-release acknowledgement. An earlier
+ATTT run stopped when the required menu did not appear. Another pressure
+run saw 44 tracking stops across eight windows but timed out with Alt held.
+All three failures remain recorded. QEMU acceptance alone cannot establish
+that the guest consumed an input.
+
+The separate authored interrupt tests, protected source checks
+and DOSBox-X absence probe supply supporting evidence only. The installation
+review excludes gaps between observations, other disk layouts and arbitrary
+task interleavings.

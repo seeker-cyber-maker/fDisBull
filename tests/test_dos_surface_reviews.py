@@ -163,15 +163,25 @@ def test_missing_and_shadowed_module_never_imported(tmp_path):
         reviews.module_digest(modules, tmp_path)
 
 
+def _module_pins(inventory):
+    # The status command validates vendor campaigns and method groups in
+    # the same request. Keep the unmodified origins available to both.
+    records = list(inventory['surface_reviews'].values())
+    records.extend(item['review'] for item in inventory['required_campaigns']
+                   if item['id'] in reviews.VENDOR_REVIEWS and item['qualification'] == 'qualified')
+    return {reviews.digest(r['modules']): r['modules_sha256'] for r in records}
+
+
 def test_filtered_status_and_counts_reopen_together(ledger, monkeypatch):
     inv, _, _, proof = ledger
     monkeypatch.setattr(migration, '_inventory', lambda: inv)
     matches = True
+    pins = _module_pins(inv)
 
     def current(modules, root=None, *, read=None):
         assert root is None
         if modules != proof['modules']:
-            return next(r['modules_sha256'] for r in inv['surface_reviews'].values() if r['modules'] == modules)
+            return pins[reviews.digest(modules)]
         return proof['modules_sha256'] if matches else '0' * 64
 
     monkeypatch.setattr(reviews, 'module_digest', current)
@@ -228,7 +238,7 @@ def review_groups(ledger, monkeypatch):
     assert reviews.GROUPS.keys() <= records.keys()
     # Isolate review linkage from the installed machine or an unrelated
     # change on a development branch. Origin checks have separate coverage.
-    pins = {reviews.digest(r['modules']): r['modules_sha256'] for r in records.values()}
+    pins = _module_pins(inv)
     monkeypatch.setattr(reviews, 'module_digest', lambda modules, root=None, *, read=None: pins[reviews.digest(modules)])
     return inv, plan, groups, records
 
@@ -679,7 +689,7 @@ def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeyp
     assert set(review['current']) == _methods_except()
     assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(review['current'])
     assert set(report['default_switch_gate']['unqualified_campaigns']) == (
-        set(reviews.REQUIRED_CAMPAIGNS) - {reviews.FALLBACK})
+        set(reviews.REQUIRED_CAMPAIGNS) - {reviews.FALLBACK, *reviews.VENDOR_REVIEWS})
     assert report['campaign_reviews'][reviews.FALLBACK]['implementation_matches'] is True
     assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
 
@@ -800,3 +810,83 @@ def test_changed_fallback_contract_or_inherited_profile_is_not_current(review_gr
         meta['existing_test_sets'].remove('core-paired')
     status, why = reviews.check_fallback(inv, _methods_except(), declaration=meta, plan=plan)
     assert status == ('invalid' if change in ('duplicate', 'missing') else 'stale') and why
+
+
+def _vendor(ledger, name):
+    inv, plan, _, _ = ledger
+    actual, = [item for item in inv['required_campaigns'] if item['id'] == name]
+    declaration, = [item for item in plan['required_campaigns'] if item['id'] == name]
+    return inv, plan, actual['review'], declaration
+
+
+@pytest.mark.parametrize('name', reviews.VENDOR_REVIEWS)
+def test_vendor_campaign_matches_loaded_product_and_source_plan(ledger, name):
+    inv, plan, proof, declaration = _vendor(ledger, name)
+    status = migration.migration_status()
+    assert status['campaign_reviews'][name]['evidence_sha256'] == reviews.digest(proof)
+    assert status['campaign_reviews'][name]['implementation_matches'] is True
+    assert name not in status['default_switch_gate']['unqualified_campaigns']
+    assert reviews.check_vendor(inv, _methods_except(), name, root=ROOT, declaration=declaration,
+                                plan=plan) == ('current', None)
+
+
+@pytest.mark.parametrize('name', reviews.VENDOR_REVIEWS)
+@pytest.mark.parametrize('damage', ['helper', 'profile', 'module', 'dependency', 'omitted', 'fixture'])
+def test_vendor_review_reopens_on_input_or_dependency_drift(ledger, name, damage):
+    inv, plan, proof, declaration = _vendor(ledger, name)
+    current = _methods_except()
+    if damage == 'helper':
+        proof['test_hashes']['tests/support/vendor_receiver.py'] = '0' * 64
+    elif damage == 'profile':
+        plan['environment_profiles']['native-dos']['require']['FDISBULL_REQUIRE_QEMU_DOS_OS'] = '0'
+    elif damage == 'module':
+        proof['modules_sha256'] = '0' * 64
+    elif damage == 'fixture':
+        proof['native_inputs'][next(iter(proof['native_inputs']))] = '0' * 64
+    elif damage == 'dependency':
+        current = _methods_except(reviews.CHECKPOINT)
+    else:
+        del proof['runs']['scheduler']
+    declaration['review_sha256'] = reviews.digest(proof)
+    status, why = reviews.check_vendor(inv, current, name, root=ROOT, declaration=declaration, plan=plan)
+    assert status == ('invalid' if damage == 'omitted' else 'stale')
+    assert why and why != 'changed independent vendor decision'
+
+
+@pytest.mark.parametrize(('path', 'replacement'), [
+    (('observations', 'dv', 'transition', 'generations'), [3, 3]),
+    (('observations', 'dv-src', 'relocation', 'same_task_and_process'), False),
+    (('observations', 'dv', 'relocation', 'changed_physical_extents'), 0),
+    (('observations', 'dvgame', 'distinct_retired_tasks'), 5),
+    (('observations', 'dvgame-src', 'file_reverted'), False),
+    (('observations', 'dvdice', 'scores'), [0, 0, 37]),
+    (('observations', 'dvdice-src', 'scored_after_consumed_key'), False),
+    (('observations', 'dvdice-src', 'continuation_sha256'), '0' * 64),
+    (('runs', 'dv-src', 'origin'), 'staged'),
+    (('runs', 'dvgame-src', 'import_layer'), 'wheel'),
+    (('runs', 'dvdice-src', 'import_roots'), []),
+    (('runs', 'dvgame-src', 'tests_sha256'), '0' * 64),
+    (('observations', 'dvgame', 'image_sha256'), '0' * 64),
+    (('observations', 'dvdice-src', 'prepared_sha256'), '0' * 64),
+    (('runs', 'dvgame', 'group_gone'), False),
+    (('runs', 'dvdice-src', 'imports_sha256'), '0' * 64),
+    (('menu_intervals', 'dvgame', 'windows_max'), 9),
+    (('prior_attempts', 'pressure', 'delivery'), 'accepted'),
+    (('prior_attempts', 'menu', 'guest_consumed'), True),
+    (('prior_attempts', 'menu', 'next_command'), True),
+    (('prior_attempts', 'tracking', 'release_sent'), True),
+    (('prior_attempts', 'tracking', 'tracking_stops'), [6] * 8),
+    (('prior_attempts', 'tracking', 'guest_consumed'), True),
+    (('menu_intervals', 'dv-src', 'tracked_release'), -1),
+    (('inputs', 'dv'), '0' * 64),
+])
+def test_desqview_requires_same_input_and_real_recovery_in_both_origins(ledger, path, replacement):
+    inv, plan, proof, declaration = _vendor(ledger, reviews.DESQVIEW)
+    target = proof
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = replacement
+    declaration['review_sha256'] = reviews.digest(proof)
+    status, why = reviews.check_vendor(inv, _methods_except(), reviews.DESQVIEW,
+                                       root=ROOT, declaration=declaration, plan=plan)
+    assert status == 'invalid' and why and why != 'changed independent vendor decision'
