@@ -63,6 +63,19 @@ def _extent(source):
     return size, count
 
 
+def _check_static_extent(project, source):
+    length, count = _extent(source)
+    metadata = project.meta["loader_metadata"]
+    dos = metadata["dos"]
+    assert dos["declared_file_size"] == dos["overlay_offset"] == length + 64
+    assert dos["overlay_size"] == len(source) - length - 64 and dos["module_size"] == length
+    assert len(dos["relocations"]) == count
+    start = project.regions(1)[0].start
+    assert metadata["file_mappings"] == [dict(virtual_address=start, file_offset=64, file_size=length)]
+    assert metadata["source_sha256"] == hashlib.sha256(source).hexdigest()
+    return start
+
+
 def _check_module(source, load, actual, *, stored=False):
     # Decode the disk header directly, independently of project metadata and
     # the fixture builder. Undo every fixup, including repeated destinations.
@@ -89,6 +102,7 @@ def _observe(directory, runtime, source, *, qemu, record_property):
     path = directory / "LARGE.EXE"
     path.write_bytes(source)
     with Project.create(directory / "large.fdb", path) as project:
+        static_base = _check_static_extent(project, source)
         project.analyze(max_instructions=64)
         session = (_launch_qemu(project, runtime, directory) if qemu else
                    project.debugger(str(runtime["dosbox"]), directory))
@@ -123,6 +137,15 @@ def _observe(directory, runtime, source, *, qemu, record_property):
                 mapping = info["source_mapping"]
                 assert number(mapping["runtime_base"]) == base
                 assert number(mapping["module_size"]) == length and number(mapping["stack_linear"]) == stack
+                assert mapping["entry_linear"] == (load + cs) * 16 + ip
+                assert mapping["live"] and mapping["file_offset"] == 64
+                assert mapping["live_ranges"] == [dict(runtime_address=base, project_address=static_base,
+                                                       length=length)]
+                assert info["allocation"] == dict(mcb_segment=psp - 1, segment=psp, owner_psp=psp,
+                                                  paragraphs=size, start=psp * 16, end=(psp + size) * 16,
+                                                  terminal=kind == b"Z")
+                record_property("qemu_entry", hex(mapping["entry_linear"]))
+                record_property("qemu_live_bytes", mapping["live_ranges"][0]["length"])
                 assert mapping["loader_writes"] == []
                 assert mapping["relocated_module_sha256"] == hashlib.sha256(loaded).hexdigest()
             prefix = "qemu" if qemu else "dosbox"
@@ -192,6 +215,7 @@ def test_extent_oracle_requires_both_fixups_and_excludes_the_overlay(tmp_path, l
     assert struct.unpack_from("<H", source, 2)[0] == (0 if layout == "full-page" else 51)
     assert source[64 + size:] == _OVERLAY
     with Project.create(tmp_path / "extent.fdb", path) as project:
+        _check_static_extent(project, source)
         image = project.regions(1)[0]
         load = image.start // 16
         loaded = image.data[:size]
@@ -210,6 +234,7 @@ def test_large_mz_oracle_rejects_partial_fixups_and_spurious_writes(tmp_path):
     path = tmp_path / "LARGE.EXE"
     path.write_bytes(source)
     with Project.create(tmp_path / "static.fdb", path) as project:
+        _check_static_extent(project, source)
         project.analyze(max_instructions=64)
         image = project.regions(1)[0]
         row, = project.disassembly(address=image.start + 0x32, version=1, lines=1)["instructions"]

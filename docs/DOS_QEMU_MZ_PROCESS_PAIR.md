@@ -12,8 +12,10 @@ Two additional EXEs declare a complete last sector (zero encoded bytes)
 or a 51-byte last sector. Their modules are 81,856 and 81,907 bytes.
 Each file has a 19-byte suffix outside the declared executable. Each
 relocation table names the same crossing word twice, so the loader must
-add the load segment twice with 16-bit wrap. The comparison reads exactly
-the declared extent on each engine. It checks that the stack word below SP
+add the load segment twice with 16-bit wrap. The static file mapping must stop at the
+declared end, and QEMU must publish exactly that length as its live range.
+The test checks the reported entry and allocation against the stopped CPU
+and the DOS memory block. It checks that the stack word below SP
 fits in the owning memory block and lies beyond the file-backed image.
 The whole input, including the suffix, must remain unchanged. No assertion
 is made about unused allocation bytes or executing an overlay.
