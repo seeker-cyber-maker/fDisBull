@@ -10,7 +10,9 @@ from unittest.mock import Mock
 import pytest
 
 from fdisbull import cli, debugger, dos_default, dos_session, dos_tools, freedos_runtime
-from fdisbull import qemu_dos_process, qemu_machine
+# The workspace binds resolve_runtime on import. Load it before any test
+# substitutes a resolver, so other tests cannot inherit the synthetic one.
+from fdisbull import dos_process_image, dos_workspace_launch, qemu_dos_process, qemu_machine
 from fdisbull.project import Project
 
 QEMU = 'FDISBULL_QEMU_DOS'
@@ -203,8 +205,6 @@ def test_omitted_selector_stays_omitted_until_project_dispatch(monkeypatch, comm
 
 @pytest.mark.parametrize('kind', ['missing', 'permission', 'clock'])
 def test_invalid_checkpoint_precedes_workspace_and_machine(tmp_path, monkeypatch, prepared, kind):
-    from fdisbull import dos_workspace_launch, dos_process_image
-
     unreachable = Mock(side_effect=AssertionError('reached disk staging or machine startup'))
     monkeypatch.setattr(dos_workspace_launch, 'prepare_workspace', unreachable)
     monkeypatch.setattr(dos_process_image, 'prepare_process_disk', unreachable)
