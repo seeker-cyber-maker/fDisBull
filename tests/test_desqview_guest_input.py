@@ -72,8 +72,8 @@ def test_empty_queue_alone_does_not_prove_acceptance(monkeypatch, change):
     assert len(calls) <= 4 and len(slices) <= 2
 
 
-def _menu_key(delivery_outcomes):
-    """Model one deferred make, then a make accepted at a tracking stop."""
+def _menu_key(delivery_outcomes, *, defer_first=True):
+    """Optionally defer the initial make, then report the same accepted lease."""
     calls, windows = [], []
     class Menu:
         def keyboard_key_down(self, key):
@@ -93,7 +93,7 @@ def _menu_key(delivery_outcomes):
             return dict(fenced=False)
 
         def input_state(self):
-            waiting = len(windows) == 1
+            waiting = defer_first and len(windows) == 1
             last = dict(delivery='not_dispatched' if waiting else 'qmp_accepted', edge_count=1)
             return dict(valid=True, pending_edges=int(waiting), leases={'owned-alt': {}} if len(calls) == 1 else {},
                         last_delivery=last, guest_consumed=None)
@@ -110,6 +110,36 @@ def test_menu_modifier_waits_past_an_internal_tracking_stop_before_release():
     guest.tap(debug, 'alt')
     assert calls == [('down', 'alt'), ('up', 'owned-alt')]
     assert windows == [(190, 1)] * 4 + [(540, 2)]
+
+
+def test_menu_modifier_recognizes_progress_in_a_later_tracking_window():
+    # The pressure case reached a new tracking stop in every interval.
+    outcomes = [dict(outcome='tracking-budget', timed_out=True, internal_tracking_stops=count)
+                for count in (6, 6, 5, 6, 5, 6, 4, 6)]
+    debug, calls, windows = _menu_key(outcomes, defer_first=False)
+    guest.tap(debug, 'alt')
+    assert calls == [('down', 'alt'), ('up', 'owned-alt')]
+    assert windows == [(190, 1), (190, 1), (540, 2)]
+
+
+def test_menu_modifier_ignores_tracking_before_acceptance_and_unexecuted_windows():
+    progress = dict(outcome='tracking-budget', timed_out=True, internal_tracking_stops=3)
+    stalled = dict(outcome='tracking-budget', timed_out=True, internal_tracking_stops=0)
+    no_run = dict(outcome='timeout', timed_out=True,
+                  session=dict(stop_reason=dict(origin='deadline-before-dispatch')))
+    debug, calls, windows = _menu_key([progress, progress, stalled, no_run, progress])
+    guest.tap(debug, 'alt')
+    assert calls == [('down', 'alt'), ('up', 'owned-alt')]
+    assert windows == [(190, 1)] * 5 + [(540, 2)]
+
+
+def test_menu_modifier_rejects_a_changed_lease():
+    debug, calls, windows = _menu_key([dict(outcome='timeout')], defer_first=False)
+    state = debug.input_state
+    debug.input_state = lambda: {**state(), 'leases': {'another-alt': {}}}
+    with pytest.raises(AssertionError):
+        guest.tap(debug, 'alt')
+    assert calls == [('down', 'alt')]
 
 
 def test_menu_modifier_exhaustion_never_dispatches_a_second_chord():

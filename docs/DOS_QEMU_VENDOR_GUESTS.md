@@ -197,8 +197,11 @@ debugger observations. It never writes task identifiers or task data.
 
 Menu input separates Alt down and up. The keyboard adapter may accept a
 press while an internal tracking stop interrupts the guest. The test keeps
-that same press held until a regular execution interval completes. It uses
-at most eight 190 ms windows, with no second press. The release has the same
+the same Alt lease until a regular execution interval completes or a later
+interval after acceptance records a new tracking stop. A stop in the dispatch
+window, an interval without dispatch, and a tracking budget with no new stops
+do not establish progress. The test uses at most eight 190 ms windows, with
+no second press. The release has the same
 1,520 ms total budget. Its first window reserves 540 ms for the status
 check and input acknowledgement. A lost acknowledgement stops the case.
 Only after observing the menu does the helper send the next command.

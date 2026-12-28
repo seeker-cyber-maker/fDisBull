@@ -35,29 +35,38 @@ def run(debug, ms):
     return outcome
 
 
-def _deliver(debug, count, *, release=False, menu_key=False):
+def _deliver(debug, count, *, release=False, menu_lease=None):
     """Wait for the current batch without ever submitting another copy."""
     # The first run includes the QMP status check and input acknowledgement.
     # Give the release more of its 1,520 ms here. A longer key-down interval
     # could trigger auto-repeat. A transport timeout still ends the attempt.
     intervals = (540,) + (140,) * 7 if release else (190,) * 8
+    accepted = False
     for ms in intervals:
         result = run(debug, ms)
         state = debug.input_state()
         assert state['valid']
+        if menu_lease is not None:
+            assert set(state['leases']) == {menu_lease}
         if not state['pending_edges']:
             receipt = state['last_delivery']
             assert receipt['delivery'] == 'qmp_accepted' and receipt['edge_count'] == count
-            if menu_key:
-                # QMP can accept Alt just as the tracker interrupts the VM.
-                # Spend the remaining windows with that same lease held.
-                # Only the menu check in keys() proves a visible response.
+            if menu_lease is not None:
+                # A tracking stop in the dispatch window can coincide with Alt.
+                # A new stop on a later run proves the guest advanced with Alt
+                # held. Only the menu check in keys() proves a visible response.
+                prior_acceptance = accepted
+                accepted = True
                 reason = result.get('session', {}).get('stop_reason', {})
-                if result['outcome'] == 'tracking-budget' or reason.get('origin') == 'deadline-before-dispatch':
+                if reason.get('origin') == 'deadline-before-dispatch':
                     continue
+                if result['outcome'] == 'tracking-budget':
+                    stops = result.get('internal_tracking_stops', 0)
+                    if not prior_acceptance or type(stops) is not int or stops <= 0:
+                        continue
             return state
-    if menu_key:
-        raise TimeoutError('No completed Alt interval before the menu deadline')
+    if menu_lease is not None:
+        raise TimeoutError('No guest progress with Alt held before the menu deadline')
     raise TimeoutError('Keyboard edges still pending')
 
 
@@ -65,7 +74,7 @@ def tap(debug, *chord):
     # DESQview can miss an Alt tap if both edges arrive in a single batch.
     # Keep the down and up intervals separate, including for shifted text.
     held = [debug.keyboard_key_down(key)['lease'] for key in chord]
-    _deliver(debug, len(held), menu_key=chord == ('alt',))
+    _deliver(debug, len(held), menu_lease=held[0] if chord == ('alt',) else None)
     for lease in reversed(held):
         debug.keyboard_key_up(lease)
     assert not _deliver(debug, len(held), release=True)['leases']
