@@ -2298,9 +2298,10 @@
         "tests/test_dos_tools_delivery.py",
         "tests/test_dos_launch_profile.py",
         "tests/test_ida_qemu_dos_endpoint.py",
-        "tests/test_output_cli.py"
+        "tests/test_output_cli.py",
+        "tests/test_qemu_consumer_refusal.py"
       ],
-      "scope": "Verify dedicated DOS command selection, legacy CD and argument handling, paged response integrity and host-side endpoint behavior."
+      "scope": "Check dedicated DOS commands, legacy CD and argument handling, paged replies, endpoint behavior and explicit refusal when QEMU lacks the selected virtual clock."
     },
     "z-controller-host": {
       "environment_profile": "host",
