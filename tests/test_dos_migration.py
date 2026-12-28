@@ -17,6 +17,39 @@ from scripts.dosbox_rpc_census import census
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_unreviewed_campaign_label_cannot_clear_the_installed_gate(monkeypatch):
+    from copy import deepcopy
+    from fdisbull import dos_migration as migration
+
+    ledger = deepcopy(migration._inventory())
+    name = 'desqview-task-switching'
+    row = next(c for c in ledger['required_campaigns'] if c['id'] == name)
+    row.update(qualification='qualified', review={'independent': True, 'passed': 99})
+    monkeypatch.setattr(migration, '_inventory', lambda: ledger)
+    status = migration.migration_status()
+    assert name in status['default_switch_gate']['unqualified_campaigns']
+    assert status['campaign_reviews'][name]['implementation_matches'] is False
+    assert not status['default_switch_gate']['eligible'] and not status['dosbox_removal_permitted']
+    assert row['qualification'] == 'qualified'
+
+
+@pytest.mark.parametrize('change', ['removed', 'duplicated'])
+def test_incomplete_campaign_inventory_keeps_the_missing_gate_open(monkeypatch, change):
+    from copy import deepcopy
+    from fdisbull import dos_migration as migration
+
+    ledger = deepcopy(migration._inventory())
+    items = ledger['required_campaigns']
+    name = items.pop(0)['id']
+    if change == 'duplicated':
+        items.append(dict(items[-1]))
+    monkeypatch.setattr(migration, '_inventory', lambda: ledger)
+    report = migration.migration_status()
+    assert name in report['default_switch_gate']['unqualified_campaigns']
+    assert not report['default_switch_gate']['eligible']
+    assert any('campaign inventory' in e for e in report['surface_reviews']['errors'])
+
+
 def test_windows_review_is_bound_to_the_loaded_module_set(tmp_path, monkeypatch):
     from fdisbull import dos_migration as migration
     from copy import deepcopy

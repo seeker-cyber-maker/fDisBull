@@ -25,6 +25,32 @@ def test_disagreement_about_campaign_qualification_is_not_a_pass(sample, tmp_pat
     assert campaign['id'] in report['open_campaigns']
 
 
+def test_omitting_a_campaign_from_both_product_ledgers_cannot_hide_it(sample, tmp_path):
+    sample('-q', 'tests/test_one.py')
+    inventory = json.loads((tmp_path / 'inventory.json').read_text())
+    inventory['format'] = 'fdisbull-dosbox-qemu-migration-inventory-1'
+    (tmp_path / 'inventory.json').write_text(json.dumps(inventory))
+    report = audit(tmp_path)
+    assert any('campaign inventory' in e for e in report['errors'])
+    assert 'desqview-task-switching' in report['open_campaigns']
+    assert len(report['open_campaigns']) == 7
+
+
+def test_matching_labels_cannot_qualify_a_campaign_without_a_validator(sample, tmp_path):
+    sample('-q', 'tests/test_one.py')
+    inventory = json.loads((tmp_path / 'inventory.json').read_text())
+    plan = json.loads((tmp_path / PLAN).read_text())
+    name = 'desqview-task-switching'
+    campaign = dict(id=name, qualification='qualified', review={'passed': 99, 'independent': True})
+    inventory['required_campaigns'] = [campaign]
+    plan['required_campaigns'] = [dict(campaign, existing_test_sets=[])]
+    (tmp_path / 'inventory.json').write_text(json.dumps(inventory))
+    (tmp_path / PLAN).write_text(json.dumps(plan))
+    report = audit(tmp_path)
+    assert name in report['open_campaigns']
+    assert any('no campaign review validator' in e for e in report['errors'])
+
+
 def test_changed_windows_sources_reopen_without_invalidating_the_plan(sample, tmp_path):
     from scripts.audit_dos_qemu_coverage import _digest
 

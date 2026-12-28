@@ -149,16 +149,19 @@ def _open_campaigns(root, inventory, plan, errors, stale):
             except (KeyError, ValueError, TypeError, OSError, AttributeError) as error:
                 errors.append(f'{name}: Windows review is invalid ({error})')
                 pending.add(name)
+        else:
+            errors.append(f'{name}: no campaign review validator')
+            pending.add(name)
     return sorted(pending)
 
 
-def _review_surfaces(root, plan, inventory):
+def _review_validator():
     # Use this script's own validator, never import from a tree being audited.
     # The standalone command must also work without installing fDisBull.
     spec = spec_from_file_location('dos_surface_reviews', ROOT / 'src/fdisbull/dos_surface_reviews.py')
     validator = module_from_spec(spec)
     spec.loader.exec_module(validator)
-    return validator.check_surfaces(inventory, root=root, plan=plan)
+    return validator
 
 
 def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
@@ -248,9 +251,13 @@ def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
                 whole.add(path)
             direct.add(path)
     errors.extend(f'missing file: {path}' for path in sorted(files) if not (root / path).is_file())
-    verified, issues, stale = _review_surfaces(root, plan, inventory)
+    validator = _review_validator()
+    verified, issues, stale = validator.check_surfaces(inventory, root=root, plan=plan)
     errors.extend(issues)
     pending = _open_campaigns(root, inventory, plan, errors, stale)
+    if inventory.get('format') == 'fdisbull-dosbox-qemu-migration-inventory-1':
+        missing = {name for name in validator.REQUIRED_CAMPAIGNS if campaigns[name] != 1}
+        pending = sorted(set(pending) | missing)
     if require_current_reviews:
         errors.extend(f'{name}: stale review ({why})' for name, why in stale.items())
     return dict(

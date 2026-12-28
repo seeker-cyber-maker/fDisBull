@@ -17,6 +17,12 @@ import sys
 
 
 ROOTS = {'fdisbull': 'src', 'fdisbull_player': 'player', 'fdisbull_core': 'packages/fdisbull-core/src'}
+# Removing a row from both ledgers must not remove a retirement obligation.
+REQUIRED_CAMPAIGNS = (
+    'native-dos-program-and-tsr', 'qemm-and-protected-v86', 'desqview-task-switching',
+    'real-game-comparison', 'windows-shared-core-regression', 'cold-restore-and-epoch',
+    'dosbox-fallback-rehearsal',
+)
 RAM = 'runtime-memory-adapter'
 RAM_METHODS = {'debug-bind-runtime-memory': 'bind_runtime_memory',
                'debug-runtime-memory': 'runtime_memory',
@@ -1448,6 +1454,10 @@ def check_surfaces(inventory, *, root=None, plan=None):
     named = {row.get('method', row.get('id')): row for row in rows}
     claimed = {k for k, row in named.items() if row.get('qualification') == 'qualified'}
     errors, stale, verified = [], {}, set()
+    if inventory.get('format') == 'fdisbull-dosbox-qemu-migration-inventory-1':
+        counts = Counter(c.get('id') for c in inventory.get('required_campaigns', ()))
+        if counts != Counter(REQUIRED_CAMPAIGNS):
+            errors.append('campaign inventory must list each required campaign exactly once')
     reviews = inventory.get('surface_reviews', {})
     groups = {} if plan is None else {g['id']: g for g in plan['work_groups']}
     if len(rows) != len(named):

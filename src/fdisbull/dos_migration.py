@@ -78,7 +78,7 @@ def migration_status(*, details=False, surface=None, slice=None):
         raise ValueError('Unknown DOS migration slice: ' + slice)
     groups = {key: manifest[key] for key in ('rpc_methods', 'public_methods', 'extra_surfaces')}
     rows = [row for group in groups.values() for row in group]
-    from .dos_surface_reviews import GROUPS, check_surfaces, digest
+    from .dos_surface_reviews import GROUPS, REQUIRED_CAMPAIGNS, check_surfaces, digest
     verified, errors, stale = check_surfaces(manifest)
     pending = []
     for row in rows:
@@ -86,11 +86,16 @@ def migration_status(*, details=False, surface=None, slice=None):
             if row.get('qualification') == 'qualified':
                 row['qualification'] = 'unqualified'
             pending.append(row)
+    # A claim is effective only after its own evidence validator accepts
+    # it. A missing or duplicate row remains open even with identical labels.
     campaigns, reviews = [], {}
-    for item in manifest['required_campaigns']:
-        if item.get('qualification') != 'qualified':
-            campaigns.append(item)
+    declared = manifest.get('required_campaigns', ())
+    for name in REQUIRED_CAMPAIGNS:
+        rows_for_campaign = [c for c in declared if c.get('id') == name]
+        if len(rows_for_campaign) != 1 or rows_for_campaign[0].get('qualification') != 'qualified':
+            campaigns.append(name)
             continue
+        item, = rows_for_campaign
         if item['id'] == 'windows-shared-core-regression':
             review = item.get('review')
             review = review if type(review) is dict else {}
@@ -99,7 +104,10 @@ def migration_status(*, details=False, surface=None, slice=None):
                                        evidence_sha256=review.get('evidence_sha256'),
                                        implementation_matches=matches)
             if not matches:
-                campaigns.append(item)
+                campaigns.append(name)
+        else:
+            reviews[name] = dict(implementation_matches=False, reason='no campaign review validator')
+            campaigns.append(name)
     eligible = not (pending or campaigns or errors or stale)
     # This is an observable gate, not a mutation that changes the user's default.
     result = dict(format=manifest['format'], inventory_base=manifest['inventory_base'],
@@ -110,7 +118,7 @@ def migration_status(*, details=False, surface=None, slice=None):
                   policy=manifest['policy'], qualification_notice=manifest['qualification_notice'],
                   inventory_counts={key: len(value) for key, value in groups.items()},
                   default_switch_gate=dict(eligible=eligible,
-                      unqualified_surfaces=len(pending), unqualified_campaigns=[item['id'] for item in campaigns],
+                      unqualified_surfaces=len(pending), unqualified_campaigns=campaigns,
                       action='review required; this command never changes backend selection'),
                   dosbox_removal_permitted=False)
     if reviews:
