@@ -10,6 +10,7 @@ import pytest
 from fdisbull.project import Project
 from fdisbull.qemm_runtime import _FATVolume, prepare_qemm_profile
 from fdisbull.qpi import probe_bytes
+from support import ems_window
 from support.vendor_receiver import receive_vendor, serve
 from support.dos_process_fixture import (com_exit, digest, mz_exit, relocated_module, resident_com,
                                          write_image_files)
@@ -85,6 +86,7 @@ def test_qemm_report_and_manager_survive_fresh_owner(tmp_path, qemm_disk, record
         assert result['observation']['version'] == '9.00'
         record_property('qpi_version', result['observation']['version'])
         record_property('qpi_sha256', result['report']['sha256'])
+        record_property('qpi_captured_pages', result['report']['mappings']['captured_pages'])
         saved = debug.save_state()['artifact']
         original = debug.vm.process
         first_run = debug.run_id
@@ -113,6 +115,7 @@ def test_qemm_report_and_manager_survive_fresh_owner(tmp_path, qemm_disk, record
         receiver = debug.vm.process
     assert receiver.poll() is not None
     assert digest(disk) == os.environ['FDISBULL_QEMM_IMAGE_SHA256']
+    record_property('checkpoint_sha256', saved['sha256'])
 
 
 @pytest.fixture
@@ -177,10 +180,12 @@ def check_v86_child(tmp_path, runtime, record_property, case, *, manager):
             operation = debug.call('execution.continue')
             result = debug.call('execution.wait', dict(operation_id=operation['operation_id'], timeout_ms=5000))
             assert result['state'] == 'exited' and result['stop_reason']['guest_exit']['code'] == 37
+            code_returned = result['stop_reason']['guest_exit']['code']
         else:
             result = debug.run(timeout_ms=10000)
             done = assert_completion(debug, result, resident=case == 'tsr', exit_code=42 if case == 'mz' else 37)
             assert done['termination']['psp_segment'] == info['psp_segment']
+            code_returned = done['termination']['code']
             if case == 'tsr':
                 assert not done['source_mapping']['live'] and not done['source_mapping']['live_ranges']
                 assert done['source_mapping']['status'] == 'v86-resident-allocation-only'
@@ -188,6 +193,13 @@ def check_v86_child(tmp_path, runtime, record_property, case, *, manager):
                 assert any(v['vector'] == 0x60 and v['handler_linear'] == address and v['in_retained_allocation']
                            for v in done['termination']['changed_vectors'])
                 assert virtual(debug, address, len(fixture['handler'])) == fixture['handler']
+                record_property('resident_mapping', done['source_mapping']['status'])
+    record_property('exec_manager', manager)
+    record_property('exec_mode', info['v86_context']['cpu_mode'])
+    record_property('exec_paging', info['v86_context']['paging_mode'])
+    record_property('exec_live_ranges', len(mapping['live_ranges']))
+    record_property('exec_code_bytes', len(expected))
+    record_property('exec_exit', code_returned)
     assert owner.poll() is not None and source.read_bytes() == code
 
 
@@ -243,10 +255,14 @@ def check_v86_controls(tmp_path, runtime, record_property):
         assert not debug.dos_process_info()['source_mapping']['live']
         owner = debug.vm.process
         assert_completion(debug, debug.run(timeout_ms=10000), exit_code=37)
+    record_property('read_passes', loaded['page_readback']['passes'])
+    record_property('read_split', [p['length'] for p in crossed['page_readback']['pages']])
+    record_property('read_epoch_matches', loaded['capture_epoch'] == info['capture_epoch'])
+    record_property('after_nop_ip', int(now['instruction_pointer'], 16))
     assert owner.poll() is not None and source.read_bytes() == code
 
 
-def test_qemm_process_restore_expires_prior_observation(tmp_path, qemm_exec):
+def test_qemm_process_restore_expires_prior_observation(tmp_path, qemm_exec, record_property):
     executable, options = qemm_exec
     code, asset = probe_bytes()
     source = tmp_path / 'QREPORT.COM'
@@ -267,19 +283,12 @@ def test_qemm_process_restore_expires_prior_observation(tmp_path, qemm_exec):
         assert fresh['report'] == before['report']
         assert fresh['observation']['identity']['checkpoint_epoch'] > before['observation']['identity']['checkpoint_epoch']
         assert fresh['observation']['artifact'] != before['observation']['artifact']
+        record_property('qpi_renewed_epoch', fresh['observation']['identity']['checkpoint_epoch'])
+        record_property('qpi_before_epoch', before['observation']['identity']['checkpoint_epoch'])
+        record_property('qpi_reobserved_sha256', fresh['report']['sha256'])
+        record_property('checkpoint_sha256', saved['sha256'])
         receiver = debug.vm.process
     assert receiver.poll() is not None and source.read_bytes() == code
-
-
-def _ems_window(debug, stage, seed=None):
-    raw = virtual(debug, 0x71200, 12)
-    magic, phase, error, psp, handle, segment = struct.unpack('<4sBBHHH', raw)
-    assert (magic, phase, error) == (b'EMS1', stage, 0)
-    assert psp == debug.dos_process_info()['psp_segment'] and 0xa000 <= segment <= 0xf000
-    if seed is not None:
-        data = struct.pack('<8192H', *((seed + 257 * i) & 65535 for i in range(8192)))
-        assert virtual(debug, segment * 16, len(data)) == data
-    return psp, handle, segment
 
 
 def _xms_locked(debug, addresses):
@@ -297,18 +306,16 @@ def _allocation(debug, service, addr):
     assert state['cpu_mode'] == 'v86' and state['paging'] is True
     if service == 'devices':
         return handles(debug, addr, consumed=False)
-    return _ems_window(debug, 1, 0x2468) if service == 'ems' else _xms_locked(debug, addr)
+    assert service == 'xms'
+    return _xms_locked(debug, addr)
 
 
 def _finish(debug, service, identity, addr):
     if service == 'devices':
         stop(debug, addr['consumed'])
         assert handles(debug, addr, consumed=True) == identity
-    elif service == 'ems':
-        for pc, stage, seed in [(0x71244, 2, 0x1357), (0x71234, 3, 0x2468), (0x71254, 4, None)]:
-            stop(debug, pc)
-            assert _ems_window(debug, stage, seed) == identity
     else:
+        assert service == 'xms'
         stop(debug, addr['released'])
         assert virtual(debug, addr['stage'], 1) == b'\x02'
         assert virtual(debug, addr['destination'], 1024) == bytes((i * 73 + i // 8 + 19) % 256 for i in range(1024))
@@ -335,6 +342,11 @@ def _receiver(control):
             qemm_round.input_boundary(debug)
             assert qemm_round.observe(debug, directory, '5') == control['midpoint']
             future = dict(rows=qemm_round.finish(debug, directory), exit_code=0)
+        elif control['service'] == 'ems':
+            # Observe the saved stage before sending any guest command.
+            rows = ems_window.sequence(debug, stop, control['ems_stage'], 4, resume=True)
+            code = assert_completion(debug, debug.run(timeout_ms=10000), exit_code=42)['termination']['code']
+            future = dict(ems=rows, exit_code=code)
         else:
             identity = _allocation(debug, control['service'], control['addresses'])
             assert list(identity) == control['identity']
@@ -379,7 +391,7 @@ def test_qemm_original_game_restores_and_finishes_round(tmp_path, qemm_exec, rec
     assert len(v86_game(tmp_path, qemm_exec, record_property)) == 7
 
 
-@pytest.mark.parametrize('service', ['ems', 'xms', 'devices'])
+@pytest.mark.parametrize('service', ['ems', 'ems-page0', 'xms', 'devices'])
 def test_qemm_allocation_and_future_execution_after_restore(tmp_path, qemm_exec, record_property, service):
     check_v86_service(tmp_path, qemm_exec, record_property, service)
 
@@ -388,7 +400,8 @@ def check_v86_service(tmp_path, runtime, record_property, service):
     executable, options = runtime
     nasm = os.environ.get('NASM') or shutil.which('nasm')
     assert nasm
-    if service == 'ems':
+    ems_stage = {'ems': 1, 'ems-page0': 2}.get(service)
+    if ems_stage:
         code, labels = ems_client(tmp_path, nasm), {}
     else:
         code, labels = (io_client if service == 'devices' else xms_client)(tmp_path, nasm)
@@ -401,21 +414,39 @@ def check_v86_service(tmp_path, runtime, record_property, service):
             project.debugger(executable, tmp_path, **options) as debug:
         psp = debug.dos_process_info()['psp_segment']
         addr = {k: psp * 16 + v for k, v in labels.items()}
-        stop(debug, 0x71234 if service == 'ems' else addr['saved' if service == 'devices' else 'locked'])
-        identity = _allocation(debug, service, addr)
-        if service == 'devices':
-            record_property('saved_file_cursor', identity[-1])
+        if ems_stage:
+            original = ems_window.sequence(debug, stop, 1, ems_stage)
+            request = dict(service='ems', ems_stage=ems_stage)
+        else:
+            stop(debug, addr['saved' if service == 'devices' else 'locked'])
+            identity = _allocation(debug, service, addr)
+            request = dict(service=service, addresses=addr, identity=identity)
+            if service == 'devices':
+                record_property('saved_file_cursor', identity[-1])
         saved = debug.save_machine_state()
         control = dict(directory=str(tmp_path), executable=executable, options=options,
                        run=debug.run_id, epoch=debug.dos_process_info()['capture_epoch'],
                        boot_sha256=digest(options['dos_boot_image']), artifact=saved['artifact'],
-                       service=service, addresses=addr, identity=identity)
+                       **request)
         owner = debug.vm.process
-        _finish(debug, service, identity, addr)
+        if ems_stage:
+            original.extend(ems_window.sequence(debug, stop, ems_stage + 1, 4))
+            assert_completion(debug, debug.run(timeout_ms=10000), exit_code=42)
+        else:
+            _finish(debug, service, identity, addr)
     assert owner.poll() is not None
     future = receive_vendor(__file__, control, record_property)
     assert future['exit_code'] == 42
     assert future['epoch'] != control['epoch'] and source.read_bytes() == code
+    if ems_stage:
+        ems_window.verify_continuation(original, future['ems'], ems_stage)
+        record_property('ems_checkpoint_stage', ems_stage)
+        record_property('ems_checkpoint_page', ems_stage % 2)
+        record_property('ems_page0_sha256', original[1]['sha256'])
+        record_property('ems_page1_sha256', original[0]['sha256'])
+        record_property('ems_changed_pages', len(set(original[1]['pages']) - set(original[0]['pages'])))
+        record_property('ems_fresh_layers', len({x for row in future['ems'] for x in row['layers']}))
+        record_property('ems_restored_stages', [r['stage'] for r in future['ems']])
     record_property('cold_exit', future['exit_code'])
     record_property('checkpoint_sha256', saved['sha256'])
 

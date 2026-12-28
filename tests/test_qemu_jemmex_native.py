@@ -58,7 +58,7 @@ def test_freedos_jemmex_control_receipts(tmp_path, jemmex_exec, record_property)
     check_v86_controls(tmp_path, jemmex_exec, record_property)
 
 
-@pytest.mark.parametrize('service', ['ems', 'xms', 'devices'])
+@pytest.mark.parametrize('service', ['ems', 'ems-page0', 'xms', 'devices'])
 def test_freedos_jemmex_service_after_restore(tmp_path, jemmex_exec, record_property, service):
     check_v86_service(tmp_path, jemmex_exec, record_property, service)
 

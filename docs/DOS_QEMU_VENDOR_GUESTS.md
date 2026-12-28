@@ -66,9 +66,16 @@ report, PSP, observed MCB chain and relocated bytes corroborate the initial
 load. A TSR may retain an allocation and a vector while the live source range
 remains empty. Use `save_machine_state` and `load_machine_state` for continuation.
 
-The EMS client changes the visible page, remaps its first pattern and releases
-the allocation. The XMS client locks a block and verifies its physical payload
-before recovering it through the guest API. Each continues in the producer
+The EMS client runs under both QEMM and JemmEx. Separate cases save the
+process with logical page 1 or page 0 visible. The same 16 KiB window shows
+page 1, page 0 and page 1 again. The guest writes different patterns, and
+each stopped page walk checks all four 4 KiB physical ranges against the
+virtual bytes. Checkpoints must restore the selected mapping before execution
+continues. The receiver must acquire new layer identities, even when physical
+pages match the producer. The test stops reading the window on handle release.
+
+The XMS client locks a block and verifies its physical payload
+before recovering it through the guest API. Both clients continue in the producer
 and in a fresh Python interpreter, with matching observed state and DOS exit
 code 42. A separate client checks A20 and the high-memory alias across local
 XMS enable and release. A further client opens a private scratch file and
