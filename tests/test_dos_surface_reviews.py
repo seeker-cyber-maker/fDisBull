@@ -5,6 +5,7 @@ import json
 import pytest
 
 from fdisbull import dos_migration as migration
+from fdisbull.dos_campaign_reviews import COMBINED_REVIEWS
 from fdisbull import dos_surface_reviews as reviews
 from scripts.audit_dos_qemu_coverage import PLAN, ROOT
 
@@ -164,11 +165,12 @@ def test_missing_and_shadowed_module_never_imported(tmp_path):
 
 
 def _module_pins(inventory):
-    # The status command validates vendor campaigns and method groups in
+    # The status command validates campaign decisions and method groups in
     # the same request. Keep the unmodified origins available to both.
     records = list(inventory['surface_reviews'].values())
     records.extend(item['review'] for item in inventory['required_campaigns']
-                   if item['id'] in reviews.VENDOR_REVIEWS and item['qualification'] == 'qualified')
+                   if item['id'] in {*reviews.VENDOR_REVIEWS, *COMBINED_REVIEWS}
+                   and item['qualification'] == 'qualified')
     return {reviews.digest(r['modules']): r['modules_sha256'] for r in records}
 
 
@@ -689,7 +691,7 @@ def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeyp
     assert set(review['current']) == _methods_except()
     assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(review['current'])
     assert set(report['default_switch_gate']['unqualified_campaigns']) == (
-        set(reviews.REQUIRED_CAMPAIGNS) - {reviews.FALLBACK, *reviews.VENDOR_REVIEWS})
+        set(reviews.REQUIRED_CAMPAIGNS) - {reviews.FALLBACK, *reviews.VENDOR_REVIEWS, *COMBINED_REVIEWS})
     assert report['campaign_reviews'][reviews.FALLBACK]['implementation_matches'] is True
     assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
 

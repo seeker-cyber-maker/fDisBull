@@ -53,7 +53,7 @@
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
     "qualified_surfaces_added": 115,
-    "qualified_campaigns_added": 3,
+    "qualified_campaigns_added": 5,
     "test_references_are_not_results": true
   },
   "execution": {
@@ -1036,7 +1036,8 @@
         "tests/test_qemu_step_count.py",
         "tests/test_qemu_pipe.py",
         "tests/test_dos_qemu_coverage_audit.py",
-        "tests/test_dos_surface_reviews.py"
+        "tests/test_dos_surface_reviews.py",
+        "tests/test_dos_campaign_reviews.py"
       ],
       "execution": "not_run_by_this_reconciliation",
       "scope": "Run the listed existing checks; a pass covers only their asserted cases. The pipe transport checks require POSIX. The coverage audit checks references and reviewed evidence without starting a guest."
@@ -4735,8 +4736,9 @@
         "Use the same hash-pinned original program/assets and declared input route on both backends; compare application/state outcomes and independently justified media metrics.",
         "No private RAM/register edits, muted devices, paused-only inspection or missing media may silently stand in for the requested ordinary workload."
       ],
-      "qualification": "unqualified",
-      "execution": "not_run_by_this_reconciliation"
+      "qualification": "qualified",
+      "execution": "reviewed-selected-games-and-audio-with-native-doom",
+      "review_sha256": "c8eea547c79c5a886754924e6a6e32cbb48277524d8c9810aa9625a704e8c9dc"
     },
     {
       "id": "windows-shared-core-regression",
@@ -5151,8 +5153,9 @@
         "Fresh owner/token/capture epoch; stale bindings and keys refuse; no reinjected consumed input or changed source originals.",
         "Full device state, timer/IRQ phase, PCM prefix/future, frame publication, open-file cursor and selected control state satisfy their declared contracts."
       ],
-      "qualification": "unqualified",
-      "execution": "not_run_by_this_reconciliation"
+      "qualification": "qualified",
+      "execution": "reviewed-selected-dos-cold-restore-and-epoch",
+      "review_sha256": "817b2867619758caa1f8375b70f4c2f671f7f4a36f807052cca1287ec6b6e9ec"
     },
     {
       "id": "dosbox-fallback-rehearsal",

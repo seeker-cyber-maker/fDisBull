@@ -27589,7 +27589,1672 @@
     },
     {
       "id": "real-game-comparison",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review": {
+        "artifacts_sha256": "3cd1d82ac1c01af7cb7d99b42e1a9bc6a08b4842318ad14b18f977f9433aa8bc",
+        "date": "2026-12-28",
+        "dependencies": {
+          "checkpoint-contract": "4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8",
+          "clock-and-physical-input": "a9ceab21caba439d4b9fcfb7458ddf27b29d4ce36583a1c103a313d25687fcd5",
+          "coherent-frames": "670308cb39b2f6386ffb80e794262030bd98d0b7c5b4a23bfab0f8139d7fdfa5",
+          "coordinate-mouse": "fb4f134809b7ccf2f730593214c18ae7037bb0afafea0e2cffc9bc3c49eb2d8e",
+          "histories-and-trials": "42ac95ad40f3aa4b38a51790fbbf989b84c148f1ae39460e4e3ffa2942ab0e0a",
+          "qemm-and-protected-v86": "958ac70dab76caa1502fafe14ce4968cc66e05237dd91bc5caaffe3408ce99bf",
+          "remote-consumers": "8c0ca27c6549ab2e578e2eed4c2a5ea6fc0c886b6bd7a103507e5d5682d92cee",
+          "scene-workflows": "c8e5488c7aa72811e919ce2c8ef4020922085ccfd40cba442ea0034429aa6f20",
+          "workspace-files": "b64d3d61572131cf0c1509cb88ab8a49c96a1efa038122e932a30f0a0f69e467"
+        },
+        "differences": "Doom uses the December 7 native-only decision. Its physical button test has digital effects enabled and music off. Pistol audio and normal exit use a separate keyboard route. Historical save loading is one-way. QEMU default mono loses stereo separation. Explicit S16 stereo retains both signals. No cross-engine PCM, timing, music, relative mouse or arbitrary save equivalence. The ordinary clock cut has CPU and arrival differences.",
+        "format": "fdisbull-dos-campaign-review-1",
+        "groups": [
+          "clock-and-physical-input",
+          "coherent-frames",
+          "coordinate-mouse",
+          "histories-and-trials",
+          "workspace-files",
+          "scene-workflows"
+        ],
+        "host": "macOS arm64",
+        "inputs": {
+          "attt": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+          "boot": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+          "component": "bddc41b1c71151e4939be153f98d04ce9346bf4ac5529a921e87f297078177f0",
+          "dice": "10aa501c3856565427b6a3e48a3488b279778a7a4cd249b10529bd05c9e9bfcb",
+          "driver": "822cf550c9e19a22785722d2306aa08ede10ff20bfe931d5a81a15f77c5f363e",
+          "firmware": "74ad5368eeed5724b5b882fb6a36ba9965614bf1a75c01453672b29729a14378",
+          "game_save_native": "54f72060c0dd89b837d45b561a58028dde72b3679a9061111f19b836b34407f7",
+          "game_save_reference": "d5a3983da612d9d959801188a9823b104c600bb3bcd868a13aa399c349bca475",
+          "layers": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "machine_qemu": "b333f1df65c746ee63425d1fee34ec5d27bd5ef8478bfe5d354e0f67a4ba221b",
+          "mcopy": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+          "nasm": "5d22db7ed80aee4eb0e1cb5ff8a87e40294012f6ddf943601556922d5128b725",
+          "original": "7dd37bfd7ec56bc237bf044361442bc260c9ecedc4489a1458ca5fc9a6a69a01",
+          "pio": "a3a04fc5c4d66ae3fc843f10839625a5150185803c3f44d600a5d146c51a8d57",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "qemu_img": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+          "snake": "f8b672501f85d2b3feae0fb8acae626cbff96b8f3e4fccee6a3eb1746031d9be"
+        },
+        "links": {
+          "checkpoint-contract": {
+            "direct": {
+              "junit_sha256": "e9883161688cc883f410862cf8938ab485cbf8d2e01d52490a7f32ae5ed2a739",
+              "run_sha256": "62f64d8efdc92bd1684d56747711526edfae0beb2a36e773cedc801d3dce4ce9",
+              "selection": "direct-restore-legacy"
+            }
+          },
+          "coherent-frames": {
+            "game-layers": {
+              "junit_sha256": "d4b76035b51f65b409a1620bdea713ea9564871e8625085babbcbeb54c00ddab",
+              "run_sha256": "1b2cf44f63d42c74d5132644721300f9d31a81d8769b04b735c2cce197d8afd9",
+              "selection": "screenshot-game-paired"
+            },
+            "game-stable": {
+              "junit_sha256": "dc436a4e0b0d33fb30b0ffdb8a0048df7a01fd0093d8533d48cb990fd2c4254e",
+              "run_sha256": "83ef596a080cf677a3baa9e9595b4f6db420ae5280507319f68f6949b9c84b85",
+              "selection": "screenshot-game-paired"
+            },
+            "independent": {
+              "junit_sha256": "134fb3e685dbf25d7a28e4e079e334c2427cdab2b5520d69d9864b6ef86f8f99",
+              "run_sha256": "4ad6c170acf61d1f490205b2aaf5d0628a33a7af1690854d6f3a9791e08d823e",
+              "selection": "screenshot-game-native"
+            }
+          },
+          "coordinate-mouse": {
+            "game-layers": {
+              "junit_sha256": "2d71135b1fc69c6b2958879548f30f14bf5517a6e5970043b55bd30ece2885cf",
+              "run_sha256": "dd1a6e398ca89a2e943947a250389ea595adf78867b3a43107a379409bca315e",
+              "selection": "snake-mouse-paired"
+            },
+            "game-stable": {
+              "junit_sha256": "7cdb1e68d1ee978accd13a891dc05a5c05d664d6ada8ba8b07c8bbf58963fce9",
+              "run_sha256": "a113035260627c439f51f0bef0d0347069c42d2343aa1a4c8ca95700d81c3fa9",
+              "selection": "snake-mouse-paired"
+            }
+          },
+          "qemm-and-protected-v86": {
+            "jem": {
+              "junit_sha256": "09dfa553fbb8e34df92d29b80d9837e335e95591923a64a6744cee6ec3331ec7",
+              "run_sha256": "12a809c5f8d40373ce9eb1c9826ea4a07c997242bba0bdb0aa25700392bf63bc",
+              "selection": "jemmex-native"
+            },
+            "jem-src": {
+              "junit_sha256": "2854929008474a1ded5cc605551bc2485eaba95d8802e5de23a404e998cab5e0",
+              "run_sha256": "85ffc8708c67e0baa132253ed1030f6c2f6d302d1dfa8630a13860308ef9870a",
+              "selection": "jemmex-native"
+            },
+            "jpair": {
+              "junit_sha256": "9c5523fb293ad73da515e0b72f798deb56b5c1d8a694a0d16e602395acba0b5d",
+              "run_sha256": "6bcdca172253d752dc4abc9e268b79057baa81461314f05fb9039b864fb79883",
+              "selection": "jemmex-paired"
+            },
+            "jpair-src": {
+              "junit_sha256": "04f4de00284f23309da80b0648fd99e66147fbd2733a20dea82db1ae46fe51e1",
+              "run_sha256": "b471eb891a7b3c5bb6da467a58e739d8b862f6f8d7239fd9d3495be1e4d1cc64",
+              "selection": "jemmex-paired"
+            },
+            "qgame": {
+              "junit_sha256": "8a75bfee1f52310b05c705085abd9a8fec657247aafcbe46b8e379536c3bbf03",
+              "run_sha256": "3f8b4b1adab53f801b4067841741b3072d9476ed35abe9338dfde29bad34ecc9",
+              "selection": "qemm-game-paired"
+            },
+            "qgame-src": {
+              "junit_sha256": "dd1d061154895400fe7360ead8b2d33ed4077be279de35cba531e8c3019651c0",
+              "run_sha256": "0c272a8117142c83ecfcb125eec1bf693d59f59a1caffdbc1bfcb1e335f2b8c6",
+              "selection": "qemm-game-paired"
+            }
+          },
+          "remote-consumers": {
+            "client": {
+              "junit_sha256": "82077100f16ccfc1af8d999d1469ad967e3b62d95208b1a01d933a1438b38205",
+              "run_sha256": "46d8e58728ab438543beba67a8a6efe2309058e9a0b9d59f4797ab4e9b292318",
+              "selection": "consumer-qemu-native"
+            },
+            "fallback": {
+              "junit_sha256": "7eeb4faf122d4317cf7931da4c18987ac19b1392bab82561b70f89bf7a9e1967",
+              "run_sha256": "40f860bdc215495b9f85dcbe564e86baffcf6496409c9a6be6acc5bfc72b6d98",
+              "selection": "fallback-paired"
+            },
+            "snake": {
+              "junit_sha256": "3eeade0b06851f859c59bd717aecad2d0282810c80560b1ada5ff2d20e6c4050",
+              "run_sha256": "5ea35e5a44873912acb118f930dee0aab0aab5e8cd02c38d0f899d8179713cfa",
+              "selection": "snake-mouse-native"
+            },
+            "z-mouse": {
+              "junit_sha256": "c8b48724ccd833f0ceca5bed8fccbff27e2f9905c035ec14d16da1f4ef60cb7a",
+              "run_sha256": "c477729e6aabc036a089f9c9d65688d744284a565d5251655ec2740c30d1c3a3",
+              "selection": "z-controller-mouse"
+            },
+            "z-native": {
+              "junit_sha256": "d6ad7cc9af93cadcc33797dcc9bfc4659e6a8ba9d421d6ce317ac7fa9f030d0e",
+              "run_sha256": "b31e4b4f03d9dcf51bf0d1bb78907bdd4bd19bae8e4586f303029f823ff59c14",
+              "selection": "z-controller-native"
+            }
+          },
+          "scene-workflows": {
+            "independent": {
+              "junit_sha256": "873380218bb4ad24efa45aa347f657001b659ff9c0faa6447f589e510690a2d9",
+              "run_sha256": "4d4711d0ca9c386b2376a2f9e5b53333ade324e5948f16358749697af0e9c4b6",
+              "selection": "real-game-qemu-only"
+            }
+          }
+        },
+        "modules": {
+          "fdisbull": [
+            "__init__",
+            "advanced",
+            "ail",
+            "analysis",
+            "anchor_stones",
+            "assisted_travel",
+            "behavior_diff",
+            "boundaries",
+            "calls",
+            "cfg",
+            "chip8",
+            "cli",
+            "code_backings",
+            "code_layers",
+            "codec_dcl",
+            "codec_fab",
+            "common_uil",
+            "cortex_m",
+            "debug_cpu_deltas",
+            "debug_dos_step",
+            "debug_errors",
+            "debug_experiments",
+            "debug_rewind",
+            "debug_script",
+            "debug_semantics",
+            "debug_state",
+            "debug_timeline",
+            "debugger",
+            "desqview",
+            "desqview_runtime",
+            "dos",
+            "dos_analysis",
+            "dos_block_services",
+            "dos_decoder",
+            "dos_driver",
+            "dos_file_layers",
+            "dos_keep_policy",
+            "dos_launch",
+            "dos_launch_profile",
+            "dos_memory",
+            "dos_process_helper",
+            "dos_process_image",
+            "dos_services",
+            "dos_state_refresh",
+            "dos_udc_project",
+            "dos_views",
+            "dos_workspace_fat",
+            "dos_workspace_guest",
+            "dos_workspace_helper",
+            "dos_workspace_launch",
+            "dosbox_rpc",
+            "event_search",
+            "execution_clock",
+            "execution_events",
+            "execution_trace",
+            "external_files",
+            "facts",
+            "file_references",
+            "flowdata",
+            "frame_state_codec",
+            "frames",
+            "freedos_runtime",
+            "function_analysis",
+            "gdb_rpc",
+            "il_recovery",
+            "image_views",
+            "incremental",
+            "indirect",
+            "input_macros",
+            "inspection",
+            "interaction_il",
+            "jemmex_runtime",
+            "keyboard_input",
+            "le",
+            "linkage",
+            "loader",
+            "mads_media",
+            "mads_media_adapters",
+            "mads_resources",
+            "media",
+            "membership_view",
+            "memory",
+            "memory_rules",
+            "memory_search",
+            "memory_search_runtime",
+            "model",
+            "movement",
+            "navigation_geometry",
+            "operation_budget",
+            "output_artifacts",
+            "output_limits",
+            "progressive_scenes",
+            "project",
+            "proofs",
+            "qemm_runtime",
+            "qemu_audio",
+            "qemu_breakpoint_rpc",
+            "qemu_checkpoint",
+            "qemu_checkpoint_controls",
+            "qemu_clock",
+            "qemu_clock_sync",
+            "qemu_control",
+            "qemu_coordinate_click",
+            "qemu_cpu_deltas",
+            "qemu_cpu_undo_guard",
+            "qemu_diagnostic_rpc",
+            "qemu_diagnostics",
+            "qemu_display",
+            "qemu_dos",
+            "qemu_dos_checkpoint",
+            "qemu_dos_control_rpc",
+            "qemu_dos_frames",
+            "qemu_dos_history",
+            "qemu_dos_layer_rpc",
+            "qemu_dos_le_binding",
+            "qemu_dos_le_checkpoint",
+            "qemu_dos_le_identity",
+            "qemu_dos_le_match",
+            "qemu_dos_preemption",
+            "qemu_dos_process",
+            "qemu_dos_provenance",
+            "qemu_dos_run",
+            "qemu_dos_scheduler",
+            "qemu_dos_source_admission",
+            "qemu_dos_task_views",
+            "qemu_dos_tasks",
+            "qemu_dos_trace",
+            "qemu_dos_v86",
+            "qemu_execution_rpc",
+            "qemu_experiments",
+            "qemu_fetch_trace",
+            "qemu_frame_contract",
+            "qemu_frame_key_batch",
+            "qemu_frame_keys",
+            "qemu_frame_read",
+            "qemu_frame_step",
+            "qemu_hooks",
+            "qemu_image",
+            "qemu_input",
+            "qemu_input_schedule",
+            "qemu_instrumented_checkpoint",
+            "qemu_int33_click",
+            "qemu_int33_mouse",
+            "qemu_int33_mouse_control",
+            "qemu_keyboard_press",
+            "qemu_keyboard_rpc",
+            "qemu_keyboard_type",
+            "qemu_layers",
+            "qemu_le_translation",
+            "qemu_long_mode_fence",
+            "qemu_machine",
+            "qemu_macros",
+            "qemu_mapped_mouse",
+            "qemu_mixer",
+            "qemu_mouse_click",
+            "qemu_mouse_rpc",
+            "qemu_movement",
+            "qemu_native_window",
+            "qemu_observation_authority",
+            "qemu_owned_checkpoint",
+            "qemu_paged_le_tracking",
+            "qemu_pending_events",
+            "qemu_proofs",
+            "qemu_ram",
+            "qemu_register_rpc",
+            "qemu_retrace",
+            "qemu_runtime_capture",
+            "qemu_runtime_memory",
+            "qemu_save_stop",
+            "qemu_scene_act",
+            "qemu_scene_interaction",
+            "qemu_scene_script",
+            "qemu_scene_wait",
+            "qemu_scenes",
+            "qemu_screenshot_hooks",
+            "qemu_screenshot_source",
+            "qemu_selected_state",
+            "qemu_session_revision",
+            "qemu_source_timeline",
+            "qemu_spatial_actions",
+            "qemu_spatial_policy",
+            "qemu_spectator",
+            "qemu_step_loop",
+            "qemu_step_over",
+            "qemu_step_rpc",
+            "qemu_step_transfer",
+            "qemu_steps",
+            "qemu_stopped_control",
+            "qemu_surface",
+            "qemu_text",
+            "qemu_trace_identity",
+            "qemu_transport",
+            "qemu_vga_configuration",
+            "qemu_video_checkpoint",
+            "qemu_video_control",
+            "qemu_video_frame",
+            "qemu_video_frame_state",
+            "qemu_wait",
+            "qemu_workspace",
+            "qemu_workspace_output",
+            "rom_disc",
+            "rom_nes",
+            "rom_sega",
+            "rom_snes",
+            "roms",
+            "runtime_code",
+            "runtime_desqview_physical",
+            "runtime_identity",
+            "runtime_mappings",
+            "runtime_observations",
+            "runtime_scene_actions",
+            "runtime_scenes",
+            "runtime_source_matching",
+            "runtime_tracking",
+            "scene_bundles",
+            "scene_geometry",
+            "scene_values",
+            "scenes",
+            "screenshot_codecs",
+            "screenshot_grid",
+            "screenshot_hooks",
+            "semantics",
+            "shared_labels",
+            "snippet_links",
+            "source_api",
+            "spatial",
+            "spatial_map",
+            "spatial_modes",
+            "summaries",
+            "target_sources",
+            "target_storage",
+            "text_projection",
+            "type_catalog",
+            "typesystem",
+            "udc_api",
+            "uil_runtime",
+            "uil_store",
+            "windows_ui",
+            "z_qemu",
+            "zmachine"
+          ],
+          "fdisbull_core": [
+            "__init__",
+            "memory_search",
+            "pipe_rpc"
+          ],
+          "fdisbull_player": [
+            "__init__",
+            "batch",
+            "live",
+            "player",
+            "runtime"
+          ]
+        },
+        "modules_sha256": "7aabbb122cf6f48912127941fbd4d8f7278ad4ce123992b3812fecc5f3b85690",
+        "native_inputs": {
+          "src/fdisbull/data/freedos-runtime-recipe.json": "cbe25fbd019a260bbca52c83497ef5743bc1fccfd6a10621477949726c4783c0",
+          "src/fdisbull/dos_guest/process_loader.asm": "d62a674e4feaeec3f45101829fee0cb655590f5e8015c0057eb918bd3038950e"
+        },
+        "note": "The matched game programs cover guest-stack waits, an entire Tic-Tac-Toe round and reset, Five Dice results and RNG, and Snake growth, keyboard and clock. The selected QEMU-only Doom cases cover visible input controls, game saves, fresh restores, normal return and a distinct pistol sound. The authored tones compare measured channel content and guest-visible transfer progress.",
+        "observations": {
+          "clock": [
+            {
+              "ammo": [
+                50,
+                49
+              ],
+              "arrival_bios_differences": 1,
+              "arrival_cpu_differences": 0,
+              "arrivals_sha256": "bd481959540abca08cba0d261d4112793ab9eda2d638f380ead715df03218f88",
+              "changed_capture_epoch": true,
+              "changed_pixels": 0,
+              "checkpoint_sha256": "bb76ae9545eb12bf046910ad1fc96c434cd77e5c23c2909fd16273b5b0724436",
+              "common_tics": 22,
+              "cpu_differences": [
+                "instruction_pointer",
+                "linear_pc",
+                "registers"
+              ],
+              "cut": "clock-selected",
+              "elapsed_ns": 700000000,
+              "exact_elapsed": false,
+              "exact_final": true,
+              "final_delta": {
+                "instruction_count": 3630,
+                "virtual_ns": 464640
+              },
+              "key_lateness_ns": [
+                0,
+                0
+              ],
+              "keys_sha256": "8d5a0046d686d327ec8c19c26ad8a4410c9fea6d3e3967f8a39598a79bd04236",
+              "max_delta_instructions": 4894,
+              "max_delta_ns": 626432,
+              "normalized_checkpoint": "6b670d0ba48f4f8640aa5825aa85b114540bd5911d8f6a211d68325247b826c7",
+              "report_sha256": "7c348c5742caf4e986f767618c0891414f04cbe6f8889a863f6038fc86daf1c2",
+              "separate_controller": true,
+              "source_rebound": true,
+              "stack_bytes": 64,
+              "ticks": [
+                233,
+                252,
+                273
+              ]
+            }
+          ],
+          "exit": {
+            "ammo": [
+              50,
+              49
+            ],
+            "code": 0,
+            "control": {
+              "onset_frame": 620,
+              "pitch_ratio": 0.9609375,
+              "score": 0.1338499753979727,
+              "template_frames": 6186
+            },
+            "edges": 2,
+            "normal": true,
+            "owner_alive_on_return": true,
+            "prompt_pixels": 2963,
+            "reaped": true,
+            "report_sha256": "8ef5d0f5de676f2582793772ebcc93b5573533897e1504ccc6309f8a28502cc4",
+            "shot": {
+              "channels": 2,
+              "correlation": {
+                "onset_frame": 11921,
+                "pitch_ratio": 1.0,
+                "score": 0.9389058530310946,
+                "template_frames": 16338
+              },
+              "dropped_frames": 0,
+              "frames": 29036,
+              "rate": 32000,
+              "sha256": "4577b3d6cd054fd462f98e7be546c5c2dd5cea88e70d209e347f92801f0487b0"
+            }
+          },
+          "game": {
+            "cases": [
+              {
+                "hud_changed_pixels": "300",
+                "hud_control_changed_pixels": "0",
+                "hud_observations": "50,50,49"
+              },
+              {
+                "cold_tick": "5",
+                "independent_analyses": "2"
+              },
+              {
+                "leveltime_audio_delta_frames": "53823",
+                "leveltime_audio_sha256": "789d6ddc0796e7f45c999dfea237efc6120fc17e76c4d1aa32791521654fd9db",
+                "leveltime_elapsed_ns": "1754829696",
+                "leveltime_tics": "64,128"
+              },
+              {
+                "clock_bios_nominal_difference_ns": "29552958",
+                "clock_bios_ticks": "6",
+                "clock_elapsed_ns": "300000000",
+                "clock_end_tic": "82",
+                "clock_instruction_delta": "2343750",
+                "clock_leveltime_delta": "12",
+                "clock_requested_ms": "300",
+                "clock_start_tic": "70"
+              },
+              {
+                "clock_bios_nominal_difference_ns": "88658874",
+                "clock_bios_ticks": "18",
+                "clock_elapsed_ns": "900000000",
+                "clock_end_tic": "100",
+                "clock_instruction_delta": "7031250",
+                "clock_leveltime_delta": "30",
+                "clock_requested_ms": "900",
+                "clock_start_tic": "70"
+              },
+              {
+                "clock_bios_nominal_difference_ns": "177317748",
+                "clock_bios_ticks": "36",
+                "clock_elapsed_ns": "1800000000",
+                "clock_end_tic": "134",
+                "clock_instruction_delta": "14062500",
+                "clock_leveltime_delta": "64",
+                "clock_requested_ms": "1800",
+                "clock_start_tic": "70"
+              },
+              {
+                "clock_bios_nominal_difference_ns": "177317748",
+                "clock_bios_ticks": "36",
+                "clock_elapsed_ns": "1800000000",
+                "clock_end_tic": "129",
+                "clock_instruction_delta": "14062500",
+                "clock_leveltime_delta": "64",
+                "clock_requested_ms": "1800",
+                "clock_start_tic": "65"
+              },
+              {
+                "new_save_loaded_ammo": "50",
+                "new_save_sha256": "ef04ab02a858960acbf5025eb5cbb1a8d626b4532d97bdd585397590078e6892",
+                "new_save_size": "24702"
+              }
+            ],
+            "originals": {
+              "AUD512.LMP": "47978643dcc56e0aaec7c234c12e5d9e0f8800b2aab643338d2899be2e9bd213",
+              "DEFAULT.CFG": "a5fb4d6791aa01ccb704f7cb6370cff9d69d0b898c30832295e91c53a33baa9d",
+              "DOOM.EXE": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+              "DOOM.WAD": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f"
+            }
+          },
+          "game-host": {
+            "passed": 44,
+            "profile": "input-contract-and-startup"
+          },
+          "games": {
+            "attt_cases": 7,
+            "console_cases": 5,
+            "dice_cases": 1,
+            "programs": {
+              "attt": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+              "dice": "10aa501c3856565427b6a3e48a3488b279778a7a4cd249b10529bd05c9e9bfcb",
+              "snake": "f8b672501f85d2b3feae0fb8acae626cbff96b8f3e4fccee6a3eb1746031d9be"
+            },
+            "reference": "layers",
+            "snake_cases": 2
+          },
+          "mouse": {
+            "ammo": "50,50,49,49",
+            "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+            "changed_ammo_pixels": "300",
+            "control_ns": "125000064,575000064",
+            "derived_config_sha256": "222582cfdc6df05e4dbe59adfa4fe57a6f4b600cc1ba327c0d0a41b678dd1fc4",
+            "driver_sha256": "822cf550c9e19a22785722d2306aa08ede10ff20bfe931d5a81a15f77c5f363e",
+            "guest_exit": "0",
+            "lump_sha256": "47978643dcc56e0aaec7c234c12e5d9e0f8800b2aab643338d2899be2e9bd213",
+            "mouse_boot_sha256": "322b0789ba7c9d0d6cdfac319c799a98f0b14b6fff473efa3da171a7adffc05d",
+            "neutral_mouse_after_release": "True",
+            "original_config_sha256": "a5fb4d6791aa01ccb704f7cb6370cff9d69d0b898c30832295e91c53a33baa9d",
+            "owners_reaped": "1",
+            "qemu_game_machines_reaped": "1",
+            "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "released_ns": "125000064,575000064",
+            "shot_ns": "125000064,575000064",
+            "source_sha256": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+            "wad_sha256": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f"
+          },
+          "saves": [
+            {
+              "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "game_save_loaded_ammo": "50",
+              "historical_save_bytes": "24702",
+              "historical_save_sha256": "d5a3983da612d9d959801188a9823b104c600bb3bcd868a13aa399c349bca475",
+              "no_input_correlation": "0.16230446983055677",
+              "qemu_img_sha256": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+              "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+              "response_correlation": "0.8941469055706512",
+              "sample_sha256": "200187590ded8999c5b9c405ce3772367a38cec97da9f165021a4c1c2d116114",
+              "save_origin": "reference",
+              "source_sha256": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+              "wad_sha256": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f"
+            },
+            {
+              "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "game_save_loaded_ammo": "50",
+              "historical_save_bytes": "24702",
+              "historical_save_sha256": "54f72060c0dd89b837d45b561a58028dde72b3679a9061111f19b836b34407f7",
+              "qemu_img_sha256": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+              "qemu_sha256": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+              "save_origin": "native",
+              "source_sha256": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+              "wad_sha256": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f"
+            }
+          ],
+          "sync": [
+            {
+              "ammo": [
+                50,
+                49
+              ],
+              "arrival_bios_differences": 0,
+              "arrival_cpu_differences": 0,
+              "arrivals_sha256": "02ff9ad39ea8a8f3eee269446f22048fa481273673450e70e92f03f55bf39832",
+              "changed_capture_epoch": true,
+              "changed_pixels": 0,
+              "checkpoint_sha256": "d23598e8f1da4f175fbc7b0e8f95246098a12874edf8e50aa39658ba4669b061",
+              "common_tics": 18,
+              "cpu_differences": [],
+              "cut": "before-leveltime-increment",
+              "elapsed_ns": 700000000,
+              "exact_elapsed": true,
+              "exact_final": true,
+              "final_delta": {
+                "instruction_count": 0,
+                "virtual_ns": 0
+              },
+              "key_lateness_ns": [
+                0,
+                0
+              ],
+              "keys_sha256": "577832c3da2508a706893351c3abf62ea35e6b316cb63f5d8762e07385484d68",
+              "max_delta_instructions": 0,
+              "max_delta_ns": 0,
+              "normalized_checkpoint": "94f43013e9645afaeecdc196397a19160318f2f1b14a4b02348e3e1a6164cf28",
+              "report_sha256": "6bb70800e47b1715e01dfea12805550926dece9bbae96f1bec3ffcf8df44397e",
+              "separate_controller": true,
+              "source_rebound": true,
+              "stack_bytes": 64,
+              "ticks": [
+                414,
+                437,
+                454
+              ]
+            },
+            {
+              "ammo": [
+                50,
+                49
+              ],
+              "arrival_bios_differences": 0,
+              "arrival_cpu_differences": 0,
+              "arrivals_sha256": "34b23b2343181aded319bcc49d4497cc1cc32c2dbc4a95b7eecec59d5ef552b1",
+              "changed_capture_epoch": true,
+              "changed_pixels": 0,
+              "checkpoint_sha256": "d912a3b54f5b7fd7af6de84b95431cc0ad07bcc7e949352ae89c64a153785a5e",
+              "common_tics": 23,
+              "cpu_differences": [],
+              "cut": "clock-selected",
+              "elapsed_ns": 700000000,
+              "exact_elapsed": true,
+              "exact_final": true,
+              "final_delta": {
+                "instruction_count": 0,
+                "virtual_ns": 0
+              },
+              "key_lateness_ns": [
+                0,
+                0
+              ],
+              "keys_sha256": "8d5a0046d686d327ec8c19c26ad8a4410c9fea6d3e3967f8a39598a79bd04236",
+              "max_delta_instructions": 0,
+              "max_delta_ns": 0,
+              "normalized_checkpoint": "e5c1a906125f8a880565d25fdee17bf1e9097a0bbc8f94110dc0803eabba661e",
+              "report_sha256": "00d54c9179be3407034205def4a97ce30b737ea6a21b49925cfe8fd6af32bd3e",
+              "separate_controller": true,
+              "source_rebound": true,
+              "stack_bytes": 64,
+              "ticks": [
+                414,
+                432,
+                454
+              ]
+            }
+          ],
+          "tick": [
+            {
+              "ammo": [
+                50,
+                49
+              ],
+              "arrival_bios_differences": 0,
+              "arrival_cpu_differences": 0,
+              "arrivals_sha256": "4dd5198f69b6bb739c93adb41474e022675624d1ab71218680d5afc85dca6bc5",
+              "changed_capture_epoch": true,
+              "changed_pixels": 0,
+              "checkpoint_sha256": "ea52830371924ef031b3cf05a0b3b479f670a750423f8d43c623126b0c4f6c88",
+              "common_tics": 18,
+              "cpu_differences": [],
+              "cut": "before-leveltime-increment",
+              "elapsed_ns": 700000000,
+              "exact_elapsed": true,
+              "exact_final": true,
+              "final_delta": {
+                "instruction_count": 0,
+                "virtual_ns": 0
+              },
+              "key_lateness_ns": [
+                0,
+                0
+              ],
+              "keys_sha256": "8fa6805bb0979fc037a2738e9ab237f37c615a5acf1a814e8cf57ad643b396d2",
+              "max_delta_instructions": 0,
+              "max_delta_ns": 0,
+              "normalized_checkpoint": "971a2eee34ec02c4054b386645bf2df5085ae4e25d5ac22a12368fb3f6734d1f",
+              "report_sha256": "30d7adef14e9565671d91a99e79739c656a5276f6604d86d6897ddc0bffc0bd2",
+              "separate_controller": true,
+              "source_rebound": true,
+              "stack_bytes": 64,
+              "ticks": [
+                331,
+                354,
+                371
+              ]
+            }
+          ],
+          "tone": {
+            "alias": {
+              "alias": "e11830a64fc1e2e9e04625001cbfab1067049f9c819907160f8b330eae7870de",
+              "image": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+              "owners": 3,
+              "roles": {
+                "layers": 0,
+                "layers_via_wave_alias": 3,
+                "qemu": 6,
+                "qemu_img": 6
+              }
+            },
+            "cases": {
+              "O-legacy-default": {
+                "backends": {
+                  "dosbox": {
+                    "channels": 2,
+                    "completed_dma": null,
+                    "exit_code": 42,
+                    "frames": 19920,
+                    "irq": 0,
+                    "measured": [
+                      {
+                        "expected_hz": 439.990594651964,
+                        "measured_hz": 440,
+                        "relative_error": 2.1376247925086744e-05,
+                        "search_step_hz": 1,
+                        "strength": 0.01693662247275497
+                      },
+                      {
+                        "expected_hz": 439.990594651964,
+                        "measured_hz": 440,
+                        "relative_error": 2.1376247925086744e-05,
+                        "search_step_hz": 1,
+                        "strength": 0.01693662247275497
+                      }
+                    ],
+                    "mixer_available": false,
+                    "pcm_sha256": "98b6f9c2f57ac521dec544aa24c60414c2067de85272c72cd54611b4ac8a44a5",
+                    "rate": 48000,
+                    "reaped": true,
+                    "wav_sha256": "4e74527616028391ebf3147c9dba0360430e6e8db6229979248640feb63043c5",
+                    "width": 2
+                  },
+                  "qemu": {
+                    "channels": 1,
+                    "completed_dma": null,
+                    "exit_code": 42,
+                    "frames": 14350,
+                    "irq": 0,
+                    "measured": [
+                      {
+                        "expected_hz": 439.990594651964,
+                        "measured_hz": 440,
+                        "relative_error": 2.1376247925086744e-05,
+                        "search_step_hz": 1,
+                        "strength": 0.048018662552604785
+                      }
+                    ],
+                    "mixer_available": true,
+                    "pcm_sha256": "0badbe8e9348517e77853e11c43991e08e6d025fa611ed3c6786b6e73dab20cd",
+                    "rate": 32000,
+                    "reaped": true,
+                    "wav_sha256": "0f2530e0bda6816d61fa5332fc48326e9c903f086ed94316cd83760745ea7233",
+                    "width": 1
+                  }
+                },
+                "report_sha256": "a20b035e1569c61c52024f9f6a5647159167ad61cef2444bd8f58642361586b3",
+                "source_sha256": "7d7dcf4c1bbb8d0ba71553c368fe4568afcf2a459937f4baeea2ff6d00e1d86b",
+                "stereo_loss": null
+              },
+              "S-legacy-default": {
+                "backends": {
+                  "dosbox": {
+                    "channels": 2,
+                    "completed_dma": 4096,
+                    "exit_code": 42,
+                    "frames": 6566,
+                    "irq": 1,
+                    "measured": [
+                      {
+                        "left": {
+                          "expected_hz": 500.0,
+                          "measured_hz": 500,
+                          "relative_error": 0.0,
+                          "search_step_hz": 1,
+                          "strength": 0.11708876168911206
+                        },
+                        "right": {
+                          "expected_hz": 800.0,
+                          "measured_hz": 773,
+                          "relative_error": 0.03374999999999995,
+                          "search_step_hz": 1,
+                          "strength": 0.0016766284955918092
+                        }
+                      },
+                      {
+                        "left": {
+                          "expected_hz": 500.0,
+                          "measured_hz": 510,
+                          "relative_error": 0.020000000000000018,
+                          "search_step_hz": 1,
+                          "strength": 0.000786371169442196
+                        },
+                        "right": {
+                          "expected_hz": 800.0,
+                          "measured_hz": 800,
+                          "relative_error": 0.0,
+                          "search_step_hz": 1,
+                          "strength": 0.043389756819843577
+                        }
+                      }
+                    ],
+                    "mixer_available": false,
+                    "pcm_sha256": "b97453b49c949a1378f694421b0cf6d72066878dd571fb93a2ab0aa24677ed43",
+                    "rate": 48000,
+                    "reaped": true,
+                    "wav_sha256": "63937aaa99f6db89fba71735cb308f52c44c8fdb188ad2c2df0c4dbda067c3ff",
+                    "width": 2
+                  },
+                  "qemu": {
+                    "channels": 1,
+                    "completed_dma": 4096,
+                    "exit_code": 42,
+                    "frames": 2048,
+                    "irq": 1,
+                    "measured": [
+                      {
+                        "left": {
+                          "expected_hz": 500.0,
+                          "measured_hz": 500,
+                          "relative_error": 0.0,
+                          "search_step_hz": 1,
+                          "strength": 0.2513419792848917
+                        },
+                        "right": {
+                          "expected_hz": 800.0,
+                          "measured_hz": 800,
+                          "relative_error": 0.0,
+                          "search_step_hz": 1,
+                          "strength": 0.09483745219119438
+                        }
+                      }
+                    ],
+                    "mixer_available": true,
+                    "pcm_sha256": "7f5db5f2359f0caefb33b8aa363fdb35dd0a3efe18df8df2ef98cccfa5254750",
+                    "rate": 32000,
+                    "reaped": true,
+                    "wav_sha256": "dea28d57e650789ac84e66dab6cf9b5648357b51046ff2218fef74cd37abe572",
+                    "width": 1
+                  }
+                },
+                "report_sha256": "20145b251f97fcd98186b2430fc03b7d18b9dc682f1089046359a1a1979aa217",
+                "source_sha256": "7d7dcf4c1bbb8d0ba71553c368fe4568afcf2a459937f4baeea2ff6d00e1d86b",
+                "stereo_loss": true
+              },
+              "S-s16-stereo": {
+                "backends": {
+                  "dosbox": {
+                    "channels": 2,
+                    "completed_dma": 4096,
+                    "exit_code": 42,
+                    "frames": 9154,
+                    "irq": 1,
+                    "measured": [
+                      {
+                        "left": {
+                          "expected_hz": 500.0,
+                          "measured_hz": 500,
+                          "relative_error": 0.0,
+                          "search_step_hz": 1,
+                          "strength": 0.08398563650114745
+                        },
+                        "right": {
+                          "expected_hz": 800.0,
+                          "measured_hz": 773,
+                          "relative_error": 0.03374999999999995,
+                          "search_step_hz": 1,
+                          "strength": 0.001202528877499559
+                        }
+                      },
+                      {
+                        "left": {
+                          "expected_hz": 500.0,
+                          "measured_hz": 510,
+                          "relative_error": 0.020000000000000018,
+                          "search_step_hz": 1,
+                          "strength": 0.000564225183355098
+                        },
+                        "right": {
+                          "expected_hz": 800.0,
+                          "measured_hz": 800,
+                          "relative_error": 0.0,
+                          "search_step_hz": 1,
+                          "strength": 0.03112273592249751
+                        }
+                      }
+                    ],
+                    "mixer_available": false,
+                    "pcm_sha256": "49ded0a377634129535b873134792db811358a295ca2e3d4ce97eecaf2a32caf",
+                    "rate": 48000,
+                    "reaped": true,
+                    "wav_sha256": "18449887fab99cea7ef8f5780becb12a2c659098c224e7a42d16caf464cb8e38",
+                    "width": 2
+                  },
+                  "qemu": {
+                    "channels": 2,
+                    "completed_dma": 4096,
+                    "exit_code": 42,
+                    "frames": 2048,
+                    "irq": 1,
+                    "measured": [
+                      {
+                        "left": {
+                          "expected_hz": 500.0,
+                          "measured_hz": 500,
+                          "relative_error": 0.0,
+                          "search_step_hz": 1,
+                          "strength": 0.2507738487608453
+                        },
+                        "right": {
+                          "expected_hz": 800.0,
+                          "measured_hz": 773,
+                          "relative_error": 0.03374999999999995,
+                          "search_step_hz": 1,
+                          "strength": 0.003591497211554209
+                        }
+                      },
+                      {
+                        "left": {
+                          "expected_hz": 500.0,
+                          "measured_hz": 510,
+                          "relative_error": 0.020000000000000018,
+                          "search_step_hz": 1,
+                          "strength": 0.0016599055918359112
+                        },
+                        "right": {
+                          "expected_hz": 800.0,
+                          "measured_hz": 800,
+                          "relative_error": 0.0,
+                          "search_step_hz": 1,
+                          "strength": 0.09330511845794501
+                        }
+                      }
+                    ],
+                    "mixer_available": true,
+                    "pcm_sha256": "1810e9c7370aaa5953ac9d316de22957f28d8f8fcefc1d91734d617f7ac52984",
+                    "rate": 32000,
+                    "reaped": true,
+                    "wav_sha256": "468a0fa847cea16fdfd4b44600a4bcf389dc8fe8bbf44287a5f7bd504bac2e4a",
+                    "width": 2
+                  }
+                },
+                "report_sha256": "3258f3719fd0bc734caf5dbc2ff13f398dc5225516962025cf71b2ba9208cb07",
+                "source_sha256": "7d7dcf4c1bbb8d0ba71553c368fe4568afcf2a459937f4baeea2ff6d00e1d86b",
+                "stereo_loss": false
+              }
+            }
+          }
+        },
+        "packages_sha256": "e2f8cb37d2a2a32934f5db291a8dc45b8a6f48c2f73270377a549123cb157f43",
+        "plan_commit": "77b377cda5759be8d7d5ea7f6515de79d244b462",
+        "runs": {
+          "clock": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "9d223c6ce35036bd112ed6b1dd1c5c0bab9e28aca2992fd59a859bd98ef7ffaa",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "d51aec42f427a36c44ca235e5e6e09c4b2299a0ad0b65b084f6717503a610911",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "437061f59d9cee700ea0ad2815267c7ea459c68cfa46da13a91c9d992f9fff9f",
+            "junit_sha256": "6981901bff793672129bee4803c5be2e4dff3e7e16d67e491063dfba5b9db7e7",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py::test_original_doom_e1m1_qemu_checkpoint_continues_in_fresh_python_process"
+            ],
+            "nodes_sha256": "82f6fce28d0854afd2fdd773636c9b95ba9a66b307f4072278128d98ecbab61f",
+            "observations_sha256": "b6968016c7cc9754d2d84f5a4b12bc1581c9eb0ac36dbeae763b495a983fa24c",
+            "origin": "staged",
+            "passed": 1,
+            "processes": {
+              "interpreters": 2,
+              "loaded_files": 217,
+              "modules_sha256": "979f9bd306ab73e1005978af89d37e2a396b69fbf84f04010f9c23531c705aed",
+              "observer_sha256": "9a3c1b2577522a9a2b55b879dd2fb1049b1476161ffbed8c0b8301050a0476a6",
+              "origins_sha256": "7039d1c475d8c5fa1ef5064aed86162dc7227d617a2864234505f902abed186a",
+              "spawns": {
+                "python": 1,
+                "qemu": 6
+              }
+            },
+            "properties_sha256": "fc47f33cca27c08aafa418ced1a5db82493d5fac92c34d12a8d1f835f82c8844",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "529af78862c24b3126ad598b7bf6297eb74242cda39fc8abaeac0006106fc8db",
+            "revision": "f73bdca2",
+            "runner_sha256": "2fcde47a90e92c68e435b636b29d27016eef5410bc64083d3855a03635c31322",
+            "runtime_sha256": "1feb97a1b310decccf9820aaecb6d8372f7ccbcb37653fded67c558b9b7d8d00",
+            "selection": "doom-fresh-process-checkpoint-native",
+            "skipped": 0,
+            "test_commit": "f73bdca2",
+            "tests_sha256": "ad10eaf8b6c7e26a0ea189f30479bdfbae9f453fd3206909bb4215a22c3f3894"
+          },
+          "exit": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "b478bc8ca916eef6cea65200d276ba0c41dce1d1855de6d338ebc62a97d51be3",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_qemu_pistol_guest_exit_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "f9cb06806878535c35ea0d36403b61e7c56728ce3d1101e6a16244785a28fd46",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "5a8145d3cd62921c9c7655959ebe3f30b41588a433da6578d82459870683914a",
+            "junit_sha256": "78556f1578925c548cc729107a08ca39c1d2ba12ce5160a9b26c7fc52e0edf34",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_qemu_pistol_guest_exit_native.py::test_qemu_doom_e1m1_pistol_endpoint_then_normal_guest_exit"
+            ],
+            "nodes_sha256": "9d9a68176b6affe713b6e1e05bd1be8a4e6d151929766e77c3d7746147b16ec7",
+            "observations_sha256": "632127234682ae5b0ecf70d8da6f82cd9ea39cb51f102c5dd65d1a27c9f424e2",
+            "origin": "staged",
+            "passed": 1,
+            "processes": {
+              "interpreters": 1,
+              "loaded_files": 216,
+              "modules_sha256": "f9cb06806878535c35ea0d36403b61e7c56728ce3d1101e6a16244785a28fd46",
+              "observer_sha256": "9a3c1b2577522a9a2b55b879dd2fb1049b1476161ffbed8c0b8301050a0476a6",
+              "origins_sha256": "5ebbf9f1df4acebea0d1850fe09ee2a0ead91fa009910914c09fa659537f5290",
+              "spawns": {
+                "python": 0,
+                "qemu": 2
+              }
+            },
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "37ecaf0952121aa4e9537efae60614dcc6d35bc030703450c593d636d23b4278",
+            "revision": "f73bdca2",
+            "runner_sha256": "2fcde47a90e92c68e435b636b29d27016eef5410bc64083d3855a03635c31322",
+            "runtime_sha256": "1feb97a1b310decccf9820aaecb6d8372f7ccbcb37653fded67c558b9b7d8d00",
+            "selection": "doom-qemu-pistol-guest-exit-native",
+            "skipped": 0,
+            "test_commit": "f73bdca2",
+            "tests_sha256": "fad3372ae98e0c699241999c35beab5822c6ee58c3d582b8aecc71b09031c995"
+          },
+          "game": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "1b49700b781882ad9e49aa3dfaba6dc9838ed6f9275033261bc57f5a27408573",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_qemu_only_native.py": 8
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "44213de0bd65b063a10eaa46ccaf791c91d5ecb72b71c67c8a740482aaf13350",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "96ef45331f17c635d05f7fba43838050f5cdd87491bb999143e326748c9e703c",
+            "junit_sha256": "23e092ebd5bab3faa6df3dcb71e7970a16738cf50b88ce8fc571df434ba1d73a",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_hud_and_no_input_control",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_protected_capture_after_cold_restore",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_leveltime_audio_interval",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[300]",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[900]",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[1800]",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_earlier_clock_window",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_saves_and_loads_in_a_fresh_machine"
+            ],
+            "nodes_sha256": "4ff067b4e441f4c4850cf439d02d2860359b492ae63ed5b93df5a12ffda8ba5d",
+            "observations_sha256": "8996c2943dacf651b40dd1d68c452d3a89f0b9d49cdd5809f1931ada157d6531",
+            "origin": "staged",
+            "passed": 8,
+            "processes": {
+              "interpreters": 5,
+              "loaded_files": 233,
+              "modules_sha256": "c4a009106be8d2340061c055f2f98c4c42458d2b1cda3c589f38776f2af6d9f0",
+              "observer_sha256": "40604298f630eea408fdc7a25ef3116385c46d41c99811d99b0297d1dbea5f77",
+              "origins_sha256": "95548e371b51af5151ea756db43ab6a8a7cd83cee4e332aeb26334d93d440c7d",
+              "spawns": {
+                "python": 4,
+                "qemu": 22
+              }
+            },
+            "properties_sha256": "8ebd1c90f29d8c7e750266a63ac7efdb733a988f0584a104eab479c0b6240c4a",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "a637060fbaa936635dc1112171539326f5d108c981f4d72081d248fe2b5b8c97",
+            "revision": "0f8c8c2f",
+            "runner_sha256": "94db09e2a9fed16fceb00a51c895299247be3df8fab3f4832f3c99916e96f3ad",
+            "runtime_sha256": "1feb97a1b310decccf9820aaecb6d8372f7ccbcb37653fded67c558b9b7d8d00",
+            "selection": "doom-qemu-only",
+            "skipped": 0,
+            "test_commit": "0f8c8c2f",
+            "tests_sha256": "bc65a558afe36aaba776ddf57d68a68a84ba8dd2b64e91fa02a89275e24810e3"
+          },
+          "game-host": {
+            "build": "1e6039b0",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "bf93217a03ecb14cd621f71ffe3d32436783b8500b23840e7378252c18c45ae7",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_native_inputs.py": 44
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "ce0fb25240bbe33fb923b0763500563b722757f5f5fbfb73baa6a2426b3411aa",
+            "inputs": [],
+            "inputs_sha256": "3392be35669c34e7fefe968e98052d652380b48cdf7e48f7600bc9a4dba30e53",
+            "junit_sha256": "30bef18bec83d3b61e6978c1db7810794bcde4c8cc2cf0715fa17bd4a702bca4",
+            "leader_reaped": true,
+            "nodes_sha256": "237ab2ee46aa9c406b9615662ce1815d38c01a54e4e60237a1ecc7a20998f27c",
+            "observations_sha256": "a422a5b4bddf94b38422d2da95f56cfca91f168dd931b02f4b4b5c813af5ed9c",
+            "origin": "staged",
+            "passed": 44,
+            "result_sha256": "8a93b3dd4af0b3ce0fbfc935b2583c8b6cf1a2bd637c3476432444ed50047170",
+            "revision": "77b377cd",
+            "runner_sha256": "4577d75c1c827f7d5570c6960d28c320800ac6b3f48be5ec53b81b36ffeda30b",
+            "runtime_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "selection": "doom-inputs-host",
+            "skipped": 0,
+            "test_commit": "77b377cd",
+            "tests_sha256": "612c2587170d79f20e70b4ee0f4dbc7a959046ca317cda66712a029842c1592b"
+          },
+          "games": {
+            "build": "1e6039b0",
+            "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "b4cbb98f8dc201bb25a08299e74cead225f32463480f94f09c345cecf4ffba9a",
+            "failures": 0,
+            "files": {
+              "tests/test_dosbox_console_wait_native.py": 5,
+              "tests/test_qemu_dos_game_parity_native.py": 7,
+              "tests/test_qemu_dos_workloads_native.py": 3
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "ad370acf3d594f27ad1f721ebb0cfda2719d58b5654c4e4b3fb1e1aba41bf589",
+            "inputs": [
+              "attt",
+              "boot",
+              "component",
+              "dice",
+              "firmware",
+              "layers",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemu",
+              "qemu_img",
+              "snake"
+            ],
+            "inputs_sha256": "5f9dc52a2bd7e5f1a342daf2856f84a6abe2581e436aa714ac47be38dc99a06c",
+            "junit_sha256": "cca7d33e56b33d1b4aa54f16f57183d842a6afe736c3dd780c72d57093cc2760",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_dosbox_console_wait_native.py::test_saved_idle_return_lives_on_guest_stack[7]",
+              "tests/test_dosbox_console_wait_native.py::test_saved_idle_return_lives_on_guest_stack[8]",
+              "tests/test_dosbox_console_wait_native.py::test_redirected_stdin_does_not_wait_for_a_keyboard",
+              "tests/test_dosbox_console_wait_native.py::test_buffered_extended_key_does_not_idle_on_its_second_byte",
+              "tests/test_dosbox_console_wait_native.py::test_guest_idle_vector_stays_on_original_con_path",
+              "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_one_physical_move_has_paired_com_state",
+              "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_cold_restore_winning_round_and_guest_exit",
+              "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_qemu_cold_text_replay_reset_exit",
+              "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_complete_round_cold_restore_replay_reset_and_exit_are_paired",
+              "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text[dosbox]",
+              "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_guest_instruction_checkpoint_preserves_cold_text[qemu-dos]",
+              "tests/test_qemu_dos_game_parity_native.py::test_original_tic_tac_toe_fresh_complete_round_reset_and_guest_exit_are_paired",
+              "tests/test_qemu_dos_workloads_native.py::test_paired_original_five_dice_completed_game_and_rng",
+              "tests/test_qemu_dos_workloads_native.py::test_paired_original_snake_keyboard_growth_clock_and_exit",
+              "tests/test_qemu_dos_workloads_native.py::test_paired_snake_arrow_polls_match_guest_reads"
+            ],
+            "nodes_sha256": "61d10f52971a134848d1c4a6fd0c7d5b7db508795fa4cfabc557859e61065199",
+            "observations_sha256": "47cd80ba9e77a28f07fe814ce47fddce6f0c15e591f442829e667a7b01cc29c7",
+            "origin": "staged",
+            "passed": 15,
+            "processes": {
+              "interpreters": 1,
+              "loaded_files": 229,
+              "modules_sha256": "ad370acf3d594f27ad1f721ebb0cfda2719d58b5654c4e4b3fb1e1aba41bf589",
+              "observer_sha256": "a5f15f2a83ce57c164ede9673881e9e03e4d5a210d01a60ee89440c03a62a741",
+              "origins_sha256": "33a9736da517e6583ebd94339667ba1769cca3d45d9eaa759c7e1bca80898d8d",
+              "spawns": {
+                "layers": 16,
+                "qemu": 40,
+                "qemu_img": 25
+              }
+            },
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "bede841ae380c7e0b4fe11e460566188241d6f55d5358bc59e85f75ea488f4f7",
+            "revision": "77b377cd",
+            "runner_sha256": "4e258491c90be245b848f0bc85e6d3d82f21018998b522510f7ab0fe86f2bb7e",
+            "runtime_sha256": "4205cbcab459c309bc705a0219a1bae91864aaefb4628cdafb13abd3a38c334f",
+            "selection": "real-game-paired",
+            "skipped": 0,
+            "test_commit": "77b377cd",
+            "tests_sha256": "f522400d2422757ad351c7e166c2085b2d9e6de1d82c7c0fe4e194c6177f4f3c"
+          },
+          "mouse": {
+            "build": "1e6039b0",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "a295689ea1fed198e0c7ccabbc758ef21803d2355a57df14d9521a3b1c6c8559",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_qemu_mouse_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "2868d47fdce3170ba407e87a13d398fd932acdab20474880ae6e1c98f2732d31",
+            "inputs": [
+              "boot",
+              "driver",
+              "firmware",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "124e497a11773aac33b410375974cef4bb473b0e90e2478f5e423d24d4e6bbfe",
+            "junit_sha256": "1dacfcf399f9ce0e4ed861e2b3238193cf5ab3d80de069f68b9450adeb01755c",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_qemu_mouse_native.py::test_native_doom_primary_ps2_shot"
+            ],
+            "nodes_sha256": "600fb82c460985c4394eac027e918be42fb86bdb99fe41c622d725fe0e4bc8b7",
+            "observations_sha256": "83350192bd33791c8b2ee9c483e2b6511e479614040aa7a758f94fcbac3b1eea",
+            "origin": "staged",
+            "passed": 1,
+            "processes": {
+              "interpreters": 1,
+              "loaded_files": 215,
+              "modules_sha256": "2868d47fdce3170ba407e87a13d398fd932acdab20474880ae6e1c98f2732d31",
+              "observer_sha256": "40604298f630eea408fdc7a25ef3116385c46d41c99811d99b0297d1dbea5f77",
+              "origins_sha256": "332865d86768ba93621b9de0290fbe6ad527686b15733ec848623cee817e20f8",
+              "spawns": {
+                "python": 0,
+                "qemu": 2
+              }
+            },
+            "properties_sha256": "bcda7d0d63f1ca68aca5da3db57db27c33a848be1293131ee101086f20c85945",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "6af4e6bf9b73a65bedac966b52c05d09ad8d34f74b83170b778d175bebde4a1b",
+            "revision": "77b377cd",
+            "runner_sha256": "4577d75c1c827f7d5570c6960d28c320800ac6b3f48be5ec53b81b36ffeda30b",
+            "runtime_sha256": "f0afd0865609e648873178503713f32b7e2e5f45974280b4e8dc3450b19e09d8",
+            "selection": "doom-mouse-button-native",
+            "skipped": 0,
+            "test_commit": "77b377cd",
+            "tests_sha256": "d41dcff9c59776575f6bca9e85d7702f710e7baed2590b4b32bbb783fc30a3a1"
+          },
+          "saves": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "b4f21d6c8e442d4abe1e277210a674cd0994ce08fcae1a4c563230949c4c2825",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_qemu_save_compat_native.py": 2
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "2868d47fdce3170ba407e87a13d398fd932acdab20474880ae6e1c98f2732d31",
+            "inputs": [
+              "boot",
+              "firmware",
+              "game_save_native",
+              "game_save_reference",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "305a5d6a21c8c1596455a350ceebab6971fa5f47c8643427e1a37c7c6de57ff5",
+            "junit_sha256": "42fe7cc33eec031a0c45473765e76516c4aac02f2944cab39b480660df5a5b5a",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_qemu_save_compat_native.py::test_read_historical_game_file_in_native_qemu[reference]",
+              "tests/test_doom_qemu_save_compat_native.py::test_read_historical_game_file_in_native_qemu[native]"
+            ],
+            "nodes_sha256": "e1255bdd4764e3b15de512424f169b6ec6ac7a46a42eee78ec70cfeeab5691cb",
+            "observations_sha256": "5866ddad3ad625df9e1237177e86f8b0ed5c8a8eae2ea64f03feb6cbfd7dc300",
+            "origin": "staged",
+            "passed": 2,
+            "processes": {
+              "interpreters": 1,
+              "loaded_files": 215,
+              "modules_sha256": "2868d47fdce3170ba407e87a13d398fd932acdab20474880ae6e1c98f2732d31",
+              "observer_sha256": "9a3c1b2577522a9a2b55b879dd2fb1049b1476161ffbed8c0b8301050a0476a6",
+              "origins_sha256": "9e4e1da0150db49b222db6194e332de8a8abe268a67f2cbe059dbdc4ba576ec8",
+              "spawns": {
+                "python": 0,
+                "qemu": 4
+              }
+            },
+            "properties_sha256": "5866ddad3ad625df9e1237177e86f8b0ed5c8a8eae2ea64f03feb6cbfd7dc300",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "0c74ccdc277599d3d88a409615a1f30f8b7791d0ffd69583e9a967c284eb37dd",
+            "revision": "f73bdca2",
+            "runner_sha256": "2fcde47a90e92c68e435b636b29d27016eef5410bc64083d3855a03635c31322",
+            "runtime_sha256": "dc5eeb88cd3cb993369b33ad8db970f882db166127d6310697b4666241813409",
+            "selection": "doom-existing-saves-native",
+            "skipped": 0,
+            "test_commit": "f73bdca2",
+            "tests_sha256": "ddd508798a2ba5cfb636a3e92684541f513d9f319ef932a055ac99c3a23ec336"
+          },
+          "sync": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "4107e7047c4c93480808e9107dec87cad5b4941b75600fd677efb647bbf7f26c",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py": 2
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "44213de0bd65b063a10eaa46ccaf791c91d5ecb72b71c67c8a740482aaf13350",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "pio",
+              "qemu_img"
+            ],
+            "inputs_sha256": "1345051f2ef4b7acab820343d9397d2fd5610320c05f62d876583b6d5977d5e0",
+            "junit_sha256": "09dbbb68879b2da297076c9d55b2a70b78a864f8c68a4baff89011218319eac2",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py::test_original_doom_sync_pio_exact_reopen[clock]",
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py::test_original_doom_sync_pio_exact_reopen[leveltime]"
+            ],
+            "nodes_sha256": "3bc28b527ab8769fee0a161ba7d125cc80daa047211e85e2f3871e0d1b89a30d",
+            "observations_sha256": "49560ea880ff4b6c56abb956292523f5678a0d56069aa5a42637b3e3a03be211",
+            "origin": "staged",
+            "passed": 2,
+            "processes": {
+              "interpreters": 3,
+              "loaded_files": 219,
+              "modules_sha256": "86629eb49605b7cbcc6e7fdde149e5d6c8580e0d149bcb1863390b0703098e73",
+              "observer_sha256": "9a3c1b2577522a9a2b55b879dd2fb1049b1476161ffbed8c0b8301050a0476a6",
+              "origins_sha256": "f0ae9b89520921d4511c60fccb384cd7a0f31daa6b73c1dda7d6ca8e7023a4a2",
+              "spawns": {
+                "python": 2,
+                "qemu": 12
+              }
+            },
+            "properties_sha256": "37d5f7d579c76bdbdb1881353549e7f7ea8c24526fa2276fcfe08ac4bf9b3ac1",
+            "qemu": "a3a04fc5c4d66ae3fc843f10839625a5150185803c3f44d600a5d146c51a8d57",
+            "result_sha256": "6dc679c7836a94563e0d95fb7f6945e2d849ba759341397401ae38f4140d5102",
+            "revision": "f73bdca2",
+            "runner_sha256": "2fcde47a90e92c68e435b636b29d27016eef5410bc64083d3855a03635c31322",
+            "runtime_sha256": "cdd009dd69c0902b9df30b67ae46d52156a8f980d45088a7f9cd5f7ac3b92ba7",
+            "selection": "doom-sync-pio-native",
+            "skipped": 0,
+            "test_commit": "f73bdca2",
+            "tests_sha256": "ad10eaf8b6c7e26a0ea189f30479bdfbae9f453fd3206909bb4215a22c3f3894"
+          },
+          "tick": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "b7e2498283e7c6ec3fc1ea1ba9bb2045db76123440c3ee6ab83330c8b88ca836",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "44213de0bd65b063a10eaa46ccaf791c91d5ecb72b71c67c8a740482aaf13350",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "b82089bff77d487c606f71cd216cc5eb72e79307052591f9a36b1f22e5217561",
+            "junit_sha256": "555556b8c950a07539003d76f4e08fc1a612a967d2ef6478c37870e95797ac47",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py::test_original_doom_fresh_checkpoint_at_leveltime_instruction"
+            ],
+            "nodes_sha256": "41722b5dcf1d5d64d405c730285682a4e07c84fdeb3359ce9a2f6a6834883120",
+            "observations_sha256": "6ef7214031909100832996da81e119a597e432f8bcf18df63aa79c75c30ddea3",
+            "origin": "staged",
+            "passed": 1,
+            "processes": {
+              "interpreters": 2,
+              "loaded_files": 219,
+              "modules_sha256": "86629eb49605b7cbcc6e7fdde149e5d6c8580e0d149bcb1863390b0703098e73",
+              "observer_sha256": "9a3c1b2577522a9a2b55b879dd2fb1049b1476161ffbed8c0b8301050a0476a6",
+              "origins_sha256": "861614c4bf18aa0bcbd60b5d0184c9410d4b51d7bf501487bab0d2a347bb976b",
+              "spawns": {
+                "python": 1,
+                "qemu": 6
+              }
+            },
+            "properties_sha256": "7bc0e91cf3b56f1e22b394974630b692cd32ce7822ff1abb85aa54c05bc439b1",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "a8df80122c1904caea284fa9d1cfc6c68e89ffb2cad1871b683de8b821e31a44",
+            "revision": "f73bdca2",
+            "runner_sha256": "2fcde47a90e92c68e435b636b29d27016eef5410bc64083d3855a03635c31322",
+            "runtime_sha256": "1feb97a1b310decccf9820aaecb6d8372f7ccbcb37653fded67c558b9b7d8d00",
+            "selection": "doom-leveltime-checkpoint-native",
+            "skipped": 0,
+            "test_commit": "f73bdca2",
+            "tests_sha256": "ad10eaf8b6c7e26a0ea189f30479bdfbae9f453fd3206909bb4215a22c3f3894"
+          },
+          "tone": {
+            "build": "1e6039b0",
+            "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "fd9a9ae62e90775e02e1604b9cb7cb2210fee7114dbb67871c8f3b45fe8fa5c1",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_paired_tone_native.py": 3
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "5e50a0701e06c27a27fb27a360eac1e8f460a69bd2016d06a3cb31febcb6954d",
+            "inputs": [
+              "boot",
+              "firmware",
+              "layers",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "c8d276209ed6a9954ef457d901022b27abc3eb418c9dabd867b5394e7cd70c0e",
+            "junit_sha256": "66c5b4cfea6860b200575c9f87eedb884c2bf93a2ddfc58a229e6a452af3f28a",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_paired_tone_native.py::test_native_same_authored_tone_program_has_paired_guest_completion_and_independent_audio[opl-only]",
+              "tests/test_qemu_paired_tone_native.py::test_native_same_authored_tone_program_has_paired_guest_completion_and_independent_audio[sb16-asymmetric-stereo]",
+              "tests/test_qemu_paired_tone_native.py::test_native_explicit_s16_capture_preserves_asymmetric_stereo_on_both_engines"
+            ],
+            "nodes_sha256": "98864152a76c0599f8eb9d714eb38cb97fd30f6b61f55329a60a0b396d36f887",
+            "observations_sha256": "a2975e7755109a44af458f7e062a44555f46f3f0f23ea3b4861887d15eff0177",
+            "origin": "staged",
+            "passed": 3,
+            "processes": {
+              "interpreters": 1,
+              "loaded_files": 214,
+              "modules_sha256": "5e50a0701e06c27a27fb27a360eac1e8f460a69bd2016d06a3cb31febcb6954d",
+              "observer_sha256": "d7b50a8db0737e28bd5773fa915ae730f8bd3d44386e02fe87613fc7716e5e40",
+              "origins_sha256": "ebdff31abf11da8b3353afca7526255608c8264c37cc9b303bddf1463c996f65",
+              "spawns": {
+                "layers_via_wave_alias": 3,
+                "qemu": 6,
+                "qemu_img": 6
+              }
+            },
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "b20b0b63033c758872908f9746d77348696999dc07193a533bf70f325a30c2ce",
+            "revision": "1e6039b0",
+            "runner_sha256": "1112cee151475632c75850aa322341d342fa768df7409e37a0e9305f24340253",
+            "runtime_sha256": "a62c0bfd6f5ca0700ec266d2fcf501586a9c43624cd362be45dbbb31a8f08ad7",
+            "selection": "audio-paired",
+            "skipped": 0,
+            "test_commit": "1e6039b0",
+            "tests_sha256": "e41b9fedd2d75f97b9d9fd2507c43c771b1bd38955cc5580e0639d027a825205"
+          }
+        },
+        "scope": "selected-games-and-audio-with-native-doom",
+        "selection_sha256": "82f2a8a751fcf86827312eb7f063eaed5c2a42677d079936e519cf06a9b85dd7",
+        "source_builds": {
+          "0f8c8c2f": {
+            "artifacts_sha256": "24b514195320a6285e75ee0cb478e8cd2fddddfd241f215587fdd2e0e5741cca",
+            "source_commit": "0f8c8c2fb3bc91c32f1aa6be127cd62bc3fb8a68",
+            "source_tree": "04557eb7a8c6e13179596fe6b5d875c9d1169bb7",
+            "wheels": {
+              "fdisbull": "7925ebcef202b9e081f6d7ba07fc81f1f8556d3f9cc1b35a0577d8578881fe34",
+              "fdisbull_core": "80d768763f7ef1b4f5c7b01f00e239f917772fd92cf4fe16ea8a53d2b7dc732f",
+              "fdisbull_player": "2ff1e96d61a9bc54ad6e7af9f9abfdcc76e923963d330543cb0f831454d954ad"
+            }
+          },
+          "1e6039b0": {
+            "artifacts_sha256": "3cd1d82ac1c01af7cb7d99b42e1a9bc6a08b4842318ad14b18f977f9433aa8bc",
+            "source_commit": "1e6039b0fb8f9a9b4a08e1659d1b721ac44c044f",
+            "source_tree": "339d5e1fcb90e6316317bf20cbae7465e4bb7984",
+            "wheels": {
+              "fdisbull": "e1e08ab1a937340eacce6bbccb9f2f1bc87cb8177ff1c6a17a886cb2fda4a5d3",
+              "fdisbull_core": "2d548f81a71a6bafd7556a2b3c9a1a690a7d7baca79ff6fe3ab8c8a2d20de980",
+              "fdisbull_player": "69d10fe24a4cd90cd391742c6171eaf7f6bd48f8e885d1bad00b00562c894ae3"
+            }
+          }
+        },
+        "source_commit": "1e6039b0fb8f9a9b4a08e1659d1b721ac44c044f",
+        "source_tree": "339d5e1fcb90e6316317bf20cbae7465e4bb7984",
+        "test_hashes": {
+          "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
+          "tests/native_fixture.py": "b47fe94fb5f82e1e0421289ef7b4d3078f4c9c6b461312cc2b667454ea7a10f2",
+          "tests/support/doom_gameplay.py": "2616b98ce31cefee5481c3e64c1c0bc467571eda830b1a68cc3f1826fc8addd4",
+          "tests/support/doom_le_dosbox.py": "cdb3a19673ad1894a950f6d1b672cf5ec2047e1334fc9676c4231d107f7857eb",
+          "tests/support/doom_le_qemu.py": "bbba3216e59041a23dc7c769f722bd1b871e74f802dd69c81c5a4bddc4aea7ca",
+          "tests/support/dos_binutils.py": "4c0f436502e25622de8b9ee3d3026f77a685c1b2b067de904401bd7e73ecc7d3",
+          "tests/support/dos_process_fixture.py": "bfe5bf83768ea24a6152a7136ac40285e68afe8a6b866d2d7550445581897f28",
+          "tests/support/qemu_child_python.py": "3169df47f9cb7e6ea47142039a55eac321ff3cb59b85ba97a2373b37a230bb9b",
+          "tests/support/qemu_clock_fixture.py": "566fc6402d5334232ee5bffc5306e4cf656cf12cfd5b1a242d39e5a90950931e",
+          "tests/support/qemu_dos_mouse_fixture.py": "84a8da87815da62e33e4ccf22007bea9b5eab3786a2762ff236a7ec63d5a58a5",
+          "tests/support/qemu_game_admission.py": "da110aaf930fba3c97727c1aa6d5edbdd0af8d4e44d355060ae10d8d6b6caada",
+          "tests/support/qemu_paired_tone_fixture.py": "549e5b92865a496783b0dbeb8c45f10d3e7e4be77561ed3958f37a3943cc6d14",
+          "tests/test_doom_crossload_pistol_sfx_native.py": "ea41696364a19401798570c26474baaee627a26277cc901c395fef605ad372cd",
+          "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py": "ed9db9631dcf3947d35cb6a4025865a6540a0100832ce361110c5e1df6f3de60",
+          "tests/test_doom_gameplay_paired_native.py": "5ccbacecef19c1648cda91aa8bf9a8e4b81ae6e32e34fc0c574a5dfa1f0070d9",
+          "tests/test_doom_le_paired_public_native.py": "4b28e9123c2c97438aa91bec728b900e51aea2c56c0652337097e592cf03f58e",
+          "tests/test_doom_leveltime_paired_native.py": "fadd9eeb15a4dc195337fa2081ae69cf19bd2d00c83c6ee236634086a8350cf8",
+          "tests/test_doom_native_inputs.py": "63844d44893a99ff342bb93e37c3fdd5dbd96f017974f3c763eab6b219b0103b",
+          "tests/test_doom_pistol_sfx_paired_native.py": "67332125438ba0bf212efeb29ad49076477650a6e1e7af8da0569e0bca6ba967",
+          "tests/test_doom_qemu_mouse_native.py": "7b47fbb749cda61cd64b365b097791b80ebb1c6d6c60f416ff248e81c236f96a",
+          "tests/test_doom_qemu_only_native.py": "1fc3b34cd1f76ca5052c9e905143f1db38cfcd83d34d72df7e4f47e2d15c4b03",
+          "tests/test_doom_qemu_pistol_guest_exit_native.py": "b18410960a650e236182166862947204eaf0b4346e631879c3681371e6667840",
+          "tests/test_doom_qemu_save_compat_native.py": "daf6d56307d55ff2fb01f8b1d99f85769ea556e921d5161edb236b21b9afea7b",
+          "tests/test_doom_save_cross_engine_native.py": "4673b618aa31e94ce93b6bae63d9cb24e4e57460effd000ae3328916c48e213c",
+          "tests/test_doom_timing_bda_paired_native.py": "db6455444c750e18dee2809992cfa5d037eb8a66ab03b16dd6835094b58cf432",
+          "tests/test_dos_fallback_rehearsal_native.py": "91841ca137386ae42f24d43a3b140fc41dcb15dbea510429356660633e37685f",
+          "tests/test_dos_guest_exit.py": "65f73ecf2cb158371c7ac689ac33ee981c4ed84c9b33d6264d40cdac4b0aa021",
+          "tests/test_dos_loader.py": "1be1fc49ba4d8c3ad7b88bea34aff28fc6d8197cbc9f8f980df12080e5039b27",
+          "tests/test_dosbox_console_wait_native.py": "26fe7fc7004db606158e449c0a5e37667298a7bdeee5238b1db199f14267d7c4",
+          "tests/test_protected_mode_native.py": "929826ae13f60d1dafed0b7c3381f1247ff2d16d3bf63bbca57f19c13b16ddc7",
+          "tests/test_qemu_clock_budget_native.py": "e04f2471e789a48049125f5011b95811f16a1fd3d5fcae341583f47db814f438",
+          "tests/test_qemu_dos_game_parity_native.py": "2172a99fa0affa30f9437a872ead24ad3383e76cb6f8cae69b641eab42763643",
+          "tests/test_qemu_dos_process_native.py": "fdeef836bbd9ce9bdc49f57d4e12492de74a8714508d29460f160ea8491b2ac6",
+          "tests/test_qemu_dos_workloads_native.py": "a03c32c112690e7944952b1af25501b1600eff759285bf5a089ede04a46550aa",
+          "tests/test_qemu_dosbox_parity_native.py": "b00c7d1b92e5a2316987b4f443bd54c38c3e0566a0ba1bdd4497407cce1def04",
+          "tests/test_qemu_paired_tone_native.py": "ad7e8295a6ced6bc98c0277a2180f0827a1de5f9f4ad7ea78acab761a7e234ec"
+        },
+        "wheels": {
+          "fdisbull": "e1e08ab1a937340eacce6bbccb9f2f1bc87cb8177ff1c6a17a886cb2fda4a5d3",
+          "fdisbull_core": "2d548f81a71a6bafd7556a2b3c9a1a690a7d7baca79ff6fe3ab8c8a2d20de980",
+          "fdisbull_player": "69d10fe24a4cd90cd391742c6171eaf7f6bd48f8e885d1bad00b00562c894ae3"
+        },
+        "decision": "qualified",
+        "independent": true,
+        "observations_sha256": "513913e522046fee887a519f0d166eecd9c125e272382ae6f38688c744d5fe7a"
+      }
     },
     {
       "id": "windows-shared-core-regression",
@@ -27769,7 +29434,1368 @@
     },
     {
       "id": "cold-restore-and-epoch",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review": {
+        "artifacts_sha256": "3cd1d82ac1c01af7cb7d99b42e1a9bc6a08b4842318ad14b18f977f9433aa8bc",
+        "date": "2026-12-28",
+        "dependencies": {
+          "checkpoint-contract": "4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8",
+          "coherent-frames": "670308cb39b2f6386ffb80e794262030bd98d0b7c5b4a23bfab0f8139d7fdfa5",
+          "desqview-task-switching": "28e693cb3ec922f39db231ddafa1705c976e00cfcd961b6adbb7ba03c05f50fb",
+          "histories-and-trials": "42ac95ad40f3aa4b38a51790fbbf989b84c148f1ae39460e4e3ffa2942ab0e0a",
+          "qemm-and-protected-v86": "958ac70dab76caa1502fafe14ce4968cc66e05237dd91bc5caaffe3408ce99bf",
+          "remote-consumers": "8c0ca27c6549ab2e578e2eed4c2a5ea6fc0c886b6bd7a103507e5d5682d92cee",
+          "source-and-protected-dos": "d870c4a706c89c559afd70639b590897af2f510cd38adce05d49b9e799661d55",
+          "trace-events": "703e5580f4b9023956b6a89e226dd0164f371fcbda3d47a537985885bf0e5b6f",
+          "workspace-files": "b64d3d61572131cf0c1509cb88ab8a49c96a1efa038122e932a30f0a0f69e467"
+        },
+        "differences": "The ordinary clock-selected shot matches the frame, input, ammunition, clock and game tick at 700 ms. CPU fields differ. Shared arrivals include a BIOS difference and timing offsets. Exact arrival timing is limited to the recorded leveltime and synchronous PIO cuts. Other devices, deterministic file-close latency and arbitrary game continuations remain outside this review.",
+        "format": "fdisbull-dos-campaign-review-1",
+        "groups": [
+          "checkpoint-contract",
+          "histories-and-trials",
+          "workspace-files",
+          "source-and-protected-dos"
+        ],
+        "host": "macOS arm64",
+        "inputs": {
+          "boot": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+          "firmware": "74ad5368eeed5724b5b882fb6a36ba9965614bf1a75c01453672b29729a14378",
+          "machine_qemu": "b333f1df65c746ee63425d1fee34ec5d27bd5ef8478bfe5d354e0f67a4ba221b",
+          "mcopy": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+          "nasm": "5d22db7ed80aee4eb0e1cb5ff8a87e40294012f6ddf943601556922d5128b725",
+          "original": "7dd37bfd7ec56bc237bf044361442bc260c9ecedc4489a1458ca5fc9a6a69a01",
+          "pio": "a3a04fc5c4d66ae3fc843f10839625a5150185803c3f44d600a5d146c51a8d57",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "qemu_img": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3"
+        },
+        "links": {
+          "checkpoint-contract": {
+            "child-layers": {
+              "junit_sha256": "de4629e522bd6186b2f26c8be64c8ee1f18699623439ef6f92eccde7c6bddbbb",
+              "run_sha256": "8b61e06928aa28edc40f51d7586ff0e86b4054d8f34e1125e7f71c4f10fb7a01",
+              "selection": "checkpoint-child-paired"
+            },
+            "child-stable": {
+              "junit_sha256": "be85ddef6ad78306a2b4d410abd1a4eddf31c28e783ec92d844198c63befe890",
+              "run_sha256": "f7d1d5cf333a7d2a76d73c966276627fd1a6b2dee93477a811c0654c371fd4af",
+              "selection": "checkpoint-child-paired"
+            },
+            "client-layers": {
+              "junit_sha256": "9dc3cf6cc8d9d81d47908466f290d6ff14ad96e7bab5d5d9b680a6e891ec2035",
+              "run_sha256": "899cece7726a6e0d162edffbfaa3556b366952dbcb411b28580264f6cdbf0083",
+              "selection": "checkpoint-client-paired"
+            },
+            "client-stable": {
+              "junit_sha256": "ce28751666feead1ce74bf252fe53a5d53179b4444652ea6e6df3da4f3a5b470",
+              "run_sha256": "10a0b03402f02f7f9e8ac2dec0c9140ca4089ee27661744cefe07a88fc339f79",
+              "selection": "checkpoint-client-paired"
+            },
+            "cold": {
+              "junit_sha256": "1b69275ca6750580e868b5bc1b34819390cea7d1a68e945ed2af66de6c7ed048",
+              "run_sha256": "7f3b41fc88a012401d464f28cd4c4559c362f18ae9bcac2a60db86dfe17da4f8",
+              "selection": "screenshot-source-cold"
+            },
+            "image-first": {
+              "junit_sha256": "0b9420c2a1ce6a85df41afc46d5501058148ecc6210ca561b0df0350580fd056",
+              "run_sha256": "fa23ec0f9004631814c006bead9f0556cc8efb78b953b936cfdb9d12ad25a531",
+              "selection": "checkpoint-producer-native"
+            },
+            "image-reverse": {
+              "junit_sha256": "ae8bedc6a76300e59c77e88328cd10d9f0c27bc0330b4805a0833c4a5d112689",
+              "run_sha256": "1fbe2e85f10a3cb075d440fed7b2a6c3083c683933e668a5e1bce3f00f1faf12",
+              "selection": "checkpoint-producer-native"
+            },
+            "input-layers": {
+              "junit_sha256": "291992886a38c37f45f1c35c55fdcfc053a0fb64a5b07f0887e261c67e6032aa",
+              "run_sha256": "15b124d9c207bfd15902246c902b61804ca378e9f28e380df0382a8eb8285809",
+              "selection": "checkpoint-input-paired"
+            },
+            "input-stable": {
+              "junit_sha256": "b8bb9445d758e64c5addd99fb6f0184f6b97bcc27c5592a19b054ac8c0ad75bb",
+              "run_sha256": "79356482c4ec9e9c6253a45b73f3730c3363bd4988380eafcc537727c415a04b",
+              "selection": "checkpoint-input-paired"
+            },
+            "native": {
+              "junit_sha256": "4f363e496859a4f7b1e6ea4779bab1d60b830835950a6edf293aa140a64e7685",
+              "run_sha256": "4f7d7b13ebfd6621b49542e56743996141a9248f773f88a1db1e5f75f82eef99",
+              "selection": "checkpoint-native"
+            },
+            "pio-cold": {
+              "junit_sha256": "c634cbd1afb2de450a30fee64dab11a031e7bd0fcddaf092b7a47c00b1965275",
+              "run_sha256": "5165a8c7f4878e92f2bfd8a5d0294bb5d4f11ec55793796f53d8ff207db02916",
+              "selection": "sync-pio-checkpoint-native"
+            },
+            "protected": {
+              "junit_sha256": "9fd9c70a98285fc28f9379dbfbf96b7b2d58c66f2883021f93c6f7b37d098a56",
+              "run_sha256": "46c997e8316eb01313994c470fb36ce91403ea9f99b70ab815951ed6f2862630",
+              "selection": "protected-source-native"
+            },
+            "rpc-layers": {
+              "junit_sha256": "6232e2cce5f8e1d5570a17e7e12fc4b9f6df94a6e44d3ad07bb8d40cbc6f57e0",
+              "run_sha256": "cebe09d23ae0827a1a806d7b992498b88e07b248eb8467738e144cc75f595a3f",
+              "selection": "checkpoint-snake-rpc-paired"
+            },
+            "rpc-stable": {
+              "junit_sha256": "2c58e289ae01e9ce9048361bcd0b203e337c3c3925ede52c024e92160ca20bae",
+              "run_sha256": "b3127dae7e4d77f7fb8914130eedbb62a211985dd62f90268470f4a8159edbac",
+              "selection": "checkpoint-snake-rpc-paired"
+            },
+            "tsr-layers": {
+              "junit_sha256": "757cf872c562151aa2b5ce0dd55f0c1102f7e594f978b882a9c984f2fa405d18",
+              "run_sha256": "40f306dd082bfcd9cecb05367cc62b2f29b4dad4038ecca23066c76f10bd8a04",
+              "selection": "checkpoint-tsr-paired"
+            },
+            "tsr-stable": {
+              "junit_sha256": "f174b19528cf7aec564ff09b85af1ba11c3aa8039d8e05d92198cc4092fe5f53",
+              "run_sha256": "dfe8284a7f071240ab6109b27ea531ac26ec9ead368db21df6c94ef7b95a1925",
+              "selection": "checkpoint-tsr-paired"
+            }
+          },
+          "coherent-frames": {
+            "video-layers": {
+              "junit_sha256": "840d079385114376f8dc4768ce50210deb6b2075096a5f4bdd9b2e3e8ad8570c",
+              "run_sha256": "538d6b1478748d0ab26ed565d3ac1a488e1f3aa64b9fb4a823bfec6d415b3674",
+              "selection": "video-client-paired"
+            },
+            "video-stable": {
+              "junit_sha256": "e8b0899d3ffbce207aa2b9b86ea5408355a808f7eb28b83001dbda02f609640d",
+              "run_sha256": "b5e244e647aff6a181bf37806711f7ef9470f1c4ff5da3b716521e60821345cb",
+              "selection": "video-client-paired"
+            }
+          },
+          "desqview-task-switching": {
+            "dv": {
+              "junit_sha256": "0d0caf49d5124cabcd5b61e7640b1c41e3ce3772249c403a4a294c41b4f2c0e5",
+              "run_sha256": "ab34dcb2f3633340a9cec5496c80258b9d97a0c5193d4e839932cf267a0e4c02",
+              "selection": "desqview-native"
+            },
+            "dv-src": {
+              "junit_sha256": "6ed9c984cbdadfc3410f4676a412ee0434f831a7070c37a1d32ca13b177bc6c3",
+              "run_sha256": "702871f8d088630a6b9fbbc1f5b2c9fe3fba38daed0ceb989a5d58e3afe0f3d7",
+              "selection": "desqview-native"
+            },
+            "dvdice": {
+              "junit_sha256": "cbcb543166a6d36a55aeab12574421a03d5ecd6cac100a5b4a71c326da2410ee",
+              "run_sha256": "d4d3efcc46b174436b8ac224afbc82169b2c435f83c720bc54f417ea63bc845b",
+              "selection": "desqview-dice-native"
+            },
+            "dvdice-src": {
+              "junit_sha256": "9b58e373e1c31bd4100c9ca5e63b3d6f80e884a9276fa31a5b6724acbe3bb0bd",
+              "run_sha256": "369bd92db20063caab55efe0b7a40b8bc902e128f5d09f3051f31a4250de72b3",
+              "selection": "desqview-dice-native"
+            },
+            "dvgame": {
+              "junit_sha256": "90d818784bea65ee253105a14b5c2ccca3f0276269559eb3b80e85f081b814a8",
+              "run_sha256": "88c9535807f745507193833031ab3b6aeeb15a618cd2b2c2291ad57e19b39525",
+              "selection": "desqview-game-native"
+            },
+            "dvgame-src": {
+              "junit_sha256": "216bc633af71a7d506f33d5eda7dcc66fbe76f57e973ad252011bfd72f42df15",
+              "run_sha256": "7c06ed8eee34313f6cab5571b568e4353fc4b572cda32bd8d670e985fa2d560e",
+              "selection": "desqview-game-native"
+            }
+          },
+          "histories-and-trials": {
+            "native": {
+              "junit_sha256": "46c1a9b9f63460d410c6e527e35ff6c8e453cb0c3951f0aa15e52f08a81bcd03",
+              "run_sha256": "94a2bcf810f636c1e57fbc4a00d48342f3cc6cd8f29c296aba31aac36943d060",
+              "selection": "histories-native"
+            }
+          },
+          "qemm-and-protected-v86": {
+            "jem": {
+              "junit_sha256": "09dfa553fbb8e34df92d29b80d9837e335e95591923a64a6744cee6ec3331ec7",
+              "run_sha256": "12a809c5f8d40373ce9eb1c9826ea4a07c997242bba0bdb0aa25700392bf63bc",
+              "selection": "jemmex-native"
+            },
+            "jem-src": {
+              "junit_sha256": "2854929008474a1ded5cc605551bc2485eaba95d8802e5de23a404e998cab5e0",
+              "run_sha256": "85ffc8708c67e0baa132253ed1030f6c2f6d302d1dfa8630a13860308ef9870a",
+              "selection": "jemmex-native"
+            },
+            "jpair": {
+              "junit_sha256": "9c5523fb293ad73da515e0b72f798deb56b5c1d8a694a0d16e602395acba0b5d",
+              "run_sha256": "6bcdca172253d752dc4abc9e268b79057baa81461314f05fb9039b864fb79883",
+              "selection": "jemmex-paired"
+            },
+            "jpair-src": {
+              "junit_sha256": "04f4de00284f23309da80b0648fd99e66147fbd2733a20dea82db1ae46fe51e1",
+              "run_sha256": "b471eb891a7b3c5bb6da467a58e739d8b862f6f8d7239fd9d3495be1e4d1cc64",
+              "selection": "jemmex-paired"
+            },
+            "qemm": {
+              "junit_sha256": "7712ff941279489917d6e513a104515ab5f30f5dc7b7b2c819be14546eda6060",
+              "run_sha256": "0e486c51cea3e6a92ba8dfeea254210332cd781d392aedf60ac0c84478e8d7ad",
+              "selection": "qemm-edr-native"
+            },
+            "qemm-src": {
+              "junit_sha256": "860274b4f25d1017ec5a673d441795de3a40e4bf9022cd6b5216b0c2a0a48292",
+              "run_sha256": "49a49b1dac4a21bceffa1e745226a1fe900e6274bc5c0906fd9f106391a6468e",
+              "selection": "qemm-edr-native"
+            },
+            "qgame": {
+              "junit_sha256": "8a75bfee1f52310b05c705085abd9a8fec657247aafcbe46b8e379536c3bbf03",
+              "run_sha256": "3f8b4b1adab53f801b4067841741b3072d9476ed35abe9338dfde29bad34ecc9",
+              "selection": "qemm-game-paired"
+            },
+            "qgame-src": {
+              "junit_sha256": "dd1d061154895400fe7360ead8b2d33ed4077be279de35cba531e8c3019651c0",
+              "run_sha256": "0c272a8117142c83ecfcb125eec1bf693d59f59a1caffdbc1bfcb1e335f2b8c6",
+              "selection": "qemm-game-paired"
+            },
+            "qledger": {
+              "junit_sha256": "719b86374cba1a57d5278004ab773f95ebb3d271e6ddbee08bf3ef71d188b052",
+              "run_sha256": "b0d3405fffe2a3d9302bb19d9089c310b21b38e1fa0a84057639179303dbd0ab",
+              "selection": "qemm-ledger-native"
+            },
+            "qledger-src": {
+              "junit_sha256": "1d868db518613129220f5b97380abd7d0fd04b6b5ddf97da96792d21066260f9",
+              "run_sha256": "0b68df8a20f8e2622d37346a4a3dcc35e7839d65abe14c3e9321072501e09f32",
+              "selection": "qemm-ledger-native"
+            },
+            "qpair": {
+              "junit_sha256": "5ac542443ac1cc90212a3b785eb86e1ba8a04468df50320410d900ade79e1be7",
+              "run_sha256": "fa6ec3cd675da44ec13a0c952c04e130c76752529dc5e7bca61459f394591a6d",
+              "selection": "qemm-ledger-paired"
+            },
+            "qpair-src": {
+              "junit_sha256": "d726df95960982697e9488c7799784bcf1323a74a97904d8ea50b6901c341c56",
+              "run_sha256": "c0b69241b93ea218410341e785d46780867fb731807f8474ce416ae7eb3b1b79",
+              "selection": "qemm-ledger-paired"
+            },
+            "qref": {
+              "junit_sha256": "edc5f47b7d45c0761d6e40e2213b58f72f19a96c3945d1c5acf516de5826b69c",
+              "run_sha256": "8cd55f2215e190075d620a11abc18477cde58d1123bca6d67efed4757179fdf2",
+              "selection": "qemm-ledger-reference"
+            },
+            "qref-src": {
+              "junit_sha256": "12d57c36c016df6ed624bd14e58d777022b476efba4090d9bcdcd2c1b0d7af48",
+              "run_sha256": "a17e6344cbd27bb21c97a2b0ba72ab3d6980abaac7b0826b12146b896c295179",
+              "selection": "qemm-ledger-reference"
+            },
+            "v86": {
+              "junit_sha256": "f7aff2ebe975aa3c1137875f4de321f65988037e318b0b72bae34a59408c9ee0",
+              "run_sha256": "c9f55da32d5b7d11dd6012f496cb7821fd4fa55dd82b3fd8bf7507f5dde43716",
+              "selection": "v86-manager-recovery-native"
+            },
+            "v86-src": {
+              "junit_sha256": "662d80647a0b08ecd4f23455c79c7eb5aec46d2c35ce485c3624fd1e2caea90f",
+              "run_sha256": "5ecfff4a22d29916a734273a0661ae141d74a1b13fc961b164094c2b72038ca5",
+              "selection": "v86-manager-recovery-native"
+            }
+          },
+          "remote-consumers": {
+            "client": {
+              "junit_sha256": "82077100f16ccfc1af8d999d1469ad967e3b62d95208b1a01d933a1438b38205",
+              "run_sha256": "46d8e58728ab438543beba67a8a6efe2309058e9a0b9d59f4797ab4e9b292318",
+              "selection": "consumer-qemu-native"
+            },
+            "doctor": {
+              "junit_sha256": "fae98812136229624d39f04eedefe48668aabc1989c86c580cb4915f64ebd398",
+              "run_sha256": "e3ae2e85fbc0ca2595cc62a39594b0f88309e6a6092e1e61d241600748543ff3",
+              "selection": "guest-doctor-native"
+            },
+            "interaction": {
+              "junit_sha256": "1bf2c64a4068de97e25d47f4ec7d99da730339b5b863ddd089d92dda2d47969b",
+              "run_sha256": "5edcbbc85ef5626482d8a14685378aabad426206802360f5c7b973d88d469789",
+              "selection": "mouse-interaction-native"
+            },
+            "offline": {
+              "junit_sha256": "1e638fa43997638f764ac049440c1d2cd9755989fd9e4dc209c25c26ef4fcc33",
+              "run_sha256": "c970754d91f2c862278226c88dbb302f2a385db7b0aa877ca9f4dabb94631cc5",
+              "selection": "offline-client-native"
+            },
+            "snake": {
+              "junit_sha256": "3eeade0b06851f859c59bd717aecad2d0282810c80560b1ada5ff2d20e6c4050",
+              "run_sha256": "5ea35e5a44873912acb118f930dee0aab0aab5e8cd02c38d0f899d8179713cfa",
+              "selection": "snake-mouse-native"
+            },
+            "z-native": {
+              "junit_sha256": "d6ad7cc9af93cadcc33797dcc9bfc4659e6a8ba9d421d6ce317ac7fa9f030d0e",
+              "run_sha256": "b31e4b4f03d9dcf51bf0d1bb78907bdd4bd19bae8e4586f303029f823ff59c14",
+              "selection": "z-controller-native"
+            },
+            "z-paired": {
+              "junit_sha256": "3a8a3a5784bfe1d8ea6d6bef0c485dc272d49eb6262c106263e917b14d54058b",
+              "run_sha256": "19859d5ede975113097f4c091152a396d96f998ad283f1a75d8a6a6cdb39c8db",
+              "selection": "z-controller-paired"
+            }
+          },
+          "source-and-protected-dos": {
+            "returned-layers": {
+              "junit_sha256": "0b07e142c4b4fbebbabf41ac1534a4592960084f54233cc9f4fdc815727ce73a",
+              "run_sha256": "11048d2dbd198c329e4d231e0a5884654c83a8e8ca562cfc09aa07e125ed9c46",
+              "selection": "tsr-parent-return-paired"
+            },
+            "returned-stable": {
+              "junit_sha256": "fa45b0eb3ecb56d2271b358a0adc92588dee39664e72c3ec2f7b890394042855",
+              "run_sha256": "2ab8c6e46ce94c8451e71930e8b917bfd9e863d58a746b1bc3c63c77005460b5",
+              "selection": "tsr-parent-return-paired"
+            }
+          },
+          "trace-events": {
+            "replay": {
+              "junit_sha256": "000d222478c0a9874959fd5d63d071fbba2dd67a3ab083f81b12174ee9e25a6b",
+              "run_sha256": "db0922f9bc92672769bc445a5cef6f9815da4540b60d33e9aa6157d5b51df29b",
+              "selection": "trace-fetch-native"
+            }
+          },
+          "workspace-files": {
+            "handles": {
+              "junit_sha256": "12335d03b95f425e4c4e4f644b8ed5c61aefb4b76897ab27cf0a5cdb07770ba6",
+              "run_sha256": "754091b5bca0a556d3658a7795c1bff3a37b0504c371a0c9fffb0e28dcc0bf46",
+              "selection": "workspace-handles-reference"
+            },
+            "history": {
+              "junit_sha256": "bb87f5c3dc69f9a96b8a26c6eaf21d7fb04d5662fddafe95c0907e4bf58a2ae9",
+              "run_sha256": "f6f8be8ee3d01aa499b2e6d7eccdf8244097474bb050f3dd99de60b28a7a0a57",
+              "selection": "workspace-history-native"
+            },
+            "native": {
+              "junit_sha256": "dd71fdb64b676ddafa06c74895287d663f1baa36da5cb166e3649dd76de73d83",
+              "run_sha256": "2d9ffcb54e133935589321ed6af69d03f241a1f4b4029eaf72b12908bca08e81",
+              "selection": "workspace-native"
+            },
+            "timeline": {
+              "junit_sha256": "ffc80b947bb60bd70a4d631421e8ce26c9dca69737df21f3389b5cf75dd78e8a",
+              "run_sha256": "88dff2bfcf4200bf01a8ebb4c4f18ed12def99baa5e3531a538e16ab70c9017d",
+              "selection": "workspace-timeline-native"
+            }
+          }
+        },
+        "modules": {
+          "fdisbull": [
+            "__init__",
+            "advanced",
+            "ail",
+            "analysis",
+            "anchor_stones",
+            "assisted_travel",
+            "behavior_diff",
+            "boundaries",
+            "calls",
+            "cfg",
+            "chip8",
+            "cli",
+            "code_backings",
+            "code_layers",
+            "codec_dcl",
+            "codec_fab",
+            "common_uil",
+            "cortex_m",
+            "debug_cpu_deltas",
+            "debug_errors",
+            "debug_experiments",
+            "debug_rewind",
+            "debug_script",
+            "debug_semantics",
+            "debug_state",
+            "debug_timeline",
+            "debugger",
+            "desqview_runtime",
+            "dos",
+            "dos_analysis",
+            "dos_block_services",
+            "dos_decoder",
+            "dos_driver",
+            "dos_file_layers",
+            "dos_keep_policy",
+            "dos_launch",
+            "dos_memory",
+            "dos_process_helper",
+            "dos_process_image",
+            "dos_state_refresh",
+            "dos_udc_project",
+            "dos_views",
+            "dos_workspace_fat",
+            "dos_workspace_guest",
+            "dos_workspace_helper",
+            "dos_workspace_launch",
+            "dosbox_rpc",
+            "event_search",
+            "execution_clock",
+            "execution_events",
+            "execution_trace",
+            "external_files",
+            "facts",
+            "file_references",
+            "flowdata",
+            "frame_state_codec",
+            "frames",
+            "freedos_runtime",
+            "function_analysis",
+            "gdb_rpc",
+            "il_recovery",
+            "image_views",
+            "incremental",
+            "indirect",
+            "input_macros",
+            "inspection",
+            "interaction_il",
+            "jemmex_runtime",
+            "keyboard_input",
+            "le",
+            "linkage",
+            "loader",
+            "mads_media",
+            "mads_media_adapters",
+            "mads_resources",
+            "media",
+            "membership_view",
+            "memory",
+            "memory_rules",
+            "memory_search",
+            "memory_search_runtime",
+            "model",
+            "movement",
+            "navigation_geometry",
+            "operation_budget",
+            "output_artifacts",
+            "output_limits",
+            "progressive_scenes",
+            "project",
+            "proofs",
+            "qemm_runtime",
+            "qemu_audio",
+            "qemu_breakpoint_rpc",
+            "qemu_checkpoint",
+            "qemu_checkpoint_controls",
+            "qemu_checkpoint_script",
+            "qemu_clock",
+            "qemu_clock_sync",
+            "qemu_control",
+            "qemu_coordinate_click",
+            "qemu_cpu_deltas",
+            "qemu_cpu_undo_guard",
+            "qemu_diagnostic_rpc",
+            "qemu_diagnostics",
+            "qemu_display",
+            "qemu_dos",
+            "qemu_dos_checkpoint",
+            "qemu_dos_control_rpc",
+            "qemu_dos_frames",
+            "qemu_dos_history",
+            "qemu_dos_layer_rpc",
+            "qemu_dos_le_binding",
+            "qemu_dos_le_checkpoint",
+            "qemu_dos_le_identity",
+            "qemu_dos_le_match",
+            "qemu_dos_preemption",
+            "qemu_dos_process",
+            "qemu_dos_provenance",
+            "qemu_dos_run",
+            "qemu_dos_scheduler",
+            "qemu_dos_source_admission",
+            "qemu_dos_task_views",
+            "qemu_dos_tasks",
+            "qemu_dos_trace",
+            "qemu_dos_v86",
+            "qemu_execution_rpc",
+            "qemu_experiments",
+            "qemu_fetch_trace",
+            "qemu_frame_contract",
+            "qemu_frame_key_batch",
+            "qemu_frame_keys",
+            "qemu_frame_read",
+            "qemu_frame_step",
+            "qemu_frame_storage",
+            "qemu_hooks",
+            "qemu_image",
+            "qemu_input",
+            "qemu_input_schedule",
+            "qemu_instrumented_checkpoint",
+            "qemu_int33_click",
+            "qemu_int33_mouse",
+            "qemu_int33_mouse_control",
+            "qemu_keyboard_press",
+            "qemu_keyboard_rpc",
+            "qemu_keyboard_type",
+            "qemu_layers",
+            "qemu_le_translation",
+            "qemu_long_mode_fence",
+            "qemu_machine",
+            "qemu_macros",
+            "qemu_mapped_mouse",
+            "qemu_mixer",
+            "qemu_mouse_click",
+            "qemu_mouse_rpc",
+            "qemu_movement",
+            "qemu_native_window",
+            "qemu_observation_authority",
+            "qemu_owned_checkpoint",
+            "qemu_paged_le_tracking",
+            "qemu_pending_events",
+            "qemu_proofs",
+            "qemu_ram",
+            "qemu_register_rpc",
+            "qemu_retrace",
+            "qemu_runtime_capture",
+            "qemu_runtime_memory",
+            "qemu_save_stop",
+            "qemu_scene_act",
+            "qemu_scene_interaction",
+            "qemu_scene_script",
+            "qemu_scene_wait",
+            "qemu_scenes",
+            "qemu_screenshot_hooks",
+            "qemu_screenshot_source",
+            "qemu_selected_state",
+            "qemu_session_revision",
+            "qemu_source_timeline",
+            "qemu_spatial_actions",
+            "qemu_spatial_policy",
+            "qemu_spectator",
+            "qemu_step_loop",
+            "qemu_step_over",
+            "qemu_step_rpc",
+            "qemu_step_transfer",
+            "qemu_steps",
+            "qemu_stopped_control",
+            "qemu_surface",
+            "qemu_text",
+            "qemu_transport",
+            "qemu_vga_configuration",
+            "qemu_video_checkpoint",
+            "qemu_video_control",
+            "qemu_video_frame",
+            "qemu_video_frame_state",
+            "qemu_wait",
+            "qemu_workspace",
+            "qemu_workspace_output",
+            "rom_disc",
+            "rom_nes",
+            "rom_sega",
+            "rom_snes",
+            "roms",
+            "runtime_code",
+            "runtime_identity",
+            "runtime_mappings",
+            "runtime_observations",
+            "runtime_scene_actions",
+            "runtime_scenes",
+            "scene_bundles",
+            "scene_geometry",
+            "scene_values",
+            "scenes",
+            "screenshot_codecs",
+            "screenshot_grid",
+            "screenshot_hooks",
+            "semantics",
+            "shared_labels",
+            "snippet_links",
+            "source_api",
+            "spatial",
+            "spatial_map",
+            "spatial_modes",
+            "summaries",
+            "target_sources",
+            "target_storage",
+            "text_projection",
+            "type_catalog",
+            "typesystem",
+            "udc_api",
+            "uil_runtime",
+            "uil_store",
+            "windows_ui",
+            "z_qemu",
+            "zmachine"
+          ],
+          "fdisbull_core": [
+            "__init__",
+            "memory_search",
+            "pipe_rpc"
+          ],
+          "fdisbull_player": [
+            "__init__",
+            "batch",
+            "live",
+            "player",
+            "runtime"
+          ]
+        },
+        "modules_sha256": "f10cabea6d6605b55d272885472c3181e95224f6e5122f9046e9b7ee8b8cef69",
+        "native_inputs": {
+          "src/fdisbull/data/freedos-runtime-recipe.json": "cbe25fbd019a260bbca52c83497ef5743bc1fccfd6a10621477949726c4783c0",
+          "src/fdisbull/dos_guest/process_loader.asm": "d62a674e4feaeec3f45101829fee0cb655590f5e8015c0057eb918bd3038950e"
+        },
+        "note": "Fresh owners reject stale bindings and preserve the selected input, file cursor, screen, memory-manager and timer state. Hot and fresh-process SB16 and OPL continuations reproduce the sampled PCM and device state. Both synchronous PIO game cuts reproduce all observed arrivals.",
+        "observations": {
+          "audio": {
+            "dma_and_drain": [
+              {
+                "channels": 1,
+                "child_sha256": "91880b3a721e442f843c6a981feefeda15fb2dba457ee579f7bdd2dad189b848",
+                "dma": true,
+                "epochs": 3,
+                "final_bytes": 32764,
+                "future_sha256": "118602f5d757021b8db294b53fe242bb46c367a8f02f5a6e31ea3349545e177c",
+                "initial_bytes": 1663,
+                "initial_sha256": "39ff12351a392fd321419d439f4a0833aada9ce95c242374386e96725546a039",
+                "phase": "dma",
+                "rate": 8000,
+                "report_sha256": "9845981ca9c9081116e6885b53c9b40243803da55755cb22d27c0cb5398b654e",
+                "timer": false
+              },
+              {
+                "channels": 1,
+                "child_sha256": "67dac8edce7ad7e8e4ff868a3be0c958cd58c8d53b9d8124f6a90edbdddf31eb",
+                "dma": true,
+                "epochs": 3,
+                "final_bytes": 8192,
+                "future_sha256": "3aa31aeceb3a3c29c289447c86a223c2e34118a516d323f12db34f9be076f622",
+                "initial_bytes": 1663,
+                "initial_sha256": "02978671ba4c359d8543a1ba3f80d5ad7eeae3952a740c6328905a416433eea4",
+                "phase": "dma",
+                "rate": 32000,
+                "report_sha256": "912ac296f2b6e821f136300571ded00bea346d72bef0b64d6278d0b2d8dd3457",
+                "timer": false
+              },
+              {
+                "channels": 1,
+                "child_sha256": "7911082a3476fa324e3c4f8d2c7a3e95283b74dac7f4db933b674be47b640eb5",
+                "dma": false,
+                "epochs": 3,
+                "final_bytes": 0,
+                "future_sha256": "7867f91815fc0859899692da5523654ad32625200e45f445a6e0cc209b2de798",
+                "initial_bytes": 0,
+                "initial_sha256": "4541734728b0f0d743f7bc172ed296f357f732617bc571262560e65c0c6ca177",
+                "phase": "aux",
+                "rate": 8000,
+                "report_sha256": "66e5b21fe0bd58b19ad0fa2c9624d9e8ef5915b0c2d07a719c3ff1c486b69dab",
+                "timer": true
+              },
+              {
+                "channels": 2,
+                "child_sha256": "5e5b500e9f628c804c07027befe16090e1300a303dded817e2a9a84c23fbd61c",
+                "dma": true,
+                "epochs": 3,
+                "final_bytes": 16380,
+                "future_sha256": "687dbdd86a3e70b26150fec7d93fde30b3ca6dce932e960cdb103e18c700527c",
+                "initial_bytes": 1663,
+                "initial_sha256": "ca1645d46fc3fc2f4a453a6e7edef9ee4c3314f7bd0a176448f080441916b9ef",
+                "phase": "dma",
+                "rate": 8000,
+                "report_sha256": "5d939637b6a7016334778d206c75a59dc60bf272a82a1a1e1fc1c07bdf58c0ed",
+                "timer": false
+              },
+              {
+                "channels": 2,
+                "child_sha256": "9690f80e97230881b765dae1d335a4f7ece4df5b59b96823e16bcb624a11210d",
+                "dma": true,
+                "epochs": 3,
+                "final_bytes": 4096,
+                "future_sha256": "93b8d3b69aabd96e8b4ee31eeadeb470340af9fe1890f1fb244df122757720ea",
+                "initial_bytes": 1663,
+                "initial_sha256": "9cbe7e0105e3f66729a30ec67bc05533273b4b2f04e573ebb8a56625e2c718de",
+                "phase": "dma",
+                "rate": 32000,
+                "report_sha256": "62eb55427f2374a90e0b9c79d4f713d9ab31582761cfc425e066702bdf4539fc",
+                "timer": false
+              },
+              {
+                "channels": 1,
+                "child_sha256": "081e42710f2489c2ad8e2668a312ddf60bb782a7f42e225a6ee51d9bf065f811",
+                "dma": false,
+                "epochs": 3,
+                "final_bytes": 32764,
+                "future_sha256": "9dbd2f4b0e3cdb67633f84758ab919b0f487db80fd3f64a75ab6fe142799bdb9",
+                "initial_bytes": 32703,
+                "initial_sha256": "5be637234e32f57ffda15ddff4791bd48cf166b4a2c5083aa81644ce119bf551",
+                "phase": "drain",
+                "rate": 8000,
+                "report_sha256": "3fd1ad49dae639e7d5a82fc2034ec2832a50f8fcebeca81aab62337f55aed2bf",
+                "timer": false
+              }
+            ],
+            "initial": [
+              {
+                "capturing": false,
+                "format": "legacy-default",
+                "report_sha256": "7f9e7b0b166cf1228dca6ec99bd09d8fd00e06d4860966562ed3aaca611cb881"
+              },
+              {
+                "capturing": true,
+                "format": "legacy-default",
+                "report_sha256": "23d80b181de9e8a805f7acbee676233395a7f04a0530cf5f260b65673232cb6e"
+              },
+              {
+                "capturing": true,
+                "format": "s16-stereo",
+                "report_sha256": "830c1ea4f658c812377e74a3ec85af40f69e11412d6a07f852f9f222122d705a"
+              },
+              {
+                "capturing": true,
+                "format": "s16-stereo",
+                "report_sha256": "3314c9b801dcd308988c3e31b828618afac86803f8fdda167afc0238ebd49a7b"
+              }
+            ],
+            "mixer": [
+              {
+                "capture": "legacy-default",
+                "child_sha256": "32fcd75baa2e93b19ca912b58cdfb84d2501aedbc3a2923a5a432a0d76730e74",
+                "dropped": 0,
+                "frames": 41809,
+                "future_sha256": "e766df79578518224f0f960c17905aebba0deb9a2ee451f12b167cd6be464131",
+                "initial_sha256": "9559e0d818c186e79db5003a0784028de5d0bd926854dbabb864480750daa025",
+                "report_sha256": "99d7ba06a97ffb340293b3dc1611e8e93244407f7c5d408722944bdb6b960931",
+                "routes": 4
+              },
+              {
+                "capture": "s16-stereo",
+                "child_sha256": "dc44773ef8c654db9b0980312b1d0d4d9b59d52cf4b6b45557ab9bb7bbc71f9e",
+                "dropped": 0,
+                "frames": 41814,
+                "future_sha256": "ef6d6b36a8cbb6882444a5f7f5b80abcf2e7df4b3cd8a295d74903a939401923",
+                "initial_sha256": "f99504275b472707a2f8ad22b933632ace7eacfae1c713a42d48a2435ffdd68a",
+                "report_sha256": "15e941e46ba99948faf9974c75059345df9499df3fc3bfa653bf75c5f25652d3",
+                "routes": 4
+              }
+            ],
+            "ring": {
+              "channels": 2,
+              "rate": 11025,
+              "report_sha256": "7eecc70035d4e7b742629b226eedd4f66cbdfa0b2ba4bf7e4a51ae82830027c6",
+              "verified_restores": 4
+            },
+            "voice_graph": [
+              {
+                "capture": false,
+                "report_sha256": "5fc645a430659b2bbd0baf6a98554025a04b85f174060b0dd79b3b02661d4020"
+              },
+              {
+                "capture": true,
+                "report_sha256": "7a5bf31dcbc37bbfc558e95c255b79cd2d39d36c1cfe37cb24300e4c7689094c"
+              }
+            ]
+          },
+          "clock": [
+            {
+              "ammo": [
+                50,
+                49
+              ],
+              "arrival_bios_differences": 1,
+              "arrival_cpu_differences": 0,
+              "arrivals_sha256": "bd481959540abca08cba0d261d4112793ab9eda2d638f380ead715df03218f88",
+              "changed_capture_epoch": true,
+              "changed_pixels": 0,
+              "checkpoint_sha256": "bb76ae9545eb12bf046910ad1fc96c434cd77e5c23c2909fd16273b5b0724436",
+              "common_tics": 22,
+              "cpu_differences": [
+                "instruction_pointer",
+                "linear_pc",
+                "registers"
+              ],
+              "cut": "clock-selected",
+              "elapsed_ns": 700000000,
+              "exact_elapsed": false,
+              "exact_final": true,
+              "final_delta": {
+                "instruction_count": 3630,
+                "virtual_ns": 464640
+              },
+              "key_lateness_ns": [
+                0,
+                0
+              ],
+              "keys_sha256": "8d5a0046d686d327ec8c19c26ad8a4410c9fea6d3e3967f8a39598a79bd04236",
+              "max_delta_instructions": 4894,
+              "max_delta_ns": 626432,
+              "normalized_checkpoint": "6b670d0ba48f4f8640aa5825aa85b114540bd5911d8f6a211d68325247b826c7",
+              "report_sha256": "7c348c5742caf4e986f767618c0891414f04cbe6f8889a863f6038fc86daf1c2",
+              "separate_controller": true,
+              "source_rebound": true,
+              "stack_bytes": 64,
+              "ticks": [
+                233,
+                252,
+                273
+              ]
+            }
+          ],
+          "game": {
+            "cases": [
+              {
+                "hud_changed_pixels": "300",
+                "hud_control_changed_pixels": "0",
+                "hud_observations": "50,50,49"
+              },
+              {
+                "cold_tick": "5",
+                "independent_analyses": "2"
+              },
+              {
+                "leveltime_audio_delta_frames": "53823",
+                "leveltime_audio_sha256": "789d6ddc0796e7f45c999dfea237efc6120fc17e76c4d1aa32791521654fd9db",
+                "leveltime_elapsed_ns": "1754829696",
+                "leveltime_tics": "64,128"
+              },
+              {
+                "clock_bios_nominal_difference_ns": "29552958",
+                "clock_bios_ticks": "6",
+                "clock_elapsed_ns": "300000000",
+                "clock_end_tic": "82",
+                "clock_instruction_delta": "2343750",
+                "clock_leveltime_delta": "12",
+                "clock_requested_ms": "300",
+                "clock_start_tic": "70"
+              },
+              {
+                "clock_bios_nominal_difference_ns": "88658874",
+                "clock_bios_ticks": "18",
+                "clock_elapsed_ns": "900000000",
+                "clock_end_tic": "100",
+                "clock_instruction_delta": "7031250",
+                "clock_leveltime_delta": "30",
+                "clock_requested_ms": "900",
+                "clock_start_tic": "70"
+              },
+              {
+                "clock_bios_nominal_difference_ns": "177317748",
+                "clock_bios_ticks": "36",
+                "clock_elapsed_ns": "1800000000",
+                "clock_end_tic": "134",
+                "clock_instruction_delta": "14062500",
+                "clock_leveltime_delta": "64",
+                "clock_requested_ms": "1800",
+                "clock_start_tic": "70"
+              },
+              {
+                "clock_bios_nominal_difference_ns": "177317748",
+                "clock_bios_ticks": "36",
+                "clock_elapsed_ns": "1800000000",
+                "clock_end_tic": "129",
+                "clock_instruction_delta": "14062500",
+                "clock_leveltime_delta": "64",
+                "clock_requested_ms": "1800",
+                "clock_start_tic": "65"
+              },
+              {
+                "new_save_loaded_ammo": "50",
+                "new_save_sha256": "ef04ab02a858960acbf5025eb5cbb1a8d626b4532d97bdd585397590078e6892",
+                "new_save_size": "24702"
+              }
+            ],
+            "originals": {
+              "AUD512.LMP": "47978643dcc56e0aaec7c234c12e5d9e0f8800b2aab643338d2899be2e9bd213",
+              "DEFAULT.CFG": "a5fb4d6791aa01ccb704f7cb6370cff9d69d0b898c30832295e91c53a33baa9d",
+              "DOOM.EXE": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+              "DOOM.WAD": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f"
+            }
+          },
+          "sync": [
+            {
+              "ammo": [
+                50,
+                49
+              ],
+              "arrival_bios_differences": 0,
+              "arrival_cpu_differences": 0,
+              "arrivals_sha256": "02ff9ad39ea8a8f3eee269446f22048fa481273673450e70e92f03f55bf39832",
+              "changed_capture_epoch": true,
+              "changed_pixels": 0,
+              "checkpoint_sha256": "d23598e8f1da4f175fbc7b0e8f95246098a12874edf8e50aa39658ba4669b061",
+              "common_tics": 18,
+              "cpu_differences": [],
+              "cut": "before-leveltime-increment",
+              "elapsed_ns": 700000000,
+              "exact_elapsed": true,
+              "exact_final": true,
+              "final_delta": {
+                "instruction_count": 0,
+                "virtual_ns": 0
+              },
+              "key_lateness_ns": [
+                0,
+                0
+              ],
+              "keys_sha256": "577832c3da2508a706893351c3abf62ea35e6b316cb63f5d8762e07385484d68",
+              "max_delta_instructions": 0,
+              "max_delta_ns": 0,
+              "normalized_checkpoint": "94f43013e9645afaeecdc196397a19160318f2f1b14a4b02348e3e1a6164cf28",
+              "report_sha256": "6bb70800e47b1715e01dfea12805550926dece9bbae96f1bec3ffcf8df44397e",
+              "separate_controller": true,
+              "source_rebound": true,
+              "stack_bytes": 64,
+              "ticks": [
+                414,
+                437,
+                454
+              ]
+            },
+            {
+              "ammo": [
+                50,
+                49
+              ],
+              "arrival_bios_differences": 0,
+              "arrival_cpu_differences": 0,
+              "arrivals_sha256": "34b23b2343181aded319bcc49d4497cc1cc32c2dbc4a95b7eecec59d5ef552b1",
+              "changed_capture_epoch": true,
+              "changed_pixels": 0,
+              "checkpoint_sha256": "d912a3b54f5b7fd7af6de84b95431cc0ad07bcc7e949352ae89c64a153785a5e",
+              "common_tics": 23,
+              "cpu_differences": [],
+              "cut": "clock-selected",
+              "elapsed_ns": 700000000,
+              "exact_elapsed": true,
+              "exact_final": true,
+              "final_delta": {
+                "instruction_count": 0,
+                "virtual_ns": 0
+              },
+              "key_lateness_ns": [
+                0,
+                0
+              ],
+              "keys_sha256": "8d5a0046d686d327ec8c19c26ad8a4410c9fea6d3e3967f8a39598a79bd04236",
+              "max_delta_instructions": 0,
+              "max_delta_ns": 0,
+              "normalized_checkpoint": "e5c1a906125f8a880565d25fdee17bf1e9097a0bbc8f94110dc0803eabba661e",
+              "report_sha256": "00d54c9179be3407034205def4a97ce30b737ea6a21b49925cfe8fd6af32bd3e",
+              "separate_controller": true,
+              "source_rebound": true,
+              "stack_bytes": 64,
+              "ticks": [
+                414,
+                432,
+                454
+              ]
+            }
+          ],
+          "tick": [
+            {
+              "ammo": [
+                50,
+                49
+              ],
+              "arrival_bios_differences": 0,
+              "arrival_cpu_differences": 0,
+              "arrivals_sha256": "4dd5198f69b6bb739c93adb41474e022675624d1ab71218680d5afc85dca6bc5",
+              "changed_capture_epoch": true,
+              "changed_pixels": 0,
+              "checkpoint_sha256": "ea52830371924ef031b3cf05a0b3b479f670a750423f8d43c623126b0c4f6c88",
+              "common_tics": 18,
+              "cpu_differences": [],
+              "cut": "before-leveltime-increment",
+              "elapsed_ns": 700000000,
+              "exact_elapsed": true,
+              "exact_final": true,
+              "final_delta": {
+                "instruction_count": 0,
+                "virtual_ns": 0
+              },
+              "key_lateness_ns": [
+                0,
+                0
+              ],
+              "keys_sha256": "8fa6805bb0979fc037a2738e9ab237f37c615a5acf1a814e8cf57ad643b396d2",
+              "max_delta_instructions": 0,
+              "max_delta_ns": 0,
+              "normalized_checkpoint": "971a2eee34ec02c4054b386645bf2df5085ae4e25d5ac22a12368fb3f6734d1f",
+              "report_sha256": "30d7adef14e9565671d91a99e79739c656a5276f6604d86d6897ddc0bffc0bd2",
+              "separate_controller": true,
+              "source_rebound": true,
+              "stack_bytes": 64,
+              "ticks": [
+                331,
+                354,
+                371
+              ]
+            }
+          ]
+        },
+        "packages_sha256": "e2f8cb37d2a2a32934f5db291a8dc45b8a6f48c2f73270377a549123cb157f43",
+        "plan_commit": "77b377cda5759be8d7d5ea7f6515de79d244b462",
+        "runs": {
+          "audio": {
+            "build": "1e6039b0",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "ed9d621111d41a0e41b663b6b900bec7b491ef629920a357c8dab824091e8de6",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_audio_native.py": 5,
+              "tests/test_qemu_opl_initial_native.py": 4,
+              "tests/test_qemu_opl_native.py": 2,
+              "tests/test_qemu_sb16_draining_native.py": 1,
+              "tests/test_qemu_sb16_initial_native.py": 2,
+              "tests/test_qemu_sb16_native.py": 5,
+              "tests/test_qemu_sb16_ring_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "03d31d36be65394c661e23ae386f6371f3db7df38b793be339017c11a6ffd8db",
+            "inputs": [
+              "boot",
+              "firmware",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "f14c5adc999fdb22d22661c695cee9874a6dfe9b9a3a6815c80844019de37fa0",
+            "junit_sha256": "aef580eb4443e42b90b5004f1c365deb6a20fcd54028ad501e20ef18b0bcf34b",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_audio_native.py::test_native_tone_output_passive_reads_and_retained_wav",
+              "tests/test_qemu_audio_native.py::test_native_inactive_speaker_is_not_synthetic_silence",
+              "tests/test_qemu_audio_native.py::test_native_overflow_is_visible_and_new_windows_do_not_replay",
+              "tests/test_qemu_audio_native.py::test_native_json_and_saved_script_reach_audio_capture",
+              "tests/test_qemu_audio_native.py::test_native_media_tokens_and_reset_cannot_rebind_retained_evidence",
+              "tests/test_qemu_sb16_native.py::test_native_sb16_known_pcm_and_inflight_checkpoint_hot_separate_process_cold[dma-8000]",
+              "tests/test_qemu_sb16_native.py::test_native_sb16_known_pcm_and_inflight_checkpoint_hot_separate_process_cold[dma-32000]",
+              "tests/test_qemu_sb16_native.py::test_native_sb16_known_pcm_and_inflight_checkpoint_hot_separate_process_cold[aux-silence-timer]",
+              "tests/test_qemu_sb16_native.py::test_native_sb16_known_pcm_and_inflight_checkpoint_hot_separate_process_cold[dma-stereo-8000]",
+              "tests/test_qemu_sb16_native.py::test_native_sb16_known_pcm_and_inflight_checkpoint_hot_separate_process_cold[dma-stereo-32000]",
+              "tests/test_qemu_sb16_initial_native.py::test_native_sb16_zero_and_inactive_voice_graph_restore[no-window]",
+              "tests/test_qemu_sb16_initial_native.py::test_native_sb16_zero_and_inactive_voice_graph_restore[capture-only]",
+              "tests/test_qemu_sb16_draining_native.py::test_native_sb16_inactive_draining_checkpoint_hot_and_separate_process_cold",
+              "tests/test_qemu_sb16_ring_native.py::test_native_sb16_mutable_stereo_ring_explicit_and_history_root_full_cpu_continuation",
+              "tests/test_qemu_opl_native.py::test_native_opl_pitch_gates_noise_timers_and_combined_checkpoint_hot_separate_process_cold",
+              "tests/test_qemu_opl_native.py::test_native_s16_stereo_opl_sb16_checkpoint_hot_separate_process_cold",
+              "tests/test_qemu_opl_initial_native.py::test_native_opl_initial_graph_checkpoint_and_actual_tone_continuation[idle-observer]",
+              "tests/test_qemu_opl_initial_native.py::test_native_opl_initial_graph_checkpoint_and_actual_tone_continuation[capture-only-window]",
+              "tests/test_qemu_opl_initial_native.py::test_native_opl_initial_s16_stereo_empty_checkpoint_and_tone_continuation[armed-empty]",
+              "tests/test_qemu_opl_initial_native.py::test_native_opl_initial_s16_stereo_empty_checkpoint_and_tone_continuation[stopped-empty]"
+            ],
+            "nodes_sha256": "09f41b60a396682595e2d735c3de78b3ab3a47f9b12dc7433c2fe0e50b51ac8d",
+            "observations_sha256": "96eb1860e98fd06fac8e2a9a168b7266e26812b00b694f426cff777bb1f5d460",
+            "origin": "staged",
+            "passed": 20,
+            "processes": {
+              "interpreters": 9,
+              "loaded_files": 222,
+              "modules_sha256": "03d31d36be65394c661e23ae386f6371f3db7df38b793be339017c11a6ffd8db",
+              "observer_sha256": "6b2d6b17bda50171d5049b9862c0e5c89939e47e7504456a51f7f282eb3e3234",
+              "origins_sha256": "33a98c89802eebf436e2efae6a239d65af039de1147a8cdadf269c20254f25de",
+              "spawns": {
+                "python": 8,
+                "qemu": 140,
+                "qemu_img": 93
+              }
+            },
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "31fe55bf5532733c8fe7515c04b9ab10a6ff57dd1d33ef9cb8b262af695d6e96",
+            "revision": "1e6039b0",
+            "runner_sha256": "2ee0e4d50f26a1fd198f5e7e02236804ddcbf280507ca1f61efe0d223c649c1d",
+            "runtime_sha256": "834a0d720719e3ca8156cdef4de44900663e6caeb82d905d01f3cc44ddf9d43d",
+            "selection": "audio-native",
+            "skipped": 0,
+            "test_commit": "1e6039b0",
+            "tests_sha256": "ceec06794631523ef565c1aad0d575031c88c2e94fa55410066998cbd4a0ad96"
+          },
+          "clock": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "9d223c6ce35036bd112ed6b1dd1c5c0bab9e28aca2992fd59a859bd98ef7ffaa",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "d51aec42f427a36c44ca235e5e6e09c4b2299a0ad0b65b084f6717503a610911",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "437061f59d9cee700ea0ad2815267c7ea459c68cfa46da13a91c9d992f9fff9f",
+            "junit_sha256": "6981901bff793672129bee4803c5be2e4dff3e7e16d67e491063dfba5b9db7e7",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py::test_original_doom_e1m1_qemu_checkpoint_continues_in_fresh_python_process"
+            ],
+            "nodes_sha256": "82f6fce28d0854afd2fdd773636c9b95ba9a66b307f4072278128d98ecbab61f",
+            "observations_sha256": "b6968016c7cc9754d2d84f5a4b12bc1581c9eb0ac36dbeae763b495a983fa24c",
+            "origin": "staged",
+            "passed": 1,
+            "processes": {
+              "interpreters": 2,
+              "loaded_files": 217,
+              "modules_sha256": "979f9bd306ab73e1005978af89d37e2a396b69fbf84f04010f9c23531c705aed",
+              "observer_sha256": "9a3c1b2577522a9a2b55b879dd2fb1049b1476161ffbed8c0b8301050a0476a6",
+              "origins_sha256": "7039d1c475d8c5fa1ef5064aed86162dc7227d617a2864234505f902abed186a",
+              "spawns": {
+                "python": 1,
+                "qemu": 6
+              }
+            },
+            "properties_sha256": "fc47f33cca27c08aafa418ced1a5db82493d5fac92c34d12a8d1f835f82c8844",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "529af78862c24b3126ad598b7bf6297eb74242cda39fc8abaeac0006106fc8db",
+            "revision": "f73bdca2",
+            "runner_sha256": "2fcde47a90e92c68e435b636b29d27016eef5410bc64083d3855a03635c31322",
+            "runtime_sha256": "1feb97a1b310decccf9820aaecb6d8372f7ccbcb37653fded67c558b9b7d8d00",
+            "selection": "doom-fresh-process-checkpoint-native",
+            "skipped": 0,
+            "test_commit": "f73bdca2",
+            "tests_sha256": "ad10eaf8b6c7e26a0ea189f30479bdfbae9f453fd3206909bb4215a22c3f3894"
+          },
+          "game": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "1b49700b781882ad9e49aa3dfaba6dc9838ed6f9275033261bc57f5a27408573",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_qemu_only_native.py": 8
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "44213de0bd65b063a10eaa46ccaf791c91d5ecb72b71c67c8a740482aaf13350",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "96ef45331f17c635d05f7fba43838050f5cdd87491bb999143e326748c9e703c",
+            "junit_sha256": "23e092ebd5bab3faa6df3dcb71e7970a16738cf50b88ce8fc571df434ba1d73a",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_hud_and_no_input_control",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_protected_capture_after_cold_restore",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_leveltime_audio_interval",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[300]",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[900]",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_clock_intervals[1800]",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_earlier_clock_window",
+              "tests/test_doom_qemu_only_native.py::test_native_original_doom_saves_and_loads_in_a_fresh_machine"
+            ],
+            "nodes_sha256": "4ff067b4e441f4c4850cf439d02d2860359b492ae63ed5b93df5a12ffda8ba5d",
+            "observations_sha256": "8996c2943dacf651b40dd1d68c452d3a89f0b9d49cdd5809f1931ada157d6531",
+            "origin": "staged",
+            "passed": 8,
+            "processes": {
+              "interpreters": 5,
+              "loaded_files": 233,
+              "modules_sha256": "c4a009106be8d2340061c055f2f98c4c42458d2b1cda3c589f38776f2af6d9f0",
+              "observer_sha256": "40604298f630eea408fdc7a25ef3116385c46d41c99811d99b0297d1dbea5f77",
+              "origins_sha256": "95548e371b51af5151ea756db43ab6a8a7cd83cee4e332aeb26334d93d440c7d",
+              "spawns": {
+                "python": 4,
+                "qemu": 22
+              }
+            },
+            "properties_sha256": "8ebd1c90f29d8c7e750266a63ac7efdb733a988f0584a104eab479c0b6240c4a",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "a637060fbaa936635dc1112171539326f5d108c981f4d72081d248fe2b5b8c97",
+            "revision": "0f8c8c2f",
+            "runner_sha256": "94db09e2a9fed16fceb00a51c895299247be3df8fab3f4832f3c99916e96f3ad",
+            "runtime_sha256": "1feb97a1b310decccf9820aaecb6d8372f7ccbcb37653fded67c558b9b7d8d00",
+            "selection": "doom-qemu-only",
+            "skipped": 0,
+            "test_commit": "0f8c8c2f",
+            "tests_sha256": "bc65a558afe36aaba776ddf57d68a68a84ba8dd2b64e91fa02a89275e24810e3"
+          },
+          "sync": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "4107e7047c4c93480808e9107dec87cad5b4941b75600fd677efb647bbf7f26c",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py": 2
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "44213de0bd65b063a10eaa46ccaf791c91d5ecb72b71c67c8a740482aaf13350",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "pio",
+              "qemu_img"
+            ],
+            "inputs_sha256": "1345051f2ef4b7acab820343d9397d2fd5610320c05f62d876583b6d5977d5e0",
+            "junit_sha256": "09dbbb68879b2da297076c9d55b2a70b78a864f8c68a4baff89011218319eac2",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py::test_original_doom_sync_pio_exact_reopen[clock]",
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py::test_original_doom_sync_pio_exact_reopen[leveltime]"
+            ],
+            "nodes_sha256": "3bc28b527ab8769fee0a161ba7d125cc80daa047211e85e2f3871e0d1b89a30d",
+            "observations_sha256": "49560ea880ff4b6c56abb956292523f5678a0d56069aa5a42637b3e3a03be211",
+            "origin": "staged",
+            "passed": 2,
+            "processes": {
+              "interpreters": 3,
+              "loaded_files": 219,
+              "modules_sha256": "86629eb49605b7cbcc6e7fdde149e5d6c8580e0d149bcb1863390b0703098e73",
+              "observer_sha256": "9a3c1b2577522a9a2b55b879dd2fb1049b1476161ffbed8c0b8301050a0476a6",
+              "origins_sha256": "f0ae9b89520921d4511c60fccb384cd7a0f31daa6b73c1dda7d6ca8e7023a4a2",
+              "spawns": {
+                "python": 2,
+                "qemu": 12
+              }
+            },
+            "properties_sha256": "37d5f7d579c76bdbdb1881353549e7f7ea8c24526fa2276fcfe08ac4bf9b3ac1",
+            "qemu": "a3a04fc5c4d66ae3fc843f10839625a5150185803c3f44d600a5d146c51a8d57",
+            "result_sha256": "6dc679c7836a94563e0d95fb7f6945e2d849ba759341397401ae38f4140d5102",
+            "revision": "f73bdca2",
+            "runner_sha256": "2fcde47a90e92c68e435b636b29d27016eef5410bc64083d3855a03635c31322",
+            "runtime_sha256": "cdd009dd69c0902b9df30b67ae46d52156a8f980d45088a7f9cd5f7ac3b92ba7",
+            "selection": "doom-sync-pio-native",
+            "skipped": 0,
+            "test_commit": "f73bdca2",
+            "tests_sha256": "ad10eaf8b6c7e26a0ea189f30479bdfbae9f453fd3206909bb4215a22c3f3894"
+          },
+          "tick": {
+            "build": "0f8c8c2f",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "b7e2498283e7c6ec3fc1ea1ba9bb2045db76123440c3ee6ab83330c8b88ca836",
+            "failures": 0,
+            "files": {
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "44213de0bd65b063a10eaa46ccaf791c91d5ecb72b71c67c8a740482aaf13350",
+            "inputs": [
+              "boot",
+              "firmware",
+              "mcopy",
+              "original",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "b82089bff77d487c606f71cd216cc5eb72e79307052591f9a36b1f22e5217561",
+            "junit_sha256": "555556b8c950a07539003d76f4e08fc1a612a967d2ef6478c37870e95797ac47",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py::test_original_doom_fresh_checkpoint_at_leveltime_instruction"
+            ],
+            "nodes_sha256": "41722b5dcf1d5d64d405c730285682a4e07c84fdeb3359ce9a2f6a6834883120",
+            "observations_sha256": "6ef7214031909100832996da81e119a597e432f8bcf18df63aa79c75c30ddea3",
+            "origin": "staged",
+            "passed": 1,
+            "processes": {
+              "interpreters": 2,
+              "loaded_files": 219,
+              "modules_sha256": "86629eb49605b7cbcc6e7fdde149e5d6c8580e0d149bcb1863390b0703098e73",
+              "observer_sha256": "9a3c1b2577522a9a2b55b879dd2fb1049b1476161ffbed8c0b8301050a0476a6",
+              "origins_sha256": "861614c4bf18aa0bcbd60b5d0184c9410d4b51d7bf501487bab0d2a347bb976b",
+              "spawns": {
+                "python": 1,
+                "qemu": 6
+              }
+            },
+            "properties_sha256": "7bc0e91cf3b56f1e22b394974630b692cd32ce7822ff1abb85aa54c05bc439b1",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "a8df80122c1904caea284fa9d1cfc6c68e89ffb2cad1871b683de8b821e31a44",
+            "revision": "f73bdca2",
+            "runner_sha256": "2fcde47a90e92c68e435b636b29d27016eef5410bc64083d3855a03635c31322",
+            "runtime_sha256": "1feb97a1b310decccf9820aaecb6d8372f7ccbcb37653fded67c558b9b7d8d00",
+            "selection": "doom-leveltime-checkpoint-native",
+            "skipped": 0,
+            "test_commit": "f73bdca2",
+            "tests_sha256": "ad10eaf8b6c7e26a0ea189f30479bdfbae9f453fd3206909bb4215a22c3f3894"
+          }
+        },
+        "scope": "selected-dos-cold-restore-and-epoch",
+        "selection_sha256": "e969a90605adf0d25a0365c405548b2ca185098f479b7c76a97d2f1f38096170",
+        "source_builds": {
+          "0f8c8c2f": {
+            "artifacts_sha256": "24b514195320a6285e75ee0cb478e8cd2fddddfd241f215587fdd2e0e5741cca",
+            "source_commit": "0f8c8c2fb3bc91c32f1aa6be127cd62bc3fb8a68",
+            "source_tree": "04557eb7a8c6e13179596fe6b5d875c9d1169bb7",
+            "wheels": {
+              "fdisbull": "7925ebcef202b9e081f6d7ba07fc81f1f8556d3f9cc1b35a0577d8578881fe34",
+              "fdisbull_core": "80d768763f7ef1b4f5c7b01f00e239f917772fd92cf4fe16ea8a53d2b7dc732f",
+              "fdisbull_player": "2ff1e96d61a9bc54ad6e7af9f9abfdcc76e923963d330543cb0f831454d954ad"
+            }
+          },
+          "1e6039b0": {
+            "artifacts_sha256": "3cd1d82ac1c01af7cb7d99b42e1a9bc6a08b4842318ad14b18f977f9433aa8bc",
+            "source_commit": "1e6039b0fb8f9a9b4a08e1659d1b721ac44c044f",
+            "source_tree": "339d5e1fcb90e6316317bf20cbae7465e4bb7984",
+            "wheels": {
+              "fdisbull": "e1e08ab1a937340eacce6bbccb9f2f1bc87cb8177ff1c6a17a886cb2fda4a5d3",
+              "fdisbull_core": "2d548f81a71a6bafd7556a2b3c9a1a690a7d7baca79ff6fe3ab8c8a2d20de980",
+              "fdisbull_player": "69d10fe24a4cd90cd391742c6171eaf7f6bd48f8e885d1bad00b00562c894ae3"
+            }
+          }
+        },
+        "source_commit": "1e6039b0fb8f9a9b4a08e1659d1b721ac44c044f",
+        "source_tree": "339d5e1fcb90e6316317bf20cbae7465e4bb7984",
+        "test_hashes": {
+          "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
+          "tests/native_fixture.py": "b47fe94fb5f82e1e0421289ef7b4d3078f4c9c6b461312cc2b667454ea7a10f2",
+          "tests/support/doom_gameplay.py": "2616b98ce31cefee5481c3e64c1c0bc467571eda830b1a68cc3f1826fc8addd4",
+          "tests/support/doom_le_dosbox.py": "cdb3a19673ad1894a950f6d1b672cf5ec2047e1334fc9676c4231d107f7857eb",
+          "tests/support/doom_le_qemu.py": "bbba3216e59041a23dc7c769f722bd1b871e74f802dd69c81c5a4bddc4aea7ca",
+          "tests/support/dos_process_fixture.py": "bfe5bf83768ea24a6152a7136ac40285e68afe8a6b866d2d7550445581897f28",
+          "tests/support/qemu_audio_fixture.py": "0de426726b6196a43b49140fa7b412da349ebbab3af6cbf02814cc5e58778151",
+          "tests/support/qemu_child_python.py": "3169df47f9cb7e6ea47142039a55eac321ff3cb59b85ba97a2373b37a230bb9b",
+          "tests/support/qemu_clock_fixture.py": "566fc6402d5334232ee5bffc5306e4cf656cf12cfd5b1a242d39e5a90950931e",
+          "tests/support/qemu_game_admission.py": "da110aaf930fba3c97727c1aa6d5edbdd0af8d4e44d355060ae10d8d6b6caada",
+          "tests/support/qemu_mixer_assertions.py": "a8e554d06303d0fd916269a5b485eb366a2377c45ecd078753be0ea13f975813",
+          "tests/support/qemu_opl_fixture.py": "d41ba990dbd3cb3b41cc51a8d831f66d794287e19a6b4c27068f3ad8486daea6",
+          "tests/support/qemu_sb16_fixture.py": "86b806859ed526feae2ef9c97a931e805cb5d7ad505ae639288095999d5a75b2",
+          "tests/support/qemu_sb16_ring_fixture.py": "53cd6a7594e0faf797c89e981e4a18b03090f6bc4e4e7ea7251147320e4441ed",
+          "tests/test_doom_e1m1_qemu_checkpoint_fresh_process_native.py": "ed9db9631dcf3947d35cb6a4025865a6540a0100832ce361110c5e1df6f3de60",
+          "tests/test_doom_gameplay_paired_native.py": "5ccbacecef19c1648cda91aa8bf9a8e4b81ae6e32e34fc0c574a5dfa1f0070d9",
+          "tests/test_doom_le_paired_public_native.py": "4b28e9123c2c97438aa91bec728b900e51aea2c56c0652337097e592cf03f58e",
+          "tests/test_doom_leveltime_paired_native.py": "fadd9eeb15a4dc195337fa2081ae69cf19bd2d00c83c6ee236634086a8350cf8",
+          "tests/test_doom_qemu_only_native.py": "1fc3b34cd1f76ca5052c9e905143f1db38cfcd83d34d72df7e4f47e2d15c4b03",
+          "tests/test_doom_save_cross_engine_native.py": "4673b618aa31e94ce93b6bae63d9cb24e4e57460effd000ae3328916c48e213c",
+          "tests/test_doom_timing_bda_paired_native.py": "db6455444c750e18dee2809992cfa5d037eb8a66ab03b16dd6835094b58cf432",
+          "tests/test_qemu_audio_native.py": "30f55b3045af603b2bf477449eeb4fc5d7f6d51fa3b9ea80e8f2210cc839e828",
+          "tests/test_qemu_clock_budget_native.py": "e04f2471e789a48049125f5011b95811f16a1fd3d5fcae341583f47db814f438",
+          "tests/test_qemu_dos_process_native.py": "fdeef836bbd9ce9bdc49f57d4e12492de74a8714508d29460f160ea8491b2ac6",
+          "tests/test_qemu_opl_initial_native.py": "5f30da98ce9a217d6950d5fec72e8110162e68d25810ba1428a1973375911679",
+          "tests/test_qemu_opl_native.py": "defdddc140bc2fcf865c688ae34ef378eb3074807932a43fecbd5d71318ff76f",
+          "tests/test_qemu_sb16_draining_native.py": "d3d8b20c14121dc706e45a27a397d521476ff2d4a5ec206aeeebff63be1fcb21",
+          "tests/test_qemu_sb16_initial_native.py": "0e26438908fb8ea8b59e8ca7083b981f9049629816a5b7e1757af34745585d01",
+          "tests/test_qemu_sb16_native.py": "5bd5bf3b5c9eee3447c164b5c6d8378065413f084903240caec89ee61252ed76",
+          "tests/test_qemu_sb16_ring_native.py": "4df94f98056580f929b532f9b192065822456eeed4dc6b31acc84fc980e37e52"
+        },
+        "wheels": {
+          "fdisbull": "e1e08ab1a937340eacce6bbccb9f2f1bc87cb8177ff1c6a17a886cb2fda4a5d3",
+          "fdisbull_core": "2d548f81a71a6bafd7556a2b3c9a1a690a7d7baca79ff6fe3ab8c8a2d20de980",
+          "fdisbull_player": "69d10fe24a4cd90cd391742c6171eaf7f6bd48f8e885d1bad00b00562c894ae3"
+        },
+        "decision": "qualified",
+        "independent": true,
+        "observations_sha256": "9063897d9f11961bbd0030c65a46694568918202bc67f888aa7b323fe6fdf1a5"
+      }
     },
     {
       "id": "dosbox-fallback-rehearsal",

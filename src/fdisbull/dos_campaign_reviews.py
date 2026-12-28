@@ -1,0 +1,209 @@
+"""Check local DOS campaigns that combine direct runs and earlier decisions.
+
+The source audit passes its own trusted surface validator as `api`. The installed
+command passes the packaged one. Neither path imports code from the audit target.
+"""
+from importlib.util import find_spec
+from pathlib import Path
+
+
+COLD = 'cold-restore-and-epoch'
+GAMES = 'real-game-comparison'
+COMBINED_REVIEWS = {
+    COLD: ('selected-dos-cold-restore-and-epoch',
+           '817b2867619758caa1f8375b70f4c2f671f7f4a36f807052cca1287ec6b6e9ec'),
+    GAMES: ('selected-games-and-audio-with-native-doom',
+            'c8eea547c79c5a886754924e6a6e32cbb48277524d8c9810aa9625a704e8c9dc'),
+}
+_GAME_RESTORES = {
+    'game': 'doom-qemu-only', 'clock': 'doom-fresh-process-checkpoint-native',
+    'tick': 'doom-leveltime-checkpoint-native', 'sync': 'doom-sync-pio-native',
+}
+_DIRECT = {
+    COLD: {**_GAME_RESTORES, 'audio': 'audio-native'},
+    GAMES: {**_GAME_RESTORES, 'game-host': 'doom-inputs-host', 'games': 'real-game-paired',
+            'mouse': 'doom-mouse-button-native', 'saves': 'doom-existing-saves-native',
+            'exit': 'doom-qemu-pistol-guest-exit-native', 'tone': 'audio-paired'},
+}
+
+
+def _item(table, name):
+    item, = [row for row in table['required_campaigns'] if row.get('id') == name]
+    return item
+
+
+def _linked_selections(api, inventory, verified, review, root, plan):
+    # Each supplying group must still be effective. Linking only a run name
+    # would allow a reviewer to replace its owner or silently change inputs.
+    links = review['links']
+    api._check(review['dependencies'].keys() == set(review['groups']) | links.keys(),
+               'incomplete campaign dependencies')
+    selections = set()
+    for owner, expected in review['dependencies'].items():
+        if owner in api.GROUPS:
+            api._current(api.GROUPS[owner].keys() <= verified, 'reopened ' + owner)
+            prior = inventory['surface_reviews'][owner]
+        else:
+            api._check(owner in api.VENDOR_REVIEWS, 'unknown campaign dependency')
+            item = _item(inventory, owner)
+            api._current(item['qualification'] == 'qualified', 'reopened ' + owner)
+            declaration = _item(plan, owner) if plan is not None else None
+            status, reason = api.check_vendor(inventory, verified, owner, root=root,
+                                              declaration=declaration, plan=plan)
+            api._current(status == 'current', f'{owner} is {status} ({reason})')
+            prior = item['review']
+        api._current(api.digest(prior) == expected, 'replaced ' + owner)
+        for label, link in links.get(owner, {}).items():
+            run = prior['runs'][label]
+            api._check(link == dict(selection=run['selection'], run_sha256=api.digest(run),
+                                    junit_sha256=run['junit_sha256']), 'different linked run ' + label)
+            selections.add(link['selection'])
+    return selections
+
+
+def _direct_selections(api, name, review, plan):
+    runs, inputs = review['runs'], review['inputs']
+    expected = _DIRECT[name]
+    api._check(runs.keys() == review['observations'].keys() == expected.keys(),
+               'incomplete direct campaign evidence')
+    builds = review['source_builds']
+    api._check(api.digest(builds) == review['packages_sha256']
+               and builds.keys() == {r['build'] for r in runs.values()}
+               and len({r['junit_sha256'] for r in runs.values()}) == len(runs),
+               'incomplete campaign builds or reused report')
+    for label, selection in expected.items():
+        run = runs[label]
+        api._run_result(label, selection, run, review['test_hashes'])
+        api._check(run['origin'] == 'staged' and run['import_layer'] == 'wheel'
+                   and run['leader_reaped'] is True and run['group_gone'] is True
+                   and run['observations_sha256'] == api.digest(review['observations'][label])
+                   and run['runtime_sha256'] == api.digest({k: inputs[k] for k in run['inputs']}),
+                   'incomplete direct run ' + label)
+        if plan is not None:
+            argv = plan['test_sets'][selection]['argv']
+            api._check(run['files'].keys() == {a.partition('::')[0] for a in argv if a.startswith('tests/')},
+                       'incomplete selection ' + selection)
+        if label.endswith('host'):
+            continue
+        processes = run['processes']
+        spawns = processes['spawns']
+        producer = 'pio' if label == 'sync' else 'qemu'
+        api._check(processes['interpreters'] == 1 + spawns.get('python', 0)
+                   and spawns['qemu'] > 0 and producer in run['inputs'] and run['qemu'] == inputs[producer],
+                   'unexpected native process ' + label)
+        if label in ('games', 'tone'):
+            role = 'layers' if label == 'games' else 'layers_via_wave_alias'
+            api._check(spawns[role] > 0 and run['dosbox'] == inputs['layers'],
+                       'unobserved comparison reference')
+        else:
+            api._check(spawns.keys() <= {'qemu', 'qemu_img', 'python'} and 'dosbox' not in run,
+                       'unexpected comparison process')
+    return set(expected.values())
+
+
+def _restores(api, review):
+    facts = review['observations']
+    api._check(api.digest(facts['game']['originals']) == review['inputs']['original']
+               and review['inputs']['pio'] != review['inputs']['qemu'], 'changed game or restore producer')
+    clock, = facts['clock']
+    tick, = facts['tick']
+    before, timed = facts['sync']
+    api._check(clock['cut'] == timed['cut'] == 'clock-selected'
+               and tick['cut'] == before['cut'] == 'before-leveltime-increment', 'missing checkpoint cut')
+    for cut in (clock, tick, before, timed):
+        api._check(cut['separate_controller'] and cut['source_rebound'] and cut['changed_capture_epoch']
+                   and cut['stack_bytes'] == 64 and cut['elapsed_ns'] == 700_000_000
+                   and cut['ammo'] == [50, 49] and cut['changed_pixels'] == cut['arrival_cpu_differences'] == 0
+                   and cut['exact_final'] and cut['common_tics'] == cut['ticks'][2] - cut['ticks'][1] + 1,
+                   'incomplete cold continuation')
+    # Matching endpoint state does not imply matching arrival time.
+    api._check(clock['exact_elapsed'] is False and clock['cpu_differences']
+               and clock['arrival_bios_differences'] == 1 and clock['final_delta']['virtual_ns'] > 0,
+               'ordinary clock difference lost')
+    for cut in (tick, before, timed):
+        api._check(cut['exact_elapsed'] and not cut['cpu_differences']
+                   and cut['arrival_bios_differences'] == cut['max_delta_ns'] == cut['max_delta_instructions'] == 0,
+                   'divergent exact restore')
+
+
+def _audio(api, facts):
+    rows = facts['dma_and_drain']
+    api._check({(r['rate'], r['channels']) for r in rows if r['dma']} ==
+               {(rate, channels) for rate in (8000, 32000) for channels in (1, 2)}
+               and any(r['phase'] == 'aux' and r['timer'] for r in rows)
+               and any(r['phase'] == 'drain' and not r['dma'] for r in rows)
+               and all(r['epochs'] == 3 and r['final_bytes'] >= r['initial_bytes'] for r in rows)
+               and facts['ring']['verified_restores'] == 4, 'incomplete SB16 recovery')
+    api._check({r['capture'] for r in facts['mixer']} == {'legacy-default', 's16-stereo'}
+               and all(r['routes'] == 4 and r['dropped'] == 0 for r in facts['mixer']),
+               'incomplete OPL recovery')
+
+
+def _games(api, review):
+    facts, inputs = review['observations'], review['inputs']
+    mouse, result = facts['mouse'], facts['exit']
+    api._check(mouse['ammo'] == '50,50,49,49' and mouse['neutral_mouse_after_release'] == 'True'
+               and mouse['shot_ns'] == mouse['control_ns'] == mouse['released_ns']
+               and mouse['guest_exit'] == '0' and mouse['driver_sha256'] == inputs['driver'],
+               'incomplete mouse comparison')
+    api._check(result['ammo'] == [50, 49] and result['shot']['dropped_frames'] == 0
+               and result['shot']['correlation']['score'] > result['control']['score']
+               and result['owner_alive_on_return'] and result['normal'] and result['code'] == 0,
+               'incomplete keyboard and audio comparison')
+    for save in facts['saves']:
+        api._check(save['historical_save_sha256'] == inputs['game_save_' + save['save_origin']]
+                   and save['game_save_loaded_ammo'] == '50', 'different save')
+    tones = facts['tone']
+    api._check(tones['alias']['image'] == inputs['layers']
+               and tones['cases']['S-legacy-default']['stereo_loss'] is True
+               and tones['cases']['S-s16-stereo']['stereo_loss'] is False,
+               'changed stereo comparison')
+
+
+def _sources(api, review, root):
+    api._current(api.module_digest(review['modules'], root) == review['modules_sha256'],
+                 'changed campaign implementation')
+    package = root / api.ROOTS['fdisbull'] / 'fdisbull' if root else Path(find_spec('fdisbull').origin).parent
+    for path, expected in review['native_inputs'].items():
+        api._current(api._file(package, path.removeprefix('src/fdisbull/')) == expected, 'changed ' + path)
+    if root is not None:
+        for path, expected in review['test_hashes'].items():
+            api._current(api._file(root, path) == expected, 'changed ' + path)
+
+
+def check_combined(api, inventory, verified, name, *, root=None, declaration=None, plan=None):
+    """Check both the independent decision and the live state of all its inputs."""
+    try:
+        scope, accepted = COMBINED_REVIEWS[name]
+        item = _item(inventory, name)
+        review = item['review']
+        api._check(item['qualification'] == 'qualified' and review['format'] == 'fdisbull-dos-campaign-review-1'
+                   and review['scope'] == scope and review['decision'] == 'qualified' and review['independent'] is True,
+                   'missing combined decision')
+        submitted = {key: value for key, value in review.items()
+                     if key not in ('decision', 'independent', 'observations_sha256')}
+        api._check(api.digest(submitted) == review['observations_sha256'], 'different submitted observations')
+        # Verify the independent decision before using any path in the record.
+        api._check(api.digest(review) == accepted, 'changed independent campaign decision')
+        if plan is not None:
+            api._check(declaration['review_sha256'] == accepted and declaration['id'] == name
+                       and declaration['qualification'] == 'qualified', 'different plan review')
+            api._current(api.campaign_selection(plan, declaration) == review['selection_sha256'],
+                         'changed campaign selections, inputs or acceptance criteria')
+        linked = _linked_selections(api, inventory, verified, review, root, plan)
+        direct = _direct_selections(api, name, review, plan)
+        if plan is not None:
+            chosen = declaration['existing_test_sets']
+            api._check(len(chosen) == len(linked) + len(direct) == len(set(chosen))
+                       and set(chosen) == linked | direct, 'incomplete combined selection')
+        _restores(api, review)
+        if name == COLD:
+            _audio(api, review['observations']['audio'])
+        else:
+            _games(api, review)
+        _sources(api, review, root)
+    except api.StaleReview as error:
+        return 'stale', str(error)
+    except (AttributeError, ImportError, KeyError, OSError, OverflowError, TypeError, ValueError) as error:
+        return 'invalid', str(error)
+    return 'current', None

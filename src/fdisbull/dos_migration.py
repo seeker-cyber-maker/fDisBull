@@ -78,6 +78,8 @@ def migration_status(*, details=False, surface=None, slice=None):
         raise ValueError('Unknown DOS migration slice: ' + slice)
     groups = {key: manifest[key] for key in ('rpc_methods', 'public_methods', 'extra_surfaces')}
     rows = [row for group in groups.values() for row in group]
+    from . import dos_surface_reviews
+    from .dos_campaign_reviews import COMBINED_REVIEWS, check_combined
     from .dos_surface_reviews import (
         FALLBACK, GROUPS, REQUIRED_CAMPAIGNS, VENDOR_REVIEWS, check_fallback,
         check_surfaces, check_vendor, digest,
@@ -109,8 +111,10 @@ def migration_status(*, details=False, surface=None, slice=None):
                                        implementation_matches=matches)
             if not matches:
                 campaigns.append(name)
-        elif name == FALLBACK or name in VENDOR_REVIEWS:
-            if name == FALLBACK:
+        elif name == FALLBACK or name in VENDOR_REVIEWS or name in COMBINED_REVIEWS:
+            if name in COMBINED_REVIEWS:
+                status, reason = check_combined(dos_surface_reviews, manifest, verified, name)
+            elif name == FALLBACK:
                 status, reason = check_fallback(manifest, verified)
             else:
                 status, reason = check_vendor(manifest, verified, name)

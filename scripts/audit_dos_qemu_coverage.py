@@ -140,6 +140,7 @@ def _windows_review(root, plan, declared, binding):
 
 
 def _open_campaigns(root, inventory, plan, errors, stale, validator, verified):
+    combined = _review_validator('dos_campaign_reviews')
     declarations = {c['id']: c for c in plan['required_campaigns']}
     pending = set()
     for item in inventory['required_campaigns']:
@@ -169,8 +170,12 @@ def _open_campaigns(root, inventory, plan, errors, stale, validator, verified):
             except (KeyError, ValueError, TypeError, OSError, AttributeError) as error:
                 errors.append(f'{name}: Windows review is invalid ({error})')
                 pending.add(name)
-        elif name == validator.FALLBACK or name in validator.VENDOR_REVIEWS:
-            if name == validator.FALLBACK:
+        elif name == validator.FALLBACK or name in validator.VENDOR_REVIEWS or name in combined.COMBINED_REVIEWS:
+            if name in combined.COMBINED_REVIEWS:
+                kind = 'combined campaign'
+                status, reason = combined.check_combined(validator, inventory, verified, name, root=root,
+                                                         declaration=declared, plan=plan)
+            elif name == validator.FALLBACK:
                 kind = 'local fallback'
                 status, reason = validator.check_fallback(inventory, verified, declaration=declared, plan=plan)
             else:
@@ -189,10 +194,12 @@ def _open_campaigns(root, inventory, plan, errors, stale, validator, verified):
     return sorted(pending)
 
 
-def _review_validator():
+def _review_validator(module='dos_surface_reviews'):
     # Use this script's own validator, never import from a tree being audited.
     # The standalone command must also work without installing fDisBull.
-    spec = spec_from_file_location('dos_surface_reviews', ROOT / 'src/fdisbull/dos_surface_reviews.py')
+    if module not in ('dos_surface_reviews', 'dos_campaign_reviews'):
+        raise ValueError('unexpected review module')
+    spec = spec_from_file_location(module, ROOT / 'src/fdisbull' / (module + '.py'))
     validator = module_from_spec(spec)
     spec.loader.exec_module(validator)
     return validator

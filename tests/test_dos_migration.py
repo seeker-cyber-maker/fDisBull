@@ -10,6 +10,7 @@ import pytest
 
 from fdisbull.cli import main, respond
 from fdisbull.debugger import DebugSession, DebugWorkspace
+from fdisbull.dos_campaign_reviews import COMBINED_REVIEWS
 from fdisbull.dos_surface_reviews import VENDOR_REVIEWS
 from fdisbull.dos_migration import migration_status
 from scripts.dosbox_rpc_census import census
@@ -497,14 +498,15 @@ def test_screenshot_selection_and_operation_status_match_the_inventory():
             args = plan['test_sets'][name]['argv']
             assert all((ROOT / p).is_file() for p in args if p.startswith('tests/'))
     cold = next(item for item in plan['required_campaigns'] if item['id'] == 'cold-restore-and-epoch')
-    assert 'screenshot-source-cold' in cold['existing_test_sets'] and cold['qualification'] == 'unqualified'
+    assert 'screenshot-source-cold' in cold['existing_test_sets']
+    assert cold['qualification'] == 'qualified' and cold['review_sha256'] == COMBINED_REVIEWS[cold['id']][1]
 
 
 def test_independent_games_do_not_replace_either_reference_or_fallback():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     games = next(item for item in plan['required_campaigns'] if item['id'] == 'real-game-comparison')
     assert {'real-game-qemu-only', 'real-game-paired', 'fallback-paired'} <= set(games['existing_test_sets'])
-    assert games['qualification'] == 'unqualified'
+    assert games['qualification'] == 'qualified' and games['review_sha256'] == COMBINED_REVIEWS[games['id']][1]
     independent = plan['test_sets']['real-game-qemu-only']
     profile = plan['environment_profiles'][independent['environment_profile']]
     assert not profile.get('extends') and not any('DOSBOX' in key for key in profile['inputs'])
@@ -597,8 +599,9 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     assert len(reviewed) <= declared_count
     declared = [r['id'] for r in plan['required_campaigns'] if r.get('qualification') == 'qualified']
     assert 'dosbox-fallback-rehearsal' in declared
-    assert set(VENDOR_REVIEWS) <= set(declared)
-    assert set(declared) <= {'windows-shared-core-regression', 'dosbox-fallback-rehearsal', *VENDOR_REVIEWS}
+    reviewed = {*VENDOR_REVIEWS, *COMBINED_REVIEWS}
+    assert reviewed <= set(declared)
+    assert set(declared) <= {'windows-shared-core-regression', 'dosbox-fallback-rehearsal', *reviewed}
     assert plan['policy']['qualified_campaigns_added'] == len(declared)
 
 
@@ -971,7 +974,7 @@ def test_stopped_file_positions_keep_reference_and_cold_restore_separate():
 def test_workspace_frame_and_producer_batches_retain_explicit_runtime_selection():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     cold = next(c for c in plan['required_campaigns'] if c['id'] == 'cold-restore-and-epoch')
-    assert cold['qualification'] == 'unqualified'
+    assert cold['qualification'] == 'qualified' and cold['review_sha256'] == COMBINED_REVIEWS[cold['id']][1]
     for name, profile, test in (
         ('workspace-timeline-native', 'native-workspace', 'tests/test_qemu_workspace_timeline_native.py'),
         ('checkpoint-producer-native', 'native-checkpoint-producers', 'tests/test_qemu_image_native.py'),
@@ -1035,7 +1038,7 @@ def test_desqview_second_application_uses_its_own_profile_and_retains_monitor_on
     assert profile['inputs'] == [*monitor['inputs'], 'FDISBULL_QEMU_DOS_MCOPY']
     campaigns = {row['id']: row for row in plan['required_campaigns']}
     for name in ('cold-restore-and-epoch', 'desqview-task-switching'):
-        expected = 'qualified' if name in VENDOR_REVIEWS else 'unqualified'
+        expected = 'qualified' if name in {*VENDOR_REVIEWS, *COMBINED_REVIEWS} else 'unqualified'
         assert campaigns[name]['qualification'] == expected
         assert {key, 'desqview-native', 'desqview-dice-native'} <= set(campaigns[name]['existing_test_sets'])
     for name in ('hardware-and-driver-compatibility', 'protected-v86-memory'):

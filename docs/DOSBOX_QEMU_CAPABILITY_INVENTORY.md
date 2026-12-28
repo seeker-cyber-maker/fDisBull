@@ -25,8 +25,9 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**30 surfaces and four campaigns remain open**. The 115 bounded decisions
+**30 surfaces and two campaigns remain open**. The 115 bounded decisions
 cover 73 public methods, 21 local RPCs and 21 additional operations.
+The DOS program and resident-driver campaign still depends on core control.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -365,6 +366,41 @@ stayed at 80 columns with the selected combined build. The retained
 process without confirming that process's exit. External desktop clients,
 published kits and other platforms remain outside the review.
 
+### Cold restoration and original games on December 28, 2026
+
+Two local reviews combine exact earlier decisions with additional installed
+runs. The cold review covers 41 selections and the game review covers 23.
+A linked result keeps its original test, reference and runtime identities.
+The source audit checks the inherited inputs, test helpers and selection
+arguments. Both source and installed checks require the same supplying
+decisions and the same product modules. A changed dependency reopens the
+affected campaign.
+
+The [native game cases](DOS_QEMU_NATIVE_GAME_GATES.md) compare the saved
+frame, CPU and 64 stack bytes at restore. The next shot changed 50 rounds
+to 49 in each continuation. After 700 ms the ordinary clock-selected case
+had matching pixels, input and game tick but different CPU fields. One
+shared arrival differed in BIOS ticks. The final matched state was 464,640 ns
+and 3,630 instructions apart. The ordinary leveltime cut matched at all 18
+arrivals. A separate synchronous PIO producer matched at all 23 and 18
+arrivals for the two cuts. These are measurements on those paths only.
+
+The selected SB16 and OPL cases cover the PCM prefix and future, DMA,
+timers, IRQ state, a draining voice and mixer history. The paired tones
+have a 440 Hz OPL signal and separate 500 and 800 Hz stereo signals.
+Default QEMU capture mixed both channels to mono. Explicit 16-bit stereo
+retained them at 32 kHz. The reference recorded at 48 kHz. Sample equality,
+general music fidelity and deterministic file-close latency remain open.
+
+The paired game cases include Tic-Tac-Toe, Five Dice and Snake. The
+[December 7 decision](DECISION_qemu-parity-gates-2026-12-07.md) keeps Doom
+native-only. A physical left button produced 50, 50, 49 and 49 rounds
+across equal control and input windows. Music was off in that case. A
+separate keyboard shot produced a pistol correlation of 0.939 versus
+0.134 without input, followed by a normal return to DOS. Two existing
+saves loaded in QEMU. These checks establish neither conversion of machine
+state between engines nor general bidirectional save compatibility.
+
 ### QEMM and JemmEx on December 28, 2026
 
 The [memory-manager review](DOS_QEMU_VENDOR_GUESTS.md#scope-of-the-local-v86-review)
@@ -507,11 +543,9 @@ routes, their input and recovery constraints, and the real-game text check.
   game receipts do not qualify audio fidelity or the full real-game campaign.
 - The existing paired Tic-Tac-Toe file now covers full rounds, recovery/replay,
   reset and guest exit. Original Five Dice and Snake add source-assisted
-  complete-game/RNG and keyboard/growth/clock/exit witnesses. The
-  QEMM/DESQview, protected real-game media/input and clean installed fallback
-  campaigns still require their declared evidence. The Windows regression
-  above is also open. Authored task schedulers and parser tests cannot substitute for
-  vendor execution.
+  complete-game/RNG and keyboard/growth/clock/exit witnesses. The local
+  reviews above bind the specific vendor, game and fallback results.
+  The shared Windows regression remains open.
 
 Run the affected existing test groups first, implement each blocked primitive
 with an independent guest oracle, then run its compound consumers and the seven
