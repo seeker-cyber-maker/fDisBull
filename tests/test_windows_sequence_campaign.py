@@ -27,6 +27,100 @@ def _queue(revision, delivered, clock, scheduled):
         delivered_to_OS=delivered, clock_ms=clock, scheduled_until_ms=scheduled))
 
 
+def _keyboard_batch(scan):
+    return dict(events=[dict(scan_code=scan, extended=False, down=down, delay_ms=delay)
+                        for down, delay in ((True, 0), (False, 40))], duration_ms=80)
+
+
+def test_win16_compares_physical_and_named_key_requests_without_an_extra_call():
+    from test_win16_native import _key_requests
+
+    seen = []
+    receipt = {}
+    ticks = iter([10, 17, 20, 34, 50, 99])
+
+    def call(method, params, **options):
+        seen.append((method, options))
+        if method == 'keyboard':
+            before = receipt['last_input_observation']
+            return dict(queued=2, pending=2, revision=before['revision'] + 1,
+                        scheduled_until_ms=before['clock_ms'] + 80)
+        return dict(stop_reason=dict(kind='exception' if method == 'slice' else 'timeout', detail='private'))
+
+    session = SimpleNamespace(call=call)
+    with _key_requests(session, receipt, clock=lambda: next(ticks)):
+        for index, (scan, command) in enumerate(((49, 'run'), (19, 'run'), (49, 'slice'))):
+            receipt['last_input_observation'] = dict(revision=4 + 3 * index, clock_ms=1000 * index)
+            session.call('keyboard', _keyboard_batch(scan))
+            state = session.call(command, {'timeout_ms': 999}, timeout_ms=30000)
+    assert state['stop_reason']['kind'] == 'exception' and session.call is call
+    assert [method for method, options in seen] == ['keyboard', 'run', 'keyboard', 'run', 'keyboard', 'slice']
+    assert all(options == {'timeout_ms': 30000} for _, options in seen[1::2])
+    rows = receipt['key_requests']
+    assert [row['ack_to_request_ns'] for row in rows] == [7, 14, 49]
+    assert [row['revision'] for row in rows] == [5, 8, 11]
+    assert rows[0]['events'] == rows[2]['events'] == _keyboard_batch(49)['events']
+    assert rows[2]['first_request'] == 'slice' and rows[2]['outcome'] == 'exception'
+    assert 'private' not in json.dumps(rows)
+
+
+def test_win16_request_timing_wraps_the_real_keyboard_and_slice_adapter():
+    from fdisbull.windows_ui import WindowsUIMixin
+    from test_win16_native import _key_requests
+
+    messages = []
+
+    class Adapter(WindowsUIMixin):
+        run_id = 'window'
+        metadata = {}
+
+        def _event(self, kind, payload):
+            pass
+
+        def call(self, method, params=None, **options):
+            messages.append((method, params))
+            if method == 'keyboard':
+                return dict(queued=2, pending=2, revision=5, scheduled_until_ms=580)
+            return dict(stop_reason=dict(kind='exception'))
+
+    session = Adapter()
+    receipt = dict(last_input_observation=dict(revision=4, clock_ms=500))
+    with _key_requests(session, receipt):
+        result = session.keyboard_press('n', hold_ms=40, gap_ms=40)
+        assert result['dispatch_outcome'] == 'queued' and not result['application_consumption_verified']
+        assert session.scene_advance(slice_ms=1000, timeout_ms=30000)['outcome'] == 'exception'
+    assert messages == [('keyboard', _keyboard_batch(49)), ('slice', dict(timeout_ms=1000))]
+    row, = receipt['key_requests']
+    assert row['outcome'] == 'exception' and row['ack_to_request_ns'] >= 0
+
+
+@pytest.mark.parametrize('wrong', ['key', 'delay', 'revision', 'schedule', 'pending', 'uncertain'])
+def test_win16_request_mismatch_stops_before_continuation(wrong):
+    from test_win16_native import _key_requests
+
+    seen = []
+    receipt = dict(last_input_observation=dict(revision=4, clock_ms=100))
+    params = _keyboard_batch(19 if wrong == 'key' else 49)
+    if wrong == 'delay':
+        params['events'][1]['delay_ms'] = 0
+
+    def call(method, params):
+        seen.append(method)
+        if wrong == 'uncertain':
+            raise TimeoutError('unknown input')
+        return dict(queued=2, pending=1 if wrong == 'pending' else 2,
+                    revision=6 if wrong == 'revision' else 5,
+                    scheduled_until_ms=181 if wrong == 'schedule' else 180)
+
+    session = SimpleNamespace(call=call)
+    with pytest.raises(TimeoutError if wrong == 'uncertain' else RuntimeError):
+        with _key_requests(session, receipt):
+            session.call('keyboard', params)
+            session.call('run', {'timeout_ms': 100})
+    assert session.call is call
+    assert seen == ([] if wrong in ('key', 'delay') else ['keyboard'])
+
+
 @pytest.mark.parametrize('case', ['matched', 'missing_edge', 'reused_pause', 'exception'])
 def test_named_step_separates_delivery_from_paint_and_first_stop(case):
     before = _idle_input(_queue(10, 7, 100, 100))

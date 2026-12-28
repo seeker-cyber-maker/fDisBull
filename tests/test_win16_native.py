@@ -9,6 +9,7 @@ All images, databases and runtime evidence remain in the caller's output folder.
 """
 from __future__ import annotations
 
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -267,6 +268,50 @@ def _same_client(frame, observed):
         raise RuntimeError('Win16 client changed during input observation')
 
 
+def _key_requests(session, receipt, *, clock=time.monotonic_ns):
+    """Compare the three authored submissions at the adapter boundary, without polling."""
+    call = session.call
+    rows = receipt['key_requests'] = []
+    acknowledged = None
+
+    def observe(method, params=None, **options):
+        nonlocal acknowledged
+        if method == 'keyboard':
+            if acknowledged is not None or len(rows) >= 3:
+                raise RuntimeError('Unexpected additional Win16 key submission')
+            # The declared route uses physical N, reset R, then the named N.
+            scan = (49, 19, 49)[len(rows)]
+            edges = [dict(scan_code=scan, extended=False, down=down, delay_ms=delay)
+                     for down, delay in ((True, 0), (False, 40))]
+            if params != dict(events=edges, duration_ms=80):
+                raise RuntimeError('Win16 key edges differ from the declared route')
+            before = receipt['last_input_observation']
+            row = dict(events=edges, duration_ms=80)
+            rows.append(row)
+            reply = call(method, params, **options)
+            acknowledged = clock()
+            for key in ('queued', 'pending', 'revision', 'scheduled_until_ms'):
+                if type(reply.get(key)) is int:
+                    row[key] = reply[key]
+            if (row.get('queued') != 2 or row.get('pending') != 2
+                    or row.get('revision') != before['revision'] + 1
+                    or row.get('scheduled_until_ms') != before['clock_ms'] + 80):
+                raise RuntimeError('Win16 key schedule differs from the idle queue')
+            return reply
+        if acknowledged is None or method not in ('run', 'slice'):
+            return call(method, params, **options)
+        row = rows[-1]
+        row.update(first_request=method, request_ms=params['timeout_ms'],
+                   ack_to_request_ns=clock() - acknowledged)
+        acknowledged = None
+        reply = call(method, params, **options)
+        kind = reply['stop_reason']['kind']
+        row['outcome'] = kind if kind in ('slice', 'timeout', 'exception') else 'other'
+        return reply
+
+    return patch.object(session, 'call', observe)
+
+
 def _named_step(session, scene_id, previous, idle, receipt):
     """Verify the actual scene pauses. Never poll or continue after a guest exception."""
     advance = session.scene_advance
@@ -332,7 +377,7 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
      with Project.create(OUT/'native.fdb',GAME/'PROGRAM.EXE',image='ne') as project:
       project.analyze(max_instructions=300)
       mark('retained-source-static-ne-entry',entry=project.meta['entry'])
-      with project.debugger(qemu,GAME,backend='wine-qemu',kernel=kernel,initramfs=runtime,files=['PROGRAM.EXE','INITIAL.BIN'],window=True,boot_timeout_ms=600000,memory_mib=8192,win16_cpus=1) as session:
+      with project.debugger(qemu,GAME,backend='wine-qemu',kernel=kernel,initramfs=runtime,files=['PROGRAM.EXE','INITIAL.BIN'],window=True,boot_timeout_ms=600000,memory_mib=8192,win16_cpus=1) as session, ExitStack() as observers:
        assert session.metadata['win16_cpus'] == 1
        assert session.rpc.command[session.rpc.command.index('-smp')+1] == '1'
        receipt['win16_cpus'] = 1
@@ -421,6 +466,7 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
        # Learn one physical N-step outcome, reset with the ordinary R key, then
        # independently replay that observed transition through a named scene.
        if time.monotonic()>=key_deadline:raise TimeoutError('Focus settlement exhausted the N budget')
+       observers.enter_context(_key_requests(session,receipt))
        queued=session.keyboard_press('n',hold_ms=40,gap_ms=40)
        assert queued['kind']=='keyboard'
        mark('single-n-queued-before-continuation',input_id=queued['input_id'],
@@ -463,6 +509,7 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
        predicate=lambda rgb:{'pixels':{'samples':[{'x':x,'y':y,'rgb':list(rgb)}]}}
        scene=project.debug_save_scene('win16-snake-step',{'format':'fdisbull-scene-1','width':initial.width,'height':initial.height,'mode_id':before['metadata']['mode_id'],'reference':before['artifact'],'context':{'state':'native Win16 Snake paused after ordinary R reset','triggers':['normal program startup and reset key']},'match':predicate(before_rgb),'objects':[{'name':'snake.step','context':{'state':'paused board','triggers':['ordinary N key']},'area':{'rect':[x,y,x+1,y+1]},'point':[x,y],'visible':{'constant':True},'enabled':{'constant':True},'ready':predicate(before_rgb),'action':{'kind':'press','key':'n','hold_ms':40,'gap_ms':40},'outcome':predicate(after_rgb),'outcome_phase':'state','guest_ms':15000,'timeout_ms':30000}]})
        action=_named_step(session,scene['id'],pause_sequence,idle,receipt)
+       assert [row['first_request'] for row in receipt['key_requests']]==['run','run','slice']
        probe=session.frame_probe([[x,y]])
        _same_client(before['metadata'],probe)
        assert probe['samples'][0]['rgb']==list(after_rgb)

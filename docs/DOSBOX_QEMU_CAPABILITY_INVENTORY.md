@@ -359,8 +359,15 @@ pause in the named action. A successful continuation now requires two
 additional OS keyboard deliveries, an idle queue and the same window
 as the original client. Simulated sessions verify refusal of a reused
 pause and a missing delivery. An exception preserves the first stop
-without a further keyboard read. The Win16 guest has not been rerun
-with these checks.
+without a further keyboard read.
+
+For each N, R and named N the test also compares the two requested scan
+events and the 80 ms schedule with the last idle queue before accepting
+a continuation. It records the host interval from the acknowledgment to
+the first run or slice request. This interval excludes guest execution.
+Earlier successful receipts lack that measurement, so they cannot
+establish whether the gap contributed to the failure. These additional
+checks have only been evaluated on the host.
 
 ### Public routes
 
