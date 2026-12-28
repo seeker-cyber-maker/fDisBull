@@ -780,6 +780,31 @@
       ],
       "scope": "Both private drivers are required to verify rejection and recovery in both directions."
     },
+    "native-msdos622": {
+      "inputs": [
+        "FDISBULL_QEMU_DOS",
+        "FDISBULL_QEMU_DOS_FIRMWARE",
+        "FDISBULL_QEMU_IMG",
+        "FDISBULL_QEMU_DOS_MCOPY",
+        "NASM",
+        "FDISBULL_MSDOS622_BOOT_IMAGE",
+        "FDISBULL_MSDOS622_HIMEM_SYS",
+        "FDISBULL_MSDOS622_EMM386_EXE"
+      ],
+      "require": {
+        "FDISBULL_REQUIRE_MSDOS622": "1"
+      },
+      "note": "MS-DOS 6.22 installation Disk 1 and the corresponding expanded Microsoft drivers. Use a disposable private copy."
+    },
+    "native-machine-guards": {
+      "inputs": [
+        "FDISBULL_QEMU_DOS",
+        "FDISBULL_QEMU_DOS_FIRMWARE"
+      ],
+      "require": {
+        "FDISBULL_REQUIRE_QEMU_DOS": "1"
+      }
+    },
     "native-memory-services": {
       "extends": ["native-layers"],
       "inputs": ["FDISBULL_QEMU_DOS", "FDISBULL_QEMU_IMG", "FDISBULL_HIMEMX_EXE", "FDISBULL_JEMMEX_EXE"],
@@ -3234,6 +3259,43 @@
       ],
       "scope": "Two JSON servers per direction. Reject the other DOS manager without replacing its running application. Recover the original paused application, issue a fresh capture epoch and verify normal exit."
     },
+    "guarded-edits-and-source-host": {
+      "environment_profile": "host",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_dos_guarded_routes.py",
+        "tests/test_dos_analysis.py",
+        "tests/test_le_driver.py"
+      ],
+      "scope": "Host refusal for legacy direct writes, persisted script admission, DOS version isolation and static LE driver reading."
+    },
+    "guarded-machine-edits-native": {
+      "environment_profile": "native-machine-guards",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--maxfail=1",
+        "tests/test_qemu_guarded_routes_native.py"
+      ],
+      "scope": "One authored raw image. Check stopped JSON and stored script memory and register guards, rejection, independent readback, report persistence and shutdown."
+    },
+    "msdos622-native": {
+      "environment_profile": "native-msdos622",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--maxfail=1",
+        "tests/test_qemu_msdos622_native.py"
+      ],
+      "scope": "Separate HIMEM locked-block recovery at DOS EXEC and EMM386 RAM raw machine observations at both remap stages. No EMM386 process authority."
+    },
     "memory-services-native": {
       "environment_profile": "native-memory-services",
       "argv": ["python", "-m", "pytest", "-q", "tests/test_qemu_dos_memory_services_fixture.py", "tests/test_qemu_dos_memory_services_native.py", "tests/test_qemu_a20_fixture.py", "tests/test_qemu_a20_native.py", "tests/test_qemu_a20_xms_native.py"],
@@ -3511,6 +3573,8 @@
       "depends_on": [],
       "existing_test_sets": [
         "inventory-and-public-host",
+        "guarded-edits-and-source-host",
+        "guarded-machine-edits-native",
         "core-native",
         "core-paired",
         "debug-stop-native",
@@ -4515,6 +4579,7 @@
         "checkpoint-contract"
       ],
       "existing_test_sets": [
+        "msdos622-native",
         "memory-services-native",
         "vendor-observation-host",
         "authored-task-native",

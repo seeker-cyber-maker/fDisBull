@@ -65,6 +65,46 @@ python -m pytest -q -rs -o junit_family=legacy --junitxml="$PRIVATE_DIR/memory.x
   before releasing the local A20 request and HMA. The test checks
   driver return values, the final A20 query and restored physical data.
 
+## Microsoft DOS 6.22 on the original 1.44 MB installation floppy
+
+The separate `msdos622-native` selection uses a caller-supplied Disk 1 and
+matching expanded drivers. Use only licensed media you already have. Keep
+all images, drivers, states and project databases outside Git. The
+[fixture](../tests/test_qemu_msdos622_native.py) checks the full input hashes
+before creating a private copy. It never runs installation or writes the
+original disks.
+
+Set `FDISBULL_MSDOS622_BOOT_IMAGE` to the unmodified Disk 1 image,
+`FDISBULL_MSDOS622_HIMEM_SYS` to HIMEM.SYS and
+`FDISBULL_MSDOS622_EMM386_EXE` to EMM386.EXE. On the selected release
+HIMEM.SY_ comes from Disk 2 and EMM386.EX_ from Disk 1. Both are compressed.
+Use the original EXPAND.EXE on a disposable disk, then export the expanded
+files. Point the test at the untouched Disk 1.
+The usual QEMU executable, firmware, qemu-img, mcopy and NASM inputs are
+required. Use a private external target store and a new pytest temporary
+directory.
+
+```sh
+FDISBULL_REQUIRE_MSDOS622=1 python -m pytest -q --maxfail=1 \
+  --basetemp="$PRIVATE_DIR/msdos622" tests/test_qemu_msdos622_native.py
+```
+
+* The HIMEM-only floppy uses the Microsoft shell and AUTOEXEC.BAT for DOS
+  EXEC. The client locks a block and clears the original transfer buffer.
+  Compare all 1,024 bytes in the locked block before continuing. Reopen
+  the project, load the checkpoint into a replacement VM and verify the
+  same block. Both continuations must copy it back, release it and exit 42.
+* The second configuration adds EMM386 in RAM mode after HIMEM. The
+  authored EMS client reports its own PSP, handle and page frame. The test
+  checks V86 and paging, two different 16 KiB patterns and the physical
+  backing of each 4 KiB part. It follows logical pages 1, 0, 1 and release,
+  with independent checkpoints at the first and second stops. After release
+  the former window is no longer read. This is a raw machine observation.
+  It does not establish DOS process source ownership or the return code.
+
+These tests do not change the existing FreeDOS, QEMM or JemmEx profiles.
+Other driver versions and configurations require separate evidence.
+
 ## Two EMS checkpoint positions, 2026-12-28
 
 Both checkpoints recovered the entire selected 16 KiB page on the local

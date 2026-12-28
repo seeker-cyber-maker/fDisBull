@@ -93,7 +93,9 @@
         "tests/test_paired_dos_steps_native.py",
         "tests/test_dos_execute_breakpoint_boundary.py",
         "tests/test_qemu_step_count.py",
-        "tests/test_qemu_step_count_native.py"
+        "tests/test_qemu_step_count_native.py",
+        "tests/test_qemu_guarded_routes_native.py",
+        "tests/test_dos_guarded_routes.py"
       ],
       "scope_limits": [
         "Machine context is available; this does not establish DOS source-address mapping, legacy reply schema, guest process lifecycle or drop-in parity.",
@@ -725,7 +727,8 @@
         "tests/test_jemmex_runtime.py",
         "tests/test_qemu_jemmex_native.py",
         "tests/test_qemu_jemmex_paired.py",
-        "tests/test_qemu_v86_cold_cli_native.py"
+        "tests/test_qemu_v86_cold_cli_native.py",
+        "tests/test_qemu_msdos622_native.py"
       ],
       "scope_limits": [
         "The paired original Tic-Tac-Toe tests include full rounds, cold recovery/replay, reset and guest exit. Original Five Dice and Snake add source-assisted complete-game/RNG and keyboard/growth/clock/exit cases. These assetless fixtures do not qualify completed-frame timing, protected games, vendor QEMM/DESQview, full mouse/audio fidelity or release/default promotion. Historical private evidence is separate from a fresh declared campaign.",
@@ -2093,7 +2096,9 @@
       "status": "retained_host_code",
       "tests": [
         "tests/test_qemu_machine.py",
-        "tests/test_runtime_code.py"
+        "tests/test_runtime_code.py",
+        "tests/test_dos_analysis.py",
+        "tests/test_le_driver.py"
       ],
       "qualification": "unqualified"
     },
@@ -2126,7 +2131,8 @@
         "tests/test_qemu_v86_cold_cli_native.py",
         "tests/test_qemu_desqview_pressure_native.py",
         "tests/test_qemu_desqview_dice_native.py",
-        "tests/test_qemu_desqview_game_native.py"
+        "tests/test_qemu_desqview_game_native.py",
+        "tests/test_qemu_msdos622_native.py"
       ],
       "native_route": "Native chipset, BIOS and HimemX local A20 gate changes across cold restores. Pinned HimemX and JemmEx memory services. Larger driver, device and game campaigns remain open. Selected QEMM V86 load, memory services and DESQview MS.COM task observations are bounded to the declared private cases. The QEMM ledger checks the same stopped file cursor, live EMS and XMS, held key and restarted VGA streams across a fresh interpreter. Writable-file close time is recorded separately. The explicit jemmex-freedos profile binds one FreeDOS and JemmEx NORAM configuration for V86 application launch, resident returns, read-only stopped inspection and owned machine recovery. No active source binding or QPI is inferred. Two cold JSON server cases check cross-manager refusal and fresh ownership. The separate PC speaker ledger uses two guest PIT settings. The FreeDOS JemmEx ledger also observes one saved key before BIOS consumption with and without speaker capture. A separate DESQview window exercises ATTT.COM and DOS file readback across two restores. MS.COM and ATTT.COM each require distinct stopped task, process and physical source evidence. The game board remains mutable data. A separate DICE.COM checkpoint preserves an accepted score key before the game uses it. Both restores verify task ownership, 504 source bytes and the separate 18-byte scorecard, switch windows and return to the shell.",
       "qualification": "unqualified"
