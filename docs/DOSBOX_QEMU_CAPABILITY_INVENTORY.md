@@ -22,19 +22,21 @@ required behavior is missing, unqualified, or has no recovery path.
 
 ## Current remaining work
 
-The [local default candidate](DOS_QEMU_DEFAULT_CANDIDATE.md) changes shared
-launch code and reopens all 18 groups and seven campaigns. The scoped counts
-below describe the reviewed parent. The candidate keeps the promotion and
-removal gates closed.
+The [local default candidate](DOS_QEMU_DEFAULT_CANDIDATE.md) selects
+QEMU for new COM and MZ launches. Its [independent requalification](DOS_QEMU_DEFAULT_REQUALIFICATION.md)
+covers the same 145 operations and seven campaigns in a separate record.
+The earlier observations in this inventory refer to the reviewed parent
+unless a candidate result is identified. In particular the ordinary
+checkpoint arrival offset changed sign. Both measurements are retained.
 
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
 **all 145 operations and seven campaigns have scoped local decisions**.
 Run `fdisbull dos-migration` on the intended installation. A current
-`default_switch_gate.eligible` permits review of the default only. It leaves
-`dosbox` selected, retains both legacy routes and gives no removal approval.
-An implementation change can reopen any affected decision.
+`default_switch_gate.eligible` permits review of the default only.
+It retains both legacy routes and gives no removal approval. Changes to
+the implementation or a supplier can reopen the affected decisions.
 The Windows review covers the pinned applications and retains the earlier Win16 stops.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both

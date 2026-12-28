@@ -8,25 +8,26 @@ from fdisbull import debugger, dos_migration, qemu_dos_process
 from fdisbull.project import Project
 from scripts import qemu_dos_offline as client
 from scripts import verify_qemu_dos_install as check
+from support.dos_candidate import candidate_packages  # noqa: F401
 
 
 @pytest.fixture(scope='module')
-def current():
+def current(candidate_review):
     return dos_migration.migration_status()
 
 
 def test_check_respects_the_effective_review(current):
-    if current['default_switch_gate']['eligible']:
-        result = check.check_gate(current)
-        assert (result['operations'], result['groups'], result['campaigns']) == (145, 18, 7)
-        assert result['default_backend'] == 'dosbox' and result['native_backend'] == 'qemu-dos'
-        assert result['automatic_runtime_fallback'] is result['dosbox_removal_permitted'] is False
-    else:
-        with pytest.raises(ValueError, match='Unexpected DOS selection'):
-            check.check_gate(current)
-        result = check.check_candidate(current, check.Path(dos_migration.__file__).parent)
-        assert result['eligible_for_review'] is result['release_authorized'] is False
-        assert (result['open_operations'], result['open_groups'], result['open_campaigns']) == (145, 18, 7)
+    with pytest.raises(ValueError, match='Unexpected DOS selection'):
+        check.check_gate(current)
+    result = check.check_candidate(current, check.Path(dos_migration.__file__).parent)
+    assert result['eligible_for_review'] is True
+    assert result['release_authorized'] is result['activation_authorized'] is False
+    assert result['automatic_runtime_fallback'] is result['dosbox_removal_permitted'] is False
+    assert result['default_backend'] == result['reviewed_default_backend'] == 'qemu-dos'
+    assert result['reviewed_source'] == check.REVIEWED_SOURCE
+    assert result['assessment_sha256'] == check.ASSESSMENT_SHA256
+    assert (result['operations'], result['groups'], result['campaigns']) == (145, 18, 7)
+    assert (result['open_operations'], result['open_groups'], result['open_campaigns']) == (0, 0, 0)
 
 
 @pytest.fixture
@@ -48,7 +49,10 @@ def complete():
                                 scopes={str(i): dict(methods=operations[i::18]) for i in range(18)}),
         'campaign_reviews': {name: dict(implementation_matches=True) for name in REQUIRED_CAMPAIGNS},
     }
-    assert check.check_gate(report)['eligible_for_review']
+    result = check.check_gate(report)
+    assert result['eligible_for_review'] and result['default_backend'] == 'dosbox'
+    assert result['native_backend'] == 'qemu-dos' and (result['operations'], result['groups'], result['campaigns']) == (145, 18, 7)
+    assert result['automatic_runtime_fallback'] is result['dosbox_removal_permitted'] is False
     return report
 
 
@@ -171,9 +175,12 @@ def test_real_dispatch_preserves_argument_grammars(tmp_path, monkeypatch, kind):
 
 @pytest.mark.parametrize('field', [
     'base', 'action', 'eligible', 'fallback', 'removal', 'default', 'partial', 'reasons',
-    'qualified', 'explicit', 'windows', 'live', 'broken',
+    'qualified', 'explicit', 'windows', 'live', 'broken', 'open-campaign', 'campaign-source', 'group-source',
+    'group-evidence', 'group-swap', 'current', 'group-count', 'campaign-count', 'status', 'reviewed-default',
+    'assessment', 'commit', 'old-default', 'policy', 'release-number', 'implicit-retry', 'candidate-source',
+    'activation', 'campaign-scope', 'group-review', 'timing',
 ])
-def test_candidate_cannot_be_mistaken_for_current_approvals(current, field):
+def test_local_candidate_requires_exact_current_decisions(current, field):
     from copy import deepcopy
 
     app = check.Path(dos_migration.__file__).parent
@@ -183,7 +190,7 @@ def test_candidate_cannot_be_mistaken_for_current_approvals(current, field):
     elif field == 'action':
         report['default_candidate']['release_authorized'] = True
     elif field == 'eligible':
-        report['default_switch_gate']['eligible'] = True
+        report['default_switch_gate']['eligible'] = False
     elif field == 'fallback':
         report['automatic_runtime_fallback'] = True
     elif field == 'removal':
@@ -191,11 +198,11 @@ def test_candidate_cannot_be_mistaken_for_current_approvals(current, field):
     elif field == 'default':
         report['default_backend'] = 'dosbox'
     elif field == 'partial':
-        report['default_switch_gate']['unqualified_surfaces'] -= 1
+        report['default_switch_gate']['unqualified_surfaces'] += 1
     elif field == 'reasons':
         report['surface_reviews']['stale']['core-control'] = 'missing file'
     elif field == 'qualified':
-        report['campaign_reviews']['real-game-comparison']['implementation_matches'] = True
+        report['campaign_reviews']['real-game-comparison']['implementation_matches'] = False
     elif field == 'explicit':
         report['retained_fallback_backends'].pop()
     elif field == 'windows':
@@ -204,5 +211,71 @@ def test_candidate_cannot_be_mistaken_for_current_approvals(current, field):
         report['runtime_validation'] = 'passed'
     elif field == 'broken':
         report['surface_reviews']['errors'].append('failure')
+    elif field == 'open-campaign':
+        report['default_switch_gate']['unqualified_campaigns'] = ['real-game-comparison']
+    elif field == 'campaign-source':
+        report['campaign_reviews']['real-game-comparison']['source_commit'] = check.REVIEWED_BASE
+    elif field == 'group-source':
+        report['surface_reviews']['scopes']['core-control']['source_commit'] = check.REVIEWED_BASE
+    elif field == 'group-evidence':
+        report['surface_reviews']['scopes']['core-control']['evidence_sha256'] = '0' * 64
+    elif field == 'group-swap':
+        scopes = report['surface_reviews']['scopes']
+        a, b = scopes['core-control']['methods'], scopes['trace-events']['methods']
+        a[0], b[0] = b[0], a[0]
+        a.sort()
+        b.sort()
+    elif field == 'current':
+        report['surface_reviews']['current'][-1] = 'unknown'
+    elif field == 'group-count':
+        groups = report['surface_reviews']['scopes']
+        groups['unexpected'] = groups.pop('core-control')
+    elif field == 'campaign-count':
+        campaigns = report['campaign_reviews']
+        campaigns['unexpected'] = campaigns.pop('real-game-comparison')
+    elif field == 'status':
+        report['status'] = 'in_progress'
+    elif field == 'reviewed-default':
+        report['reviewed_default_backend'] = 'dosbox'
+    elif field == 'assessment':
+        report['default_candidate']['assessment_sha256'] = '0' * 64
+    elif field == 'commit':
+        report['default_candidate']['assessment_commit'] = '0' * 40
+    elif field == 'old-default':
+        report['default_candidate']['previous_default_backend'] = 'qemu-dos'
+    elif field == 'policy':
+        report['policy']['dosbox_retirement_allowed'] = True
+    elif field == 'release-number':
+        report['default_candidate']['release_authorized'] = 0
+    elif field == 'implicit-retry':
+        report['policy']['automatic_runtime_fallback'] = True
+    elif field == 'candidate-source':
+        report['default_candidate']['reviewed_source'] = check.REVIEWED_BASE
+    elif field == 'activation':
+        report['default_switch_gate']['activation_authorized'] = True
+    elif field == 'campaign-scope':
+        report['campaign_reviews']['real-game-comparison']['scope'] = 'other'
+    elif field == 'group-review':
+        report['surface_reviews']['scopes']['core-control']['differences'] = ''
+    elif field == 'timing':
+        ordinary = report['campaign_reviews']['cold-restore-and-epoch']['timing']['ordinary']
+        ordinary['final_ns'] = -ordinary['final_ns']
     with pytest.raises(ValueError):
         check.check_candidate(report, app)
+
+
+@pytest.mark.parametrize('member', [
+    'dos_candidate_review.py', 'data/dos-default-sources.json', 'data/dos-default-review.json',
+    'data/dos-migration.json', 'data/dos-review-decisions.json',
+])
+def test_installed_candidate_rejects_changed_decision_inputs(current, tmp_path, member):
+    app = check.Path(dos_migration.__file__).parent
+    target = tmp_path.resolve() / 'fdisbull'
+    (target / 'data').mkdir(parents=True)
+    for name in ('dos_candidate_review.py', 'data/dos-default-sources.json', 'data/dos-default-review.json',
+                 'data/dos-migration.json', 'data/dos-review-decisions.json'):
+        (target / name).write_bytes((app / name).read_bytes())
+    with (target / member).open('ab') as stream:
+        stream.write(b' ')
+    with pytest.raises(ValueError, match='Changed ' + member):
+        check.check_candidate(current, target)

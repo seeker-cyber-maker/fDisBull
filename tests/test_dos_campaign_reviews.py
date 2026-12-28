@@ -8,7 +8,8 @@ from fdisbull import dos_campaign_reviews as combined
 from fdisbull import dos_migration as migration
 from fdisbull import dos_surface_reviews as reviews
 from scripts.audit_dos_qemu_coverage import PLAN, ROOT
-from test_dos_surface_reviews import historical_files
+from test_dos_surface_reviews import historical_inputs  # noqa: F401
+from support.dos_candidate import candidate_packages  # noqa: F401
 
 
 def _item(table, name):
@@ -31,16 +32,19 @@ def _audit(data):
                                    declaration=_item(plan, name), plan=plan)
 
 
-def test_live_candidate_reopens_the_campaign_and_its_installed_status(campaign):
+def test_live_candidate_requires_separate_review_from_its_predecessor(campaign, candidate_review):
     name, decision, _, _, _ = campaign
     assert 'debugger' in decision['modules']['fdisbull']
     assert reviews.module_digest(decision['modules'], ROOT) != decision['modules_sha256']
     status, reason = _audit(campaign)
     assert status == 'stale' and reason
     report = migration.migration_status(surface='debug-step')
-    assert report['campaign_reviews'][name]['implementation_matches'] is False
-    assert name in report['default_switch_gate']['unqualified_campaigns']
-    assert report['default_switch_gate']['eligible'] is False
+    summary = report['campaign_reviews'][name]
+    assert summary['implementation_matches'] is True
+    assert summary['evidence_sha256'] == candidate_review['campaigns'][name]['evidence']
+    assert summary['evidence_sha256'] != reviews.digest(decision)
+    assert name not in report['default_switch_gate']['unqualified_campaigns']
+    assert report['default_switch_gate']['eligible'] is True
 
 
 def test_complete_campaign_selection_and_linked_sources(campaign, historical_files):
@@ -114,12 +118,14 @@ def test_stale_campaign_gates_reopen(campaign, historical_files, change, monkeyp
     assert status == 'stale' and reason
 
 
-def test_installed_status_tracks_the_same_reviewed_record(campaign, historical_files, monkeypatch):
+def test_installed_status_tracks_the_same_reviewed_record(campaign, candidate_review, monkeypatch):
     name, decision, inventory, _, _ = campaign
     monkeypatch.setattr(migration, '_inventory', lambda: deepcopy(inventory))
     result = migration.migration_status(surface='debug-step')
     status = result['campaign_reviews'][name]
-    assert status['implementation_matches'] and status['evidence_sha256'] == reviews.digest(decision)
+    bound = candidate_review['campaigns'][name]
+    assert status['implementation_matches'] and status['evidence_sha256'] == bound['evidence']
+    assert bound['prior'] == reviews.digest(decision)
     assert name not in result['default_switch_gate']['unqualified_campaigns']
     assert not result['dosbox_removal_permitted']
     _item(inventory, reviews.V86_MANAGER)['qualification'] = 'unqualified'

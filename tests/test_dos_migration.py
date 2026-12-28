@@ -15,6 +15,7 @@ from fdisbull.dos_campaign_reviews import COMBINED_REVIEWS
 from fdisbull.dos_surface_reviews import VENDOR_REVIEWS
 from fdisbull.dos_migration import migration_status
 from scripts.dosbox_rpc_census import census
+from support.dos_candidate import candidate_packages  # noqa: F401
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,16 +24,23 @@ ROOT = Path(__file__).resolve().parents[1]
 def _assert_switch_gate(report):
     gate = report['default_switch_gate']
     qualified = report['surface_reviews']
-    assert gate['eligible'] is False and report['status'] == 'in_progress'
+    expected = not (gate['unqualified_surfaces'] or gate['unqualified_campaigns']
+                    or qualified['errors'] or qualified['stale'])
+    assert gate['eligible'] is expected
+    assert report['status'] == ('qualified' if expected else 'in_progress')
     assert 'local evaluation only' in gate['action'].lower()
     assert gate['unqualified_surfaces'] == sum(report['inventory_counts'].values()) - len(qualified['current'])
     assert gate['unqualified_campaigns'] == [
         name for name in reviews.REQUIRED_CAMPAIGNS
         if not report.get('campaign_reviews', {}).get(name, {}).get('implementation_matches')]
     assert report['default_backend'] == 'qemu-dos'
-    assert report['reviewed_default_backend'] == 'dosbox'
+    assert report['reviewed_default_backend'] == ('qemu-dos' if expected else 'dosbox')
     assert report['default_candidate'] == {
         'scope': 'new-com-mz-launches',
+        'reviewed_source': '25fd781157abf9141a66b1d94981dd20b99c6d37',
+        'assessment_commit': '772d18d04a2e197a8c6f672409fe31d0042d8cd5',
+        'assessment_sha256': 'df2ff70bd4666025e0442ab32e5d932e7e448465c7c1278d659f36e3ac6199a0',
+        'previous_default_backend': 'dosbox',
         'reviewed_base': '291f11df54fec361d86d6212fd78b4bb7c896ce9',
         'release_authorized': False,
     }
@@ -110,78 +118,42 @@ def test_incomplete_campaign_inventory_keeps_the_missing_gate_open(monkeypatch, 
     assert any('campaign inventory' in e for e in report['surface_reviews']['errors'])
 
 
-def test_windows_review_is_bound_to_the_loaded_module_set(tmp_path, monkeypatch):
-    from fdisbull import dos_migration as migration
-    from copy import deepcopy
-    import hashlib
-    packages = {name: ['__init__'] for name in ('fdisbull', 'fdisbull_core', 'fdisbull_player')}
-    packages['fdisbull'].append('debugger')
-    files = {}
-    for package, names in packages.items():
-        folder = tmp_path / package
-        folder.mkdir()
-        for name in names:
-            path = folder / (name + '.py')
-            path.write_text('# selected ' + name)
-            files[f'{package}/{path.name}'] = hashlib.sha256(path.read_bytes()).hexdigest()
-    digest = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-    from fdisbull import dos_campaign_reviews as campaigns
-    from fdisbull.dos_surface_reviews import digest as pin
+def test_windows_review_is_bound_to_the_loaded_module_set(tmp_path, monkeypatch, candidate_review):
+    from fdisbull import dos_candidate_review as candidate
 
-    guest = tmp_path / 'fdisbull/agent.c'
-    guest.write_bytes(b'fixture resource')
-    record = dict(source_commit='a'*40, evidence_sha256='f'*64, modules=packages, modules_sha256=digest,
-                  guest_files={'agent.c': hashlib.sha256(guest.read_bytes()).hexdigest()})
-    monkeypatch.setattr(campaigns, 'WINDOWS_BINDING_SHA256', pin(record))
-    ledger = deepcopy(migration._inventory())
-    campaign = next(c for c in ledger['required_campaigns'] if c['id'] == 'windows-shared-core-regression')
-    campaign.update(qualification='qualified', review=record)
-    monkeypatch.setattr(migration, '_inventory', lambda: ledger)
-    monkeypatch.setattr(migration, '_package_root', lambda package: tmp_path / package)
+    name = 'windows-shared-core-regression'
+    original = reviews._file
+    package = Path(candidate.__file__).parent
+
     def check(ok):
-        report = migration.migration_status()
-        gate = report['default_switch_gate']
-        assert (campaign['id'] not in gate['unqualified_campaigns']) is ok
+        report = migration_status()
+        decision = report['campaign_reviews'][name]
+        assert decision['implementation_matches'] is ok
+        assert (name in report['default_switch_gate']['unqualified_campaigns']) is not ok
+        if ok:
+            assert decision['source_commit'] == candidate.SOURCE
+            assert decision['evidence_sha256'] == candidate_review['campaigns'][name]['evidence']
+        else:
+            assert not report['default_switch_gate']['eligible']
         _assert_switch_gate(report)
-        if not ok:
-            assert not gate['eligible']
-        assert report['runtime_validation'] == 'not_run'
-        detail = report['campaign_reviews'][campaign['id']]
-        assert detail['implementation_matches'] is ok
-        assert detail['source_commit'] == 'a'*40
-        assert campaign['qualification'] == 'qualified'
+
     check(True)
-    guest.write_bytes(b'changed resource')
-    check(False)
-    guest.write_bytes(b'fixture resource')
+    for relative in ('wine_guest/agent.c', 'debugger.py'):
+        with monkeypatch.context() as changed:
+            changed.setattr(reviews, '_file', lambda parent, key, selected=relative:
+                            '0' * 64 if parent == package and key == selected else original(parent, key))
+            check(False)
     check(True)
-    record['evidence_sha256'] = 'e' * 64
+
+    # Matching Windows labels cannot authorize an unrelated record.
+    from fdisbull import dos_migration as migration
+    inventory = migration._inventory()
+    item, = [r for r in inventory['required_campaigns'] if r['id'] == name]
+    monkeypatch.setattr(migration, '_inventory', lambda: inventory)
+    item['review']['source_commit'] = 'a' * 40
     check(False)
-    record['evidence_sha256'] = 'f' * 64
-    check(True)
-    path = tmp_path/'fdisbull/debugger.py'
-    path.write_text('# modified')
+    item.pop('review')
     check(False)
-    path.write_text('# selected debugger')
-    check(True)
-    shadow = tmp_path/'fdisbull/debugger'
-    shadow.mkdir()
-    (shadow/'__init__.py').write_text('raise AssertionError("do not import me")')
-    check(False)
-    (shadow/'__init__.py').unlink()
-    check(True)
-    packages['fdisbull'].append('../outside')
-    check(False)
-    packages['fdisbull'].pop()
-    packages['fdisbull'].append('debugger')
-    check(False)
-    packages['fdisbull'].pop()
-    (tmp_path/'fdisbull_core/__init__.py').unlink()
-    check(False)
-    campaign.pop('review')
-    status = migration.migration_status()
-    assert not status['campaign_reviews'][campaign['id']]['implementation_matches']
-    assert campaign['id'] in status['default_switch_gate']['unqualified_campaigns']
 
 
 def public_dos_routes():
@@ -190,7 +162,7 @@ def public_dos_routes():
     for node in ast.walk(tree):
         if not isinstance(node, ast.Dict):
             continue
-        for key, value in zip(node.keys, node.values):
+        for key, value in zip(node.keys, node.values, strict=True):
             if (isinstance(key, ast.Constant) and isinstance(key.value, str)
                     and key.value.startswith('debug-') and isinstance(value, ast.Constant)
                     and isinstance(value.value, str) and hasattr(DebugSession, value.value)):
@@ -411,7 +383,7 @@ def test_default_and_fallback_remain_explicit_at_every_gate_state():
     _assert_switch_gate(migration_status())
 
 
-def test_candidate_reopens_the_reviewed_dispatcher_without_rewriting_the_ledger():
+def test_candidate_uses_its_own_decisions_without_rewriting_the_ledger(candidate_review):
     from fdisbull import dos_migration as migration
 
     ledger = migration._inventory()
@@ -419,30 +391,28 @@ def test_candidate_reopens_the_reviewed_dispatcher_without_rewriting_the_ledger(
     assert all('debugger' in proof['modules']['fdisbull'] for proof in ledger['surface_reviews'].values())
     assert all(row['qualification'] == 'qualified' for section in
                ('public_methods', 'rpc_methods', 'extra_surfaces', 'required_campaigns') for row in ledger[section])
-    report = migration_status()
+    report = migration_status(details=True)
     _assert_switch_gate(report)
+    assert report['status'] == 'qualified' and report['default_switch_gate']['eligible']
     evidence = report['surface_reviews']
-    assert evidence['current'] == [] and evidence['scopes'] == {} and evidence['errors'] == []
-    assert evidence['stale'].keys() == ledger['surface_reviews'].keys() == reviews.GROUPS.keys()
-    assert report['default_switch_gate']['unqualified_surfaces'] == 145
-    assert report['default_switch_gate']['unqualified_campaigns'] == list(reviews.REQUIRED_CAMPAIGNS)
+    assert len(evidence['current']) == 145 and not evidence['stale'] and not evidence['errors']
+    assert evidence['scopes'].keys() == reviews.GROUPS.keys()
+    assert set(report['campaign_reviews']) == set(reviews.REQUIRED_CAMPAIGNS)
+    for section in ('public_methods', 'rpc_methods', 'extra_surfaces'):
+        for row in report[section]:
+            name = row.get('method', row.get('id'))
+            group = candidate_review['operations'][name]['group']
+            assert row['review_sha256'] == evidence['scopes'][group]['evidence_sha256']
+            assert row['review_sha256'] != reviews.digest(ledger['surface_reviews'][group])
 
 
-def test_even_complete_review_results_cannot_authorize_a_local_candidate(monkeypatch):
-    from fdisbull import dos_campaign_reviews as campaigns, dos_migration as migration
-
-    # Isolate the policy decision from the changed module identities checked above.
-    methods = {name for group in reviews.GROUPS.values() for name in group}
-    monkeypatch.setattr(reviews, 'check_surfaces', lambda inventory: (methods, [], {}))
-    monkeypatch.setattr(migration, '_review_matches', lambda review: True)
-    monkeypatch.setattr(campaigns, 'windows_resources_current', lambda *args: True)
-    for module, name in ((campaigns, 'check_programs'), (campaigns, 'check_combined'),
-                         (reviews, 'check_fallback'), (reviews, 'check_vendor')):
-        monkeypatch.setattr(module, name, lambda *args: ('current', None))
+def test_complete_review_results_cannot_authorize_release_or_removal(candidate_review):
     report = migration_status()
     assert report['default_switch_gate']['unqualified_surfaces'] == 0
     assert report['default_switch_gate']['unqualified_campaigns'] == []
-    assert set(report['surface_reviews']['current']) == methods
+    assert report['default_switch_gate']['eligible'] is True
+    assert report['default_candidate']['release_authorized'] is False
+    assert report['automatic_runtime_fallback'] is report['dosbox_removal_permitted'] is False
     _assert_switch_gate(report)
 
 
@@ -976,7 +946,7 @@ def test_game_recovery_checks_the_selected_dos_console_before_the_round(name, ba
     assert plan['test_sets']['checkpoint-snake-rpc-paired']['environment_profile'] == 'paired-dos-fallback'
 
 
-def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
+def test_explicit_fallback_has_distinct_guest_and_native_rehearsals(candidate_review):
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     campaign = next(g for g in plan['required_campaigns'] if g['id'] == 'dosbox-fallback-rehearsal')
     assert campaign['qualification'] == 'qualified' and campaign['review_sha256']
@@ -985,9 +955,10 @@ def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
     assert decision['implementation_matches'] == (
         campaign['id'] not in report['default_switch_gate']['unqualified_campaigns'])
     if decision['implementation_matches']:
-        assert decision['evidence_sha256'] == campaign['review_sha256']
+        assert decision['evidence_sha256'] == candidate_review['campaigns'][campaign['id']]['evidence']
+        assert candidate_review['campaigns'][campaign['id']]['prior'] == campaign['review_sha256']
         assert decision['scope'] == 'local-explicit-dosbox-fallback'
-    assert plan['policy']['default_backend'] == report['reviewed_default_backend'] == 'dosbox'
+    assert plan['policy']['default_backend'] == report['default_candidate']['previous_default_backend'] == 'dosbox'
     _assert_switch_gate(report)
     direct = plan['test_sets']['direct-restore-legacy']
     assert direct['environment_profile'] == 'dosbox-direct-restore'

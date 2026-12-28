@@ -60,18 +60,21 @@ def _unpack(files, prefix, root):
 
 
 def _candidate_archive(root, report):
-    """Require the actual candidate sources and every expected reopening."""
+    """Require current independent audits of both trees and the pinned local assessment."""
     install = _sibling('verify_qemu_dos_install')
-    groups, campaigns = install.reviewed_names(root / 'src/fdisbull')
-    expected = groups | set(campaigns)
-    trusted = coverage.audit(coverage.ROOT)
-    if (report['errors'] or trusted['errors'] or report['stale_reviews'] != trusted['stale_reviews']
-            or report['surfaces'] != 145 or report['open_surfaces'] != 145
-            or report['open_campaigns'] != sorted(campaigns) or set(report['stale_reviews']) != expected
-            or not all(report['stale_reviews'].values())):
-        raise ValueError('Candidate archive is missing expected review holds or has invalid evidence')
+    install.candidate_evidence(root / 'src/fdisbull')
+    trusted = coverage.audit(coverage.ROOT, require_current_reviews=True)
+    for audit in (trusted, report):
+        identity = audit.get('candidate_review')
+        if (identity != install.candidate_identity() or identity['release_authorized'] is not False
+                or audit.get('activation_authorized', False) is not False
+                or audit.get('release_authorized', False) is not False
+                or audit['errors'] != [] or audit['stale_reviews'] != {} or audit['surfaces'] != 145
+                or type(audit['open_surfaces']) is not int or audit['open_surfaces'] != 0
+                or audit['open_campaigns'] != []):
+            raise ValueError('Candidate archive requires the complete local review')
     # The archive verifier never imports production code from the archive.
-    files = ('dos_default', 'debugger', 'dos_migration', 'dos_tools', 'dos_session', 'freedos_runtime', 'cli',
+    files = ('dos_default', 'dos_surface_reviews', 'dos_campaign_reviews', 'debugger', 'dos_migration', 'dos_tools', 'dos_session', 'freedos_runtime', 'cli',
              'qemu_machine', 'qemu_dos_process', 'z_controller', 'z_qemu', 'ida_dosbox',
              'dinopark_scenes', 'text_host')
     for relative in ['docs/DOS_QEMU_PARITY_WORK.json', *(f'src/fdisbull/{name}.py' for name in files)]:
@@ -98,10 +101,12 @@ def check_role(archive, pin, version, patches, *, candidate=False):
             with target.open('xb') as stream:
                 stream.write(value)
         # Use the verifier from the trusted checkout, never execute an archive member.
-        report = coverage.audit(root, require_current_reviews=not candidate)
+        report = coverage.audit(root, require_current_reviews=True)
         if candidate:
             _candidate_archive(root, report)
-            return dict(archive_sha256=pin['sha256'], release_authorized=False, **report)
+            return dict(archive_sha256=pin['sha256'], release_authorized=False, activation_authorized=False, **report)
+        if report.get('candidate_review') is not None or (root / 'src/fdisbull/data/dos-default-review.json').exists():
+            raise ValueError('Local QEMU default archives require --candidate')
     if report['errors'] or report['stale_reviews'] or report['open_surfaces'] or report['open_campaigns']:
         raise ValueError(f'{archive.name} failed DOS review: ' + json.dumps({
             k: report[k] for k in ('errors', 'stale_reviews', 'open_surfaces', 'open_campaigns')
@@ -125,7 +130,7 @@ def verify(artifacts, receipt, commit, patch_root, *, candidate=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', action='store_true',
-                        help='Require all local candidate holds, never certify these archives for release')
+                        help='Require the local QEMU review without authorizing activation or release')
     parser.add_argument('--artifacts', type=Path, required=True)
     parser.add_argument('--payloads', type=Path, required=True)
     parser.add_argument('--commit', required=True)

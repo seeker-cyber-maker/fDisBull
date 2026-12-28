@@ -158,8 +158,9 @@ synchronized release `hold_ms` after the actual down callback. Use JSON
 `debug-mouse-button-click` or script `mouse.button-click`; an explicit
 `clock_sync_step()` can supply one bounded execution attempt. No movement is
 requested, but prior mouse accumulators and external button state can affect
-packets. Coordinate `click(x, y)` and `click-frame` remain unsupported on native
-QEMU; all 143 default-promotion qualifications stay open.
+packets. Check the [coordinate mouse scope](DOSBOX_QEMU_CAPABILITY_INVENTORY.md)
+for the required driver and frame evidence. Use `fdisbull dos-migration
+--surface debug-click` for the current qualification.
 
 For sparse image observations, inspect `renderer_probe` and use
 `display_probe(points, *, window=None, update_id=None, timeout_ms=1000)`, JSON

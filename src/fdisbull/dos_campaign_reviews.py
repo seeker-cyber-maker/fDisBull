@@ -115,6 +115,70 @@ def _direct_selections(api, name, review, plan):
     return set(expected.values())
 
 
+def _arrival_timing(api, *, exact, ticks, shared, bios, elapsed_match,
+                    final_ns, final_instructions, peak_ns, peak_instructions):
+    """Compare cold minus original at the last shared tick. Peaks are absolute."""
+    api._check(type(ticks) is list and len(ticks) == 3
+               and all(type(v) is int for v in (*ticks, shared, bios, final_ns,
+                                               final_instructions, peak_ns, peak_instructions)),
+               'invalid restore timing counters')
+    saved, observed, target = ticks
+    api._check(0 <= saved < observed < target == saved + 40
+               and shared == target - observed + 1 and 0 <= bios <= shared,
+               'incomplete restore tick coverage')
+    api._check(abs(final_ns) <= peak_ns and abs(final_instructions) <= peak_instructions
+               and ((final_ns == final_instructions == 0) or final_ns * final_instructions > 0)
+               and (peak_ns == 0) == (peak_instructions == 0),
+               'inconsistent signed restore drift')
+    # Equality at the landmark cannot repair a different CPU at 700 ms.
+    api._check(elapsed_match is exact, 'wrong fixed-duration restore classification')
+    if exact:
+        api._check(bios == peak_ns == peak_instructions == final_ns == final_instructions == 0,
+                   'divergent exact restore')
+
+
+def check_candidate_timing(api, measurement):
+    """Validate the published candidate_game_restores summary after receipt binding."""
+    cuts = ('ordinary', 'leveltime', 'sync_tick', 'sync_clock')
+    api._check(type(measurement) is dict and measurement.keys() == {
+        *cuts, 'group', 'observations', 'clock_fields', 'historical_rule_matched',
+        'windows', 'capture_sha256',
+    }, 'invalid candidate restore measurement')
+    captures = measurement['capture_sha256']
+    api._check(measurement['group'] == COLD and api._hash(measurement['observations'])
+               and type(captures) is list and len(captures) == 2 and captures[0] != captures[1]
+               and all(api._hash(v) for v in captures)
+               and measurement['clock_fields'] == ['address_state', 'instruction_pointer',
+                                                    'linear_pc', 'registers'],
+               'changed candidate restore evidence')
+    windows = measurement['windows']
+    api._check(type(windows) is list and len(windows) == 4, 'missing game clock windows')
+    for row in windows:
+        api._check(type(row) is list and len(row) == 6 and all(type(v) is int for v in row),
+                   'invalid game clock window')
+        start, ms, end, ns, instructions, bios = row
+        api._check(end > start and instructions > 0 and bios > 0 and 0 <= ns - ms * 1_000_000 <= 20_000_000,
+                   'invalid game clock progression')
+    api._check(sorted((v[0], v[1]) for v in windows) == [(65, 1800), (70, 300), (70, 900), (70, 1800)],
+               'wrong game clock windows')
+    for name in cuts:
+        row = measurement[name]
+        api._check(type(row) is dict and row.keys() == {
+            'ticks', 'shared', 'arrival_bios_difference', 'exact_700ms',
+            'final_ns', 'final_instructions', 'peak_ns', 'peak_instructions',
+        }, 'invalid candidate restore cut')
+        _arrival_timing(api, exact=name != 'ordinary', ticks=row['ticks'], shared=row['shared'],
+                        bios=row['arrival_bios_difference'], elapsed_match=row['exact_700ms'],
+                        final_ns=row['final_ns'], final_instructions=row['final_instructions'],
+                        peak_ns=row['peak_ns'], peak_instructions=row['peak_instructions'])
+
+    # Preserve the historical classification without imposing its direction
+    # or BIOS mismatch count on a new ordinary observation.
+    ordinary = measurement['ordinary']
+    historical = ordinary['final_ns'] > 0 and ordinary['arrival_bios_difference'] == 1
+    api._check(measurement['historical_rule_matched'] is historical, 'inconsistent historical comparison')
+
+
 def _restores(api, review):
     facts = review['observations']
     api._check(api.digest(facts['game']['originals']) == review['inputs']['original']
@@ -124,20 +188,20 @@ def _restores(api, review):
     before, timed = facts['sync']
     api._check(clock['cut'] == timed['cut'] == 'clock-selected'
                and tick['cut'] == before['cut'] == 'before-leveltime-increment', 'missing checkpoint cut')
-    for cut in (clock, tick, before, timed):
+    for cut, exact in ((clock, False), (tick, True), (before, True), (timed, True)):
         api._check(cut['separate_controller'] and cut['source_rebound'] and cut['changed_capture_epoch']
                    and cut['stack_bytes'] == 64 and cut['elapsed_ns'] == 700_000_000
                    and cut['ammo'] == [50, 49] and cut['changed_pixels'] == cut['arrival_cpu_differences'] == 0
-                   and cut['exact_final'] and cut['common_tics'] == cut['ticks'][2] - cut['ticks'][1] + 1,
+                   and cut['exact_final'] is True,
                    'incomplete cold continuation')
-    # Matching endpoint state does not imply matching arrival time.
-    api._check(clock['exact_elapsed'] is False and clock['cpu_differences']
-               and clock['arrival_bios_differences'] == 1 and clock['final_delta']['virtual_ns'] > 0,
-               'ordinary clock difference lost')
-    for cut in (tick, before, timed):
-        api._check(cut['exact_elapsed'] and not cut['cpu_differences']
-                   and cut['arrival_bios_differences'] == cut['max_delta_ns'] == cut['max_delta_instructions'] == 0,
-                   'divergent exact restore')
+        fields = cut['cpu_differences']
+        api._check(type(fields) is list and bool(fields) != exact,
+                   'wrong fixed-duration CPU differences')
+        delta = cut['final_delta']
+        _arrival_timing(api, exact=exact, ticks=cut['ticks'], shared=cut['common_tics'],
+                        bios=cut['arrival_bios_differences'], elapsed_match=cut['exact_elapsed'],
+                        final_ns=delta['virtual_ns'], final_instructions=delta['instruction_count'],
+                        peak_ns=cut['max_delta_ns'], peak_instructions=cut['max_delta_instructions'])
 
 
 def _audio(api, facts):

@@ -167,22 +167,20 @@ def test_current_plan_is_resolvable_and_keeps_matrix():
         assert 'no paired exemption' in doom[name]['scope']
 
 
-def test_candidate_does_not_inherit_the_baseline_source_decisions():
+def test_candidate_has_separate_live_decisions_for_the_reviewed_source():
     plan = json.loads((ROOT / PLAN).read_text())
     inventory = json.loads((ROOT / plan['inventory']).read_text())
     assert plan['policy']['default_backend'] == inventory['default_backend'] == 'dosbox'
     groups = {row['id'] for row in plan['work_groups'] if row['qualification'] == 'qualified'}
     campaigns = {row['id'] for row in plan['required_campaigns'] if row['qualification'] == 'qualified'}
     assert len(groups) == 18 and len(campaigns) == 7
-
-    # Every reviewed group includes the dispatcher changed by the candidate.
-    # A structurally valid plan must still fail the current-evidence check.
     strict = audit(require_current_reviews=True)
-    assert strict['open_surfaces'] == strict['surfaces'] == 145
-    assert strict['open_campaigns'] == sorted(campaigns)
-    assert set(strict['stale_reviews']) == groups | campaigns
-    assert sorted(strict['errors']) == sorted(
-        f'{name}: stale review ({reason})' for name, reason in strict['stale_reviews'].items())
+    assert strict['surfaces'] == 145 and not strict['open_surfaces']
+    assert not strict['open_campaigns'] and not strict['stale_reviews'] and not strict['errors']
+    identity = strict['candidate_review']
+    assert identity['reviewed_source'] == '25fd781157abf9141a66b1d94981dd20b99c6d37'
+    assert identity['previous_default_backend'] == 'dosbox'
+    assert identity['release_authorized'] is False
 
 
 @pytest.fixture

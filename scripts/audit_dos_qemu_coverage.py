@@ -209,7 +209,7 @@ def _open_campaigns(root, inventory, plan, errors, stale, validator, verified):
 def _review_validator(module='dos_surface_reviews'):
     # Use this script's own validator, never import from a tree being audited.
     # The standalone command must also work without installing fDisBull.
-    if module not in ('dos_surface_reviews', 'dos_campaign_reviews'):
+    if module not in ('dos_surface_reviews', 'dos_campaign_reviews', 'dos_candidate_review'):
         raise ValueError('unexpected review module')
     spec = spec_from_file_location(module, ROOT / 'src/fdisbull' / (module + '.py'))
     validator = module_from_spec(spec)
@@ -311,9 +311,24 @@ def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
             direct.add(path)
     errors.extend(f'missing file: {path}' for path in sorted(files) if not (root / path).is_file())
     validator = _review_validator()
-    verified, issues, stale = validator.check_surfaces(inventory, root=root, plan=plan)
-    errors.extend(issues)
-    pending = _open_campaigns(root, inventory, plan, errors, stale, validator, verified)
+    identity = None
+    if (plan.get('format') == 'fdisbull-dos-parity-work-1'
+            or plan['inventory'] == 'src/fdisbull/data/dos-migration.json'
+            or (root / 'src/fdisbull/dos_candidate_review.py').exists()):
+        # Even when the assessment is absent or damaged, never downgrade
+        # a candidate to the predecessor's DOSBox review.
+        candidate = _review_validator('dos_candidate_review')
+        identity = candidate.identity()
+        proof = candidate.evaluate(validator, _review_validator('dos_campaign_reviews'),
+                                   inventory, root=root, plan=plan)
+        verified, stale = proof['verified'], proof['stale']
+        errors.extend(proof['errors'])
+        pending = sorted(name for name in validator.REQUIRED_CAMPAIGNS
+                         if not proof['campaigns'].get(name, {}).get('implementation_matches'))
+    else:
+        verified, issues, stale = validator.check_surfaces(inventory, root=root, plan=plan)
+        errors.extend(issues)
+        pending = _open_campaigns(root, inventory, plan, errors, stale, validator, verified)
     if inventory.get('format') == 'fdisbull-dosbox-qemu-migration-inventory-1':
         missing = {name for name in validator.REQUIRED_CAMPAIGNS if campaigns[name] != 1}
         pending = sorted(set(pending) | missing)
@@ -323,7 +338,7 @@ def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
         scope='Static argv references and review identities only. No collection, runtime execution or new parity decisions. '
               'A restricted file may have no surviving cases. No qualifications or matrix changes.',
         unavailable_history=sorted(unavailable), history_required=require_history,
-        surfaces=len(rows),
+        surfaces=len(rows), candidate_review=identity,
         open_surfaces=len(rows) - len(verified),
         omitted_qualification=sorted(key for key, row in rows.items() if 'qualification' not in row),
         open_campaigns=pending, stale_reviews=stale,

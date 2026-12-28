@@ -80,18 +80,27 @@ grammar, v1 text-host configuration, IDA endpoint selection, explicit
 ## What the evidence means
 
 The [reviewed parent](DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
-is `291f11df54fec361d86d6212fd78b4bb7c896ce9`. Its 145 operations in 18 groups
-and seven campaigns were scoped to that implementation. Changes to shared
-dispatch reopen all of them. The candidate reports `default_backend=qemu-dos`,
-`reviewed_default_backend=dosbox`, `status=in_progress` and
-`default_switch_gate.eligible=false`. The policy also forbids automatic
-fallback, release and DOSBox-X removal.
+at `291f11df` selected DOSBox-X. The [candidate review](DOS_QEMU_DEFAULT_REQUALIFICATION.md)
+at `772d18d0` covers the QEMU dispatch implementation at `25fd7811`.
+On a matching installation with all three packages, `fdisbull dos-migration`
+reports `status=qualified`, `default_backend=qemu-dos`,
+`reviewed_default_backend=qemu-dos` and `default_switch_gate.eligible=true`.
+The switch gate is eligible for review only. It grants no release, installation,
+automatic fallback or removal authority.
 
-For a matching isolated build, the [offline install check](QEMU_DOS_OFFLINE.md)
-and `scripts/verify_dos_source_archives.py` accept a separate `--candidate`
-mode. It requires the original ledger and decisions plus all expected open
-reviews. The ordinary release checks still require current reviews. The
-candidate checks grant no release or removal authority. Native test
+The gate checks the independent decisions for 145 operations in 18 groups
+and seven campaigns. It compares the installed package files and propagates
+reopened decisions through the supplying groups. The source audit also
+checks the plan, fixtures, helper tests and patches. A metadata query runs
+no guest. For example, inspect `campaign_reviews.cold-restore-and-epoch.timing`
+for the recorded cold-minus-original offsets. The ordinary clock cut may
+drift in either direction. The tick-aligned and both synchronous PIO cases
+require zero drift at the measured arrivals.
+
+Use `--candidate` with the [offline install check](QEMU_DOS_OFFLINE.md)
+and [source archive check](DOS_QEMU_MIGRATION.md#check-a-tool-only-package-against-the-legacy-references).
+Both refuse a stale or incomplete review. The ordinary release path
+continues to reject a local candidate. Native test
 `tests/test_dos_default_candidate_native.py` requires
 `FDISBULL_REQUIRE_QEMU_DEFAULT=1`, the inputs above and `FDISBULL_QEMU_IMG`
 for its checkpoint cases. Run it in isolation, with one guest owner at a time.

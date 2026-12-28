@@ -209,7 +209,7 @@ def _catalog():
                maturity='experimental', required_host={'system': 'Darwin'}),
         _entry('debug.dos', 'partial', ['x86-16'], ['cli:debug', 'cli:doctor', 'cli:dos-migration', 'json:debug-step', 'json:debug-frame-probe'],
                ['debugger.py', 'dosbox_rpc.py', 'debug_dos_step.py', 'dos_mode13.py'], ['lief', 'iced-x86', 'capstone', 'Pillow', 'dos-backend'],
-               'DOSBox default. QEMU experimental'),
+               'New COM/MZ launches default to QEMU on the local candidate. DOSBox-X recovery is explicit.'),
         _entry(
             "debug.rust-dos",
             "partial",

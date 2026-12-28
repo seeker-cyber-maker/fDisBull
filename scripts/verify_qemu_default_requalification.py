@@ -7,17 +7,25 @@ import json
 import re
 import subprocess
 import xml.etree.ElementTree as ET
+from functools import cache
 from pathlib import Path
 
 SOURCE = '25fd781157abf9141a66b1d94981dd20b99c6d37'
 TREE = 'a41e06135298bdcfd0e1860252700099f1c18286'
 PLAN = 'docs/DOS_QEMU_PARITY_WORK.json'
 LEDGER = 'src/fdisbull/data/dos-migration.json'
-REPORT = 'docs/evidence/qemu-default-25fd7811/verification.json'
+REPORT = 'src/fdisbull/data/dos-default-review.json'
 REPORT_SHA256 = 'df2ff70bd4666025e0442ab32e5d932e7e448465c7c1278d659f36e3ac6199a0'
 ADDITIONS = (REPORT, 'docs/DOS_QEMU_DEFAULT_REQUALIFICATION.md',
              'scripts/verify_qemu_default_requalification.py',
-             'docs/evidence/qemu-default-25fd7811/check_controls.py')
+             'docs/evidence/qemu-default-25fd7811/check_controls.py',
+             'src/fdisbull/dos_candidate_review.py', 'src/fdisbull/data/dos-default-sources.json',
+             'README.md', 'docs/AGENT_QUICKSTART.md', 'docs/DOSBOX_QEMU_CAPABILITY_INVENTORY.md',
+             'docs/DOS_QEMU_DEFAULT_CANDIDATE.md', 'docs/DOS_QEMU_HANDOFF.md',
+             'docs/DOS_QEMU_MIGRATION.md', 'docs/QEMU_DOS_OFFLINE.md',
+             'src/fdisbull/skills/fdisbull-investigate/references/dos-qemu-input-display.md',
+             'src/fdisbull/skills/fdisbull-investigate/references/dos-qemu-migration.md')
+ASSESSMENT = '772d18d04a2e197a8c6f672409fe31d0042d8cd5'
 # The source selection includes 192 names and 233 required roles. The role
 # table distinguishes both image orders, the separate PSE control, stable
 # and layers builds, and all 11 checkout / installation comparisons.
@@ -90,10 +98,74 @@ def git(root, *args):
     return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
 
 
+def _integration(root):
+    """Only the reviewed migration code, tests and documentation may differ."""
+    reader = root / 'src/fdisbull/dos_candidate_review.py'
+    require(reader.is_file() and reader.resolve() == reader, 'Missing candidate gate')
+    pins = re.findall(r"^SOURCES_SHA256 = '([0-9a-f]{64})'$", reader.read_text(), re.M)
+    require(len(pins) == 1, 'Missing integration identity')
+    data = load(checked(root, 'src/fdisbull/data/dos-default-sources.json', pins[0]))
+    assignment = f"SOURCES_SHA256 = '{pins[0]}'".encode('ascii')
+    reader_bytes = reader.read_bytes()
+    require(reader_bytes.count(assignment) == 1
+            and sha(reader_bytes.replace(assignment, b'SOURCES_SHA256')) == data['reader_sha256'],
+            'Changed integration reader')
+    require((data['source'], data['tree'], data['report']) == (SOURCE, TREE, REPORT_SHA256),
+            'Wrong integrated assessment')
+    return data
+
+
+def _source_pin(root, name, expected):
+    """Keep historical file checks tied to the actual Git object tested.
+
+    The few files changed to implement this gate must match *both* their
+    recorded parent and the reviewed integration. All other inputs are
+    still byte-checked directly against the original run.
+    """
+    try:
+        checked(root, name, expected)
+    except ValueError:
+        index = _integration(root)
+        require(name in index['integration'] and index['files'][name][0] == expected,
+                'Unreviewed change to ' + name)
+        checked(root, name, index['integration'][name])
+        require(_original(root, name) == expected, 'Different original source for ' + name)
+
+
+@cache
+def _original(root, name):
+    revision = ASSESSMENT if name == 'scripts/verify_qemu_default_requalification.py' else SOURCE
+    return sha(subprocess.check_output(['git', '-C', str(root), 'show', revision + ':' + name]))
+
+
+@cache
+def _original_review(root):
+    path = 'docs/evidence/qemu-default-25fd7811/verification.json'
+    return sha(subprocess.check_output(['git', '-C', str(root), 'show', ASSESSMENT + ':' + path]))
+
+
+def _source_pins(root, pins):
+    for name, value in pins.items():
+        require(not Path(name).is_absolute() and '..' not in Path(name).parts, 'Invalid source path')
+        _source_pin(root, name, value)
+
+
 def verify_source(root):
     require(git(root, 'rev-parse', SOURCE + '^{tree}') == TREE, 'Wrong candidate tree')
     changed = git(root, 'diff', '--no-ext-diff', '--no-textconv', '--name-only', SOURCE, '--', '.')
-    require(set(changed.splitlines()) <= set(ADDITIONS), 'The checkout differs from the tested implementation')
+    index = _integration(root)
+    delta = index['integration']
+    _verify_files(root, delta)
+    require(git(root, 'rev-parse', ASSESSMENT + '^') == SOURCE
+            and _original_review(root) == REPORT_SHA256, 'Changed original assessment')
+    for name in delta:
+        old, _ = index['files'][name]
+        if old is not None:
+            require(old == _original(root, name), 'Incorrect historical file identity for ' + name)
+        else:
+            require(not git(root, 'ls-tree', SOURCE, '--', name), 'Existing file classified as a new input')
+    require(set(changed.splitlines()) <= set(ADDITIONS) | delta.keys(),
+            'The checkout differs from the tested implementation')
     untracked = git(root, 'ls-files', '--others', '--exclude-standard', '--',
                     'src', 'packages', 'player', 'native', 'tests', 'patches')
     require(not untracked, 'Unexpected untracked sources')
@@ -160,7 +232,7 @@ def _modules(root, imports, source):
                            if path.startswith(prefix + '/' + pkg + '/')), '')
         pkg = normal.partition('/')[0]
         require(pkg in _PRODUCT and normal not in out and normal.endswith('.py'), 'Invalid module origin')
-        checked(root, _PRODUCT[pkg] + '/' + normal, value)
+        _source_pin(root, _PRODUCT[pkg] + '/' + normal, value)
         out[normal] = value
     return out
 
@@ -198,7 +270,7 @@ def _counted(d, row, pending, nodes, root):
             and len(observed['mapping_hashes']) == 66
             and observed['mapping_hashes'].items() <= pending['python_elf'].items(), 'Counted execution environment')
     for rel in [PLAN, *{n.partition('::')[0] for n in nodes}, *paths]:
-        checked(root, rel, pending['source'][rel])
+        _source_pin(root, rel, pending['source'][rel])
     events = _lines(d / 'events.jsonl')
     require([e['kind'] for e in events] == ['start', 'spawn', 'admit', 'reap', 'published'] * 5
             and [e['node'] for e in events[::5]] == nodes
@@ -270,8 +342,8 @@ def _guarded(d, row, pending, nodes, root, label, argv):
             if k.partition('.')[0] in _PRODUCT), 'Wrong guarded module origin')
     _modules(root, modules, False)
     for rel in [PLAN, *{n.partition('::')[0] for n in nodes}]:
-        checked(root, rel, pending['source'][rel])
-    _verify_files(root, {v[1]: v[2] for v in origins.values() if v[0] == 'source'})
+        _source_pin(root, rel, pending['source'][rel])
+    _source_pins(root, {v[1]: v[2] for v in origins.values() if v[0] == 'source'})
 
 
 def _raw_probe(d, row, nodes, fields, meta, spawns, root):
@@ -674,7 +746,7 @@ def _ordinary(d, row, label, mode, root, plan, nodes, fields):
             and all(any(n == t or n.startswith((t + '::', t + '[')) for n in nodes) for t in targets)
             and all(any(n == t or n.startswith((t + '::', t + '[')) for t in targets) for n in nodes),
             'Wrong selected tests')
-    _verify_files(root, meta['tests'])
+    _source_pins(root, meta['tests'])
     start, end = load(d / 'start.json'), load(d / 'end.json')
     require(end['leader'] == start['leader'] == start['group'] == end['group']
             and end['leader_reaped'] and end['group_gone'] and not end['signals']
@@ -978,7 +1050,7 @@ def verify_paging(report, logs, root):
     verified = load(checked(d, 'verified.json', pm['companion']))
     _verify_files(d, verified['files'])
     meta, obs, end = (load(d / key) for key in ('profile.json', 'qualification.json', 'end.json'))
-    _verify_files(root, meta['tests'])
+    _source_pins(root, meta['tests'])
     previous = report['profiles']['clock-input-legacy']['layers']
     target = 'tests/test_protected_runtime_native.py::test_real_paged_runtime_live_ram_edit_and_full_checkpoint'
     require(meta['source'] == SOURCE and meta['tree'] == TREE and previous['evidence'] == meta['prior']

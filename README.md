@@ -329,7 +329,8 @@ fdisbull debug analysis.fdb --backend dosbox --executable /path/to/patched/dosbo
   shows the last stopped display in a view-only window. Refresh with
   `debug-spectator-frame`. It requires Apple command line tools and a desktop.
   Run `fdisbull dos-migration` to check the [reviewed scope](docs/DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
-  of your installation. This candidate requires explicit DOSBox-X recovery.
+  of your installation. The [local gate](docs/DOS_QEMU_DEFAULT_REQUALIFICATION.md)
+  checks 145 operations and seven campaigns. DOSBox-X recovery stays explicit.
   The [migration log](docs/DOS_QEMU_HANDOFF.md) records the separate steps
   required to change the default or retire DOSBox-X.
   A separate [source-raster observation](docs/DOS_QEMU_SOURCE_FRAMES.md)

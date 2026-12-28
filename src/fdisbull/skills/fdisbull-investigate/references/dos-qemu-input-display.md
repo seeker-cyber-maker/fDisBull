@@ -166,7 +166,8 @@ scripts reject an unsupported profile or invalid literal timeout before earlier
 writes. A journal can commit before a late timeout is detected, so inspect
 `error.result` for retained observation evidence. Do not infer rollback or
 replay. Use the separate explicit operations below for bounded edge waiting
-or host auto-sync. All 145 default-switch gates remain open.
+or host auto-sync. Check `fdisbull dos-migration` for the current gate and
+its explicit recovery requirements.
 
 ## Synchronize at an explicit cooperation point
 

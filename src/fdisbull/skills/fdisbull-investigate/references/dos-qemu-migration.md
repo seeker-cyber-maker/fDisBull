@@ -10,6 +10,14 @@ select `qemu-dos` with pipe transport. This does not change published builds.
 Only the reviewed direct QEMU executable for macOS or Linux is accepted.
 Missing or mismatched inputs stop the launch. There is no automatic fallback.
 
+A matching candidate installation reports `status=qualified` and zero open
+operations or campaigns. The gate checks all 145 operations and seven
+campaigns across the application, core and Player. This permits local review
+only. DOSBox-X stays available for recovery. For checkpoint timing inspect
+`campaign_reviews.cold-restore-and-epoch.timing`. The ordinary clock cut
+records cold minus original in either direction. The other three cuts
+require exact observed timing.
+
 Set absolute paths in `FDISBULL_QEMU_DOS`, `FDISBULL_QEMU_DOS_MCOPY`,
 `FDISBULL_QEMU_DOS_FIRMWARE` and `FDISBULL_FREEDOS_RUNTIME`. With these set,
 run `fdisbull debug PROJECT --game-dir GAME`. You may supply `--dos-mcopy`,

@@ -9,18 +9,57 @@ stops startup. Neither an input error nor uncertain execution authorizes
 an automatic retry with another engine.
 
 **All 145 operations in 18 groups and all seven campaigns passed their
-scoped local reviews.** The candidate application's own migration gate
-still reports the reopened reviews. The ordinary restore changed timing
-direction relative to the historical measurement. The candidate and its
-explicit recovery choices remain local. DOSBox-X retirement stays open.
+scoped local reviews.** The integrated `dos-migration` command verifies
+those decisions in the candidate. Eligibility covers review of this local
+default. Existing installations and DOSBox-X recovery remain unchanged.
+
+## Live migration gate
+
+The original assessment commit is `772d18d0`. The gate uses its
+[unchanged decision record](../src/fdisbull/data/dos-default-review.json)
+and a [source index](../src/fdisbull/data/dos-default-sources.json).
+The original ledger, legacy decision pins and work plan still identify
+the earlier DOSBox-X review. Their hashes must match before candidate
+decisions can be linked to them. Each candidate operation identifies its
+own group's evidence in `review_sha256`.
+
+The source index associates each file's original SHA-256 with an index
+into `scopes`. These sets cover the modules observed in the selected
+runs and their instrumented children, the prior module lists, declared
+sources, tests, native inputs and packaged resources. The separate
+`integration` map identifies the changes to implement and test the gate
+and correct default descriptions. A null original pin denotes a new
+integration file. The reader also checks its own source against
+`reader_sha256`, excluding only the assignment that pins the index.
+The original guest comparisons belong to `25fd7811`.
+No fresh guest result is inferred solely from checking the installation.
+
+The verifier checks installed module origins and file contents on every
+request, including the shared core and Player. Source audits additionally
+check the selection plan, tests and native patches. A changed input reopens
+its consuming decisions and their dependents. Missing or inconsistent
+review records prevent qualification. To inspect the active installation
+and, separately, the full source checkout, run
+
+```sh
+fdisbull dos-migration
+fdisbull dos-migration --surface execution.step --details
+python3 -IB scripts/audit_dos_qemu_coverage.py --require-current-reviews --require-history
+```
+
+A matching result reports `status=qualified`, `default_switch_gate.eligible=true`,
+zero unqualified surfaces and an empty list of unqualified campaigns.
+The candidate remains local. A stale installation reports `in_progress`.
+The gate never chooses a replacement backend for a failed operation.
 
 ## Read a decision
 
-The [assessment](evidence/qemu-default-25fd7811/verification.json) contains
-named case bindings, producer and input hashes, current measurements
-and review for each group. The [verifier](../scripts/verify_qemu_default_requalification.py)
-uses the Python standard library and Git. Run these commands at the assessment
-commit, with the candidate in the local Git history.
+The assessment contains named case bindings, producer and input hashes,
+current measurements and review for each group. The [verifier](../scripts/verify_qemu_default_requalification.py)
+uses the Python standard library and Git. Run these commands from the integrated
+candidate checkout with `25fd7811` and `772d18d0` in the local Git history.
+The verifier checks the original Git objects and the specific changes
+that connect the decision record to the live gate.
 
 ```sh
 python3 -B scripts/verify_qemu_default_requalification.py
@@ -282,14 +321,17 @@ registers, instruction pointer, linear PC and address state differed
 at 700 ms. Matching a later game instruction does not resolve that
 earlier difference.
 
-The [historical check](../src/fdisbull/dos_campaign_reviews.py) requires
-a positive offset and one different BIOS observation for the ordinary
+The [historical receipt](../src/fdisbull/data/dos-migration.json) records
+a positive offset and one different BIOS observation in the ordinary
 clock case. The older measurement was +464,640 ns and +3,630 instructions
 over 22 shared ticks. **The candidate does not reproduce that historical
 observation.** The [native game gate](DOS_QEMU_NATIVE_GAME_GATES.md)
-calls for comparing actual ticks and recording signed differences.
-This assessment verifies the current series separately. It preserves
-the earlier rule in the product. Only the two synchronous cases use
+requires comparison by actual game tick. The [campaign validator](../src/fdisbull/dos_campaign_reviews.py)
+keeps each receipt's signed offset and BIOS count. It checks the magnitude
+against the recorded peak and requires complete shared coverage. A fixed
+700 ms CPU difference remains visible even if the final arrival coincides.
+The other three cases require exact timing at every shared tick.
+Only the two synchronous cases use
 the separate QEMU executable with SHA-256
 `a0f714f5492c6d7ad8fd0cf81a98014528363b5f29ae2b0e550c99c2d3784514`.
 They give no deterministic timing guarantee for the ordinary engine.
@@ -387,13 +429,11 @@ the tests.
 ## Promotion and retirement
 
 The [packaged inventory](../src/fdisbull/data/dos-migration.json) and
-[decision registry](../src/fdisbull/data/dos-review-decisions.json) still
-describe the reviewed application at `291f11df`. The candidate installation
-and archive checks require those two inputs to remain unchanged. The
-candidate's own `dos-migration` command therefore continues to show the
-18 reopened groups, 145 open operations and seven reopened campaigns.
-This local assessment has its own source-bound verifier. It grants no
-release, installation, default-switch or removal permission.
+[decision registry](../src/fdisbull/data/dos-review-decisions.json) are
+the immutable predecessor evidence. The installed and source checks
+use the separate candidate record to establish current eligibility.
+The regular release gate remains unchanged. Neither a live qualification
+nor a successful offline replay authorizes activation or removal.
 
 Existing DOSBox-X state files and explicit recovery routes are still
 needed. The separate AGI, SCUMM, QP2A and Rust-DOS comparison branch

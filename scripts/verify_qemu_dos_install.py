@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 from hashlib import sha256
 import importlib.util
 import json
@@ -35,7 +36,7 @@ def check_gate(report):
     """Keep the scoped review, default selection and removal policy distinct."""
     gate = report['default_switch_gate']
     policy = report['policy']
-    _require(report['default_backend'] == 'dosbox' and report['native_backend'] == 'qemu-dos'
+    _require('default_candidate' not in report and report['default_backend'] == 'dosbox' and report['native_backend'] == 'qemu-dos'
              and report['retained_fallback_backends'] == ['dosbox', 'dosbox-qemu']
              and report['automatic_runtime_fallback'] is policy['automatic_runtime_fallback'] is False
              and report['dosbox_removal_permitted'] is policy['dosbox_retirement_allowed'] is False
@@ -69,49 +70,100 @@ INVENTORY_SHA256 = '478bbb79ab7eed89c136a8a02eca27351281e86e5b5167de329971209a2f
 DECISIONS_SHA256 = '4bb4f9b526a00af466da04e53c2157de37e1ebdd579cd6a23a116c1c51c9d0d2'
 
 
-def reviewed_names(app):
-    """Verify both decision inputs against the unchanged parent of the candidate."""
-    inventory = (app / 'data/dos-migration.json').read_bytes()
-    decisions = (app / 'data/dos-review-decisions.json').read_bytes()
-    _require(sha256(inventory).hexdigest() == INVENTORY_SHA256
-             and sha256(decisions).hexdigest() == DECISIONS_SHA256, 'Reviewed inventory or decisions changed')
-    ledger = json.loads(inventory)
-    return set(ledger['surface_reviews']), {item['id']: item['review'] for item in ledger['required_campaigns']}
+REVIEWED_SOURCE = '25fd781157abf9141a66b1d94981dd20b99c6d37'
+ASSESSMENT_COMMIT = '772d18d04a2e197a8c6f672409fe31d0042d8cd5'
+ASSESSMENT_SHA256 = 'df2ff70bd4666025e0442ab32e5d932e7e448465c7c1278d659f36e3ac6199a0'
+COUNTS = dict(public_methods=85, rpc_methods=37, extra_surfaces=23)
+
+
+def candidate_identity():
+    return dict(scope='new-com-mz-launches', reviewed_base=REVIEWED_BASE, reviewed_source=REVIEWED_SOURCE,
+                assessment_commit=ASSESSMENT_COMMIT, assessment_sha256=ASSESSMENT_SHA256,
+                previous_default_backend='dosbox', release_authorized=False)
+
+
+def _pinned(app, relative, expected):
+    path = app / relative
+    _require(path.is_file() and path.resolve() == path, 'Missing or redirected ' + relative)
+    data = path.read_bytes()
+    _require(sha256(data).hexdigest() == expected, 'Changed ' + relative)
+    return data
+
+
+def candidate_evidence(app):
+    """Check the installed or extracted data against the verifier checkout, without importing it."""
+    trusted = Path(__file__).resolve().parents[1] / 'src/fdisbull/dos_candidate_review.py'
+    source = trusted.read_bytes()
+    _pinned(app, trusted.name, sha256(source).hexdigest())
+    # Read the trusted verifier's own fixed pin. Never execute an archive module.
+    pin, = [ast.literal_eval(n.value) for n in ast.parse(source).body
+            if isinstance(n, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == 'SOURCES_SHA256' for t in n.targets)]
+    _pinned(app, 'data/dos-default-sources.json', pin)
+    inventory = json.loads(_pinned(app, 'data/dos-migration.json', INVENTORY_SHA256))
+    _pinned(app, 'data/dos-review-decisions.json', DECISIONS_SHA256)
+    record = json.loads(_pinned(app, 'data/dos-default-review.json', ASSESSMENT_SHA256))
+    groups, campaigns = record['groups'], record['campaigns']
+    rows = [row for key in COUNTS for row in inventory[key]]
+    _require(record['source'] == REVIEWED_SOURCE and len(groups) == 18 and len(campaigns) == 7
+             and groups.keys() == inventory['surface_reviews'].keys()
+             and campaigns.keys() == {c['id'] for c in inventory['required_campaigns']}
+             and {k: len(inventory[k]) for k in COUNTS} == COUNTS
+             and len(record['operations']) == len(rows) == 145,
+             'Wrong candidate inventory')
+    for row in rows:
+        name = row.get('method', row.get('id'))
+        _require(row['review_sha256'] == groups[record['operations'][name]['group']]['prior'],
+                 'Different candidate operation owner')
+    _require(all(r['status'] == 'qualified' and r['independent'] is True and r['holds'] == []
+                 for r in (*groups.values(), *campaigns.values())), 'Incomplete independent decisions')
+    return record
 
 
 def check_candidate(report, app):
-    """Verify a deliberately unqualified local candidate. Never grant review credit."""
-    groups, reviewed = reviewed_names(app)
-    names = set(reviewed)
-    windows = 'windows-shared-core-regression'
+    """Require the live local review, keeping release and retirement separate."""
+    record = candidate_evidence(app)
     gate, policy = report['default_switch_gate'], report['policy']
-    _require(report['default_candidate'] == dict(scope='new-com-mz-launches', reviewed_base=REVIEWED_BASE,
-                                                 release_authorized=False)
+    _require(report.get('default_candidate') == candidate_identity()
              and report['default_candidate']['release_authorized'] is False
-             and report['default_backend'] == report['native_backend'] == 'qemu-dos'
-             and report['reviewed_default_backend'] == 'dosbox'
+             and all(item.get(key, False) is False for item in (report, gate, policy)
+                     for key in ('activation_authorized', 'release_authorized'))
+             and report['default_backend'] == report['native_backend'] == report['reviewed_default_backend'] == 'qemu-dos'
              and report['retained_fallback_backends'] == ['dosbox', 'dosbox-qemu']
              and report['automatic_runtime_fallback'] is policy['automatic_runtime_fallback'] is False
              and report['dosbox_removal_permitted'] is policy['dosbox_retirement_allowed'] is False
              and policy['all_inventory_rows_required_before_default_switch'] is True,
              'Unexpected candidate selection or recovery policy')
-    _require(report['status'] == 'in_progress' and report['runtime_validation'] == 'not_run'
-             and gate['eligible'] is False and gate['unqualified_surfaces'] == 145
-             and sorted(gate['unqualified_campaigns']) == sorted(names),
-             'Unexpected candidate review status')
+    _require(report['status'] == 'qualified' and report['runtime_validation'] == 'not_run'
+             and gate['eligible'] is True and type(gate['unqualified_surfaces']) is int
+             and gate['unqualified_surfaces'] == 0 and gate['unqualified_campaigns'] == [],
+             'Incomplete candidate review')
     surfaces, campaigns = report['surface_reviews'], report['campaign_reviews']
-    _require(report['inventory_counts'] == dict(public_methods=85, rpc_methods=37, extra_surfaces=23)
-             and surfaces['current'] == [] and surfaces['scopes'] == {} and surfaces['errors'] == []
-             and surfaces['stale'] == dict.fromkeys(groups, 'changed implementation')
-             and set(campaigns) == names
-             and all(row['implementation_matches'] is False for row in campaigns.values())
-             and all(campaigns[key].get('reason') for key in names - {windows})
-             and all(campaigns[windows][key] == reviewed[windows][key]
-                     for key in ('source_commit', 'evidence_sha256')),
-             'Unexpected candidate review evidence')
-    return dict(open_operations=145, open_groups=len(groups), open_campaigns=len(names),
-                default_backend='qemu-dos', reviewed_default_backend='dosbox', reviewed_base=REVIEWED_BASE,
-                eligible_for_review=False, release_authorized=False,
+    scopes = surfaces['scopes']
+    _require(report['inventory_counts'] == COUNTS and surfaces['current'] == sorted(record['operations'])
+             and surfaces['stale'] == {} and surfaces['errors'] == []
+             and set(scopes) == record['groups'].keys() and set(campaigns) == record['campaigns'].keys(),
+             'Unexpected candidate review coverage')
+    for key, scope in scopes.items():
+        methods = sorted(n for n, row in record['operations'].items() if row['group'] == key)
+        _require(scope['methods'] == methods, 'Incorrect candidate group ' + key)
+    for key, row in campaigns.items():
+        _require(row['implementation_matches'] is True, 'Stale campaign ' + key)
+    for kind, summaries in (('groups', scopes), ('campaigns', campaigns)):
+        for key, summary in summaries.items():
+            _require(summary['source_commit'] == REVIEWED_SOURCE
+                     and summary['evidence_sha256'] == record[kind][key]['evidence']
+                     and summary.get('scope') == record[kind][key]['scope']
+                     and summary.get('differences') == record[kind][key]['review'],
+                     'Wrong source, scope or decision for ' + key)
+    timings = record['measurements']['candidate_game_restores']
+    _require(campaigns['cold-restore-and-epoch'].get('timing') == {
+        k: timings[k] for k in ('ordinary', 'leveltime', 'sync_clock', 'sync_tick', 'clock_fields')
+    }, 'Missing or changed candidate timing comparison')
+    return dict(operations=145, groups=18, campaigns=7, open_operations=0, open_groups=0, open_campaigns=0,
+                default_backend='qemu-dos', reviewed_default_backend='qemu-dos', reviewed_base=REVIEWED_BASE,
+                reviewed_source=REVIEWED_SOURCE, assessment_commit=ASSESSMENT_COMMIT, assessment_sha256=ASSESSMENT_SHA256,
+                eligible_for_review=True, release_authorized=False, activation_authorized=False,
                 automatic_runtime_fallback=False, dosbox_removal_permitted=False)
 
 
@@ -220,7 +272,7 @@ def verify(bundle, archive_sha256, commit, work_dir, *, candidate=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', action='store_true',
-                        help='Check the unqualified local QEMU default candidate with reopened reviews')
+                        help='Check the qualified local QEMU default without authorizing activation or release')
     parser.add_argument('--client', type=Path, required=True)
     parser.add_argument('--archive-sha256', required=True)
     parser.add_argument('--commit', required=True)

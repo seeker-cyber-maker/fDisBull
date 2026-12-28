@@ -2,16 +2,16 @@
 
 ## Local default review (2026-12-28)
 
-The [source inventory](DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
-now binds all 145 operations and seven campaigns to local decisions. Check
-the installed client with `fdisbull dos-migration`. A stale or missing
-supplier reopens its obligations. Eligibility leaves the launcher, fallback
-and installation untouched. The runtime check is a separate operation.
+The [QEMU-default candidate](DOS_QEMU_DEFAULT_CANDIDATE.md) now reads
+its [own scoped decisions](DOS_QEMU_DEFAULT_REQUALIFICATION.md) for
+145 operations and seven campaigns. The independently reviewed runs
+used `25fd7811`. A changed supplier reopens its dependent decisions.
+Check the installed client with `fdisbull dos-migration`. Eligibility
+leaves the launcher, recovery routes and installation untouched.
 
-* The finite Linux counted-step result belongs to `d789393a`. All five
-  cases and the final audit passed. This consumes the approved attempt.
-  Preserve the earlier refusals and the history in the
-  [counted-step gate](QEMU_STEP_COUNT_GATE.md).
+* The candidate's approved Linux counted-step run passed all five cases
+  and its final audit. The earlier `d789393a` result remains separate.
+  Both approvals are consumed. See the [counted-step gate](QEMU_STEP_COUNT_GATE.md).
 * The Win16 observation and the PE32 cases cover the selected applications.
   Earlier startup failures remain separate. The later pass does not isolate
   the cause of every earlier stop.

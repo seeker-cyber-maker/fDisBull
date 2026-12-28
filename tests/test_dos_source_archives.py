@@ -100,23 +100,74 @@ def test_supplements_only_the_two_inputs_and_requires_current_reviews(reference,
     assert sha256(archive.read_bytes()).hexdigest() == pin['sha256']
 
 
-@pytest.mark.parametrize('defect', ['partial', 'campaign', 'wrong-group', 'other-change', 'error'])
-def test_candidate_archive_cannot_hide_another_change(defect, monkeypatch):
+@pytest.fixture(scope='module')
+def candidate_audit():
+    return check.coverage.audit(check.coverage.ROOT, require_current_reviews=True)
+
+
+@pytest.mark.parametrize('defect', [
+    'partial', 'campaign', 'wrong-group', 'other-change', 'error', 'missing-candidate',
+    'wrong-evidence', 'release', 'stale-trusted-tree', 'wrong-total',
+])
+def test_candidate_archive_cannot_hide_another_change(defect, monkeypatch, candidate_audit):
     from copy import deepcopy
 
-    expected = check.coverage.audit(check.coverage.ROOT)
-    monkeypatch.setattr(check.coverage, 'audit', lambda root: expected)
+    expected = deepcopy(candidate_audit)
+
+    def audit(root, *, require_current_reviews):
+        assert root == check.coverage.ROOT and require_current_reviews is True
+        return expected
+
+    monkeypatch.setattr(check.coverage, 'audit', audit)
     check._candidate_archive(check.coverage.ROOT, expected)
     report = deepcopy(expected)
     if defect == 'partial':
-        report['open_surfaces'] -= 1
+        report['open_surfaces'] += 1
     elif defect == 'campaign':
-        report['open_campaigns'].pop()
+        report['open_campaigns'].append('real-game-comparison')
     elif defect == 'wrong-group':
-        report['stale_reviews']['unknown'] = report['stale_reviews'].pop('core-control')
+        report['stale_reviews']['unknown'] = 'unexpected review'
     elif defect == 'other-change':
         report['stale_reviews']['core-control'] = 'missing test'
     elif defect == 'error':
         report['errors'].append('bad inventory')
-    with pytest.raises(ValueError, match='expected review holds'):
+    elif defect == 'missing-candidate':
+        del report['candidate_review']
+    elif defect == 'wrong-evidence':
+        report['candidate_review']['assessment_sha256'] = '0' * 64
+    elif defect == 'release':
+        report['candidate_review']['release_authorized'] = True
+    elif defect == 'stale-trusted-tree':
+        expected['stale_reviews']['source-and-protected-dos'] = 'changed implementation'
+    elif defect == 'wrong-total':
+        report['surfaces'] = 144
+    with pytest.raises(ValueError, match='complete local review'):
         check._candidate_archive(check.coverage.ROOT, report)
+
+
+@pytest.mark.parametrize('candidate', [False, True])
+def test_candidate_archive_requires_explicit_mode_and_strict_audit(tmp_path, monkeypatch, candidate):
+    archive, pin = archive_file(tmp_path)
+    monkeypatch.setattr(check.dist, 'check_archive', lambda _: None)
+    calls = []
+    identity = check._sibling('verify_qemu_dos_install').candidate_identity()
+
+    def audit(root, *, require_current_reviews):
+        assert require_current_reviews is True
+        assert (root / 'tests/test_example.py').is_file()
+        return dict(candidate_review=identity, errors=[], stale_reviews={}, open_surfaces=0, open_campaigns=[])
+
+    def validate(root, report):
+        assert report['candidate_review'] == identity
+        calls.append(root)
+
+    monkeypatch.setattr(check.coverage, 'audit', audit)
+    monkeypatch.setattr(check, '_candidate_archive', validate)
+    if candidate:
+        result = check.check_role(archive, pin, '1.0.0', {}, candidate=True)
+        assert result['release_authorized'] is result['activation_authorized'] is False
+        assert result['candidate_review'] == identity and len(calls) == 1
+    else:
+        with pytest.raises(ValueError, match='--candidate'):
+            check.check_role(archive, pin, '1.0.0', {})
+        assert not calls

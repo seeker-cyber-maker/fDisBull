@@ -60,12 +60,13 @@ for a fresh attempt.
 
 ## Check installed selection before running a guest
 
-For the separate [QEMU default candidate](DOS_QEMU_DEFAULT_CANDIDATE.md),
-append `--candidate` to the verification command below. This requires the
-reviewed parent inventory, all 145 operations and seven campaigns open,
-and refusal of unconfigured or missing implicit executables on COM and MZ.
-The result is a local evaluation only. The ordinary check below still
-rejects that build.
+For the local [QEMU default candidate](DOS_QEMU_DEFAULT_CANDIDATE.md),
+use `--candidate` as shown below. The check requires the intact parent
+inventory, the separate candidate decisions and zero open operations,
+groups or campaigns. It checks the reviewed source and decision identities,
+the timing comparison and the explicit recovery choices. It refuses an
+incomplete installation. The regular DOSBox-X release validator remains
+separate and rejects the local candidate.
 
 Use this check for the reviewed 0.35 client on a matching host. Use the
 source scripts from the same build, the ZIP application's SHA-256 from the
@@ -74,7 +75,7 @@ private working directory outside Git. The check removes its temporary
 projects on exit.
 
 ```sh
-"$OUT/client-env/bin/python3" -I -B scripts/verify_qemu_dos_install.py \
+"$OUT/client-env/bin/python3" -I -B scripts/verify_qemu_dos_install.py --candidate \
   --client "$OUT/client.pyz" --archive-sha256 "$CLIENT_SHA256" \
   --commit "$COMMIT" --work-dir "$OUT"
 ```
@@ -82,10 +83,11 @@ projects on exit.
 The check compares the installed files with the three application wheels,
 checks CLI and Python agreement and requires all 145 scoped operations and
 seven campaigns. It creates original COM and MZ projects with no emulator
-binary. The omitted and explicit DOSBox routes must reject an unterminated
-argument. The bridge needs its kernel and initramfs. Native DOS accepts
-the raw tail but must refuse missing FreeDOS. None of these refusals
-may leave a persisted run.
+binary. The implicit QEMU route must refuse
+missing or unconfigured executables before launch. Explicit DOSBox-X must
+reject an unterminated argument. The bridge needs its kernel and initramfs.
+Explicit native DOS accepts the raw tail but must refuse missing FreeDOS.
+None of these refusals may leave a persisted run.
 
 The report says `runtime_validation=not_run`. Run the separate exercise
 below to verify the actual guest. Keep the regular kit and the chat kit on

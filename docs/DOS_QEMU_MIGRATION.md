@@ -5,7 +5,8 @@ new original COM/MZ launches with an omitted backend. Use `--backend dosbox`
 for DOSBox-X recovery. The reviewed parent and existing installations retain
 their own defaults. Historical references to DOSBox-X as the default below
 describe those earlier builds. The [local capability review](DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
-covers 145 operations and seven campaigns on the reviewed implementation.
+covers 145 operations and seven campaigns. The [candidate decisions](DOS_QEMU_DEFAULT_REQUALIFICATION.md)
+record signed clock differences separately from tick-aligned and synchronous PIO results.
 Eligibility is a request for review. It never selects a backend, starts
 a guest or permits DOSBox-X removal.
 
@@ -2664,7 +2665,7 @@ Use the matching trusted source tools with the clean build's package receipt,
 full commit and separately obtained stable and layers patches.
 
 ```sh
-python3 -I -B scripts/verify_dos_source_archives.py \
+python3 -I -B scripts/verify_dos_source_archives.py --candidate \
   --artifacts "$ARTIFACTS" --payloads "$PAYLOADS" --commit "$COMMIT" \
   --dosbox-patches "$REFERENCE_CHECKOUT/experimental/dosbox-x"
 ```

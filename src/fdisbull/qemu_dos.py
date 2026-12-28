@@ -2,7 +2,7 @@
 
 Admission binds a caller-owned raw disk and machine configuration. It does not
 certify an operating system, installed driver, process address map or a game.
-The default DOSBox lane remains available throughout the staged migration.
+DOSBox-X remains available through explicit selection during the migration.
 """
 from __future__ import annotations
 

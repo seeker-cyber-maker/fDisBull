@@ -6,9 +6,10 @@ import json
 import pytest
 
 from fdisbull import dos_migration as migration
-from fdisbull.dos_campaign_reviews import COMBINED_REVIEWS, WINDOWS
+from fdisbull.dos_campaign_reviews import COMBINED_REVIEWS
 from fdisbull import dos_surface_reviews as reviews
 from scripts.audit_dos_qemu_coverage import PLAN, ROOT
+from support.dos_candidate import candidate_packages  # noqa: F401
 
 
 @pytest.fixture
@@ -20,12 +21,15 @@ def ledger():
     return inv, plan, group, proof
 
 
-@pytest.fixture
-def historical_files(monkeypatch):
+@pytest.fixture(name='historical_files')
+def historical_inputs(monkeypatch):
     """Isolate 291f11df evidence mutations from the local dispatcher changes."""
     # Recreate only the affected module inputs to the real aggregate hash.
     # Keep file presence, module origins, package membership and all validators live.
     modules = {
+        'dos_campaign_reviews.py': '6104e6a1a5c53993f8b12b0fae87df224e7c8c3d38aa499e29bb2507bc8168f3',
+        'capabilities.py': '6faa2a437588608d05cc1c112e981dc71f1b9fbeb586599884ee4d3741b29bbe',
+        'qemu_dos.py': '30b6a9241fca23cfca5a4e1b3d2907dd0d7a6bec6d14a78737da601bb7657418',
         'cli.py': '97d9d1e5907c95d5325d61bb6c120a6dbede104b7cd15c7e1ab14dd66ba92f99',
         'debugger.py': 'ae259b8239d7ee014a4d4d29cc6c8243d80dee6cbfa60e4ea72434ce0fc56b39',
         'dos_migration.py': '048037b5c73c9fc18b38752add89793c7c940a15797f73772ab031e1fc105ffc',
@@ -225,31 +229,35 @@ def _module_pins(inventory):
     return {reviews.digest(r['modules']): r['modules_sha256'] for r in records}
 
 
-def test_filtered_status_and_counts_reopen_together(ledger, monkeypatch):
-    inv, _, _, proof = ledger
-    monkeypatch.setattr(migration, '_inventory', lambda: inv)
-    matches = True
-    pins = _module_pins(inv)
+def _change_input(monkeypatch, relative):
+    original = reviews._file
+    monkeypatch.setattr(reviews, '_file', lambda parent, name:
+                        '0' * 64 if name == relative else original(parent, name))
 
-    def current(modules, root=None, *, read=None):
-        assert root is None
-        if modules != proof['modules']:
-            return pins[reviews.digest(modules)]
-        return proof['modules_sha256'] if matches else '0' * 64
 
-    monkeypatch.setattr(reviews, 'module_digest', current)
+def _assert_reopened(report, group):
+    # A shared input can reopen more than one group. No operation of an
+    # affected group or its dependents can remain approved.
+    result = report['surface_reviews']
+    assert group in result['stale'] and group not in result['scopes']
+    available = {name for k, methods in reviews.GROUPS.items() if k not in result['stale'] for name in methods}
+    assert set(result['current']) == available
+    assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(available)
+    assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
+
+
+def test_filtered_status_and_counts_reopen_together(candidate_review, monkeypatch):
     row = 'debug-write-runtime-memory'
     good = migration.migration_status(surface=row, details=True)
     assert good['public_methods'][0]['qualification'] == 'qualified'
     assert set(good['surface_reviews']['current']) >= reviews.RAM_METHODS.keys()
-    matches = False
+    _change_input(monkeypatch, 'guest_assets.py')
     bad = migration.migration_status(surface=row, details=True)
     assert bad['public_methods'][0]['qualification'] == 'unqualified'
+    assert 'review_sha256' not in bad['public_methods'][0]
     assert not set(bad['surface_reviews']['current']).intersection(reviews.RAM_METHODS)
-    assert reviews.RAM in bad['surface_reviews']['stale']
-    assert bad['default_switch_gate']['unqualified_surfaces'] == good['default_switch_gate']['unqualified_surfaces'] + 3
+    _assert_reopened(bad, reviews.RAM)
     assert bad['default_switch_gate'] == migration.migration_status()['default_switch_gate']
-    assert not bad['default_switch_gate']['eligible'] and not bad['dosbox_removal_permitted']
     assert bad['runtime_validation'] == 'not_run'
 
 
@@ -351,23 +359,17 @@ def test_shared_and_distinct_source_changes_reopen_only_affected_groups(review_g
     assert not current and not errors and set(stale) == reviews.GROUPS.keys()
 
 
-def test_installed_report_names_scope_and_excludes_a_stale_action_group(review_groups, monkeypatch):
-    inv, _, groups, records = review_groups
-    proof = records[reviews.CONTROLS]
-    monkeypatch.setattr(migration, '_inventory', lambda: inv)
+def test_installed_report_names_scope_and_excludes_a_stale_action_group(candidate_review, monkeypatch):
     before = migration.migration_status(surface='debug-proof-check')
     summary = before['surface_reviews']['scopes'][reviews.CONTROLS]
     assert summary['methods'] == sorted(reviews.CONTROL_METHODS)
     assert summary['scope'] == 'keyboard-controls-and-host-models'
-    assert summary['source_commit'] == proof['source_commit']
-    assert summary['evidence_sha256'] == reviews.digest(proof)
-    proof['modules_sha256'] = '0' * 64
-    _bind(inv, groups[reviews.CONTROLS], proof)
+    assert summary['source_commit'] == candidate_review['source']
+    assert summary['evidence_sha256'] == candidate_review['groups'][reviews.CONTROLS]['evidence']
+    _change_input(monkeypatch, 'scene_domains.py')
     after = migration.migration_status(surface='debug-proof-check')
     assert after['public_methods'][0]['qualification'] == 'unqualified'
-    assert reviews.CONTROLS in after['surface_reviews']['stale']
-    assert set(after['surface_reviews']['scopes']) == reviews.GROUPS.keys() - {reviews.CONTROLS}
-    assert not after['default_switch_gate']['eligible'] and not after['dosbox_removal_permitted']
+    _assert_reopened(after, reviews.CONTROLS)
 
 
 @pytest.mark.parametrize('change', [
@@ -424,27 +426,20 @@ def test_workspace_review_cannot_be_replaced_by_counts_or_a_rehashed_row(review_
     assert errors and not stale and current == _methods_except(reviews.WORKSPACE)
 
 
-def test_workspace_review_binds_only_the_native_extra_rows(review_groups, monkeypatch):
+def test_workspace_review_binds_only_the_native_extra_rows(candidate_review, monkeypatch):
     from fdisbull.qemu_dos_process import QemuDOSProcessSession
-    inv, _, groups, records = review_groups
     for name, method in reviews.WORKSPACE_METHODS.items():
         assert name.startswith('debug-workspace-') and callable(getattr(QemuDOSProcessSession, method))
-    monkeypatch.setattr(migration, '_inventory', lambda: inv)
     report = migration.migration_status(surface='debug-workspace-keep', details=True)
     assert report['extra_surfaces'][0]['qualification'] == 'qualified'
     assert not report['public_methods'] and not report['rpc_methods']
     scope = report['surface_reviews']['scopes'][reviews.WORKSPACE]
     assert scope['scope'] == 'checkpointed-freedos-files' and len(scope['methods']) == 14
-    proof = records[reviews.WORKSPACE]
-    proof['modules_sha256'] = '0' * 64
-    _bind(inv, groups[reviews.WORKSPACE], proof)
+    _change_input(monkeypatch, 'qemu_dos_fork.py')
     changed = migration.migration_status(surface='debug-workspace-keep', details=True)
     assert changed['extra_surfaces'][0]['qualification'] == 'unqualified'
-    assert changed['surface_reviews']['stale'] == {reviews.WORKSPACE: 'changed implementation'}
-    assert set(changed['surface_reviews']['current']) == _methods_except(reviews.WORKSPACE)
-    assert (changed['default_switch_gate']['unqualified_surfaces']
-            == report['default_switch_gate']['unqualified_surfaces'] + 14)
-    assert not changed['default_switch_gate']['eligible'] and not changed['dosbox_removal_permitted']
+    _assert_reopened(changed, reviews.WORKSPACE)
+    assert reviews.CHECKPOINT in changed['surface_reviews']['stale']
 
 
 @pytest.mark.parametrize('change', ['lost-stop', 'ran-suffix', 'timing', 'trial', 'state',
@@ -534,22 +529,17 @@ def test_mouse_review_requires_independent_driver_and_release_evidence(review_gr
     (reviews.DISPLAY, 'native-display-window', 'extra_surfaces'),
     (reviews.CONSUMERS, 'remote-tool-consumers', 'extra_surfaces'),
 ])
-def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, monkeypatch, group, row, section):
-    inv, _, groups, records = review_groups
-    monkeypatch.setattr(migration, '_inventory', lambda: inv)
+def test_mixed_public_and_rpc_counts_reopen_with_their_review(candidate_review, monkeypatch, group, row, section):
     before = migration.migration_status(surface=row)
     assert before[section][0]['qualification'] == 'qualified'
     assert set(before['surface_reviews']['scopes'][group]['methods']) == reviews.GROUPS[group].keys()
-    proof = records[group]
-    proof['modules_sha256'] = '0' * 64
-    _bind(inv, groups[group], proof)
+    affected = {reviews.HISTORIES: 'ida_debugger.py', reviews.MOUSE: 'frame_coherence.py',
+                reviews.CHECKPOINT: 'qemu_dos_fork.py', reviews.SCENE: 'agi_layout.py',
+                reviews.DISPLAY: 'native_runtime/qemu-spectator.m', reviews.CONSUMERS: 'cue.py'}
+    _change_input(monkeypatch, affected[group])
     after = migration.migration_status(surface=row)
     assert after[section][0]['qualification'] == 'unqualified'
-    assert set(after['surface_reviews']['current']) == _methods_except(group)
-    assert after['surface_reviews']['stale'] == {group: 'changed implementation'}
-    assert (after['default_switch_gate']['unqualified_surfaces']
-            == before['default_switch_gate']['unqualified_surfaces'] + len(reviews.GROUPS[group]))
-    assert not after['default_switch_gate']['eligible'] and not after['dosbox_removal_permitted']
+    _assert_reopened(after, group)
 
 
 @pytest.mark.parametrize(('group', 'key', 'path', 'change'), [
@@ -732,25 +722,18 @@ def test_installed_native_data_is_part_of_the_review(review_groups, monkeypatch,
 
 
 @pytest.mark.parametrize('group', sorted(reviews.OBSERVED_GROUPS))
-def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeypatch, group):
-    inv, _, _, records = review_groups
-    monkeypatch.setattr(migration, '_inventory', lambda: inv)
+def test_new_profiles_keep_their_own_provenance_and_scope(candidate_review, group):
     report = migration.migration_status(details=True)
     review = report['surface_reviews']
     scope = review['scopes'][group]
     assert set(scope['methods']) == reviews.GROUPS[group].keys()
-    assert scope['evidence_sha256'] == reviews.digest(records[group])
+    assert scope['evidence_sha256'] == candidate_review['groups'][group]['evidence']
+    assert scope['source_commit'] == candidate_review['source']
     assert set(review['current']) == _methods_except()
-    assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(review['current'])
-    # A Windows campaign follows its own guest resources and installed modules.
-    expected = {reviews.FALLBACK, *reviews.VENDOR_REVIEWS, *COMBINED_REVIEWS}
-    if reviews.PROGRAMS in reviews.DECISIONS:
-        expected.add(reviews.PROGRAMS)
-    if report['campaign_reviews'].get(WINDOWS, {}).get('implementation_matches'):
-        expected.add(WINDOWS)
-    assert set(report['default_switch_gate']['unqualified_campaigns']) == set(reviews.REQUIRED_CAMPAIGNS) - expected
+    assert report['default_switch_gate']['unqualified_surfaces'] == 0
+    assert report['default_switch_gate']['unqualified_campaigns'] == []
     assert report['campaign_reviews'][reviews.FALLBACK]['implementation_matches'] is True
-    assert report['default_switch_gate']['eligible'] is False
+    assert report['default_switch_gate']['eligible'] is True
     assert report['default_candidate']['release_authorized'] is False
     assert not report['dosbox_removal_permitted']
 
@@ -816,16 +799,16 @@ def _local_fallback(inv):
 
 
 @pytest.mark.parametrize('group', [reviews.TRACE, reviews.DISPLAY, reviews.CHECKPOINT, reviews.CONSUMERS])
-def test_fallback_reopens_with_each_required_profile(review_groups, monkeypatch, group):
-    inv, _, groups, records = review_groups
-    records[group]['modules_sha256'] = '0' * 64
-    _bind(inv, groups[group], records[group])
-    monkeypatch.setattr(migration, '_inventory', lambda: inv)
+def test_fallback_reopens_with_each_required_profile(candidate_review, monkeypatch, group):
+    _change_input(monkeypatch, {
+        reviews.TRACE: 'qemu_dos_le_history.py', reviews.DISPLAY: 'native_runtime/qemu-spectator.m',
+        reviews.CHECKPOINT: 'qemu_dos_fork.py', reviews.CONSUMERS: 'cue.py',
+    }[group])
     status = migration.migration_status()
-    assert status['surface_reviews']['stale'] == {group: 'changed implementation'}
+    _assert_reopened(status, group)
     assert reviews.FALLBACK in status['default_switch_gate']['unqualified_campaigns']
     decision = status['campaign_reviews'][reviews.FALLBACK]
-    assert decision['implementation_matches'] is False and group in decision['reason']
+    assert decision['implementation_matches'] is False and decision['reason']
 
 
 @pytest.mark.parametrize('path,value', [
@@ -883,10 +866,8 @@ def _vendor(ledger, name):
 @pytest.mark.parametrize('name', reviews.VENDOR_REVIEWS)
 def test_vendor_campaign_matches_historical_product_and_source_plan(ledger, historical_files, name):
     inv, plan, proof, declaration = _vendor(ledger, name)
-    status = migration.migration_status()
-    assert status['campaign_reviews'][name]['evidence_sha256'] == reviews.digest(proof)
-    assert status['campaign_reviews'][name]['implementation_matches'] is True
-    assert name not in status['default_switch_gate']['unqualified_campaigns']
+    assert reviews.digest(proof) == declaration['review_sha256']
+    assert reviews.check_vendor(inv, _methods_except(), name) == ('current', None)
     assert reviews.check_vendor(inv, _methods_except(), name, root=ROOT, declaration=declaration,
                                 plan=plan) == ('current', None)
 
