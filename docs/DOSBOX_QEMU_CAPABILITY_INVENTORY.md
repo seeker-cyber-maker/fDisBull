@@ -25,7 +25,7 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**50 surfaces and seven campaigns remain open**. The 95 bounded decisions
+**50 surfaces and six campaigns remain open**. The 95 bounded decisions
 cover 58 public methods, 19 local RPCs and 18 additional operations.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
@@ -297,6 +297,36 @@ stayed at 80 columns with the selected combined build. The retained
 0.34.1 Linux executable showed the edited exit operand in the restored
 process without confirming that process's exit. External desktop clients,
 published kits and other platforms remain outside the review.
+
+### Local fallback campaign on December 28, 2026
+
+The first reviewed compatibility campaign covers **explicit local
+fallback**. The default remains `dosbox`, and `dosbox-qemu` remains an
+explicit alternative. No client automatically switches engines or retries
+an uncertain action. The other six campaigns are open.
+
+The assessment binds eleven selections to the installed development
+packages, the [console profile](QEMU_INDEPENDENT_GAMES.md) at `902a8c88`,
+and the checkpoint, trace, display and consumer reviews. The rechecked
+Linux-only display refusal accounts for the single platform-specific
+macOS skip. A changed implementation, missing selection, altered
+acceptance condition or different reference reopens the decision.
+
+The authored program exercised two different interruption paths. A stop
+cancelled an unsent input and required explicit resolution. In the other
+case one real keyboard dispatch lost its acknowledgement. The owner
+closed with delivery unknown. No automatic second request was made.
+A separately selected DOSBox-X process refused the foreign checkpoint
+and completed its own run with exit 37. All four owners closed.
+
+In the paired core checks, the initial MZ stack word differed. Both
+resident child results and the two device initialization records agreed.
+The optional Linux guest used 4,096 MiB. Its first process exited 42. On
+the retained 0.34.1 Linux backend the derived receiver reached the
+instruction requesting exit 37 without a verified process binding.
+That earlier strict failure remains visible. The campaign does not
+establish published-kit compatibility, Windows qualification or permission
+to remove the fallback.
 
 ### Windows shared-core regression on December 27, 2026
 

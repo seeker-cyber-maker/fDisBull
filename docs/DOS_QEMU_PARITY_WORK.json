@@ -53,7 +53,7 @@
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
     "qualified_surfaces_added": 95,
-    "qualified_campaigns_added": 0,
+    "qualified_campaigns_added": 1,
     "test_references_are_not_results": true
   },
   "execution": {
@@ -5115,15 +5115,16 @@
           "docs/evidence/qemu-fallback-035-package-2026-12-12"
       ],
       "missing_checks": [
-        "On the authored COM, both engines refused the other checkpoint format and the explicitly selected DOSBox fallback exited 37. Scheduled input was cancelled before dispatch and resolved explicitly (docs/evidence/dosbox-fallback-rehearsal-2026-12-01). A deliberately lost input acknowledgement leaves the closed, quarantined owner's retained delivery_unknown receipt readable through input_state; the rehearsal proves one send, no replay, no automatic fallback and no new debug_runs (docs/evidence/qemu-fallback-uncertain-input-receipt-2026-12-02). A local 0.35 development wheel installed into an isolated environment and the extracted 0.35 tool ZIP both passed this rehearsal with distribution-origin checks (docs/evidence/qemu-fallback-035-package-2026-12-12). Five Dice and Snake add a guest-owned input boundary and a DOSBox-X graphics-mode prerequisite respectively. The layers VGA change and optional guest-stack reads subsequently passed direct Snake graphics and Five Dice idle restores on fresh states. The legacy graphics state lost the handler IDs and the old idle return depended on its original process. Other callbacks, the published release kit, Windows shared-core behavior and full fallback review remain open. The earlier installed 0.34.1 candidate omitted the native DOS modules (docs/evidence/final-kit-qemu-dos-absence-2026-12-01)."
+        "On the authored COM, both engines refused the other checkpoint format and the explicitly selected DOSBox fallback exited 37. Scheduled input was cancelled before dispatch and resolved explicitly (docs/evidence/dosbox-fallback-rehearsal-2026-12-01). A deliberately lost input acknowledgement leaves the closed, quarantined owner's retained delivery_unknown receipt readable through input_state; the rehearsal proves one send, no replay, no automatic fallback and no new debug_runs (docs/evidence/qemu-fallback-uncertain-input-receipt-2026-12-02). A local 0.35 development wheel installed into an isolated environment and the extracted 0.35 tool ZIP both passed this rehearsal with distribution-origin checks (docs/evidence/qemu-fallback-035-package-2026-12-12). Five Dice and Snake add a guest-owned input boundary and a DOSBox-X graphics-mode prerequisite respectively. The layers VGA change and optional guest-stack reads subsequently passed direct Snake graphics and Five Dice idle restores on fresh states. The legacy graphics state lost the handler IDs and the old idle return depended on its original process. The local explicit fallback review covers the declared selectors only. Other callbacks, the published release kit and Windows shared-core behavior remain open. The earlier installed 0.34.1 candidate omitted the native DOS modules (docs/evidence/final-kit-qemu-dos-absence-2026-12-01)."
       ],
       "accept": [
         "Both retained selectors remain usable; no automatic retry/fallback after an uncertain action.",
         "Each backend launches its own compatible state/runtime; DOSBox save files are never loaded as QEMU checkpoints.",
         "Default stays dosbox until all 145 surfaces and seven campaigns have reviewed evidence; removal remains a separate review."
       ],
-      "qualification": "unqualified",
-      "execution": "not_run_by_this_reconciliation"
+      "qualification": "qualified",
+      "review_sha256": "633cc7d06daf34a103c2242f158e0077479bdbd71f3456ae9e27cd8905645feb",
+      "execution": "reviewed_local_profiles"
     }
   ],
   "evidence_required_per_qualified_surface": [

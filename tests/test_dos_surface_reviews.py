@@ -678,7 +678,9 @@ def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeyp
     assert scope['evidence_sha256'] == reviews.digest(records[group])
     assert set(review['current']) == _methods_except()
     assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(review['current'])
-    assert len(report['default_switch_gate']['unqualified_campaigns']) == 7
+    assert set(report['default_switch_gate']['unqualified_campaigns']) == (
+        set(reviews.REQUIRED_CAMPAIGNS) - {reviews.FALLBACK})
+    assert report['campaign_reviews'][reviews.FALLBACK]['implementation_matches'] is True
     assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
 
 
@@ -736,3 +738,65 @@ def test_linux_guard_dispositions_apply_to_exactly_one_legacy_skip(review_groups
     current, errors, stale = reviews.check_surfaces(inv)
     assert not stale and current == _methods_except(reviews.DISPLAY)
     assert len(errors) == 1 and 'changed independent review' not in errors[0]
+
+
+def _local_fallback(inv):
+    return next(c for c in inv['required_campaigns'] if c['id'] == reviews.FALLBACK)['review']
+
+
+@pytest.mark.parametrize('group', [reviews.TRACE, reviews.DISPLAY, reviews.CHECKPOINT, reviews.CONSUMERS])
+def test_fallback_reopens_with_each_required_profile(review_groups, monkeypatch, group):
+    inv, _, groups, records = review_groups
+    records[group]['modules_sha256'] = '0' * 64
+    _bind(inv, groups[group], records[group])
+    monkeypatch.setattr(migration, '_inventory', lambda: inv)
+    status = migration.migration_status()
+    assert status['surface_reviews']['stale'] == {group: 'changed implementation'}
+    assert reviews.FALLBACK in status['default_switch_gate']['unqualified_campaigns']
+    decision = status['campaign_reviews'][reviews.FALLBACK]
+    assert decision['implementation_matches'] is False and group in decision['reason']
+
+
+@pytest.mark.parametrize('path,value', [
+    (('com', 'code'), 0),
+    (('com', 'distinct_receiver'), False),
+    (('com', 'dispatches'), 2),
+    (('com', 'guest_consumed'), True),
+    (('core', 'cases', 0, 'qemu_initial_stack_word'), 'a69f'),
+    (('core', 'cases', 1, 'qemu-dos_child_status'), '0003'),
+    (('core', 'run', 'passed'), 15),
+    (('selections', 'trace-stable', 'passed'), 4),
+    (('linux_check_sha256',), '0' * 64),
+    (('previous_screen',), '0' * 64),
+    (('previous_bridge',), '0' * 64),
+    (('independent',), False),
+])
+def test_rehashing_both_campaign_labels_cannot_replace_observations(review_groups, path, value):
+    inv, plan, _, _ = review_groups
+    claimed = cursor = _local_fallback(inv)
+    for field in path[:-1]:
+        cursor = cursor[field]
+    assert cursor[path[-1]] != value
+    cursor[path[-1]] = value
+    meta = next(g for g in plan['required_campaigns'] if g['id'] == reviews.FALLBACK)
+    meta['review_sha256'] = reviews.digest(claimed)
+    status, why = reviews.check_fallback(inv, _methods_except(), declaration=meta, plan=plan)
+    assert status == 'invalid' and why and why != 'changed independent fallback review'
+
+
+@pytest.mark.parametrize('change', ['arguments', 'requirements', 'reference', 'missing', 'duplicate'])
+def test_changed_fallback_contract_or_inherited_profile_is_not_current(review_groups, change):
+    inv, plan, _, _ = review_groups
+    meta = next(g for g in plan['required_campaigns'] if g['id'] == reviews.FALLBACK)
+    if change == 'arguments':
+        plan['test_sets']['core-paired']['argv'].append('-x')
+    elif change == 'reference':
+        plan['environment_profiles']['dosbox-direct-restore']['require']['FDISBULL_REQUIRE_DOSBOX_CONSOLE_WAIT'] = '0'
+    elif change == 'requirements':
+        meta['accept'].pop()
+    elif change == 'duplicate':
+        meta['existing_test_sets'].append('core-paired')
+    else:
+        meta['existing_test_sets'].remove('core-paired')
+    status, why = reviews.check_fallback(inv, _methods_except(), declaration=meta, plan=plan)
+    assert status == ('invalid' if change in ('duplicate', 'missing') else 'stale') and why

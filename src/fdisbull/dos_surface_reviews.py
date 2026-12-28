@@ -1613,6 +1613,91 @@ def _source(plan, group, root, proof, read):
         _current(read(root, path) == pin, f'changed {path}')
 
 
+FALLBACK = 'dosbox-fallback-rehearsal'
+FALLBACK_REVIEW = '633cc7d06daf34a103c2242f158e0077479bdbd71f3456ae9e27cd8905645feb'
+
+
+def fallback_selection(plan, declaration):
+    """Bind the full selector arguments, inherited inputs and acceptance criteria."""
+    contract = dict(minimum_acceptance=declaration['accept'], source_paths=[])
+    chosen = declaration['existing_test_sets']
+    return digest(dict(groups=declaration['groups'], profile=selection(plan, contract, chosen)))
+
+
+def check_fallback(inventory, verified, *, declaration=None, plan=None):
+    """Require the same locally reviewed clients, checkpoints, display and trace."""
+    try:
+        item, = [c for c in inventory['required_campaigns'] if c.get('id') == FALLBACK]
+        review = item['review']
+        _check(review['format'] == 'fdisbull-local-fallback-review-1'
+               and review['scope'] == 'local-explicit-dosbox-fallback'
+               and review['decision'] == 'qualified' and review['independent'] is True
+               and review['note'].strip() and review['differences'].strip()
+               and _hash(review['plan_commit'], 40), 'missing fallback decision')
+        _check(inventory['default_backend'] == 'dosbox'
+               and inventory['retained_fallback_backends'] == ['dosbox', 'dosbox-qemu']
+               and inventory['policy']['automatic_runtime_fallback'] is False
+               and inventory['policy']['dosbox_retirement_allowed'] is False, 'changed fallback policy')
+        if plan is not None:
+            _check(declaration['review_sha256'] == digest(review), 'different fallback plan review')
+            _check(len(declaration['existing_test_sets']) == len(set(declaration['existing_test_sets']))
+                   and set(declaration['existing_test_sets']) == review['selections'].keys(),
+                   'incomplete fallback selection')
+            _current(fallback_selection(plan, declaration) == review['selection_sha256'],
+                     'changed fallback profile or acceptance criteria')
+        proofs = inventory['surface_reviews']
+        selected = review['selections']
+        _check(review['dependencies'].keys() == {CHECKPOINT, CONSUMERS, DISPLAY, TRACE}
+               and len(selected) == len({v['junit_sha256'] for v in selected.values()}) == 11,
+               'incomplete fallback records')
+        for group, pin in review['dependencies'].items():
+            _current(GROUPS[group].keys() <= verified and digest(proofs[group]) == pin,
+                     f'changed fallback dependency {group}')
+        clients = proofs[CONSUMERS]
+        _check(review['source_commit'] == clients['source_commit']
+               and review['previous_bridge'] == digest(clients['prior_attempts']['strict-bridge'])
+               and review['previous_screen'] == digest(clients['prior_attempts']['reference']),
+               'changed installation or missing prior failure')
+        for name, link in selected.items():
+            if name == 'core-paired':
+                run = review['core']['run']
+                _run_result('paired-core', name, run, clients['test_hashes'])
+                _check(run['build'] == review['source_commit'][:8] and run['group_gone'] is run['leader_reaped'] is True
+                       and run['dosbox'] == clients['inputs']['stable'] and run['qemu'] == clients['inputs']['qemu'],
+                       'different paired core setup')
+            else:
+                _check(link['group'] in review['dependencies'], 'unreviewed fallback selection')
+                run = proofs[link['group']]['runs'][link['run']]
+            _check(run['selection'] == name and digest(run) == link['row_sha256']
+                   and all(run[k] == link[k] for k in ('passed', 'skipped', 'junit_sha256')),
+                   f'different fallback evidence for {name}')
+        _check(digest(proofs[DISPLAY]['runs']['legacy']['platform_result']) == review['linux_check_sha256'],
+               'changed Linux complement')
+        # Keep the distinct stack initialization explicit. The two resident
+        # children and both device initialization records agree across engines.
+        stack, first, second, *devices = review['core']['cases']
+        _check(stack == dict(qemu_initial_stack_word='0000', dosbox_initial_stack_word='a69f')
+               and all(row['dosbox_child_status'] == row['qemu-dos_child_status'] == code
+                       for row, code in ((first, '2503'), (second, '0003')))
+               and len(devices) == 2 and all(v['dosbox-x_serial'] == v['qemu_serial'] and
+                                             v['qemu_serial'].startswith('46444253595332') for v in devices),
+               'different core or resident continuation')
+        com = review['com']
+        delivery = clients['observations']['fallback']['delivery']
+        _check(com['outcome'] == 'guest_exit' and com['code'] == 37 and com['resident'] is False
+               and com['dosbox'] == clients['inputs']['layers'] and com['distinct_receiver'] is True
+               and com['closed'] == delivery['owners_ended'] == 4 and com['dispatches'] == delivery['attempts'] == 1
+               and com['delivery'] == delivery['dispatch']['delivery'] == 'delivery_unknown'
+               and com['guest_consumed'] is delivery['dispatch']['guest_consumed'] is None,
+               'changed uncertain dispatch or explicit guest exit')
+        _check(digest(review) == FALLBACK_REVIEW, 'changed independent fallback review')
+    except StaleReview as error:
+        return 'stale', str(error)
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        return 'invalid', str(error)
+    return 'current', None
+
+
 def check_surfaces(inventory, *, root=None, plan=None):
     """Return explicitly covered IDs only. Any inconsistent set stays open."""
     rows = [r for key in ('public_methods', 'rpc_methods', 'extra_surfaces') for r in inventory[key]]

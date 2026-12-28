@@ -19546,7 +19546,197 @@
     },
     {
       "id": "dosbox-fallback-rehearsal",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review": {
+        "com": {
+          "closed": 4,
+          "code": 37,
+          "delivery": "delivery_unknown",
+          "dispatches": 1,
+          "distinct_receiver": true,
+          "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "guest_consumed": null,
+          "outcome": "guest_exit",
+          "resident": false
+        },
+        "core": {
+          "cases": [
+            {
+              "dosbox_initial_stack_word": "a69f",
+              "qemu_initial_stack_word": "0000"
+            },
+            {
+              "dosbox_child_status": "2503",
+              "qemu-dos_child_status": "2503"
+            },
+            {
+              "dosbox_child_status": "0003",
+              "qemu-dos_child_status": "0003"
+            },
+            {
+              "dosbox-x_serial": "46444253595332000000000000000000000002000000a5a5a5a5a5a5a5a500000000000000000000454e4432",
+              "prepared_floppy_sha256": "134499262093713518f78660f102180bc0258f540852dbf9203cdd942bebc539",
+              "qemu_serial": "46444253595332000000000000000000000002000000a5a5a5a5a5a5a5a500000000000000000000454e4432"
+            },
+            {
+              "dosbox-x_serial": "4644425359533201008022002d005aa5048000000400a6001a7fa5a5a5a501000400060004000001454e4432",
+              "prepared_floppy_sha256": "b3a822c819d30893b5c8443828b32c60c71c185c54cbdfc265e2ac03e08c1625",
+              "qemu_serial": "4644425359533201008022002d005aa5048000000400a6001a7fa5a5a5a501000400060004000001454e4432"
+            }
+          ],
+          "run": {
+            "build": "a42eae43",
+            "dosbox": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382",
+            "errors": 0,
+            "events_sha256": "f2a266f837bb160218a771798f25f358e115497643434d34b1a3c53f2209205d",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_dos_boot_driver_native.py": 2,
+              "tests/test_qemu_dosbox_parity_native.py": 14
+            },
+            "group_gone": true,
+            "imports_sha256": "a2cb43a6c0ff5ec73c49c0ee5bd592c91f8b207822e3687e691d4ea99f13c7e6",
+            "inputs_sha256": "3a70ee069578a7aa5de15627e8690e1099f5d620baf5a4f8cf318a56a211dec1",
+            "junit_sha256": "d51c7b13bb2e66d8aeb3412df9449696c97d83e60d3719e59d3309a59fda4765",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_authored_com_core_register_memory_breakpoint_step_and_history",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_authored_com_guest_exit_code_when_freedos_is_available",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_saved_script_reports_selected_dos_completion[exit]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_saved_script_reports_selected_dos_completion[resident]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_nested_child_through_public_json_and_saved_script[child-exit]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_nested_child_through_public_json_and_saved_script[resident-ah31]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_nested_child_through_public_json_and_saved_script[resident-int27]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_authored_mz_relocation_psp_mcb_write_and_exit[normal]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_authored_mz_relocation_psp_mcb_write_and_exit[high-load-request]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_mz_relocation_write_and_exit_through_json_and_saved_script",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_authored_nested_exec_keeps_the_selected_parent_until_its_exit",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_nested_resident_child_keeps_callable_vector_and_mcb[int21-ah31]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_nested_resident_child_keeps_callable_vector_and_mcb[int27]",
+              "tests/test_qemu_dosbox_parity_native.py::test_paired_com_resume_and_explicit_pause_keep_the_selected_process",
+              "tests/test_qemu_dos_boot_driver_native.py::test_paired_freedos_config_sys_initializes_authored_character_driver[no-device-directive]",
+              "tests/test_qemu_dos_boot_driver_native.py::test_paired_freedos_config_sys_initializes_authored_character_driver[device-init]"
+            ],
+            "nodes_sha256": "4397978f27c727b16986eb89f582c29ca9ff18e5cb339d16338a37e314d9400a",
+            "passed": 16,
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "b515fb7a412563dd0dce0816c86db1dff68508b1f431fa795d8bfc2ebdbfb4f2",
+            "revision": "82b9a2c6",
+            "runner_sha256": "a2de1b78078fb457fad4c974aaa380500443b30e92a3e671cc715f9494e7784a",
+            "selection": "core-paired",
+            "skipped": 0
+          }
+        },
+        "date": "2026-12-28",
+        "decision": "qualified",
+        "dependencies": {
+          "checkpoint-contract": "4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8",
+          "native-display-window": "3c0f994f44e791a8853b53eac4f525efb406b5cd23ccfae347b11a178dc33426",
+          "remote-consumers": "8c0ca27c6549ab2e578e2eed4c2a5ea6fc0c886b6bd7a103507e5d5682d92cee",
+          "trace-events": "703e5580f4b9023956b6a89e226dd0164f371fcbda3d47a537985885bf0e5b6f"
+        },
+        "differences": "Local development packages only. Each engine restores its own format. The initial legacy MZ stack word differs. Tic-tac-toe requires the guest-stack console profile. The retained 0.34.1 Linux guest verified the derived exit operand, without a confirmed cold process exit. Published installers, other desktops, Windows qualification and the removal decision are separate.",
+        "format": "fdisbull-local-fallback-review-1",
+        "independent": true,
+        "linux_check_sha256": "ed6929311d2510d918a2040d805a4442fa62a199df421b720728bc879f4d974b",
+        "note": "Eleven declared selections cover explicit DOSBox-X and DOSBox-in-QEMU selection. A separate Linux ARM64 run covers the macOS display guard skip. Foreign formats refuse before continuation. An uncertain input dispatched once, and the separately selected DOSBox-X owner reached the authored exit.",
+        "plan_commit": "902a8c88865c4abf2ffa80c0013590eb0ae1856c",
+        "previous_bridge": "b3081fe2409bd8c534cf2a309b681a4b68c789addb4df0c13598b9dc81a64154",
+        "previous_screen": "74ddf64cb019c7911edfaf313fd945c608292c6bce672fad7b464e8af8e62994",
+        "scope": "local-explicit-dosbox-fallback",
+        "selection_sha256": "b4c22e3325961f2c35d117646cd7108b6a916622a0aa20f54b790f9d13c76daf",
+        "selections": {
+          "consumers-host": {
+            "group": "native-display-window",
+            "junit_sha256": "0a7379427cad5cadd48cb4bc9eeb0dd00e3fdf0cda50e97aa97f7d2e9f9aaab4",
+            "passed": 1065,
+            "row_sha256": "1123e7fbbbcb77e50acd7b2fadfdc1920152e512ffb697d4a750288d1fe249a7",
+            "run": "host",
+            "skipped": 0
+          },
+          "core-paired": {
+            "group": "core-control",
+            "junit_sha256": "d51c7b13bb2e66d8aeb3412df9449696c97d83e60d3719e59d3309a59fda4765",
+            "passed": 16,
+            "row_sha256": "6760413936f754ca065570c5db3c2c0e7c0a4077290d7007ed7b84f162ea0433",
+            "run": "paired-core",
+            "skipped": 0
+          },
+          "direct-restore-legacy": {
+            "group": "checkpoint-contract",
+            "junit_sha256": "e9883161688cc883f410862cf8938ab485cbf8d2e01d52490a7f32ae5ed2a739",
+            "passed": 9,
+            "row_sha256": "62f64d8efdc92bd1684d56747711526edfae0beb2a36e773cedc801d3dce4ce9",
+            "run": "direct",
+            "skipped": 0
+          },
+          "fallback-dosbox-qemu": {
+            "group": "remote-consumers",
+            "junit_sha256": "74e7502e5e58c86c5a2ff6dfd6b4e8e53b4f5f202c9a23aa27ed0abd086a3cea",
+            "passed": 17,
+            "row_sha256": "c7becf26d013873a5385f0cfed878f8b3f24f972e2001cf339e143cbe1ab9f6f",
+            "run": "bridge",
+            "skipped": 0
+          },
+          "fallback-host": {
+            "group": "remote-consumers",
+            "junit_sha256": "a44ce4b29e42e303d269909ebdba2396544ce86c29f0f6cdc661ec0cfc7bb56f",
+            "passed": 205,
+            "row_sha256": "8a998f2c1c9e0c2a64a555629905db446d9fc1db38c806f23a9e0f0716b9adbd",
+            "run": "fallback-host",
+            "skipped": 0
+          },
+          "fallback-paired": {
+            "group": "remote-consumers",
+            "junit_sha256": "7eeb4faf122d4317cf7931da4c18987ac19b1392bab82561b70f89bf7a9e1967",
+            "passed": 9,
+            "row_sha256": "40f860bdc215495b9f85dcbe564e86baffcf6496409c9a6be6acc5bfc72b6d98",
+            "run": "fallback",
+            "skipped": 0
+          },
+          "paged-identity-legacy": {
+            "group": "checkpoint-contract",
+            "junit_sha256": "6ec5f44fe1785fcb334406af760d1964454d3cdb61b86fec50ac3caaa8651d1f",
+            "passed": 2,
+            "row_sha256": "3507ee703e6d879669122cf57b86c74cb48de0802849509417103a64cb19c19f",
+            "run": "paged",
+            "skipped": 0
+          },
+          "trace-fetch-paired": {
+            "group": "trace-events",
+            "junit_sha256": "4d8e5768dd6fadfdd1e168ab0cb301607c55ba961d349c64d6a83b23ca138604",
+            "passed": 5,
+            "row_sha256": "cdfd534282ff20d5fed8235030b9d463bb6f9ec00b92d3076c113cdc75c79d37",
+            "run": "pair",
+            "skipped": 0
+          },
+          "trace-stable": {
+            "group": "trace-events",
+            "junit_sha256": "f4defd149ad9d8cbab3e79d1a54d891d2b12867125aa4fa1de1c35d518a6a736",
+            "passed": 5,
+            "row_sha256": "314e45e9d7b43ab05fc24fa5460eefc6232a38ef436375c3df35940afb63839d",
+            "run": "stable",
+            "skipped": 0
+          },
+          "window-legacy": {
+            "group": "native-display-window",
+            "junit_sha256": "a6fdc11fa74d29dce53e5c43a3ca0599dade4d87d6f07f0fdc6c196d091ea242",
+            "passed": 51,
+            "row_sha256": "3403e5a9b49601c3844476de00cfa664702553c5d56bd6f45f806c12212ad7ab",
+            "run": "legacy",
+            "skipped": 1
+          },
+          "z-controller-paired": {
+            "group": "remote-consumers",
+            "junit_sha256": "3a8a3a5784bfe1d8ea6d6bef0c485dc272d49eb6262c106263e917b14d54058b",
+            "passed": 1,
+            "row_sha256": "19859d5ede975113097f4c091152a396d96f998ad283f1a75d8a6a6cdb39c8db",
+            "run": "z-paired",
+            "skipped": 0
+          }
+        },
+        "source_commit": "a42eae4366dd04a365ffa74574ad78de885426c3"
+      }
     }
   ],
   "source_reconciliation": {

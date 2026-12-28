@@ -25,6 +25,21 @@ def test_disagreement_about_campaign_qualification_is_not_a_pass(sample, tmp_pat
     assert campaign['id'] in report['open_campaigns']
 
 
+def test_matching_fallback_labels_without_local_receipts_remain_open(sample, tmp_path):
+    sample('-q', 'tests/test_one.py')
+    inventory = json.loads((tmp_path / 'inventory.json').read_text())
+    plan = json.loads((tmp_path / PLAN).read_text())
+    name = 'dosbox-fallback-rehearsal'
+    campaign = dict(id=name, qualification='qualified', review={'passed': 1386})
+    inventory['required_campaigns'] = [campaign]
+    plan['required_campaigns'] = [dict(campaign, existing_test_sets=[])]
+    (tmp_path / 'inventory.json').write_text(json.dumps(inventory))
+    (tmp_path / PLAN).write_text(json.dumps(plan))
+    result = audit(tmp_path)
+    assert name in result['open_campaigns']
+    assert any('invalid local fallback review' in e for e in result['errors'])
+
+
 def test_omitting_a_campaign_from_both_product_ledgers_cannot_hide_it(sample, tmp_path):
     sample('-q', 'tests/test_one.py')
     inventory = json.loads((tmp_path / 'inventory.json').read_text())

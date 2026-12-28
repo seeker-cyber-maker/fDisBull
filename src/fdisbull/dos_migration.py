@@ -78,7 +78,9 @@ def migration_status(*, details=False, surface=None, slice=None):
         raise ValueError('Unknown DOS migration slice: ' + slice)
     groups = {key: manifest[key] for key in ('rpc_methods', 'public_methods', 'extra_surfaces')}
     rows = [row for group in groups.values() for row in group]
-    from .dos_surface_reviews import GROUPS, REQUIRED_CAMPAIGNS, check_surfaces, digest
+    from .dos_surface_reviews import (
+        FALLBACK, GROUPS, REQUIRED_CAMPAIGNS, check_fallback, check_surfaces, digest,
+    )
     verified, errors, stale = check_surfaces(manifest)
     pending = []
     for row in rows:
@@ -104,6 +106,16 @@ def migration_status(*, details=False, surface=None, slice=None):
                                        evidence_sha256=review.get('evidence_sha256'),
                                        implementation_matches=matches)
             if not matches:
+                campaigns.append(name)
+        elif name == FALLBACK:
+            status, reason = check_fallback(manifest, verified)
+            if status == 'current':
+                review = item['review']
+                reviews[name] = dict(source_commit=review['source_commit'], evidence_sha256=digest(review),
+                                     scope=review['scope'], differences=review['differences'],
+                                     implementation_matches=True)
+            else:
+                reviews[name] = dict(implementation_matches=False, reason=reason)
                 campaigns.append(name)
         else:
             reviews[name] = dict(implementation_matches=False, reason='no campaign review validator')

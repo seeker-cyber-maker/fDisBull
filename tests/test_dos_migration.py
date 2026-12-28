@@ -556,7 +556,8 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     assert plan['policy']['qualified_surfaces_added'] == declared_count
     assert len(reviewed) <= declared_count
     declared = [r['id'] for r in plan['required_campaigns'] if r.get('qualification') == 'qualified']
-    assert declared in ([], ['windows-shared-core-regression'])
+    assert 'dosbox-fallback-rehearsal' in declared
+    assert set(declared) <= {'windows-shared-core-regression', 'dosbox-fallback-rehearsal'}
     assert plan['policy']['qualified_campaigns_added'] == len(declared)
 
 
@@ -845,7 +846,16 @@ def test_game_recovery_checks_the_selected_dos_console_before_the_round(name, ba
 def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     campaign = next(g for g in plan['required_campaigns'] if g['id'] == 'dosbox-fallback-rehearsal')
-    assert campaign['qualification'] == 'unqualified'
+    assert campaign['qualification'] == 'qualified' and campaign['review_sha256']
+    report = migration_status()
+    decision = report['campaign_reviews'][campaign['id']]
+    assert decision['implementation_matches'] == (
+        campaign['id'] not in report['default_switch_gate']['unqualified_campaigns'])
+    if decision['implementation_matches']:
+        assert decision['evidence_sha256'] == campaign['review_sha256']
+        assert decision['scope'] == 'local-explicit-dosbox-fallback'
+    assert report['default_backend'] == 'dosbox' and not report['automatic_runtime_fallback']
+    assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
     direct = plan['test_sets']['direct-restore-legacy']
     assert direct['environment_profile'] == 'dosbox-direct-restore'
     assert 'tests/test_dosbox_direct_restore_native.py' in direct['argv']

@@ -119,7 +119,7 @@ def _windows_review(root, plan, declared, binding):
             raise ValueError(f'changed tests for {name}')
 
 
-def _open_campaigns(root, inventory, plan, errors, stale):
+def _open_campaigns(root, inventory, plan, errors, stale, validator, verified):
     declarations = {c['id']: c for c in plan['required_campaigns']}
     pending = set()
     for item in inventory['required_campaigns']:
@@ -148,6 +148,14 @@ def _open_campaigns(root, inventory, plan, errors, stale):
                 pending.add(name)
             except (KeyError, ValueError, TypeError, OSError, AttributeError) as error:
                 errors.append(f'{name}: Windows review is invalid ({error})')
+                pending.add(name)
+        elif name == validator.FALLBACK:
+            status, reason = validator.check_fallback(inventory, verified, declaration=declared, plan=plan)
+            if status == 'stale':
+                stale[name] = reason
+                pending.add(name)
+            elif status != 'current':
+                errors.append(f'{name}: invalid local fallback review ({reason})')
                 pending.add(name)
         else:
             errors.append(f'{name}: no campaign review validator')
@@ -254,7 +262,7 @@ def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
     validator = _review_validator()
     verified, issues, stale = validator.check_surfaces(inventory, root=root, plan=plan)
     errors.extend(issues)
-    pending = _open_campaigns(root, inventory, plan, errors, stale)
+    pending = _open_campaigns(root, inventory, plan, errors, stale, validator, verified)
     if inventory.get('format') == 'fdisbull-dosbox-qemu-migration-inventory-1':
         missing = {name for name in validator.REQUIRED_CAMPAIGNS if campaigns[name] != 1}
         pending = sorted(set(pending) | missing)
