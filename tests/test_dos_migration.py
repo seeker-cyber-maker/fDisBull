@@ -335,7 +335,7 @@ def test_local_client_only_qualifies_under_its_reviewed_profile(method, family, 
     assert f"QemuDOSProcessSession.call('{method}')" in row['native_route']
     scope = report['surface_reviews']['scopes'].get(group)
     assert row['current_status'] == 'partial'
-    if group in ('coherent-frames', 'clock-and-physical-input') and scope:
+    if scope:
         assert method in scope['methods'] and row['qualification'] == 'qualified'
     else:
         assert row['qualification'] == 'unqualified'
@@ -552,7 +552,8 @@ def test_missing_operation_reports_slice_without_fallback(tmp_path):
 def test_native_method_audit_tracks_callable_routes_without_promoting_them():
     from fdisbull.qemu_dos_process import QemuDOSProcessSession
 
-    rows = migration_status(details=True)['public_methods']
+    report = migration_status(details=True)
+    rows = report['public_methods']
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     present = [row for row in rows if callable(getattr(QemuDOSProcessSession, row['operation'], None))]
     assert plan['audit']['public_methods_present'] == len(present)
@@ -560,7 +561,11 @@ def test_native_method_audit_tracks_callable_routes_without_promoting_them():
     assert all(row['current_status'] == 'partial' and row['native_route'] for row in present)
     adapters = {'assisted_travel', 'spatial_action', 'scene_navigation', 'scene_click',
                 'workflow_observe', 'workflow_act', 'text_observe', 'text_act'}
-    assert adapters <= {row['operation'] for row in present if row['qualification'] == 'unqualified'}
+    assert adapters <= {row['operation'] for row in present}
+    scope = report['surface_reviews']['scopes'].get('scene-workflows')
+    for row in present:
+        if row['operation'] in adapters:
+            assert (row['qualification'] == 'qualified') == bool(scope and row['method'] in scope['methods'])
     group = next(group for group in plan['work_groups'] if group['id'] == 'scene-workflows')
     click = next(row for row in present if row['operation'] == 'scene_click')
     assert 'handle_popups' in click['native_route']

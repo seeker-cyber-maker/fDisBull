@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 74,
+    "qualified_surfaces_added": 93,
     "qualified_campaigns_added": 0,
     "test_references_are_not_results": true
   },
@@ -3854,7 +3854,7 @@
         "state.load",
         "state.save"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "implemented_multiple_explicit_checkpoint_contracts_and_full_dos_saved_script_routes",
       "source_paths": [
         "src/fdisbull/qemu_dos_checkpoint.py",
@@ -3906,7 +3906,8 @@
         "CPU/RAM/disk plus admitted pending device state and future behavior agree after restore; handles/tokens/epochs are new.",
         "Malformed archive/core/preimage/source/control identity rejects before authority publication; uncertain fresh destinations are closed.",
         "Host files are restored only under explicit workspace policy, never inferred from a VM checkpoint."
-      ]
+      ],
+      "review_sha256": "4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8"
     },
     {
       "id": "layers-and-controls",
@@ -4196,7 +4197,7 @@
         "debug-workflow-act",
         "debug-workflow-observe"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "Partial scene-1 frame interaction, scene-2/3 RAM checks, bounded waits, physical map and keyboard actions, witnessed placement, workflow and text routes, including an optional per-object workflow interval",
       "source_paths": [
         "src/fdisbull/scenes.py",
@@ -4246,7 +4247,8 @@
       "minimum_acceptance": [
         "Exact domain/frame/state identity guards every observation and action; stale readiness and unsupported policies fail before effects.",
         "Physical, assisted, story and fair-play claims remain explicit, with actual guest progression and release/recovery evidence."
-      ]
+      ],
+      "review_sha256": "c8e5488c7aa72811e919ce2c8ef4020922085ccfd40cba442ea0034429aa6f20"
     },
     {
       "id": "remote-consumers",

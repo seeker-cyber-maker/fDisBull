@@ -462,12 +462,16 @@ def test_mouse_review_requires_independent_driver_and_release_evidence(review_gr
     assert errors and not stale and current == _methods_except(reviews.MOUSE)
 
 
-@pytest.mark.parametrize('group', [reviews.HISTORIES, reviews.MOUSE])
-def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, monkeypatch, group):
+@pytest.mark.parametrize(('group', 'row', 'section'), [
+    (reviews.HISTORIES, 'debug-delta-recover', 'public_methods'),
+    (reviews.MOUSE, 'input.mouse.click', 'rpc_methods'),
+    (reviews.CHECKPOINT, 'state.load', 'rpc_methods'),
+    (reviews.CHECKPOINT, 'debug-load-anchor-stone', 'public_methods'),
+    (reviews.SCENE, 'debug-scene-act', 'public_methods'),
+])
+def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, monkeypatch, group, row, section):
     inv, _, groups, records = review_groups
     monkeypatch.setattr(migration, '_inventory', lambda: inv)
-    row = 'input.mouse.click' if group == reviews.MOUSE else 'debug-delta-recover'
-    section = 'rpc_methods' if group == reviews.MOUSE else 'public_methods'
     before = migration.migration_status(surface=row)
     assert before[section][0]['qualification'] == 'qualified'
     assert set(before['surface_reviews']['scopes'][group]['methods']) == reviews.GROUPS[group].keys()
@@ -484,6 +488,27 @@ def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, mon
 
 
 @pytest.mark.parametrize(('group', 'key', 'path', 'change'), [
+    (reviews.CHECKPOINT, 'input-stable', ('strict_dosbox_cold_exit',), False),
+    (reviews.CHECKPOINT, 'input-layers', ('cold', 'dosbox', 'guest_exit_observed'), False),
+    (reviews.CHECKPOINT, 'child-stable', ('guest-interval', 'initial_ds_matches_child', 'qemu-dos'), 'True'),
+    (reviews.CHECKPOINT, 'tsr-layers', ('resident-before-iret/0003', 'result', 'handler_ax'), 0),
+    (reviews.CHECKPOINT, 'alias-layers', ('cross_backend_refusals',), '1'),
+    (reviews.CHECKPOINT, 'client-stable', ('counter', 'checkpoint_continuation_word'), '4660'),
+    (reviews.CHECKPOINT, 'rpc-stable', ('future_turn_queued',), '1'),
+    (reviews.CHECKPOINT, 'rpc-layers', ('stale_session_refused',), 'False'),
+    (reviews.CHECKPOINT, 'pio', ('sync_retries',), [1] * 9),
+    (reviews.CHECKPOINT, 'image-reverse', ('constructor_calls_after_refusal',), '1'),
+    (reviews.CHECKPOINT, 'script', ('cases', 'state_anchor', 'persisted'), False),
+    (reviews.SCENE, 'action', ('cases', 'first_stop', 'pending_release'), False),
+    (reviews.SCENE, 'action', ('cases', 'saved_script', 'makes'), 2),
+    (reviews.SCENE, 'frame', ('cases', 'frame', 'stop_polls'), 2),
+    (reviews.SCENE, 'wait', ('cases', 'restore', 'stale_refused'), False),
+    (reviews.SCENE, 'wait', ('cases', 'timeout', 'overshoot_ns'), 1),
+    (reviews.SCENE, 'wait', ('cases', 'breakpoint', 'release_outstanding'), False),
+    (reviews.SCENE, 'workflow-stable', ('both', 'guest_edges'), [1] + [0] * 8),
+    (reviews.SCENE, 'workflow-layers', ('recover', 'guest_edges'), [6] + [0] * 8),
+    (reviews.SCENE, 'workflow-layers', ('player', 'matched_player_moves'), '4'),
+    (reviews.SCENE, 'independent', ('transfer', 'restored_score'), '0'),
     (reviews.TRACE, 'pair', ('operator', 'qemu_translated_count'), '8'),
     (reviews.TRACE, 'replay', ('epoch', 'hot_replacement_cursor_refused'), 'False'),
     (reviews.TIMING, 'chord-stable', ('qemu_explicit_releases',), '0'),
@@ -510,9 +535,20 @@ def test_rehashed_observations_cannot_replace_guest_results(review_groups, group
     _bind(inv, groups[group], proof)
     current, errors, stale = reviews.check_surfaces(inv)
     assert errors and not stale and current == _methods_except(group)
+    if group in (reviews.CHECKPOINT, reviews.SCENE):
+        assert 'changed independent review' not in errors[0]
 
 
 @pytest.mark.parametrize(('group', 'run', 'field'), [
+    (reviews.CHECKPOINT, 'rpc-layers', 'test_build'),
+    (reviews.CHECKPOINT, 'rpc-stable', 'owners'),
+    (reviews.CHECKPOINT, 'native', 'cold_children'),
+    (reviews.CHECKPOINT, 'script', 'postflight'),
+    (reviews.CHECKPOINT, 'image-first', 'replacement'),
+    (reviews.SCENE, 'actions-host', 'machine_qemu'),
+    (reviews.SCENE, 'wait', 'worker_ms'),
+    (reviews.SCENE, 'frame', 'group_gone'),
+    (reviews.SCENE, 'action', 'deadline_s'),
     (reviews.TIMING, 'keyboard-stable', 'dosbox'),
     (reviews.FRAMES, 'renderer', 'cold_imports_sha256'),
     (reviews.HOOKS, 'source-host', 'test_update'),
@@ -530,6 +566,9 @@ def test_installed_review_requires_runtime_and_owner_identity(review_groups, gro
 
 
 @pytest.mark.parametrize(('group', 'record'), [
+    (reviews.CHECKPOINT, 'prior_register_refusal'),
+    (reviews.SCENE, 'prior_host'),
+    (reviews.SCENE, 'separate_legacy_attempt'),
     (reviews.CONTROLS, 'movement_attempts'),
     (reviews.WORKSPACE, 'prior_register_refusal'),
     (reviews.MOUSE, 'prior_mouse_timeout'),
@@ -554,7 +593,13 @@ def test_changed_native_inputs_distinguish_shared_and_local_owners(review_groups
                 assert expected.setdefault(path, value) == value
     monkeypatch.setattr(reviews, '_file', lambda root, path: expected[path])
     for path, owners in (
-        ('tests/fixtures/frame_capture.S', {reviews.FRAMES, reviews.MOUSE}),
+        ('tests/fixtures/frame_capture.S', {reviews.FRAMES, reviews.MOUSE, reviews.SCENE}),
+        ('native/qemu-ide-pio/manifest.json', {reviews.CHECKPOINT}),
+        ('native/qemu-ide-pio/sync-pio-read.patch', {reviews.CHECKPOINT}),
+        ('tests/test_paired_snake_checkpoint_rpc_native.py', {reviews.CHECKPOINT}),
+        ('tests/test_output_limits.py', {reviews.SCENE}),
+        ('tests/test_qemu_checkpoint_script.py', {reviews.CHECKPOINT, reviews.SCENE}),
+        ('tests/test_qemu_scene_act.py', {reviews.MOUSE, reviews.TIMING, reviews.SCENE}),
         ('tests/fixtures/dos_block_regions.asm', {reviews.BLOCKS}),
         (next(iter(records[reviews.TRACE]['native_inputs'])), {reviews.TRACE}),
         ('tests/test_qemu_screenshot_source.py', {reviews.FRAMES, reviews.HOOKS}),
@@ -589,3 +634,33 @@ def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeyp
     assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(review['current'])
     assert len(report['default_switch_gate']['unqualified_campaigns']) == 7
     assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
+
+
+@pytest.mark.parametrize(('group', 'key', 'field', 'value'), [
+    (reviews.CHECKPOINT, 'script', 'total_ms', 420000),
+    (reviews.CHECKPOINT, 'script', 'group_gone', False),
+    (reviews.CHECKPOINT, 'script', 'owners', 3),
+    (reviews.SCENE, 'wait', 'worker_ms', 200000),
+    (reviews.SCENE, 'action', 'deadline_s', dict(case_s=60, cases_s=130, whole_s=181)),
+    (reviews.SCENE, 'action', 'worker_exit', 1),
+    (reviews.SCENE, 'frame', 'leader_reaped', False),
+])
+def test_supervised_runs_require_bounded_cleanup(review_groups, group, key, field, value):
+    inv, _, groups, records = review_groups
+    proof = records[group]
+    proof['runs'][key][field] = value
+    _bind(inv, groups[group], proof)
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert current == _methods_except(group) and not stale
+    assert len(errors) == 1 and 'incomplete supervised run or changed deadline' in errors[0]
+
+
+@pytest.mark.parametrize('group', [reviews.CHECKPOINT, reviews.SCENE])
+def test_source_audit_preserves_the_record_reviewed_before_disposition(review_groups, group):
+    inv, plan, groups, records = review_groups
+    proof = records[group]
+    proof['review']['observations_sha256'] = '0' * 64
+    _bind(inv, groups[group], proof)
+    current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
+    assert current == _methods_except(group) and not stale
+    assert len(errors) == 1 and 'different record submitted for review' in errors[0]

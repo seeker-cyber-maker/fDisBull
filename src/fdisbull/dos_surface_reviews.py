@@ -256,14 +256,89 @@ BLOCKS_RUNS = {
     'native': 'block-services-native',
 }
 
-OBSERVED_GROUPS = {TRACE, TIMING, FRAMES, HOOKS, BLOCKS}
+CHECKPOINT = 'checkpoint-contract'
+CHECKPOINT_METHODS = {
+    'debug-save-state': 'save_state',
+    'debug-load-state': 'load_state',
+    'debug-save-anchor-stone': 'save_anchor_stone',
+    'debug-load-anchor-stone': 'load_anchor_stone',
+    'state.save': 'state.save',
+    'state.load': 'state.load',
+}
+CHECKPOINT_RUNS = {
+    'alias-layers': 'checkpoint-alias-paired',
+    'alias-stable': 'checkpoint-alias-paired',
+    'child-layers': 'checkpoint-child-paired',
+    'child-stable': 'checkpoint-child-paired',
+    'client-host': 'checkpoint-client-host',
+    'client-layers': 'checkpoint-client-paired',
+    'client-stable': 'checkpoint-client-paired',
+    'cold': 'screenshot-source-cold',
+    'direct': 'direct-restore-legacy',
+    'host': 'checkpoint-host',
+    'image-first': 'checkpoint-producer-native',
+    'image-reverse': 'checkpoint-producer-native',
+    'input-layers': 'checkpoint-input-paired',
+    'input-stable': 'checkpoint-input-paired',
+    'legacy': 'checkpoint-legacy',
+    'native': 'checkpoint-native',
+    'paged': 'paged-identity-legacy',
+    'pio': 'sync-pio-native',
+    'pio-cold': 'sync-pio-checkpoint-native',
+    'protected': 'protected-source-native',
+    'rpc-layers': 'checkpoint-snake-rpc-paired',
+    'rpc-stable': 'checkpoint-snake-rpc-paired',
+    'script': 'checkpoint-script-native',
+    'tsr-layers': 'checkpoint-tsr-paired',
+    'tsr-stable': 'checkpoint-tsr-paired',
+    'workspace': 'workspace-native',
+}
+
+SCENE = 'scene-workflows'
+SCENE_METHODS = {
+    'debug-assisted-travel': 'assisted_travel',
+    'debug-scene-act': 'scene_act',
+    'debug-scene-assert': 'scene_assert',
+    'debug-scene-check': 'scene_check',
+    'debug-scene-click': 'scene_click',
+    'debug-scene-navigation': 'scene_navigation',
+    'debug-scene-wait': 'scene_wait',
+    'debug-spatial-action': 'spatial_action',
+    'debug-spatial-policy': 'spatial_policy',
+    'debug-text-act': 'text_act',
+    'debug-text-observe': 'text_observe',
+    'debug-workflow-act': 'workflow_act',
+    'debug-workflow-observe': 'workflow_observe',
+}
+SCENE_RUNS = {
+    'action': 'runtime-scene-act-native',
+    'actions-host': 'runtime-scene-act-host',
+    'frame': 'runtime-scene1-frame-wait-native',
+    'histories': 'histories-native',
+    'independent': 'real-game-qemu-only',
+    'interaction': 'mouse-interaction-native',
+    'legacy': 'workflow-legacy',
+    'mapped': 'mapped-mouse-native',
+    'passive': 'runtime-scenes-native',
+    'passive-host': 'runtime-scenes-host',
+    'renderer': 'renderer-frame-native',
+    'spatial': 'spatial-policy-native',
+    'spatial-host': 'spatial-policy-host',
+    'wait': 'runtime-scene-wait-native',
+    'wait-host': 'runtime-scene-wait-host',
+    'workflow-host': 'workflow-adapters-host',
+    'workflow-layers': 'workflow-adapters-native',
+    'workflow-stable': 'workflow-adapters-native',
+}
+
+OBSERVED_GROUPS = {TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE}
 OBSERVED_RPC = {
     'trace.read', 'trace.start', 'trace.stop',
     'execution.timing', 'input.keyboard.down', 'input.keyboard.press',
     'input.keyboard.state', 'input.keyboard.type', 'input.keyboard.up',
     'input.mouse.button', 'input.mouse.move', 'input.mouse.state',
     'frame.step', 'input.keyboard.frame_edges', 'video.probe',
-    'video.screenshot',
+    'video.screenshot', 'state.save', 'state.load',
 }
 OBSERVED_NATIVE = {'python-frame-rgba', 'udl-uil-block-services'}
 BLOCK_FIXTURES = {'src/fdisbull/dos_guest/score_service.asm', 'src/fdisbull/data/dos-score-service.json',
@@ -282,12 +357,15 @@ _REVIEWED = {
     FRAMES: '670308cb39b2f6386ffb80e794262030bd98d0b7c5b4a23bfab0f8139d7fdfa5',
     HOOKS: 'ad5b21358db8082f8c8ecb2133badb8b841dd9f50f757fe8f57fd458a2343233',
     BLOCKS: '29161e7a2bd3034e707fbba0d9584a56fb6e7fd370359b2feb7508c8c5de0708',
+    CHECKPOINT: '4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8',
+    SCENE: 'c8e5488c7aa72811e919ce2c8ef4020922085ccfd40cba442ea0034429aa6f20',
 }
 
 GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METHODS,
           HISTORIES: HISTORY_METHODS, MOUSE: MOUSE_METHODS,
           TRACE: TRACE_METHODS, TIMING: TIMING_METHODS, FRAMES: FRAMES_METHODS,
-          HOOKS: HOOKS_METHODS, BLOCKS: BLOCKS_METHODS}
+          HOOKS: HOOKS_METHODS, BLOCKS: BLOCKS_METHODS,
+          CHECKPOINT: CHECKPOINT_METHODS, SCENE: SCENE_METHODS}
 # The packaged inventory and the source audit must validate the same selectors.
 _PROFILES = {
     RAM: ('fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process', RAM_RUNS),
@@ -305,6 +383,10 @@ _PROFILES = {
              'layers-hooks', HOOKS_RUNS),
     BLOCKS: ('fdisbull-blocks-review-1', 'cooperative-com-score-services',
              'layers-hooks', BLOCKS_RUNS),
+    CHECKPOINT: ('fdisbull-checkpoint-review-1', 'source-bound-dos-checkpoints-and-aliases',
+             'checkpoints', CHECKPOINT_RUNS),
+    SCENE: ('fdisbull-scene-review-1', 'witnessed-scenes-and-bounded-player-routes',
+             'workflows', SCENE_RUNS),
 }
 
 
@@ -482,6 +564,11 @@ def _proof(group, proof, rows):
                 'qemu_layers', 'layers_firmware', 'machine_qemu'}
     if group in OBSERVED_GROUPS:
         required.update(('clock', 'as', 'ld', 'objcopy'))
+        if group == CHECKPOINT:
+            required.update(('pio', 'snake', 'dice', 'attt', 'save_operations', 'save_stop', 'provenance'))
+        if group == SCENE:
+            required.update(('snake', 'dice', 'attt', 'driver', 'legacy_mouse_click', 'legacy_mapped_mouse',
+                             'legacy_display_probe', 'legacy_vga_configuration'))
         if group == TRACE:
             required.add('trace')
         if group == TIMING:
@@ -840,6 +927,220 @@ def _mouse_outcomes(proof, runs, inputs):
            'wrong popup recovery or Player observation')
 
 
+def _supervised_result(run, facts, count, deadlines):
+    """Keep the first stop and the owner cleanup within the approved attempt."""
+    times, limits = run['case_ms'], run['deadline_s']
+    _check((limits['case_s'], limits['cases_s'], limits['whole_s']) == deadlines
+           and times.keys() == facts['cases'].keys() and len(times) == run['passed']
+           and all(type(t) is int and 0 < t < 1000 * deadlines[0] for t in times.values())
+           and sum(times.values()) <= run['worker_ms'] < 1000 * deadlines[1]
+           and run['worker_ms'] < run['total_ms'] < 1000 * deadlines[2]
+           and run['postflight'] is run['leader_reaped'] is run['group_gone'] is True
+           and run['worker_exit'] == 0 and run['owners'] == count and run['logs'] == 2 * count
+           and all(_hash(run[k]) for k in ('supervision_sha256', 'inputs_sha256', 'origins_sha256'))
+           and facts['passed'] is True and all(v['passed'] is True for v in facts['cases'].values()),
+           'incomplete supervised run or changed deadline')
+
+
+def _combined_runs(group, proof, runs, inputs):
+    """Bind reused runs to the product revision they actually exercised."""
+    builds = proof['source_builds']
+    primary = proof['source_commit'][:8]
+    _check(all(builds[primary][k] == proof[k]
+               for k in ('source_commit', 'source_tree', 'artifacts_sha256', 'wheels'))
+           and builds.keys() == {run['build'] for run in runs.values()}
+           and len(builds) == 3, 'incomplete source revisions')
+    for tag, build in builds.items():
+        _check(build['source_commit'].startswith(tag) and len(tag) == 8
+               and all(_hash(build[k], 40) for k in ('source_commit', 'source_tree'))
+               and all(_hash(build[k]) for k in ('artifacts_sha256', 'imports_sha256', 'test_sources_sha256'))
+               and build['wheels'].keys() == ROOTS.keys() and all(map(_hash, build['wheels'].values()))
+               and build['test_sources'] > 0 and build['imports'] > 0, 'unbound staged revision')
+    for key, run in runs.items():
+        if key.endswith('host'):
+            if key == 'actions-host':
+                _check(run['machine_qemu'] == inputs['machine_qemu'] and run['dosbox'] == inputs['layers']
+                       and run['build'] != primary, 'missing emulator-enabled host selection')
+            else:
+                _check('qemu' not in run and 'dosbox' not in run, 'unexpected host runtime')
+        elif key in ('legacy', 'direct', 'paged'):
+            _check(run['dosbox'] == inputs['layers'] and 'qemu' not in run, 'wrong legacy reference')
+        elif key in ('image-first', 'image-reverse'):
+            before, after = ('qemu', 'pio') if key == 'image-first' else ('pio', 'qemu')
+            _check(run['qemu'] == inputs[before] and run['replacement'] == inputs[after],
+                   'missing producer direction')
+        else:
+            _check(run['qemu'] == inputs['pio' if key.startswith('pio') else 'qemu'],
+                   f'wrong native executable for {key}')
+        if key.endswith(('-layers', '-stable')):
+            label, ref = key.rsplit('-', 1)
+            other = runs[label + ('-layers' if ref == 'stable' else '-stable')]
+            _check(run['dosbox'] == inputs[ref] and run['nodes'] == other['nodes']
+                   and run['build'] == other['build'], f'changed paired profile for {key}')
+    facts = proof['observations']
+    if group == CHECKPOINT:
+        _checkpoint_outcomes(proof, runs, facts, inputs, primary)
+    else:
+        _scene_outcomes(proof, runs, facts, inputs)
+
+
+def _checkpoint_pair(ref, facts, runs, inputs, primary):
+    observed = facts['input-' + ref]
+    _check(observed['strict_dosbox_cold_exit'] is True and _hash(observed['receipt_sha256'])
+           and observed['runtime_sha256'] == dict(boot_image=inputs['boot'], qemu=inputs['qemu'],
+                                                  qemu_img=inputs['qemu_img'], dosbox=inputs[ref],
+                                                  mcopy=inputs['mcopy']), 'unbound strict COM restore')
+    for backend in ('qemu', 'dosbox'):
+        hot, cold = observed['hot'][backend], observed['cold'][backend]
+        _check(hot['guest_exit_observed'] is cold['guest_exit_observed'] is True
+               and hot['guest_exit_code'] == cold['guest_exit_code'] == 37
+               and hot['owner_returncode'] == cold['owner_returncode'] == 0
+               and cold['key_byte'] == 107 and cold['marker'] == 165
+               and cold['exit_boundary_reached'] is True, 'missing witnessed COM exit')
+    for stop in ('guest-interval', 'host-interrupt'):
+        child = facts['child-' + ref][stop]
+        _check(child['result'] == dict(child_exit=37, child_key=107, parent_exit=17,
+                                        parent_marker=48879, parent_psp_preserved=True)
+               and child['initial_ds_matches_child'] ==
+               {'dosbox': 'True', 'qemu-dos': str(stop == 'host-interrupt')},
+               'changed parent or child identity')
+    for site in ('parent-before-int60', 'resident-before-iret'):
+        for code in ('0003', '2503'):
+            tsr = facts['tsr-' + ref][site + '/' + code]
+            _check(tsr['result'] == dict(parent_exit=17, handler_ax=27227, marker='efbe')
+                   and tsr['engines'].keys() == {'dosbox', 'qemu'} and all(
+                       e['child_status'] == code and e['owner_returncode'] == 0
+                       and _hash(e['original_sha256']) and e['original_sha256'] == e['restored_sha256']
+                       for e in tsr['engines'].values()), 'changed resident continuation')
+    client, alias = facts['client-' + ref], facts['alias-' + ref]
+    _check(client['counter']['checkpoint_continuation_word'] == '4661' and len(client['open_files']) == 2
+           and all(f['restored_file_position'] == '2' and f['restored_file_read_hex'] == '4344'
+                   for f in client['open_files'])
+           and alias['dosbox_executable_sha256'] == inputs[ref] and alias['qemu_executable_sha256'] == inputs['qemu']
+           and alias['cross_backend_refusals'] == '2' and alias['exit_code'] == '37',
+           'incomplete file, client or alias continuation')
+    run, snake = runs['rpc-' + ref], facts['rpc-' + ref]
+    _check(run['test_build'] == primary != run['build'] and run['owners'].keys() == {'dosbox', 'qemu'}
+           and all(o['passed'] is o['leader_reaped'] is o['group_gone'] is True and not o['cleanup_error']
+                   and o['timeout_seconds'] == 150 for o in run['owners'].values())
+           and snake['source_sha256'] == inputs['snake'] and snake['dosbox_sha256'] == inputs[ref]
+           and snake['qemu_sha256'] == inputs['qemu'] and snake['cold_restore_children'] == '2'
+           and snake['before_playfield_sha256'] != snake['future_playfield_sha256']
+           and snake['saved_key_events'] == '5' and snake['before_tick_count'] == '4'
+           and snake['future_tick_count'] == '5' and snake['before_score'] == snake['future_score'] == '1'
+           and snake['before_turn_queued'] == snake['before_direction'] == '1'
+           and snake['future_turn_queued'] == snake['future_direction'] == '0'
+           and snake['foreign_refusals'] == '2' and snake['stale_session_refused'] == 'True'
+           and snake['guest_exit_code'] == '0', 'changed queued turn or receiver ownership')
+
+
+def _checkpoint_outcomes(proof, runs, facts, inputs, primary):
+    _check(inputs['pio'] != inputs['qemu'] and proof['prior_register_refusal']['failed'] == 1
+           and proof['prior_register_refusal']['result']['reason'] == 'session_revision_changed',
+           'missing prior register refusal or distinct producer')
+    for key, count in (('native', 2), ('input-stable', 2), ('input-layers', 2), ('tsr-stable', 8), ('tsr-layers', 8)):
+        _check(runs[key]['cold_children'] == count and _hash(runs[key]['cold_imports_sha256']),
+               f'missing restored interpreter for {key}')
+    for key, count in (('cold', 6), ('alias-stable', 4), ('alias-layers', 4)):
+        _check(runs[key]['servers'] == count and _hash(runs[key]['server_imports_sha256']),
+               f'missing fresh server for {key}')
+    for ref in ('stable', 'layers'):
+        _checkpoint_pair(ref, facts, runs, inputs, primary)
+    script = facts['script']
+    _supervised_result(runs['script'], script, 4, (90, 145, 420))
+    _check(script['completed_steps'] == 38 and script['owners_reaped'] == 4
+           and script['cases'].keys() == {'anchor_state', 'state_anchor'}
+           and script['cases']['anchor_state']['export_verified'] is True
+           and all(c['rewind_and_canary'] is c['persisted'] is True and c['steps'] == 19
+                   and c['owners_reaped'] == 2 for c in script['cases'].values()),
+           'incomplete script restore')
+    pio, cold = facts['pio'], facts['pio-cold']
+    _check(pio['producer_sha256'] == cold['mode']['producer_sha256'] == inputs['pio']
+           and len(pio['default_retries']) == 9 and all(n > 0 for n in pio['default_retries'])
+           and pio['sync_retries'] == [0] * 9 and cold['mode']['cross_mode_refusals'] == '6'
+           and cold['mode']['matching_process_restores'] == '2' and cold['mz']['qemu_owners_reaped'] == '4'
+           and cold['mz']['selected_qemu_sha256'] == inputs['pio'], 'changed IDE read or restore profile')
+    for key in ('image-first', 'image-reverse'):
+        row = facts[key]
+        _check(row['old_native_sha256'] == runs[key]['qemu'] and row['new_native_sha256'] == runs[key]['replacement']
+               and row['constructor_calls_after_refusal'] == '0' and row['qemu_owners_reaped'] == '3'
+               and row['shared_version'] == '10.0.13'
+               and row['shared_launcher_sha256'] == facts['image-first']['shared_launcher_sha256'],
+               'replacement image crossed a checkpoint boundary')
+
+
+def _scene_outcomes(proof, runs, facts, inputs):
+    prior = proof['prior_host']
+    _check(prior['actions-host']['passed'] == 1121 and prior['actions-host']['skipped'] ==
+           prior['switches']['passed'] == 10 and prior['switches']['skipped'] == 0
+           and runs['actions-host']['passed'] == 1130 and _hash(prior['previous_source_sha256'])
+           and prior['moved'] == 'tests/test_output_limits.py::test_exact_surface_and_slice_discovery_fit_the_default_wire_budget'
+           and proof['separate_legacy_attempt']['failed'] == 1
+           and proof['separate_legacy_attempt']['reference'] == 'stable'
+           and runs['renderer']['cold_children'] == 5 and _hash(runs['renderer']['cold_imports_sha256']),
+           'missing host relocation, previous reference attempt or renderer children')
+    for key, owners, limits in (('wait', 11, (95, 200, 420)), ('action', 2, (60, 130, 180)),
+                                ('frame', 1, (80, 90, 420))):
+        _supervised_result(runs[key], facts[key], owners, limits)
+        _check(facts[key]['owners'] == owners == sum(c['owners'] for c in facts[key]['cases'].values())
+               and facts[key]['profile'] == key and facts[key]['phase'] == 'verified',
+               'wrong supervised scene profile')
+    wait = facts['wait']['cases']
+    _check(wait['initial']['arm_attempted'] is False and wait['initial']['intervals'] == 0
+           and wait['restore']['stale_refused'] is wait['restore']['rebound'] is True
+           and wait['restore']['elapsed_ns'] == 0 and wait['timeout']['intervals'] == 4
+           and wait['timeout']['elapsed_ns'] == 20000000 and wait['timeout']['overshoot_ns'] == 0
+           and wait['guest_exit']['resident'] is False and wait['guest_tsr']['resident'] is True
+           and wait['guest_exit']['dos_code'] == wait['guest_tsr']['dos_code'] == 37,
+           'changed passive match, timeout, terminal stop or stale restore')
+    for kind in ('breakpoint', 'watchpoint'):
+        stop = wait[kind]
+        _check(stop['release_outstanding'] is True and stop['stop'] == kind
+               and stop['polls'] == stop['intervals'] == 1, 'lost first wait stop')
+    for kind in ('json', 'python', 'script'):
+        event = wait[kind]
+        _check(event['matched'] is True and event['makes'] == event['breaks'] == event['intervals'] == 1
+               and event['elapsed_ns'] == 107000000 and event['polls'] == 2, 'different guest wait effect')
+    action = facts['action']['cases']
+    saved, first = action['saved_script'], action['first_stop']
+    _check(saved['effect_matched'] is True and saved['position'] == saved['makes'] == saved['breaks'] == 1
+           and saved['elapsed_ns'] == 107000000 and first['effect_matched'] is None
+           and first['pending_release'] is True and first['makes'] == first['intervals'] == 1
+           and first['breaks'] == first['refusal_intervals'] == 0, 'lost interrupted key or replayed input')
+    frame = facts['frame']['cases']['frame']
+    _check(_hash(frame['rgb_sha256']) and frame['matched_samples'] == 3 and frame['immediate_intervals'] == 0
+           and frame['stop_intervals'] == frame['stop_polls'] == 1, 'changed raster or polling after stop')
+    for ref in ('stable', 'layers'):
+        flow = facts['workflow-' + ref]
+        player, interval = flow['player'], flow['interval']
+        _check(player['source_sha256'] == interval['attt_workflow_source_sha256'] == inputs['attt']
+               and player['qemu_sha256'] == inputs['qemu'] and player['dosbox_sha256'] == inputs[ref]
+               and player['qemu_owners_reaped'] == '3' and player['matched_player_moves'] == '5'
+               and interval['attt_workflow_slice_ms'] == '100'
+               and interval['attt_workflow_polls'] == '1,2,3,3,5,1,2,3,3,5',
+               'changed Player continuation or workflow interval')
+        full = [4, 326, 90, 326, 90, 340, 96, 340, 96]
+        _check(flow['legacy']['dosbox_sha256'] == inputs[ref] and flow['legacy']['guest_edges'] == full
+               and flow['continue']['guest_edges'] == full and flow['both']['guest_edges'] == [0] * 9
+               and flow['retry']['guest_edges'] == [4, 314, 87, 314, 87, 340, 96, 340, 96]
+               and flow['interrupt']['guest_edges'] == [2, 326, 90, 326, 90, 0, 0, 0, 0]
+               and flow['interrupt']['status'] == 'stopped', 'ambiguous or repeated popup input')
+        for route in ('direct', 'script', 'interrupt', 'recover'):
+            click = flow[route]
+            _check(click == facts['interaction'][route] and click['driver_sha256'] == inputs['driver']
+                   and (route == 'interrupt' or click['guest_edges'] == full and click['status'] == 'matched'),
+                   f'changed popup route {route}')
+    independent = facts['independent']
+    _check(len(independent['owners_reaped']) == runs['independent']['passed']
+           and all(n > 0 for n in independent['owners_reaped'])
+           and {g['source_sha256'] for g in independent['games']} == {inputs[k] for k in ('attt', 'snake', 'dice')}
+           and all(g['game_exit_code'] == '0' for g in independent['games'])
+           and independent['dice']['score_after_restore'] == independent['transfer']['restored_score'] == '37'
+           and independent['transfer']['continued_screen_sha256'] == independent['dice']['continued_screen_sha256']
+           and independent['snake']['checkpoint_region_sha256'] != independent['snake']['continued_region_sha256'],
+           'incomplete post-restore game progression')
+
+
 def _observed_outcomes(group, proof, runs, inputs):
     """Check the envelopes and guest observations shared by these profiles."""
     _check(inputs['qemu'] == inputs['qemu_layers'] == inputs['clock'],
@@ -859,6 +1160,9 @@ def _observed_outcomes(group, proof, runs, inputs):
                    f'changed guest observations for {key}')
         else:
             _check('observations_sha256' not in run, f'missing guest observations for {key}')
+    if group in (CHECKPOINT, SCENE):
+        return _combined_runs(group, proof, runs, inputs)
+    for key, run in runs.items():
         if key.endswith('host'):
             _check('qemu' not in run and 'dosbox' not in run, f'host receipt used as guest proof for {key}')
             continue
@@ -1033,8 +1337,10 @@ def _source(plan, group, root, proof, read):
     _check(sets <= set(group['existing_test_sets']), 'missing reviewed test set')
     if name in OBSERVED_GROUPS:
         expected = {path for path in group['source_paths'] if path.startswith('native/')}
-        if name == FRAMES:
+        if name in (FRAMES, SCENE):
             expected.add('tests/fixtures/frame_capture.S')
+        if name == CHECKPOINT:
+            expected.update(('native/qemu-ide-pio/manifest.json', 'native/qemu-ide-pio/sync-pio-read.patch'))
         if name == BLOCKS:
             expected.update(BLOCK_FIXTURES)
         _check(proof['native_inputs'].keys() == expected, 'incomplete native inputs')
@@ -1043,6 +1349,13 @@ def _source(plan, group, root, proof, read):
         for path in group['source_paths']:
             if path.startswith('src/fdisbull/') and path.endswith('.py'):
                 _check(Path(path).stem in proof['modules']['fdisbull'], f'unreviewed implementation {path}')
+    if name in (CHECKPOINT, SCENE):
+        # The reviewer received the complete observations before dispositions
+        # were added. Reconstruct that independent input without mutating it.
+        submitted = {k: v for k, v in proof.items() if k not in ('review', 'differences')}
+        submitted['contracts'] = {k: dict(v, disposition='pending') for k, v in proof['contracts'].items()}
+        _check(digest(submitted) == proof['review']['observations_sha256'],
+               'different record submitted for review')
     if name in (HISTORIES, MOUSE) or name in OBSERVED_GROUPS:
         _check(sets == set(group['existing_test_sets']), 'unreviewed selection')
     if name == MOUSE:

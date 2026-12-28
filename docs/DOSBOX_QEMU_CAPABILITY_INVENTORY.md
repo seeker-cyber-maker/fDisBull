@@ -25,8 +25,8 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**71 surfaces and seven campaigns remain open**. The 74 bounded decisions
-cover 41 public methods, 17 local RPCs and 16 additional operations.
+**52 surfaces and seven campaigns remain open**. The 93 bounded decisions
+cover 58 public methods, 19 local RPCs and 16 additional operations.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -167,6 +167,77 @@ Three unsuccessful attempts remain part of these decisions.
   after five motions. No click occurred. The unchanged three-case
   selection passed in isolation and with the layers build. This leaves
   timing under load unproven.
+
+### Checkpoints and Anchor Stones on December 28, 2026
+
+The [checkpoint contract](DOS_QEMU_PARITY_WORK.json) covers four public
+commands and the local `state.save` and `state.load` calls. Independent
+review reconciled 19 selections across 26 runs. The guest and host results
+identify their actual packages at `72fccdaa`, `90925f4c` and `92fe01a7`.
+The Snake client test first committed at `92fe01a7` used the earlier
+`90925f4c` installation. The audit checks the installed implementations
+and test files shared between these builds.
+
+- Both directions through the state and Anchor Stone aliases completed
+  19 saved-script steps each, persisted through a fresh owner and checked
+  rewind against a canary. The anchor-to-state route also checked its JSON
+  export. The paired clients resumed at counter 4661 and restored an open
+  file at byte 2, where the next read returned `CD`.
+- The original input receipts required strict exit observation. Both
+  DOSBox-X references and QEMU returned 37 after a cold restore, with
+  key byte 107 and marker 165. In the nested process case, QEMU's initial
+  DS differed from the child's PSP at the timed sample. Both engines
+  matched at the host interrupt. The later save used a verified child
+  entry. Restoring it preserved the parent PSP, child exit 37, parent
+  marker `0xbeef` and parent exit 17. Resident handler continuation also
+  matched at both checkpoint sites.
+- Snake consumed the queued turn once, advancing from tick 4 to 5 with
+  score 1. The DOSBox-X receiver was already in Mode 13h. The matched
+  playfield and direction observations coexist with different rendered
+  RGB hashes. Foreign and stale restores refused before publishing a
+  replacement. Each engine retains its own state format.
+- The optional synchronous IDE read path recorded zero retries on all
+  nine reads. The default path recorded retries on each. Six cross-mode
+  restores refused and two matching restores succeeded. Both directions
+  between the two QEMU 10.0.13 images refused before constructing a
+  replacement, despite the shared launcher and version. The optional
+  mode remains separate from the default.
+
+Raw, owned-machine, DOS process and protected-mode checkpoint authority
+stay distinct. Restoring a VM does not imply host-file recovery. The
+earlier workspace register refusal remains in the record. Additional
+combinations of devices and programs still need evidence.
+
+### Scene, spatial and workflow methods on December 28, 2026
+
+The thirteen methods cover explicit scene predicates, bounded waits and
+actions, the tested spatial policies, and pinned workflow and text
+adapters. Independent review matched 18 runs to 17 selections. Earlier
+renderer, mouse, history and legacy observations use `72fccdaa`. The
+main guest observations use `92fe01a7`. Ten skipped cases from the
+initial host run passed with emulator switches enabled. The complete
+1,130-case host selection at `7b0fa0ec` excludes only the discovery
+assertion relocated to the inventory suite.
+
+- The three supervised selections recorded 13 cases and 14 guest owners.
+  Immediate readiness used no interval. The timeout used four intervals
+  and 20 ms of guest time with no overshoot. Breakpoints, watchpoints,
+  exit and resident termination remained distinguishable. Replacement
+  invalidated the old RAM witness. The frame case checked three samples
+  and stopped after one mismatch poll at the breakpoint.
+- A completed action sent one make and one break and reached position
+  one. The interrupted action retained the outstanding release after one
+  make, with the effect unresolved. An explicit popup recovery produced
+  four edges in total. Simultaneous alternative handlers sent none.
+- Both references confirmed five tic-tac-toe Player moves. The original
+  QEMU-only game selection separately observed a restored Five Dice score
+  of 37 and a changed Snake playfield after continuation.
+
+Fair play stays latched across an older restore. Assisted placement is
+qualified only for the witnessed placement. Story guards, multi-field
+placement, room transitions, general dialogs, workflow popup handling,
+automatic replay and general timing equivalence remain open. Neither
+review closes a compatibility campaign or changes backend selection.
 
 ### Windows shared-core regression on December 27, 2026
 
