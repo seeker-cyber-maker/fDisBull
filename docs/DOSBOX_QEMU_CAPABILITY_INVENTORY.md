@@ -25,9 +25,9 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**30 surfaces and one campaign remain open**. The 115 bounded decisions
-cover 73 public methods, 21 local RPCs and 21 additional operations.
-The DOS program and resident-driver campaign still depends on core control.
+**One surface and one campaign remain open**. The 144 bounded decisions
+cover 85 public methods, 37 local RPCs and 22 additional operations.
+Hardware and the DOS program and TSR comparison remain under review.
 The Windows review covers the pinned applications and retains the earlier Win16 stops.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -40,6 +40,31 @@ primitives, and the minimum independent observations for each campaign. The
 listed test sets are reusable selections; only separately linked execution
 receipts establish results. A missing runtime, skipped native case or absent
 primitive remains an open gate.
+
+### Stopped controls on December 28, 2026
+
+The 29 control dispositions cover 35 host, machine, DOS and paired
+selections. The [finite Linux check](QEMU_STEP_COUNT_GATE.md) retains the
+reviewed d789393a source, its raw floppy and the first terminal stop.
+The separately staged Mac checks use the [local DOS client](DOS_QEMU_CONTROL_CLIENT.md).
+A breakpoint, pause and DOS exit can race. Their receipts must identify
+the first observed event and the correct owner.
+
+Both reference builds supplied the local control, call, diagnostic and
+shutdown comparisons. Stopped HELP, CPU and PIC return engine-specific
+unparsed text. The CPU table and source matcher agreed at offset 360.
+Keep the session ID with the cursor. Restore restarts numbering, so the
+same number can later appear in the new stream.
+The legacy DOS write routes still refuse. Explicit machine writes require
+matching values. The stored-script cases verified successful restoration
+and stopped before a later edit on each stale guard.
+
+The current case inventory includes a separate [decision registry](../src/fdisbull/data/dos-review-decisions.json).
+This keeps the reviewed Python implementation fixed when the decision
+is recorded. A different registry in an audited export reopens the
+affected decisions. The two submitted Linux and Mac builds retain their
+individual identities. Counts do not imply instruction retirement or
+unrestricted control of arbitrary DOS programs.
 
 ### Guarded DOS layers and controls on December 28, 2026
 
@@ -1031,7 +1056,7 @@ the authored descriptor layout. This covers a single protected-mode fixture.
 There are 36 stable / 37 layer-profile RPC names and 85 legacy public routes.
 The earlier 35-row RPC ledger missed unchanged upstream `debug.output.read`
 and `debugger.execute_command` because neither name occurs in a supplied patch
-hunk. Both are explicit unqualified obligations. With `debug-tracking` and `debug-step`, the current gate covers **145 surfaces plus seven campaigns**. The diagnostics are read-only and
+hunk. Both now have explicit local compatibility dispositions. With `debug-tracking` and `debug-step`, the current gate covers **145 surfaces plus seven campaigns**. The diagnostics are read-only and
 restricted; no arbitrary monitor-command passthrough is added.
 
 Tests require exact ledger equality, unique entries, complete work-plan

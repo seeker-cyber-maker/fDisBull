@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 115,
+    "qualified_surfaces_added": 144,
     "qualified_campaigns_added": 6,
     "test_references_are_not_results": true
   },
@@ -3544,7 +3544,8 @@
         "state.set_register",
         "static-analysis-and-artifacts"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
+      "review_sha256": "d784a7111acb45f7b9393f776afada432dce2badb3eae669d6fd1b8c688e7b2e",
       "implementation": "implemented_with_contract_differences",
       "source_paths": [
         "src/fdisbull/qemu_machine.py",
