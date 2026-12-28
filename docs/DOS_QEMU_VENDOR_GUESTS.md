@@ -13,6 +13,12 @@ paths in `FDISBULL_QEMU_DOS`, `FDISBULL_QEMU_IMG` and
 machine and DOS owned-machine checkpoints. Set `FDISBULL_QEMU_DOS_MCOPY`
 and `NASM` for the DOS process clients. A source checkout and an installed
 candidate must each be tested against their own imports.
+For cold QEMM, JemmEx and DESQview continuations, the receiving interpreter
+checks the loaded `fdisbull` and `fdisbull_core` paths against its parent
+before opening the saved state. The parent checks both paths on return.
+A successful comparison records `cold_receiver_imports` in the test XML
+without including private paths. This establishes which code ran the
+recovery. Each workload still checks its own guest state and next action.
 
 The [work plan](DOS_QEMU_PARITY_WORK.json) names the following private test
 sets. Set the `_IMAGE` variable to the disk path and `_IMAGE_SHA256` to its

@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
 import pytest
 
@@ -12,7 +11,7 @@ from fdisbull.desqview_runtime import prepare_profile
 from fdisbull.project import Project
 from fdisbull.qemm_runtime import _FATVolume
 from support.desqview_guest import MEMBER, tap, keys, observe, observe_program, program, read, run, screen, seek
-from support.dos_guest_receiver import receive
+from support.vendor_receiver import receive_vendor, serve
 from support.dos_process_fixture import digest
 from test_qemu_desqview_native import assert_recovered, desqview_disk, reject_prior_evidence, retired
 from test_qemu_dos_game_parity_native import _ATTT, _ATTT_SHA256
@@ -295,7 +294,7 @@ def test_desqview_application_io(tmp_path, desqview_disk, record_property):
         owner = debug.vm.process
     assert owner.poll() is not None
     assert digest(image) == pin
-    cold = receive(__file__, control)
+    cold = receive_vendor(__file__, control, record_property)
     assert cold['run'] != control['run'] and cold['epoch'] not in (prior['epoch'], hot['epoch'])
     assert state == dict(cold['state'], changed='dvtwo')
     assert digest(image) == pin and digest(_ATTT) == _ATTT_SHA256
@@ -318,4 +317,4 @@ def test_desqview_application_io(tmp_path, desqview_disk, record_property):
 
 
 if __name__ == '__main__':
-    print(json.dumps(_receiver(json.load(sys.stdin))))
+    serve(_receiver)

@@ -1,13 +1,12 @@
 """Real DESQview 2.8 switching and checkpoint identity on an explicit private disk."""
 import json
 import os
-import sys
 from pathlib import Path
 
 import pytest
 
 from fdisbull.project import Project
-from support.dos_guest_receiver import receive
+from support.vendor_receiver import receive_vendor, serve
 from support.dos_process_fixture import digest
 from support.desqview_guest import MEMBER_SHA256, events, keys, machine, observe, program, run, screen, seek
 
@@ -179,7 +178,7 @@ def test_desqview_switch_restore_and_reopen(tmp_path, desqview_disk, record_prop
                        first=dict(first, window=first['window'].hex()))
         final_owner = debug.vm.process
     assert final_owner.poll() is not None
-    cold = receive(__file__, control)
+    cold = receive_vendor(__file__, control, record_property)
     assert cold['run'] != control['run']
     assert cold['epoch'] not in (first['epoch'], fresh['epoch'])
     record_property('cold_recovery', 'new interpreter, run, VM and task epoch')
@@ -190,4 +189,4 @@ def test_desqview_switch_restore_and_reopen(tmp_path, desqview_disk, record_prop
 
 
 if __name__ == '__main__':
-    print(json.dumps(_receiver(json.load(sys.stdin))))
+    serve(_receiver)

@@ -3,11 +3,10 @@ import json
 import os
 from pathlib import Path
 import struct
-import sys
 
 from fdisbull.project import Project
 from support.desqview_guest import keys, observe, observe_program, program, read, run, screen, seek
-from support.dos_guest_receiver import receive
+from support.vendor_receiver import receive_vendor, serve
 from support.dos_process_fixture import digest
 from test_qemu_desqview_game_native import _await_text, _command, _disk, _keyboard_return, _machine
 from test_qemu_desqview_native import assert_recovered, desqview_disk, reject_prior_evidence, retired
@@ -186,7 +185,7 @@ def test_desqview_dice_restores_consumed_key_before_score(tmp_path, desqview_dis
         hot = _continue(project, debug, control)
         owner = debug.vm.process
     assert owner.poll() is not None and digest(image) == pin
-    cold = receive(__file__, control)
+    cold = receive_vendor(__file__, control, record_property)
     assert cold['run'] != hot['run'] == control['run']
     assert len({dice['epoch'], hot['epoch'], cold['epoch']}) == 3
     assert hot['observed'] == cold['observed']
@@ -210,4 +209,4 @@ def test_desqview_dice_restores_consumed_key_before_score(tmp_path, desqview_dis
 
 
 if __name__ == '__main__':
-    print(json.dumps(_receiver(json.load(sys.stdin))))
+    serve(_receiver)

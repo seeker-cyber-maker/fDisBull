@@ -1,17 +1,15 @@
 """Combined QEMM storage, file, keyboard and precise VGA cold continuation."""
 from hashlib import sha256
-import json
 import os
 from pathlib import Path
 import shutil
 import struct
-import sys
 
 import pytest
 
 from fdisbull.project import Project
 from support import ledger_audio
-from support.dos_guest_receiver import receive
+from support.vendor_receiver import receive_vendor, serve
 from support.dos_process_fixture import digest
 from support.qemm_ledger import PAYLOAD, ledger
 from test_qemu_dos_memory_services_native import stop
@@ -257,7 +255,7 @@ def cold_ledger(tmp_path, runtime, record_property, *, tones=False, queued=False
         original = debug.vm.process
         expected, close_ns = _finish(debug, addresses, previous_stream=owners[0], first_note=note, queued=queued)
     assert original.poll() == 0
-    recovered = receive(__file__, control)
+    recovered = receive_vendor(__file__, control, record_property)
     assert recovered['future'] == expected and recovered['epoch'] != control['epoch']
     if queued:
         assert expected['waiting'] is None and saved['virtual_ns'] == expected['ready_ns']
@@ -315,4 +313,4 @@ def test_qemm_ledger_consumes_the_saved_make_once(tmp_path, qemm_exec, record_pr
 
 
 if __name__ == '__main__':
-    print(json.dumps(_receiver(json.load(sys.stdin))))
+    serve(_receiver)

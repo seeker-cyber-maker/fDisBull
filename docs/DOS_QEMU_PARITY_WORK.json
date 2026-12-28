@@ -2438,6 +2438,7 @@
         "tests/test_qemm_runtime.py",
         "tests/test_desqview_runtime.py",
         "tests/test_desqview_guest_input.py",
+        "tests/test_vendor_receiver.py",
         "tests/test_runtime_desqview_physical.py",
         "tests/test_runtime_desqview_epoch.py",
         "tests/test_runtime_desqview_containment.py",

@@ -1,18 +1,16 @@
 """Opt-in EDR-DOS tests using a private QEMM disk with the packaged QPI helper."""
 import base64
-import json
 import os
 from pathlib import Path
 import shutil
 import struct
-import sys
 
 import pytest
 
 from fdisbull.project import Project
 from fdisbull.qemm_runtime import _FATVolume, prepare_qemm_profile
 from fdisbull.qpi import probe_bytes
-from support.dos_guest_receiver import receive
+from support.vendor_receiver import receive_vendor, serve
 from support.dos_process_fixture import (com_exit, digest, mz_exit, relocated_module, resident_com,
                                          write_image_files)
 from support.dos_memory_services import ems_client, xms_client, hma_client
@@ -367,7 +365,7 @@ def v86_game(tmp_path, runtime, record_property):
         owner = debug.vm.process
         expected = qemm_round.finish(debug, tmp_path)
     assert owner.poll() is not None
-    cold = receive(__file__, control)
+    cold = receive_vendor(__file__, control, record_property)
     assert cold['rows'] == expected and cold['exit_code'] == 0
     assert cold['epoch'] != control['epoch']
     assert digest(source) == digest(_ATTT) == _ATTT_SHA256
@@ -415,7 +413,7 @@ def check_v86_service(tmp_path, runtime, record_property, service):
         owner = debug.vm.process
         _finish(debug, service, identity, addr)
     assert owner.poll() is not None
-    future = receive(__file__, control)
+    future = receive_vendor(__file__, control, record_property)
     assert future['exit_code'] == 42
     assert future['epoch'] != control['epoch'] and source.read_bytes() == code
     record_property('cold_exit', future['exit_code'])
@@ -456,4 +454,4 @@ def check_v86_hma(tmp_path, runtime, record_property):
 
 
 if __name__ == '__main__':
-    print(json.dumps(_receiver(json.load(sys.stdin))))
+    serve(_receiver)
