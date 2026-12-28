@@ -51,6 +51,25 @@ To verify independence, select a PATH with no DOSBox executable and record
 the launched programs. A successful test with an installed reference alone
 does not establish that it was unused.
 
+## Physical mouse button
+
+For the separate native button exercise, set the ordinary QEMU-only inputs
+above plus `FDISBULL_CTMOUSE_EXE` as described in the
+[driver recipe](DOS_DOOM_AUDIO_MOUSE.md). Select only the native node.
+
+```sh
+FDISBULL_REQUIRE_DOOM_QEMU_MOUSE=1 python -m pytest -q --require-qemu-games \
+  tests/test_doom_qemu_mouse_native.py::test_native_doom_primary_ps2_shot
+```
+
+The test creates its own boot derivative and mouse configuration. It reads
+the ammunition digits from the status bar before and after an input-free
+control, one left-button press and release, and another input-free interval.
+QMP confirms delivery to the machine. The HUD is the separate observation
+of the game's response. The requested hold is 125 ms of virtual time.
+Sound Blaster effects are enabled and music is off. Audio fidelity,
+relative movement, and checkpoint restoration require separate evidence.
+
 ## Which observations to compare
 
 | Native test | Independent check | Limit |

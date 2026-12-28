@@ -832,6 +832,12 @@
       },
       "scope": "Use one QEMU image for DOS and clock paths. Includes CuteMouse and the paired original ATTT workload."
     },
+    "private-doom-ps2": {
+      "extends": ["private-doom-native"],
+      "inputs": ["FDISBULL_CTMOUSE_EXE"],
+      "require": {"FDISBULL_REQUIRE_DOOM_QEMU_MOUSE": "1"},
+      "scope": "Fresh boot with the pinned CuteMouse PS/2 driver and an independently derived private configuration. Exercise the physical primary mouse button with digital effects enabled and music disabled."
+    },
     "private-doom-native": {
       "inputs": [
         "FDISBULL_QEMU_DOS",
@@ -3292,6 +3298,18 @@
       ],
       "scope": "Check selection, both historical file hashes, actual input receipt validation, game tick alignment and display comparison without launching a game. Paired requests still require the reference executable."
     },
+    "doom-mouse-button-native": {
+      "environment_profile": "private-doom-ps2",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "--require-qemu-games",
+        "tests/test_doom_qemu_mouse_native.py::test_native_doom_primary_ps2_shot"
+      ],
+      "scope": "Read the HUD before and after equal input-free and button intervals, verify neutral release, and observe normal DOS return before emulator exit. No claim of audio fidelity or exact hold time."
+    },
     "doom-qemu-only": {
       "environment_profile": "private-doom-native",
       "argv": [
@@ -4519,6 +4537,7 @@
         "jemmex-paired",
         "v86-manager-recovery-native",
         "doom-inputs-host",
+        "doom-mouse-button-native",
         "doom-qemu-only",
         "doom-existing-saves-native",
         "doom-fresh-process-checkpoint-native",
@@ -4687,6 +4706,7 @@
         "jemmex-native",
         "jemmex-paired",
         "doom-inputs-host",
+        "doom-mouse-button-native",
         "doom-qemu-only",
         "doom-existing-saves-native",
         "doom-fresh-process-checkpoint-native",

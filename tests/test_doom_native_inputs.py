@@ -119,6 +119,21 @@ def test_historical_save_selectors_match_the_archived_receipts(monkeypatch, tmp_
             _selected(key)
 
 
+def test_mouse_cfg_preserves_other_defaults_and_selects_primary_button():
+    from test_doom_qemu_mouse_native import SETTINGS, _mouse_cfg
+
+    raw = b"screenblocks 10\r\nuse_mouse 0\r\nUSE_MOUSE 0\r\nsnd_musicdevice 3\r\n\x1a"
+    result = _mouse_cfg(raw)
+    assert result.startswith(b"screenblocks 10\r\n") and _mouse_cfg(result) == result
+    assert [line.split() for line in result.splitlines()[1:]] == [
+        [key, str(value).encode()] for key, value in SETTINGS.items()
+    ]
+    assert SETTINGS[b"use_mouse"] == 1 and SETTINGS[b"mouseb_fire"] == 0
+    assert SETTINGS[b"snd_musicdevice"] == 0 and SETTINGS[b"snd_sfxdevice"] == 3
+    with pytest.raises(ValueError):
+        _mouse_cfg(b"screenblocks 10\x1ause_mouse 0")
+
+
 def test_native_original_game_selections_never_require_the_reference_emulator():
     import json
 
@@ -134,6 +149,7 @@ def test_native_original_game_selections_never_require_the_reference_emulator():
 
     for key, switch in (
         ("doom-qemu-only", "FDISBULL_REQUIRE_DOOM_QEMU_ONLY"),
+        ("doom-mouse-button-native", "FDISBULL_REQUIRE_DOOM_QEMU_MOUSE"),
         ("doom-existing-saves-native", "FDISBULL_REQUIRE_DOOM_QEMU_SAVES"),
         ("doom-fresh-process-checkpoint-native", "FDISBULL_REQUIRE_DOOM_E1M1_FRESH_CHECKPOINT"),
         ("doom-leveltime-checkpoint-native", "FDISBULL_REQUIRE_DOOM_E1M1_FRESH_CHECKPOINT"),
@@ -146,6 +162,8 @@ def test_native_original_game_selections_never_require_the_reference_emulator():
                 "FDISBULL_QEMU_DOS_FIRMWARE", "FDISBULL_QEMU_IMG", "FDISBULL_DOOM_LE_SOURCE"} <= required
         assert not any("DOSBOX" in name for name in required)
         assert "--require-native" not in spec["argv"]  # This repository flag requires DOSBox-X.
+        if key == "doom-mouse-button-native":
+            assert "FDISBULL_CTMOUSE_EXE" in required and "--require-qemu-games" in spec["argv"]
         if key == "doom-existing-saves-native":
             assert {"FDISBULL_DOOM_REFERENCE_SAVE", "FDISBULL_DOOM_NATIVE_SAVE",
                     "FDISBULL_REQUIRE_DOOM_QEMU_ONLY"} <= required
