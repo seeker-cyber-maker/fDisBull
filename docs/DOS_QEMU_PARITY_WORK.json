@@ -53,7 +53,7 @@
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
     "qualified_surfaces_added": 144,
-    "qualified_campaigns_added": 6,
+    "qualified_campaigns_added": 7,
     "test_references_are_not_results": true
   },
   "execution": {
@@ -4682,8 +4682,9 @@
         "Original COM and MZ enter with independently verified bytes/registers, complete child/parent/TSR outcomes, source isolation and cleanup.",
         "Same workload through Python, JSON and script routes observes equivalent admitted outcomes; unsupported context/address differences are declared."
       ],
-      "qualification": "unqualified",
-      "execution": "not_run_by_this_reconciliation"
+      "qualification": "qualified",
+      "review_sha256": "be4e6a391786c3f823a0e9612bdc6d90db46a425293a127617de0da118649630",
+      "execution": "reviewed-selected-dos-programs-and-tsr"
     },
     {
       "id": "qemm-and-protected-v86",

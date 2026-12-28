@@ -25,9 +25,9 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**One surface and one campaign remain open**. The 144 bounded decisions
+**one surface remains open and all seven campaigns have local decisions**. The 144 bounded decisions
 cover 85 public methods, 37 local RPCs and 22 additional operations.
-Hardware and the DOS program and TSR comparison remain under review.
+The hardware decision remains under review.
 The Windows review covers the pinned applications and retains the earlier Win16 stops.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -40,6 +40,21 @@ primitives, and the minimum independent observations for each campaign. The
 listed test sets are reusable selections; only separately linked execution
 receipts establish results. A missing runtime, skipped native case or absent
 primitive remains an open gate.
+
+### DOS programs and resident returns on December 28, 2026
+
+The program review links 26 supplying reports across six reviewed groups.
+Its 18 selections include COM, three MZ layouts, selected-process stops, both
+driver configurations, JSON and saved scripts. The ordinary child consumed
+key 107 and exited 37. The parent wrote 0xBEEF and exited 17.
+
+For both AH=31h and INT 27h, the vector, allocation and observed status
+survived cold recovery before dispatch and before IRET. The resumed parent
+at IP 0x014D, SP 0x0800 and AX 0x6A5B still had a zero marker, then wrote
+0xBEEF and exited 17. Each engine restored its own flags (DOSBox-X 0x7202
+and QEMU 0x0202). The observed status bytes 2503 and 0003 do not impose
+a general AL contract on INT 27h. This covers the selected programs and
+stopped boundaries. Checkpoint formats remain specific to their producers.
 
 ### Stopped controls on December 28, 2026
 

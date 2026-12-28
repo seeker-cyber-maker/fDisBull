@@ -27466,7 +27466,269 @@
   "required_campaigns": [
     {
       "id": "native-dos-program-and-tsr",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review": {
+        "dependencies": {
+          "checkpoint-contract": "4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8",
+          "core-control": "798637e88aed311ee3b6b6d23b0c5790ea2b8a074d2f8a97216379bd89e3a98e",
+          "layers-and-controls": "d6465e3af6bc69d02c676b4347cb8bcf9297f4049a4284ae8c0c57d2d44c39f5",
+          "qemm-and-protected-v86": "958ac70dab76caa1502fafe14ce4968cc66e05237dd91bc5caaffe3408ce99bf",
+          "source-and-protected-dos": "d870c4a706c89c559afd70639b590897af2f510cd38adce05d49b9e799661d55",
+          "trace-events": "703e5580f4b9023956b6a89e226dd0164f371fcbda3d47a537985885bf0e5b6f"
+        },
+        "differences": "Compare selected process results, memory and relative stops. Load addresses, flags, command text and control identities can differ. No arbitrary TSR, protected task lifetime, cross-engine checkpoint or exact timing claim.",
+        "format": "fdisbull-dos-program-review-1",
+        "groups": [
+          "core-control",
+          "source-and-protected-dos",
+          "trace-events",
+          "layers-and-controls"
+        ],
+        "links": {
+          "checkpoint-contract": {
+            "child-layers": {
+              "junit_sha256": "de4629e522bd6186b2f26c8be64c8ee1f18699623439ef6f92eccde7c6bddbbb",
+              "run_sha256": "8b61e06928aa28edc40f51d7586ff0e86b4054d8f34e1125e7f71c4f10fb7a01",
+              "selection": "checkpoint-child-paired"
+            },
+            "child-stable": {
+              "junit_sha256": "be85ddef6ad78306a2b4d410abd1a4eddf31c28e783ec92d844198c63befe890",
+              "run_sha256": "f7d1d5cf333a7d2a76d73c966276627fd1a6b2dee93477a811c0654c371fd4af",
+              "selection": "checkpoint-child-paired"
+            },
+            "protected": {
+              "junit_sha256": "9fd9c70a98285fc28f9379dbfbf96b7b2d58c66f2883021f93c6f7b37d098a56",
+              "run_sha256": "46c997e8316eb01313994c470fb36ce91403ea9f99b70ab815951ed6f2862630",
+              "selection": "protected-source-native"
+            },
+            "tsr-layers": {
+              "junit_sha256": "757cf872c562151aa2b5ce0dd55f0c1102f7e594f978b882a9c984f2fa405d18",
+              "run_sha256": "40f306dd082bfcd9cecb05367cc62b2f29b4dad4038ecca23066c76f10bd8a04",
+              "selection": "checkpoint-tsr-paired"
+            },
+            "tsr-stable": {
+              "junit_sha256": "f174b19528cf7aec564ff09b85af1ba11c3aa8039d8e05d92198cc4092fe5f53",
+              "run_sha256": "dfe8284a7f071240ab6109b27ea531ac26ec9ead368db21df6c94ef7b95a1925",
+              "selection": "checkpoint-tsr-paired"
+            }
+          },
+          "core-control": {
+            "asm-host": {
+              "junit_sha256": "d4d889cf922f08a44febcd5b2fc91555fe6179a96d736c52cd55c4e6ee2d8b1b",
+              "run_sha256": "dad2b397e2a623d6cbf446ef3e23fd2166961a9b9a490927f87ff60c8ac21fad",
+              "selection": "helper-assembly-host"
+            },
+            "calllayers": {
+              "junit_sha256": "d2d35aea4974cf47afb5bfbe64552285ac06415138bd36d110799cbcd3a382b7",
+              "run_sha256": "878657d925bfd3e049ed1f054f1a501d208ada1d70c55a8d50bf785e35c19da5",
+              "selection": "public-call-paired"
+            },
+            "callstable": {
+              "junit_sha256": "039be197dca302fe936445c983c9bfd437c9bea19f710aad1a9583d808dd0919",
+              "run_sha256": "47f12ae889cf44504d98938df480d039a9055fa2dd820789cca9404379121d6b",
+              "selection": "public-call-paired"
+            },
+            "core-paired": {
+              "junit_sha256": "d51c7b13bb2e66d8aeb3412df9449696c97d83e60d3719e59d3309a59fda4765",
+              "run_sha256": "768a1539ea9a246ed102ef93974d1c66bd6e5a704283014b867470cdc2593758",
+              "selection": "core-paired"
+            },
+            "int": {
+              "junit_sha256": "9826cc778772e14b2291bef743ac0e99c7c7ddca697492ad7ffc7af6719911b5",
+              "run_sha256": "66c666a5aa5f915d3e9fc50048e6acec812a6fb2707ec894ebb9a760d4ef72a6",
+              "selection": "dos-interrupt-native"
+            },
+            "legacyid": {
+              "junit_sha256": "12aa5773a1b63abe5a71e92de218bf7b116670bd076e22f399c90af06e6de8ec",
+              "run_sha256": "63a9cc002982da102392f1cc13ce4443c85a4ce81603244e41cca33acfaac69e",
+              "selection": "legacy-process-identity"
+            },
+            "stopack": {
+              "junit_sha256": "0d99b53821b19dcd906e7568d9e6f26d93ed362ea5d949fb8f7f47fe72ea6570",
+              "run_sha256": "72d8bce5ff9d26d73021e290b4174ba5d9d294a4e0223b797ee36c52a18a3025",
+              "selection": "debug-stop-native"
+            }
+          },
+          "layers-and-controls": {
+            "client": {
+              "junit_sha256": "42aea742a5b614085b5343f7d15a0a543d6f4cb3dcc95898b7afbf2852a97c98",
+              "run_sha256": "1e0f7e68734a1f4ece311b49bf086167f1b542764fc6535e8263fd4915620321",
+              "selection": "layer-client-paired"
+            }
+          },
+          "qemm-and-protected-v86": {
+            "jem": {
+              "junit_sha256": "09dfa553fbb8e34df92d29b80d9837e335e95591923a64a6744cee6ec3331ec7",
+              "run_sha256": "12a809c5f8d40373ce9eb1c9826ea4a07c997242bba0bdb0aa25700392bf63bc",
+              "selection": "jemmex-native"
+            },
+            "jem-src": {
+              "junit_sha256": "2854929008474a1ded5cc605551bc2485eaba95d8802e5de23a404e998cab5e0",
+              "run_sha256": "85ffc8708c67e0baa132253ed1030f6c2f6d302d1dfa8630a13860308ef9870a",
+              "selection": "jemmex-native"
+            },
+            "qemm": {
+              "junit_sha256": "7712ff941279489917d6e513a104515ab5f30f5dc7b7b2c819be14546eda6060",
+              "run_sha256": "0e486c51cea3e6a92ba8dfeea254210332cd781d392aedf60ac0c84478e8d7ad",
+              "selection": "qemm-edr-native"
+            },
+            "qemm-src": {
+              "junit_sha256": "860274b4f25d1017ec5a673d441795de3a40e4bf9022cd6b5216b0c2a0a48292",
+              "run_sha256": "49a49b1dac4a21bceffa1e745226a1fe900e6274bc5c0906fd9f106391a6468e",
+              "selection": "qemm-edr-native"
+            },
+            "qgame": {
+              "junit_sha256": "8a75bfee1f52310b05c705085abd9a8fec657247aafcbe46b8e379536c3bbf03",
+              "run_sha256": "3f8b4b1adab53f801b4067841741b3072d9476ed35abe9338dfde29bad34ecc9",
+              "selection": "qemm-game-paired"
+            },
+            "qgame-src": {
+              "junit_sha256": "dd1d061154895400fe7360ead8b2d33ed4077be279de35cba531e8c3019651c0",
+              "run_sha256": "0c272a8117142c83ecfcb125eec1bf693d59f59a1caffdbc1bfcb1e335f2b8c6",
+              "selection": "qemm-game-paired"
+            },
+            "v86": {
+              "junit_sha256": "f7aff2ebe975aa3c1137875f4de321f65988037e318b0b72bae34a59408c9ee0",
+              "run_sha256": "c9f55da32d5b7d11dd6012f496cb7821fd4fa55dd82b3fd8bf7507f5dde43716",
+              "selection": "v86-manager-recovery-native"
+            },
+            "v86-src": {
+              "junit_sha256": "662d80647a0b08ecd4f23455c79c7eb5aec46d2c35ce485c3624fd1e2caea90f",
+              "run_sha256": "5ecfff4a22d29916a734273a0661ae141d74a1b13fc961b164094c2b72038ca5",
+              "selection": "v86-manager-recovery-native"
+            }
+          },
+          "source-and-protected-dos": {
+            "core": {
+              "junit_sha256": "98736fcdcbef5b38a6f6e3bd63af5c278aeee43f298d2e0885c82b176f8fbe20",
+              "run_sha256": "b938952b8c534003e223f825cd7c36e87a7c98adba13388dcb2e2cdc3efafc5d",
+              "selection": "core-native"
+            },
+            "returned-layers": {
+              "junit_sha256": "0b07e142c4b4fbebbabf41ac1534a4592960084f54233cc9f4fdc815727ce73a",
+              "run_sha256": "11048d2dbd198c329e4d231e0a5884654c83a8e8ca562cfc09aa07e125ed9c46",
+              "selection": "tsr-parent-return-paired"
+            },
+            "returned-stable": {
+              "junit_sha256": "fa45b0eb3ecb56d2271b358a0adc92588dee39664e72c3ec2f7b890394042855",
+              "run_sha256": "2ab8c6e46ce94c8451e71930e8b917bfd9e863d58a746b1bc3c63c77005460b5",
+              "selection": "tsr-parent-return-paired"
+            }
+          },
+          "trace-events": {
+            "pair": {
+              "junit_sha256": "4d8e5768dd6fadfdd1e168ab0cb301607c55ba961d349c64d6a83b23ca138604",
+              "run_sha256": "cdfd534282ff20d5fed8235030b9d463bb6f9ec00b92d3076c113cdc75c79d37",
+              "selection": "trace-fetch-paired"
+            },
+            "replay": {
+              "junit_sha256": "000d222478c0a9874959fd5d63d071fbba2dd67a3ab083f81b12174ee9e25a6b",
+              "run_sha256": "db0922f9bc92672769bc445a5cef6f9815da4540b60d33e9aa6157d5b51df29b",
+              "selection": "trace-fetch-native"
+            }
+          }
+        },
+        "note": "The selected COM, MZ, driver and protected client cases retain their original source, loader and reference identities. Both TSR methods preserve the observed child status and reach the parent with the same handler effect. The cold return checks include the pending interrupt frame and resumed parent.",
+        "observations": {
+          "layers": {
+            "child_sha256": "c1371dd368b56d4cf1bb2107005d3945b15882c715ed6a61f0eb638fbcbf9503",
+            "cuts": [
+              "parent-before-int60/0003",
+              "parent-before-int60/2503",
+              "resident-before-iret/0003",
+              "resident-before-iret/2503"
+            ],
+            "mz_exits": [
+              42,
+              42,
+              42
+            ],
+            "mz_sha256": "852995a179a0f59e8011674ddf10d645d96a3b99f2c5f6404ce0214fdd8cc0d7",
+            "normal_result": {
+              "child_exit": 37,
+              "child_key": 107,
+              "parent_exit": 17,
+              "parent_marker": 48879,
+              "parent_psp_preserved": true
+            },
+            "original_flags": {
+              "dosbox": [
+                29186,
+                29186
+              ],
+              "qemu": [
+                514,
+                514
+              ]
+            },
+            "parent_return_ip": 333,
+            "parent_sp": 2048,
+            "return_sha256": "65968b33c891f6482e0c2201c269c9f851a9b18c46c253cc32157b8fe2f78c21",
+            "status": [
+              "2503",
+              "0003"
+            ],
+            "tsr_result": {
+              "handler_ax": 27227,
+              "marker": "efbe",
+              "parent_exit": 17
+            },
+            "tsr_sha256": "0eaf9495da81c52a47feddb8b72f936246fad03aa6581ba9dc5fa8f1b2dd564b"
+          },
+          "stable": {
+            "child_sha256": "ee3fd7d1283366b249be27dac7d299b4477de9046a068eea216f1bf010213ed4",
+            "cuts": [
+              "parent-before-int60/0003",
+              "parent-before-int60/2503",
+              "resident-before-iret/0003",
+              "resident-before-iret/2503"
+            ],
+            "mz_exits": [
+              42,
+              42,
+              42
+            ],
+            "mz_sha256": "852995a179a0f59e8011674ddf10d645d96a3b99f2c5f6404ce0214fdd8cc0d7",
+            "normal_result": {
+              "child_exit": 37,
+              "child_key": 107,
+              "parent_exit": 17,
+              "parent_marker": 48879,
+              "parent_psp_preserved": true
+            },
+            "original_flags": {
+              "dosbox": [
+                29186,
+                29186
+              ],
+              "qemu": [
+                514,
+                514
+              ]
+            },
+            "parent_return_ip": 333,
+            "parent_sp": 2048,
+            "return_sha256": "91308980c37bb74db898be9fcf6d88f4c6e34b2214806c94c5a1cdbb0b5d375b",
+            "status": [
+              "2503",
+              "0003"
+            ],
+            "tsr_result": {
+              "handler_ax": 27227,
+              "marker": "efbe",
+              "parent_exit": 17
+            },
+            "tsr_sha256": "891d881c49e6da070f8edb057753e5d9b60d9978c4d505f645f8a4de36554eec"
+          }
+        },
+        "plan_commit": "493b17ea0161b8f43bbc6ae7bb7c19182567231f",
+        "scope": "selected-dos-programs-tsr-and-driver",
+        "selection_sha256": "a5c8ab0b3062f9b1b611838596e2d868e9f981b61253f425f1a44ffce2dffbaa",
+        "source_commit": "5ed12e14b8a0196eb154147fee68a29016da6236",
+        "decision": "qualified",
+        "independent": true,
+        "observations_sha256": "86e0c514e8ddeeba08a3a6096dcdc124bb8a092ef0b014cd614621c1c8332375"
+      }
     },
     {
       "id": "qemm-and-protected-v86",
