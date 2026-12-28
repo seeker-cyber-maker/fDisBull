@@ -890,3 +890,39 @@ def test_desqview_requires_same_input_and_real_recovery_in_both_origins(ledger, 
     status, why = reviews.check_vendor(inv, _methods_except(), reviews.DESQVIEW,
                                        root=ROOT, declaration=declaration, plan=plan)
     assert status == 'invalid' and why and why != 'changed independent vendor decision'
+
+@pytest.mark.parametrize(('path', 'replacement'), [
+    (('qemm', 'qemm', 'driver_sha256'), '0' * 64),
+    (('qemm-src', 'service', 'entries', 'tsr', 'exec_live_ranges'), 1),
+    (('qemm', 'service', 'qpi', 'pages'), 271),
+    (('jem', 'service', 'ems', 0, 'changed'), 3),
+    (('jem-src', 'service', 'ems', 1, 'restored'), [1, 2, 3, 4]),
+    (('qemm', 'service', 'ems', 0, 'fresh'), 4),
+    (('qemm-src', 'service', 'devices', 'saved_file_cursor'), 0),
+    (('jem', 'service', 'control', 'split'), [5, 2]),
+    (('qemm', 'service', 'hma', 'release'), []),
+    (('qgame', 'game', 'matched'), 6),
+    (('jpair-src', 'game', 'three_runtime_observations_sha256'), '0' * 64),
+    (('qref-src', 'reference', 'ref'), 'layers'),
+    (('qpair', 'ledger', 'queued', 'pending', 'stale_release_refused'), False),
+    (('jpair', 'ledger', 'ordinary', 'readback'), '0' * 64),
+    (('qledger', 'ledger', 'queued', 'pending', 'ring'), [30, 30]),
+    (('qledger-src', 'ledger', 'queued-speaker', 'speaker', 1, 'divisor'), 1193),
+    (('jem', 'ledger', 'ordinary-speaker', 'fresh_window'), False),
+    (('jem-src', 'ledger', 'ordinary-speaker', 'speaker', 0, 'hz'), 10**400),
+    (('qledger', 'ledger', 'ordinary-speaker', 'speaker', 0, 'hz'), True),
+    (('v86', 'switch', 'directions', 'jemmex', 'refused'), False),
+    (('v86-src', 'switch', 'directions', 'qemm', 'ended'), 2),
+    (('v86-src', 'switch', 'servers'), []),
+    (('v86-src', 'switch', 'servers', 1, 'imports_sha256'), '0' * 64),
+])
+def test_v86_campaign_checks_both_managers_and_cold_futures(ledger, path, replacement):
+    inv, plan, proof, declaration = _vendor(ledger, reviews.V86_MANAGER)
+    target = proof['observations']
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = replacement
+    declaration['review_sha256'] = reviews.digest(proof)
+    status, why = reviews.check_vendor(inv, _methods_except(), reviews.V86_MANAGER,
+                                       root=ROOT, declaration=declaration, plan=plan)
+    assert status == 'invalid' and why and why != 'changed independent vendor decision'

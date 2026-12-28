@@ -53,7 +53,7 @@
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
     "qualified_surfaces_added": 95,
-    "qualified_campaigns_added": 2,
+    "qualified_campaigns_added": 3,
     "test_references_are_not_results": true
   },
   "execution": {
@@ -4622,8 +4622,9 @@
         "Observe actual EMS/XMS/A20 and protected/V86 page/segment behavior, guarded source/runtime memory and device I/O under each declared manager.",
         "Cold recovery rejects stale allocation/task/page authority and preserves demonstrated future execution."
       ],
-      "qualification": "unqualified",
-      "execution": "not_run_by_this_reconciliation"
+      "qualification": "qualified",
+      "execution": "reviewed-edr-qemm-900-freedos-jemmex-noram",
+      "review_sha256": "958ac70dab76caa1502fafe14ce4968cc66e05237dd91bc5caaffe3408ce99bf"
     },
     {
       "id": "desqview-task-switching",

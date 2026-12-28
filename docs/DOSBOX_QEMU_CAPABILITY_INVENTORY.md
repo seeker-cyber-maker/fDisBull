@@ -25,7 +25,7 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**50 surfaces and five campaigns remain open**. The 95 bounded decisions
+**50 surfaces and four campaigns remain open**. The 95 bounded decisions
 cover 58 public methods, 19 local RPCs and 18 additional operations.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
@@ -297,6 +297,15 @@ stayed at 80 columns with the selected combined build. The retained
 0.34.1 Linux executable showed the edited exit operand in the restored
 process without confirming that process's exit. External desktop clients,
 published kits and other platforms remain outside the review.
+
+### QEMM and JemmEx on December 28, 2026
+
+The [memory-manager review](DOS_QEMU_VENDOR_GUESTS.md#scope-of-the-local-v86-review)
+covers the two pinned boot profiles at V86 stops. Both recovered open files,
+EMS mappings, XMS data and device input. Each refused the other manager's
+checkpoint before changing the active application. The review checks
+application state and guest-visible results. Flat protected clients on the two
+vendor disks and general device timing remain outside this decision.
 
 ### DESQview task switching on December 28, 2026
 

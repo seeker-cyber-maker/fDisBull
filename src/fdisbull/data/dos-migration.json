@@ -19359,7 +19359,3093 @@
     },
     {
       "id": "qemm-and-protected-v86",
-      "qualification": "unqualified"
+      "qualification": "qualified",
+      "review": {
+        "artifacts_sha256": "7f1adf7ff532ed5f29df73399f32e8eeaa5862a0d34914ebc775edb349bdf19d",
+        "date": "2026-12-28",
+        "dependencies": {
+          "checkpoint-contract": "4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8"
+        },
+        "differences": "Selected QEMM 9.00 on EDR-DOS and JemmEx NORAM on FreeDOS. Application boundaries require V86 with paging. Protected LE and remapped tasks use separate authored fixtures. No claim about arbitrary protected clients, a live flat stop under each manager, EMM386, PSE-36, other disks, device timing, arbitrary writes, continuous source ownership or deterministic close latency.",
+        "format": "fdisbull-vendor-campaign-1",
+        "host": "macOS arm64",
+        "inputs": {
+          "as": "7b72da025cb30f1e8f569b7bb64ff91b6e284b8a17a05c6cddf4ae8b9fc0b867",
+          "attt": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+          "boot": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+          "clock": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "component": "bddc41b1c71151e4939be153f98d04ce9346bf4ac5529a921e87f297078177f0",
+          "firmware": "74ad5368eeed5724b5b882fb6a36ba9965614bf1a75c01453672b29729a14378",
+          "freedos": "17e32ebb1e38f26052772ae72ce001a537c0c2f450228ea70b7264d6281fa958",
+          "jemmex": "4b3046802518739652e0d90b92bbe240ac58870c572e3db9f6bbb94cc7d10ec2",
+          "layers": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+          "layers_firmware": "74ad5368eeed5724b5b882fb6a36ba9965614bf1a75c01453672b29729a14378",
+          "ld": "554048d086e67726c7f5d9328d500224b44731a19a586579ea8b48ed77ff18cb",
+          "machine_qemu": "b333f1df65c746ee63425d1fee34ec5d27bd5ef8478bfe5d354e0f67a4ba221b",
+          "mcopy": "85734a24e6d9159b2e95384460e3ddd587d319dd95eaeabf1faf99aa938604c2",
+          "nasm": "5d22db7ed80aee4eb0e1cb5ff8a87e40294012f6ddf943601556922d5128b725",
+          "objcopy": "c7e9e7cc4f7bcf553bda6c68ae15a4841188c3a88bc80f57353a5fce89fc453c",
+          "qemm": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+          "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "qemu_img": "75dbbea95210ae2014216956a4c5b4e999f342b5012ee31ae3941d3256f1d1c3",
+          "qemu_layers": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+          "stable": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382"
+        },
+        "modules": {
+          "fdisbull": [
+            "__init__",
+            "__main__",
+            "advanced",
+            "ail",
+            "analysis",
+            "anchor_stones",
+            "assisted_travel",
+            "behavior_diff",
+            "boundaries",
+            "calls",
+            "capabilities",
+            "cfg",
+            "chip8",
+            "cli",
+            "code_backings",
+            "code_layers",
+            "codec_dcl",
+            "codec_fab",
+            "common_uil",
+            "cortex_m",
+            "debug_cpu_deltas",
+            "debug_errors",
+            "debug_experiments",
+            "debug_rewind",
+            "debug_script",
+            "debug_semantics",
+            "debug_state",
+            "debug_timeline",
+            "debugger",
+            "decoder",
+            "desqview",
+            "desqview_runtime",
+            "dos",
+            "dos_analysis",
+            "dos_block_services",
+            "dos_decoder",
+            "dos_driver",
+            "dos_file_layers",
+            "dos_keep_policy",
+            "dos_launch",
+            "dos_launch_profile",
+            "dos_memory",
+            "dos_process_helper",
+            "dos_process_image",
+            "dos_services",
+            "dos_state_refresh",
+            "dos_udc_project",
+            "dos_views",
+            "dos_workspace_guest",
+            "dos_workspace_helper",
+            "dosbox_rpc",
+            "event_search",
+            "execution_clock",
+            "execution_events",
+            "execution_trace",
+            "external_files",
+            "facts",
+            "file_references",
+            "flowdata",
+            "frame_state_codec",
+            "frames",
+            "freedos_runtime",
+            "function_analysis",
+            "gdb_rpc",
+            "il_recovery",
+            "image_views",
+            "incremental",
+            "indirect",
+            "input_macros",
+            "inspection",
+            "interaction_il",
+            "jemmex_runtime",
+            "keyboard_input",
+            "le",
+            "le_driver",
+            "linkage",
+            "loader",
+            "mads_media",
+            "mads_media_adapters",
+            "mads_resources",
+            "media",
+            "membership_view",
+            "memory",
+            "memory_rules",
+            "memory_search",
+            "memory_search_runtime",
+            "model",
+            "movement",
+            "navigation_geometry",
+            "operation_budget",
+            "output_artifacts",
+            "output_limits",
+            "progressive_scenes",
+            "project",
+            "proofs",
+            "qemm_runtime",
+            "qemm_tools",
+            "qemu_audio",
+            "qemu_breakpoint_rpc",
+            "qemu_checkpoint",
+            "qemu_checkpoint_controls",
+            "qemu_clock",
+            "qemu_clock_sync",
+            "qemu_control",
+            "qemu_coordinate_click",
+            "qemu_cpu_deltas",
+            "qemu_cpu_undo_guard",
+            "qemu_diagnostic_rpc",
+            "qemu_diagnostics",
+            "qemu_display",
+            "qemu_dos",
+            "qemu_dos_address_space",
+            "qemu_dos_async_controls",
+            "qemu_dos_checkpoint",
+            "qemu_dos_control_rpc",
+            "qemu_dos_frames",
+            "qemu_dos_history",
+            "qemu_dos_layer_rpc",
+            "qemu_dos_le_binding",
+            "qemu_dos_le_checkpoint",
+            "qemu_dos_le_history",
+            "qemu_dos_le_identity",
+            "qemu_dos_le_match",
+            "qemu_dos_preemption",
+            "qemu_dos_process",
+            "qemu_dos_project",
+            "qemu_dos_provenance",
+            "qemu_dos_run",
+            "qemu_dos_scheduler",
+            "qemu_dos_source_admission",
+            "qemu_dos_task_views",
+            "qemu_dos_tasks",
+            "qemu_dos_trace",
+            "qemu_dos_v86",
+            "qemu_execution_rpc",
+            "qemu_experiments",
+            "qemu_fetch_trace",
+            "qemu_frame_contract",
+            "qemu_frame_key_batch",
+            "qemu_frame_keys",
+            "qemu_frame_read",
+            "qemu_frame_step",
+            "qemu_hooks",
+            "qemu_image",
+            "qemu_input",
+            "qemu_input_schedule",
+            "qemu_instrumented_checkpoint",
+            "qemu_int33_click",
+            "qemu_int33_mouse",
+            "qemu_int33_mouse_control",
+            "qemu_keyboard_press",
+            "qemu_keyboard_rpc",
+            "qemu_keyboard_type",
+            "qemu_layers",
+            "qemu_le_translation",
+            "qemu_long_mode_fence",
+            "qemu_machine",
+            "qemu_macros",
+            "qemu_mapped_mouse",
+            "qemu_memory_rpc",
+            "qemu_memory_rules",
+            "qemu_memory_views",
+            "qemu_mixer",
+            "qemu_mouse_click",
+            "qemu_mouse_rpc",
+            "qemu_movement",
+            "qemu_native_window",
+            "qemu_observation_authority",
+            "qemu_owned_checkpoint",
+            "qemu_paged_le_tracking",
+            "qemu_pending_events",
+            "qemu_proofs",
+            "qemu_ram",
+            "qemu_register_rpc",
+            "qemu_retrace",
+            "qemu_runtime_memory",
+            "qemu_save_stop",
+            "qemu_scene_act",
+            "qemu_scene_interaction",
+            "qemu_scene_script",
+            "qemu_scene_wait",
+            "qemu_scenes",
+            "qemu_screenshot_hooks",
+            "qemu_screenshot_source",
+            "qemu_selected_state",
+            "qemu_session_revision",
+            "qemu_source_timeline",
+            "qemu_spatial_actions",
+            "qemu_spatial_policy",
+            "qemu_spectator",
+            "qemu_step_loop",
+            "qemu_step_over",
+            "qemu_step_policy",
+            "qemu_step_rpc",
+            "qemu_step_transfer",
+            "qemu_steps",
+            "qemu_stopped_control",
+            "qemu_surface",
+            "qemu_text",
+            "qemu_trace_identity",
+            "qemu_transport",
+            "qemu_vga_configuration",
+            "qemu_video_checkpoint",
+            "qemu_video_control",
+            "qemu_video_frame",
+            "qemu_video_frame_state",
+            "qemu_wait",
+            "qemu_workspace",
+            "qemu_workspace_output",
+            "qpi",
+            "rom_disc",
+            "rom_nes",
+            "rom_sega",
+            "rom_snes",
+            "roms",
+            "runtime_code",
+            "runtime_desqview",
+            "runtime_desqview_physical",
+            "runtime_identity",
+            "runtime_mappings",
+            "runtime_observations",
+            "runtime_scene_actions",
+            "runtime_scenes",
+            "runtime_source_matching",
+            "runtime_tracking",
+            "scene_bundles",
+            "scene_geometry",
+            "scene_values",
+            "scenes",
+            "screenshot_codecs",
+            "screenshot_grid",
+            "screenshot_hooks",
+            "scummvm_debugger",
+            "scummvm_rpc",
+            "semantics",
+            "shared_labels",
+            "snippet_links",
+            "source_api",
+            "spatial",
+            "spatial_map",
+            "spatial_modes",
+            "summaries",
+            "target_sources",
+            "target_storage",
+            "text_projection",
+            "type_catalog",
+            "typesystem",
+            "udc_api",
+            "uil_runtime",
+            "uil_store",
+            "windows_ui",
+            "z_qemu",
+            "zmachine"
+          ],
+          "fdisbull_core": [
+            "__init__",
+            "memory_search",
+            "pipe_rpc"
+          ],
+          "fdisbull_player": [
+            "__init__",
+            "batch",
+            "live",
+            "player",
+            "runtime"
+          ]
+        },
+        "modules_sha256": "9e090fadc8788248e4b8321db4a3e3a744d85223a86398ef39c45cc508506933",
+        "native_inputs": {
+          "src/fdisbull/data/FdisbullQpiProbe.txt": "97c06b9391ef18eafdf80ada60f14946c12e59daadf125f6d3597ff20be46d77",
+          "src/fdisbull/data/freedos-runtime-recipe.json": "cbe25fbd019a260bbca52c83497ef5743bc1fccfd6a10621477949726c4783c0",
+          "src/fdisbull/data/qpi-probe.json": "059a73da46479efe4655d2054b38645240736dfe966b3b411b74e028fc5ea2ab",
+          "src/fdisbull/dos_guest/process_loader.asm": "d62a674e4feaeec3f45101829fee0cb655590f5e8015c0057eb918bd3038950e"
+        },
+        "note": "Both origins and managers check the same two EMS page patterns at two checkpoint cuts, with fresh backing identities. The ledger checks cursor, RAM, pending keyboard, pixel and speaker continuity. Each manager rejects the other profile before changing the live application. Game and text observations are compared with the declared plain DOS references.",
+        "observations": {
+          "jem": {
+            "jemmex": {
+              "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "configuration_sha256": "e9bfb3dc28288808d1cfbb0d21eab9ec4c6d1a9a1ec943706a199dae92b62c56",
+              "driver_sha256": "4b3046802518739652e0d90b92bbe240ac58870c572e3db9f6bbb94cc7d10ec2",
+              "prepared_count": 15,
+              "prepared_sha256": "1ba5eea0e3c617009b18723d2b83262bd703c15ff6805659888b992415c50c78"
+            },
+            "ledger": {
+              "ordinary": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "7bf027021139df895089a5fde36b3ddaf46ce008552a639c6c25c5e11db99c03",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  1464994248,
+                  1507121096,
+                  1507144008,
+                  1507434184,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "stream_refused": true
+              },
+              "ordinary-speaker": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "b0fa35c3627911222606ea11fda6fcaf51965313d9c53afc49cbaea360a94ea1",
+                "child_sha256": "8b1645ceab25273fa1a98bd2f7f5348bd35900c9c75cdb0c6b8859fce4c7761d",
+                "clock_ns": [
+                  1864245960,
+                  1905653448,
+                  2105672008,
+                  2105962824,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "fresh_window": true,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "speaker": [
+                  {
+                    "divisor": 1193,
+                    "frames": 7912,
+                    "hz": 1000.0,
+                    "ns": 1621732040,
+                    "pcm_sha256": "34c3f5b8388fa43ffe07d195026ea1894bd13df328a35d0f3648d5dae2d320da"
+                  },
+                  {
+                    "divisor": 1193,
+                    "frames": 14746,
+                    "hz": 1000.0,
+                    "ns": 1863687368,
+                    "pcm_sha256": "dc0e90b6613c6678a0e7a859d3cd17ca12348281329da33fc467a22322892b08"
+                  },
+                  {
+                    "divisor": 2386,
+                    "frames": 21549,
+                    "hz": 504.0,
+                    "ns": 2105653448,
+                    "pcm_sha256": "3846465ccc8db4794d7bb27d2d47cf80bc3ab8672f89b7cffe6e423bb4c47525"
+                  }
+                ],
+                "stream_refused": true
+              },
+              "queued": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "d0c1a9e896ff6ca29366f696b1aaec68095b7c165b37a293244748fc3cb9c936",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  1422283208,
+                  1464421192,
+                  1464425416,
+                  1464715592,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 1421736008,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "stream_refused": true
+              },
+              "queued-speaker": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "4ff604a93e05b5ee3f256b440f725afc579ee7de7d92c9a4aa4de7a383b72ab3",
+                "child_sha256": "8b1645ceab25273fa1a98bd2f7f5348bd35900c9c75cdb0c6b8859fce4c7761d",
+                "clock_ns": [
+                  1622279240,
+                  1663687368,
+                  1863688008,
+                  1863978824,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "fresh_window": true,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 1621732040,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "speaker": [
+                  {
+                    "divisor": 1193,
+                    "frames": 7912,
+                    "hz": 1000.0,
+                    "ns": 1621732040,
+                    "pcm_sha256": "34c3f5b8388fa43ffe07d195026ea1894bd13df328a35d0f3648d5dae2d320da"
+                  },
+                  {
+                    "divisor": 2386,
+                    "frames": 14728,
+                    "hz": 496.0,
+                    "ns": 1863687368,
+                    "pcm_sha256": "1092da4d051fd756ad8086d36e612c3c80832c1307208a944adde304603593e6"
+                  }
+                ],
+                "stream_refused": true
+              }
+            },
+            "service": {
+              "control": {
+                "child_sha256": "76b0a9a6b62e212435247bf84bf077e5e7b82121d298c4b693573ba772ed7d4c",
+                "ip": 257,
+                "passes": 2,
+                "same_epoch": true,
+                "split": [
+                  2,
+                  5
+                ]
+              },
+              "devices": {
+                "checkpoint_sha256": "ce7d7e5cf0dea90b2de2a090f3e79d62524f389f6730c1866507b1453668e78c",
+                "child_sha256": "11a38ee0bc6788d7ad95fd17f53f8967d63f8ebe0c64df76e27d1291a6995ded",
+                "exit": 42,
+                "imports_match": true,
+                "saved_file_cursor": 5
+              },
+              "ems": [
+                {
+                  "changed": 4,
+                  "checkpoint_sha256": "3b385b7382acdf52742b342a229412c42d2e7c01833c54ccecc100845ddacada",
+                  "child_sha256": "287016a2c8ee481298471cd93eff4d4824affb6a788a52af8e846b8b99ae66f0",
+                  "cut": 1,
+                  "exit": 42,
+                  "fresh": 8,
+                  "imports_match": true,
+                  "page": 1,
+                  "page0": "0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b",
+                  "page1": "aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd",
+                  "restored": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ]
+                },
+                {
+                  "changed": 4,
+                  "checkpoint_sha256": "4ed91376717194e729e5b16b1c3bc2f126e02faa34ea80d537ef3fef181fa5da",
+                  "child_sha256": "287016a2c8ee481298471cd93eff4d4824affb6a788a52af8e846b8b99ae66f0",
+                  "cut": 2,
+                  "exit": 42,
+                  "fresh": 8,
+                  "imports_match": true,
+                  "page": 0,
+                  "page0": "0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b",
+                  "page1": "aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd",
+                  "restored": [
+                    2,
+                    3,
+                    4
+                  ]
+                }
+              ],
+              "entries": {
+                "async": {
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "exec_code_bytes": 6,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "com": {
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "exec_code_bytes": 6,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "mz": {
+                  "child_sha256": "49dfe21c484bd4cead54fd224c2697f22447f698926c603e0e70c011974fa77d",
+                  "exec_code_bytes": 128,
+                  "exec_exit": 42,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "tsr": {
+                  "child_sha256": "c3c64225329e66f653b7a59275fcb9daa4b4c484ab75e16c0c92d76804b06274",
+                  "exec_code_bytes": 25,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32",
+                  "resident_mapping": "v86-resident-allocation-only"
+                }
+              },
+              "game": {
+                "checkpoint_sha256": "f744f481f803e60ed44546f930be0f4fb3ade824b709ec7a2a8657254cab59e0",
+                "child_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+                "exit": 0,
+                "imports_match": true,
+                "winning_screen_sha256": "8a8506e24066c46739b1dc87624f48351a5d5af59958881b0e3c9e6bbf3c1b49"
+              },
+              "hma": {
+                "a20": [
+                  1,
+                  1,
+                  1
+                ],
+                "child_sha256": "200ee291dd165fa27c945e27c5f7364fc43a6577900e010bf06743f3ae3863b3",
+                "release": [
+                  0,
+                  148
+                ]
+              },
+              "manager": "JemmEx",
+              "xms": {
+                "checkpoint_sha256": "8ea387addd08bea66e34fc62df0e4ee28df18aeb78ab2b7090082c279cb86b8e",
+                "child_sha256": "f872bccb4df18295e454c19e0395cbf79eda002d3e2ec5df72debe07de60e046",
+                "exit": 42,
+                "imports_match": true
+              }
+            }
+          },
+          "jem-src": {
+            "jemmex": {
+              "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "configuration_sha256": "e9bfb3dc28288808d1cfbb0d21eab9ec4c6d1a9a1ec943706a199dae92b62c56",
+              "driver_sha256": "4b3046802518739652e0d90b92bbe240ac58870c572e3db9f6bbb94cc7d10ec2",
+              "prepared_count": 15,
+              "prepared_sha256": "bb44cb78cfe3b18a89b38e2d4be53c8889ad861787c7d0363f1ba7e4ebbf7a2e"
+            },
+            "ledger": {
+              "ordinary": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "05437404f8a5157c38d3fa120e007bbf761a862d43b91fe3b05060c9e6d11dad",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  1464994248,
+                  1507121096,
+                  1507144008,
+                  1507434184,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "stream_refused": true
+              },
+              "ordinary-speaker": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "b32f8872898388cbc365baf187f2da23fc8e94214f5be1a1918bc528cac2e7e9",
+                "child_sha256": "8b1645ceab25273fa1a98bd2f7f5348bd35900c9c75cdb0c6b8859fce4c7761d",
+                "clock_ns": [
+                  1864245960,
+                  1905653448,
+                  2105672008,
+                  2105962824,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "fresh_window": true,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "speaker": [
+                  {
+                    "divisor": 1193,
+                    "frames": 7912,
+                    "hz": 1000.0,
+                    "ns": 1621732040,
+                    "pcm_sha256": "34c3f5b8388fa43ffe07d195026ea1894bd13df328a35d0f3648d5dae2d320da"
+                  },
+                  {
+                    "divisor": 1193,
+                    "frames": 14746,
+                    "hz": 1000.0,
+                    "ns": 1863687368,
+                    "pcm_sha256": "dc0e90b6613c6678a0e7a859d3cd17ca12348281329da33fc467a22322892b08"
+                  },
+                  {
+                    "divisor": 2386,
+                    "frames": 21549,
+                    "hz": 504.0,
+                    "ns": 2105653448,
+                    "pcm_sha256": "3846465ccc8db4794d7bb27d2d47cf80bc3ab8672f89b7cffe6e423bb4c47525"
+                  }
+                ],
+                "stream_refused": true
+              },
+              "queued": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "047f5df04bc84c93b573801e4f27a6666d45ac631e5bfb2a78377e0176803d39",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  1422283208,
+                  1464421192,
+                  1464425416,
+                  1464715592,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 1421736008,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "stream_refused": true
+              },
+              "queued-speaker": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "35721d14ffec3fd68c2449b5716ccb0365017606477b45a766866850ed5ac075",
+                "child_sha256": "8b1645ceab25273fa1a98bd2f7f5348bd35900c9c75cdb0c6b8859fce4c7761d",
+                "clock_ns": [
+                  1622279240,
+                  1663687368,
+                  1863688008,
+                  1863978824,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "fresh_window": true,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 1621732040,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "speaker": [
+                  {
+                    "divisor": 1193,
+                    "frames": 7912,
+                    "hz": 1000.0,
+                    "ns": 1621732040,
+                    "pcm_sha256": "34c3f5b8388fa43ffe07d195026ea1894bd13df328a35d0f3648d5dae2d320da"
+                  },
+                  {
+                    "divisor": 2386,
+                    "frames": 14728,
+                    "hz": 496.0,
+                    "ns": 1863687368,
+                    "pcm_sha256": "1092da4d051fd756ad8086d36e612c3c80832c1307208a944adde304603593e6"
+                  }
+                ],
+                "stream_refused": true
+              }
+            },
+            "service": {
+              "control": {
+                "child_sha256": "76b0a9a6b62e212435247bf84bf077e5e7b82121d298c4b693573ba772ed7d4c",
+                "ip": 257,
+                "passes": 2,
+                "same_epoch": true,
+                "split": [
+                  2,
+                  5
+                ]
+              },
+              "devices": {
+                "checkpoint_sha256": "b9725064acce35596d8b6973388030b20cb188fe9b94966a36f116275466eddf",
+                "child_sha256": "11a38ee0bc6788d7ad95fd17f53f8967d63f8ebe0c64df76e27d1291a6995ded",
+                "exit": 42,
+                "imports_match": true,
+                "saved_file_cursor": 5
+              },
+              "ems": [
+                {
+                  "changed": 4,
+                  "checkpoint_sha256": "5ac2a4e03f04a063d66239f20d13e8a76e9de80672b7ac98157d3aeb395a8ea5",
+                  "child_sha256": "287016a2c8ee481298471cd93eff4d4824affb6a788a52af8e846b8b99ae66f0",
+                  "cut": 1,
+                  "exit": 42,
+                  "fresh": 8,
+                  "imports_match": true,
+                  "page": 1,
+                  "page0": "0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b",
+                  "page1": "aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd",
+                  "restored": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ]
+                },
+                {
+                  "changed": 4,
+                  "checkpoint_sha256": "6509809603fdfea8f89ff3757c3a8f394d23085c0fd892a0c218270034429b91",
+                  "child_sha256": "287016a2c8ee481298471cd93eff4d4824affb6a788a52af8e846b8b99ae66f0",
+                  "cut": 2,
+                  "exit": 42,
+                  "fresh": 8,
+                  "imports_match": true,
+                  "page": 0,
+                  "page0": "0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b",
+                  "page1": "aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd",
+                  "restored": [
+                    2,
+                    3,
+                    4
+                  ]
+                }
+              ],
+              "entries": {
+                "async": {
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "exec_code_bytes": 6,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "com": {
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "exec_code_bytes": 6,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "mz": {
+                  "child_sha256": "49dfe21c484bd4cead54fd224c2697f22447f698926c603e0e70c011974fa77d",
+                  "exec_code_bytes": 128,
+                  "exec_exit": 42,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "tsr": {
+                  "child_sha256": "c3c64225329e66f653b7a59275fcb9daa4b4c484ab75e16c0c92d76804b06274",
+                  "exec_code_bytes": 25,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32",
+                  "resident_mapping": "v86-resident-allocation-only"
+                }
+              },
+              "game": {
+                "checkpoint_sha256": "f2af3074297f6088c63cbdbf32187afaf7dbe36d94b8d9b76b3bc66beeecd716",
+                "child_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+                "exit": 0,
+                "imports_match": true,
+                "winning_screen_sha256": "8a8506e24066c46739b1dc87624f48351a5d5af59958881b0e3c9e6bbf3c1b49"
+              },
+              "hma": {
+                "a20": [
+                  1,
+                  1,
+                  1
+                ],
+                "child_sha256": "200ee291dd165fa27c945e27c5f7364fc43a6577900e010bf06743f3ae3863b3",
+                "release": [
+                  0,
+                  148
+                ]
+              },
+              "manager": "JemmEx",
+              "xms": {
+                "checkpoint_sha256": "1249e92075e9702d58fe0d2785ccd59aab4a5c37cb730ed2d0c49da2424d41ac",
+                "child_sha256": "f872bccb4df18295e454c19e0395cbf79eda002d3e2ec5df72debe07de60e046",
+                "exit": 42,
+                "imports_match": true
+              }
+            }
+          },
+          "jpair": {
+            "game": {
+              "checkpoint_sha256": "e36870ca41b92963ce29436076570128cb9b644a146cc786965246102d9e8784",
+              "child_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+              "dosbox_sha256": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+              "exit": 0,
+              "freedos_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "imports_match": true,
+              "matched": 7,
+              "three_runtime_observations_sha256": "894343b7121f541b465354ec43ea821eb494bb3207ad060f44a914172e479a2e",
+              "winning_screen_sha256": "8a8506e24066c46739b1dc87624f48351a5d5af59958881b0e3c9e6bbf3c1b49"
+            },
+            "jemmex": {
+              "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "configuration_sha256": "e9bfb3dc28288808d1cfbb0d21eab9ec4c6d1a9a1ec943706a199dae92b62c56",
+              "driver_sha256": "4b3046802518739652e0d90b92bbe240ac58870c572e3db9f6bbb94cc7d10ec2",
+              "prepared_count": 3,
+              "prepared_sha256": "af01fc22ac49e7e9cd5167956cd3826997889fd2ccc19a0c9b554a639d802d09"
+            },
+            "ledger": {
+              "ordinary": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "e93a59d17aafd322fd682ce5bc2800c4d0439a1f2c7b3ee85f5fe9ada9c4c21e",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  1464994248,
+                  1507121096,
+                  1507144008,
+                  1507434184,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "reference": {
+                  "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+                  "ref": "layers",
+                  "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+                },
+                "stream_refused": true
+              },
+              "queued": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "e3eed5d242567f5990c21065b27a423c83d82453d2f35210b03c2889484fcb1d",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  1422283208,
+                  1464421192,
+                  1464425416,
+                  1464715592,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 1421736008,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "reference": {
+                  "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+                  "ref": "layers",
+                  "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+                },
+                "stream_refused": true
+              }
+            }
+          },
+          "jpair-src": {
+            "game": {
+              "checkpoint_sha256": "f5a51bf8bf16eaed2dad161503a312fcd3d3fe791a6d676046d344915e5cea09",
+              "child_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+              "dosbox_sha256": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+              "exit": 0,
+              "freedos_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "imports_match": true,
+              "matched": 7,
+              "three_runtime_observations_sha256": "894343b7121f541b465354ec43ea821eb494bb3207ad060f44a914172e479a2e",
+              "winning_screen_sha256": "8a8506e24066c46739b1dc87624f48351a5d5af59958881b0e3c9e6bbf3c1b49"
+            },
+            "jemmex": {
+              "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "configuration_sha256": "e9bfb3dc28288808d1cfbb0d21eab9ec4c6d1a9a1ec943706a199dae92b62c56",
+              "driver_sha256": "4b3046802518739652e0d90b92bbe240ac58870c572e3db9f6bbb94cc7d10ec2",
+              "prepared_count": 3,
+              "prepared_sha256": "43c7c05c7e88205f69815e9e7736554301155f0666664a892f3218c46cc6889c"
+            },
+            "ledger": {
+              "ordinary": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "90accef055c1023638a42be022b4bdb9bd53852157f766279c9fb850a0d06046",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  1521928609,
+                  1564054305,
+                  1564078369,
+                  1564368545,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "reference": {
+                  "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+                  "ref": "layers",
+                  "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+                },
+                "stream_refused": true
+              },
+              "queued": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "005e197741a2bcc62158f03e36c84a98b38e1e197fddd0646352ca3185126ddb",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  1422283208,
+                  1464421192,
+                  1464425416,
+                  1464715592,
+                  2301696,
+                  2301696
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 1421736008,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "reference": {
+                  "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+                  "ref": "layers",
+                  "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+                },
+                "stream_refused": true
+              }
+            }
+          },
+          "qemm": {
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 12,
+              "prepared_sha256": "d8485cef976ca71af6361f1810fba900711b26652ac2779961a7b9c4e2656ebf"
+            },
+            "service": {
+              "control": {
+                "child_sha256": "76b0a9a6b62e212435247bf84bf077e5e7b82121d298c4b693573ba772ed7d4c",
+                "ip": 257,
+                "passes": 2,
+                "same_epoch": true,
+                "split": [
+                  2,
+                  5
+                ]
+              },
+              "devices": {
+                "checkpoint_sha256": "dca2b05d0a6ba170f4c0d97b9d365e5a2c0a918cfd7133802bba4bf20b1403d6",
+                "child_sha256": "11a38ee0bc6788d7ad95fd17f53f8967d63f8ebe0c64df76e27d1291a6995ded",
+                "exit": 42,
+                "imports_match": true,
+                "saved_file_cursor": 5
+              },
+              "ems": [
+                {
+                  "changed": 4,
+                  "checkpoint_sha256": "b0e2dea98b6c4e1628b88e6797bd4634817b102464d4008e50a1d3a5c5101818",
+                  "child_sha256": "287016a2c8ee481298471cd93eff4d4824affb6a788a52af8e846b8b99ae66f0",
+                  "cut": 1,
+                  "exit": 42,
+                  "fresh": 8,
+                  "imports_match": true,
+                  "page": 1,
+                  "page0": "0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b",
+                  "page1": "aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd",
+                  "restored": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ]
+                },
+                {
+                  "changed": 4,
+                  "checkpoint_sha256": "d1c29ccfbc1b5a8c4572e5ccdbbf82686291ef76449598ec0f62c0c4bb9ea473",
+                  "child_sha256": "287016a2c8ee481298471cd93eff4d4824affb6a788a52af8e846b8b99ae66f0",
+                  "cut": 2,
+                  "exit": 42,
+                  "fresh": 8,
+                  "imports_match": true,
+                  "page": 0,
+                  "page0": "0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b",
+                  "page1": "aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd",
+                  "restored": [
+                    2,
+                    3,
+                    4
+                  ]
+                }
+              ],
+              "entries": {
+                "async": {
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "exec_code_bytes": 6,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "com": {
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "exec_code_bytes": 6,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "mz": {
+                  "child_sha256": "49dfe21c484bd4cead54fd224c2697f22447f698926c603e0e70c011974fa77d",
+                  "exec_code_bytes": 128,
+                  "exec_exit": 42,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "tsr": {
+                  "child_sha256": "c3c64225329e66f653b7a59275fcb9daa4b4c484ab75e16c0c92d76804b06274",
+                  "exec_code_bytes": 25,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32",
+                  "resident_mapping": "v86-resident-allocation-only"
+                }
+              },
+              "game": {
+                "checkpoint_sha256": "415badd24eeb9a88b3518ffac2093997494d004f6b755184852c3e902057242e",
+                "child_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+                "exit": 0,
+                "imports_match": true,
+                "winning_screen_sha256": "8a8506e24066c46739b1dc87624f48351a5d5af59958881b0e3c9e6bbf3c1b49"
+              },
+              "hma": {
+                "a20": [
+                  0,
+                  1,
+                  0
+                ],
+                "child_sha256": "200ee291dd165fa27c945e27c5f7364fc43a6577900e010bf06743f3ae3863b3",
+                "release": [
+                  1,
+                  0
+                ]
+              },
+              "manager": "QEMM",
+              "qpi": {
+                "checkpoint_sha256": "eacc42c3795ce6f8dfd3d4e9f94d8bc1e2eb29dd5d51d996fe9547a02dd01095",
+                "pages": 272,
+                "process_checkpoint": "715dcfb4aca5dccba26798884ce1dcc39c6d0dc8d8f41079d594f989b1d706b1",
+                "qpi_before_epoch": 0,
+                "qpi_renewed_epoch": 1,
+                "qpi_reobserved_sha256": "0eab7dd77feabf94cd01fa101d625a6c28d7d31a9fa032afe537414fc17a71b7",
+                "qpi_sha256": "57a726460ef6e231d3d33b7631cc30c735b5b344445c3395ac689d684e51fb95",
+                "version": "9.00"
+              },
+              "xms": {
+                "checkpoint_sha256": "a4e2cdf01df181479434c54cbe9dd32b022e45664cfaa464a1d30643149b7bce",
+                "child_sha256": "f872bccb4df18295e454c19e0395cbf79eda002d3e2ec5df72debe07de60e046",
+                "exit": 42,
+                "imports_match": true
+              }
+            }
+          },
+          "qemm-src": {
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 12,
+              "prepared_sha256": "6c15d872e28c46d233a32a7ebd4d522a869474c50fa2ae6d5e7bf37e9e8ed657"
+            },
+            "service": {
+              "control": {
+                "child_sha256": "76b0a9a6b62e212435247bf84bf077e5e7b82121d298c4b693573ba772ed7d4c",
+                "ip": 257,
+                "passes": 2,
+                "same_epoch": true,
+                "split": [
+                  2,
+                  5
+                ]
+              },
+              "devices": {
+                "checkpoint_sha256": "47d3a8ecc0f89d6e9c7ad7af43b32a95e254734d163d92d6e3dc5b86c5c4f3ed",
+                "child_sha256": "11a38ee0bc6788d7ad95fd17f53f8967d63f8ebe0c64df76e27d1291a6995ded",
+                "exit": 42,
+                "imports_match": true,
+                "saved_file_cursor": 5
+              },
+              "ems": [
+                {
+                  "changed": 4,
+                  "checkpoint_sha256": "30aa96032aba13a99a8325f797dd2fa18903826d643c88cff76b5848361fa9cd",
+                  "child_sha256": "287016a2c8ee481298471cd93eff4d4824affb6a788a52af8e846b8b99ae66f0",
+                  "cut": 1,
+                  "exit": 42,
+                  "fresh": 8,
+                  "imports_match": true,
+                  "page": 1,
+                  "page0": "0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b",
+                  "page1": "aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd",
+                  "restored": [
+                    1,
+                    2,
+                    3,
+                    4
+                  ]
+                },
+                {
+                  "changed": 4,
+                  "checkpoint_sha256": "c0a0cf473166d05932fdf210ef0f7a93e7503ccae36c4da2aca47aba9033d343",
+                  "child_sha256": "287016a2c8ee481298471cd93eff4d4824affb6a788a52af8e846b8b99ae66f0",
+                  "cut": 2,
+                  "exit": 42,
+                  "fresh": 8,
+                  "imports_match": true,
+                  "page": 0,
+                  "page0": "0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b",
+                  "page1": "aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd",
+                  "restored": [
+                    2,
+                    3,
+                    4
+                  ]
+                }
+              ],
+              "entries": {
+                "async": {
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "exec_code_bytes": 6,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "com": {
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "exec_code_bytes": 6,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "mz": {
+                  "child_sha256": "49dfe21c484bd4cead54fd224c2697f22447f698926c603e0e70c011974fa77d",
+                  "exec_code_bytes": 128,
+                  "exec_exit": 42,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32"
+                },
+                "tsr": {
+                  "child_sha256": "c3c64225329e66f653b7a59275fcb9daa4b4c484ab75e16c0c92d76804b06274",
+                  "exec_code_bytes": 25,
+                  "exec_exit": 37,
+                  "exec_live_ranges": 0,
+                  "mode": "v86",
+                  "paging": "legacy-32",
+                  "resident_mapping": "v86-resident-allocation-only"
+                }
+              },
+              "game": {
+                "checkpoint_sha256": "1707de09c8405d0d1eef73040d46e04df9b20f0c9a6e18f442cd96226f764876",
+                "child_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+                "exit": 0,
+                "imports_match": true,
+                "winning_screen_sha256": "8a8506e24066c46739b1dc87624f48351a5d5af59958881b0e3c9e6bbf3c1b49"
+              },
+              "hma": {
+                "a20": [
+                  0,
+                  1,
+                  0
+                ],
+                "child_sha256": "200ee291dd165fa27c945e27c5f7364fc43a6577900e010bf06743f3ae3863b3",
+                "release": [
+                  1,
+                  0
+                ]
+              },
+              "manager": "QEMM",
+              "qpi": {
+                "checkpoint_sha256": "8a74b980666f84fc4af43acd70b04157df85752ab5c712bc7a53d45d64618350",
+                "pages": 272,
+                "process_checkpoint": "821e082c60c21cd8a494293238d5354c4d462020f6cb5d27acd7f66407060cf2",
+                "qpi_before_epoch": 0,
+                "qpi_renewed_epoch": 1,
+                "qpi_reobserved_sha256": "0eab7dd77feabf94cd01fa101d625a6c28d7d31a9fa032afe537414fc17a71b7",
+                "qpi_sha256": "57a726460ef6e231d3d33b7631cc30c735b5b344445c3395ac689d684e51fb95",
+                "version": "9.00"
+              },
+              "xms": {
+                "checkpoint_sha256": "b2b95b6cd8ca4e74804d390e440f8226ecb8af7b59b88d705d5c839250efd493",
+                "child_sha256": "f872bccb4df18295e454c19e0395cbf79eda002d3e2ec5df72debe07de60e046",
+                "exit": 42,
+                "imports_match": true
+              }
+            }
+          },
+          "qgame": {
+            "game": {
+              "checkpoint_sha256": "30397440ed132e2c66d23975a4a0d2d300d584139f3bfab382cd898791d42cd2",
+              "child_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+              "dosbox_sha256": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+              "exit": 0,
+              "freedos_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "imports_match": true,
+              "matched": 7,
+              "three_runtime_observations_sha256": "894343b7121f541b465354ec43ea821eb494bb3207ad060f44a914172e479a2e",
+              "winning_screen_sha256": "8a8506e24066c46739b1dc87624f48351a5d5af59958881b0e3c9e6bbf3c1b49"
+            },
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 1,
+              "prepared_sha256": "fe39df3cbd596e355c768502919e981e620e51197b6b273cce06b98991916bb5"
+            }
+          },
+          "qgame-src": {
+            "game": {
+              "checkpoint_sha256": "99498f3569d33e3203bc657af3ea94cde88605e75acecb90a869de11070fd7b1",
+              "child_sha256": "b582a31d28d9a265c38d29ed09dffe0396f47e6bf4497569766c036f6674fc43",
+              "dosbox_sha256": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+              "exit": 0,
+              "freedos_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "imports_match": true,
+              "matched": 7,
+              "three_runtime_observations_sha256": "894343b7121f541b465354ec43ea821eb494bb3207ad060f44a914172e479a2e",
+              "winning_screen_sha256": "8a8506e24066c46739b1dc87624f48351a5d5af59958881b0e3c9e6bbf3c1b49"
+            },
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 1,
+              "prepared_sha256": "235d156d3316293858f2b101409b45afc9b095738310e87095c630a48cf68d5b"
+            }
+          },
+          "qledger": {
+            "ledger": {
+              "ordinary": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "f9bd70db2a33fddb239a0bbe1c48d4bc2c99d8b0db0f7c4b5f9906a8ec449f62",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  2318825728,
+                  2361119104,
+                  2361124992,
+                  2361332480,
+                  8915840,
+                  7958400
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "stream_refused": true
+              },
+              "ordinary-speaker": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "f9da27d6b0609fe3abc90417edff88387c8f4c69e3391b81c3dd59c68a190333",
+                "child_sha256": "8b1645ceab25273fa1a98bd2f7f5348bd35900c9c75cdb0c6b8859fce4c7761d",
+                "clock_ns": [
+                  2703838592,
+                  2745418240,
+                  2945432704,
+                  2945640832,
+                  7314048,
+                  8074368
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "fresh_window": true,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "speaker": [
+                  {
+                    "divisor": 1193,
+                    "frames": 8184,
+                    "hz": 1000.0,
+                    "ns": 2461510272,
+                    "pcm_sha256": "1349a1a7cbf5c6681c81b567884aef86f37ed2b3f6a5bd15b9e67a70dcb9fe95"
+                  },
+                  {
+                    "divisor": 1193,
+                    "frames": 15380,
+                    "hz": 1000.0,
+                    "ns": 2703452032,
+                    "pcm_sha256": "2512c2de1d5245f7be5a0b5e84482ed38bb801be57e7450c5d34c9330f6b04f4"
+                  },
+                  {
+                    "divisor": 2386,
+                    "frames": 22178,
+                    "hz": 504.0,
+                    "ns": 2945418240,
+                    "pcm_sha256": "97cb1d30aa680407f14c2034cfede506cf8e0cce45f9aca8cb06f3846929f192"
+                  }
+                ],
+                "stream_refused": true
+              },
+              "queued": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "e84972fca97d880efcb88b58d972b54c125d9855b27ffc03d2cfc6b6cae8e0a8",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  2276127360,
+                  2318419200,
+                  2318426624,
+                  2318634112,
+                  8873600,
+                  9394560
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 2275744640,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "stream_refused": true
+              },
+              "queued-speaker": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "b5a0d30a54a36f9763e276ddcf2e94a600b6bd9e0f1265c9717ff194364dc155",
+                "child_sha256": "8b1645ceab25273fa1a98bd2f7f5348bd35900c9c75cdb0c6b8859fce4c7761d",
+                "clock_ns": [
+                  2461872768,
+                  2503452032,
+                  2703466880,
+                  2703675008,
+                  8324480,
+                  8380800
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "fresh_window": true,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 2461490048,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "speaker": [
+                  {
+                    "divisor": 1193,
+                    "frames": 7895,
+                    "hz": 1000.0,
+                    "ns": 2461490048,
+                    "pcm_sha256": "c847c9d53bbafa16591363e8a950707bef6e74bea35f6bec80e5690f14f41695"
+                  },
+                  {
+                    "divisor": 2386,
+                    "frames": 14987,
+                    "hz": 496.0,
+                    "ns": 2703452032,
+                    "pcm_sha256": "2dff34e96531fe379fa17786673717ffd16a83f0da19490fa72d90a7c6b8c79a"
+                  }
+                ],
+                "stream_refused": true
+              }
+            },
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 4,
+              "prepared_sha256": "2a9dc4c71c1df1b5896708d05bdc962ff059b200195503961d08d68aa21b41a2"
+            }
+          },
+          "qledger-src": {
+            "ledger": {
+              "ordinary": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "501c4765336048dfb0ff7e9516ce02e655aace0322f6b8874dcae34663b13adf",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  2304593024,
+                  2346885760,
+                  2346906752,
+                  2347114240,
+                  24167808,
+                  76407936
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "stream_refused": true
+              },
+              "ordinary-speaker": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "95e0b72794b5f6df108b08205cd81793c5943c15567be84654f3d038fde30cd5",
+                "child_sha256": "8b1645ceab25273fa1a98bd2f7f5348bd35900c9c75cdb0c6b8859fce4c7761d",
+                "clock_ns": [
+                  2703854976,
+                  2745418240,
+                  2945424384,
+                  2945632512,
+                  7384448,
+                  8215168
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "fresh_window": true,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "speaker": [
+                  {
+                    "divisor": 1193,
+                    "frames": 8124,
+                    "hz": 1000.0,
+                    "ns": 2461499264,
+                    "pcm_sha256": "74bd72730f31c278259738355097d469699721b57b1160faf2f0c6f74a0aba1a"
+                  },
+                  {
+                    "divisor": 1193,
+                    "frames": 15242,
+                    "hz": 1000.0,
+                    "ns": 2703452032,
+                    "pcm_sha256": "724fab64e7da58588e9494eeaa66f0937923ffbe52d634e717535b60603fb785"
+                  },
+                  {
+                    "divisor": 2386,
+                    "frames": 22095,
+                    "hz": 504.0,
+                    "ns": 2945418240,
+                    "pcm_sha256": "b5ba72bcb91f0a8a084a54f306366565243b9b776d2b93a9bfb33254427e4dae"
+                  }
+                ],
+                "stream_refused": true
+              },
+              "queued": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "d0b8da8262daa5412ef4ca758586ddc0db8d79d5f3c7e6652c5fd801e58e3e26",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  2261892864,
+                  2304185856,
+                  2304192128,
+                  2304399616,
+                  9070720,
+                  9985920
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 2261510144,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "stream_refused": true
+              },
+              "queued-speaker": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "746b7754874d57eb8c352c4bfdfedf711b5c6a2e64ac6dd72b7e16a3974b3064",
+                "child_sha256": "8b1645ceab25273fa1a98bd2f7f5348bd35900c9c75cdb0c6b8859fce4c7761d",
+                "clock_ns": [
+                  2533061376,
+                  2574618624,
+                  2774630784,
+                  2774838912,
+                  8338560,
+                  8211840
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "fresh_window": true,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 2532678656,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "speaker": [
+                  {
+                    "divisor": 1193,
+                    "frames": 8239,
+                    "hz": 1000.0,
+                    "ns": 2532678656,
+                    "pcm_sha256": "11fb64c09a64f83e2dab39144ee8e4eb1e6c616893b5533d6185e3a9b6a70a25"
+                  },
+                  {
+                    "divisor": 2386,
+                    "frames": 15362,
+                    "hz": 504.0,
+                    "ns": 2774618624,
+                    "pcm_sha256": "a03854b947bea03dd3a8c37b8e1e5baee5d6a1d7de26a049085aa23b93053bab"
+                  }
+                ],
+                "stream_refused": true
+              }
+            },
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 4,
+              "prepared_sha256": "60c864be7cd8ab7de337f39ca3f3fb6931e41c7e2a3527f829ef1f2684529afb"
+            }
+          },
+          "qpair": {
+            "ledger": {
+              "ordinary": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "fca9a35180ca9bdef5426ff4362a8473c0827271f2fee9745a2cadcc1f0b8750",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  2347290240,
+                  2389585664,
+                  2389589504,
+                  2389796992,
+                  8704640,
+                  8507520
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "reference": {
+                  "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+                  "ref": "stable",
+                  "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+                },
+                "stream_refused": true
+              },
+              "queued": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "5287ef19e6b634ac39bcc15de93fcf7afd5bf066dfe46d20c12997377815d1d4",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  2276118400,
+                  2318419200,
+                  2318442368,
+                  2318649856,
+                  8225920,
+                  9239680
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 2275735680,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "reference": {
+                  "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+                  "ref": "stable",
+                  "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+                },
+                "stream_refused": true
+              }
+            },
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 2,
+              "prepared_sha256": "223513a78d484b8ca361cc21d1163922e520d6b990b83addfc39f7a23071d264"
+            }
+          },
+          "qpair-src": {
+            "ledger": {
+              "ordinary": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "00336d013ec2431d14a73ce604b38dfe1a66ec9643ccbc4294ca5652941ba643",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  2318804864,
+                  2361119104,
+                  2361128832,
+                  2361336320,
+                  9197440,
+                  9056640
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "reference": {
+                  "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+                  "ref": "stable",
+                  "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+                },
+                "stream_refused": true
+              },
+              "queued": {
+                "bios_key": "411e",
+                "checkpoint_sha256": "11177a6ac6790c1b95d43ce9a70abe4ebb8ce50aca098053ec0131060b7d2677",
+                "child_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141",
+                "clock_ns": [
+                  2276108928,
+                  2318419200,
+                  2318432896,
+                  2318640384,
+                  11788160,
+                  6733440
+                ],
+                "cursor": 5,
+                "exit": 42,
+                "green": "53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33",
+                "imports_match": true,
+                "owners": 3,
+                "pending": {
+                  "fifo": 1,
+                  "full": 1,
+                  "makes": 2,
+                  "red": "801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259",
+                  "ring": [
+                    30,
+                    32
+                  ],
+                  "saved_ns": 2275726208,
+                  "stale_release_refused": true
+                },
+                "readback": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "record": "90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8",
+                "reference": {
+                  "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+                  "ref": "stable",
+                  "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+                },
+                "stream_refused": true
+              }
+            },
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 2,
+              "prepared_sha256": "e974eef442a6743e1ddbd976d175c587407343dc512b402b32cf5f44bb63322b"
+            }
+          },
+          "qref": {
+            "reference": {
+              "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+              "ref": "stable",
+              "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+            }
+          },
+          "qref-src": {
+            "reference": {
+              "record_sha256": "1cb5a578d576e0b83142442a413f916174da3ba60ad109b941afb6d1d7b5d796",
+              "ref": "stable",
+              "source_sha256": "9d5cb660e2f303e9392d133753ed54fec3070f502d90a1a403b379c442f8e141"
+            }
+          },
+          "v86": {
+            "jemmex": {
+              "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "configuration_sha256": "e9bfb3dc28288808d1cfbb0d21eab9ec4c6d1a9a1ec943706a199dae92b62c56",
+              "driver_sha256": "4b3046802518739652e0d90b92bbe240ac58870c572e3db9f6bbb94cc7d10ec2",
+              "prepared_count": 2,
+              "prepared_sha256": "3b62f7f77ee19ac9bb6318f7163bd6a3138c9ffb289d9df169450a7221e66032"
+            },
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 2,
+              "prepared_sha256": "a71952b0cd5673c087e5943731d9f030b924ea73d711c2404ac6f413ad73a4ec"
+            },
+            "switch": {
+              "directions": {
+                "jemmex": {
+                  "checkpoint_sha256": "1c5a9726a5d62280253cab8003d92d61e713d7a3ac0e2a0c49f3b3ccae341ee3",
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "ended": 3,
+                  "exit": 37,
+                  "other_profile_sha256": "84e6dff332b4992fdac79474f10609a88e82398641f716a9f682f7f84b31d306",
+                  "refused": true,
+                  "selected_profile_sha256": "14debc31c3eac8e547cf7de04a14472b8ca7e897d2fcd474c1f33c0050da1360"
+                },
+                "qemm": {
+                  "checkpoint_sha256": "c7108fe7c9a8d7865cafeb314e2fb7c888eeb1c55dfce2f56073cb112c323528",
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "ended": 3,
+                  "exit": 37,
+                  "other_profile_sha256": "7d4da16287ba696b94dbb7387a38959efcb18a8e4f092f554a9907dd254ad127",
+                  "refused": true,
+                  "selected_profile_sha256": "8331a2091e27126857e1315fe2cdbdc67547d3674b00ef217275e15574e2aaed"
+                }
+              },
+              "servers": [
+                {
+                  "imports_sha256": "6e595498666324aa8a8284133c1f4e899b068ba3a3ff4ee85d33c71a763df2c5",
+                  "modules": 208,
+                  "role": "writer",
+                  "stderr_sha256": "0732cd123c0c6af9693a89360ea462481efc916f82c382f1f9bdf6664bfda098"
+                },
+                {
+                  "imports_sha256": "76c55ad8cec124d5e7ec3b6fca5f68262dd0d16657226925d06ccc615c2b8000",
+                  "modules": 210,
+                  "role": "reader",
+                  "stderr_sha256": "776fc64757637a8d115e94f9e962190245e7b5e936a5b6090009e9fe17b2729d"
+                },
+                {
+                  "imports_sha256": "6e595498666324aa8a8284133c1f4e899b068ba3a3ff4ee85d33c71a763df2c5",
+                  "modules": 208,
+                  "role": "writer",
+                  "stderr_sha256": "49d64b3aa586ed9cfb81bc484d8428cbc4914d80691b07c9f44cccf82d15195b"
+                },
+                {
+                  "imports_sha256": "76c55ad8cec124d5e7ec3b6fca5f68262dd0d16657226925d06ccc615c2b8000",
+                  "modules": 210,
+                  "role": "reader",
+                  "stderr_sha256": "faba4fea8d5551f96395594726259b04594fcef3a4007fcb4d1d9197d15ae69c"
+                }
+              ]
+            }
+          },
+          "v86-src": {
+            "jemmex": {
+              "boot_sha256": "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc",
+              "configuration_sha256": "e9bfb3dc28288808d1cfbb0d21eab9ec4c6d1a9a1ec943706a199dae92b62c56",
+              "driver_sha256": "4b3046802518739652e0d90b92bbe240ac58870c572e3db9f6bbb94cc7d10ec2",
+              "prepared_count": 2,
+              "prepared_sha256": "f228666af263e449b016549bb7ab978398f3bc60d3151b8dc04422aa8db6adbe"
+            },
+            "qemm": {
+              "boot_sha256": "260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe",
+              "configuration_sha256": "a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839",
+              "driver_sha256": "47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60",
+              "prepared_count": 2,
+              "prepared_sha256": "a24993497d8f2c0685babc47581d1f953f102a55e80777c2912d829dac117c03"
+            },
+            "switch": {
+              "directions": {
+                "jemmex": {
+                  "checkpoint_sha256": "44b7463877309d7dfedd40ae9c924fb1f093c3217cf19f75f8edb664faf37afc",
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "ended": 3,
+                  "exit": 37,
+                  "other_profile_sha256": "226e4691491d752c55c4575e7ecea8f24d4e859e4d094d0e19f61ce4287a46c5",
+                  "refused": true,
+                  "selected_profile_sha256": "36732ef5435e9229d9f5755b04d7dd7cfb6ded781fe04b89a4303a965312ab14"
+                },
+                "qemm": {
+                  "checkpoint_sha256": "d071e72c968e40861968e88537e9df7bdff3bf9ab15886aead2fb689652bc8d0",
+                  "child_sha256": "896fd90f2fb9862d4f3a2824ee21525f84a9005e369c9cca8c95a4ec8b695214",
+                  "ended": 3,
+                  "exit": 37,
+                  "other_profile_sha256": "eaf110823c7a35a56a8b77e2735dc37a2aa0feb7abe007918b098174c7113366",
+                  "refused": true,
+                  "selected_profile_sha256": "70e896f23848dcb8a810addf26cb9719e147b683b448a1593efc878435b9c2f2"
+                }
+              },
+              "servers": [
+                {
+                  "imports_sha256": "6e595498666324aa8a8284133c1f4e899b068ba3a3ff4ee85d33c71a763df2c5",
+                  "modules": 208,
+                  "role": "writer",
+                  "stderr_sha256": "542566237a618f19b0e98b1a29a2f68b8bd6009bc438d529cb99caaa4e8ac704"
+                },
+                {
+                  "imports_sha256": "76c55ad8cec124d5e7ec3b6fca5f68262dd0d16657226925d06ccc615c2b8000",
+                  "modules": 210,
+                  "role": "reader",
+                  "stderr_sha256": "0081a38c855f33d9ff2cb82c9098f08633740a722d053440798cfe11d2e57215"
+                },
+                {
+                  "imports_sha256": "6e595498666324aa8a8284133c1f4e899b068ba3a3ff4ee85d33c71a763df2c5",
+                  "modules": 208,
+                  "role": "writer",
+                  "stderr_sha256": "64e98f66da94aef2e4d6d984f54f9c06a9be4321c0e003acb5ea44c8879e2aac"
+                },
+                {
+                  "imports_sha256": "76c55ad8cec124d5e7ec3b6fca5f68262dd0d16657226925d06ccc615c2b8000",
+                  "modules": 210,
+                  "role": "reader",
+                  "stderr_sha256": "788c2709971f402cebbe6d3e4f508f4f348dc26fcfd3e1a286d93a3f749ee4c0"
+                }
+              ]
+            }
+          }
+        },
+        "packages_sha256": "eef3918fe9dea4750806e4d917fae4eccdf1519ef13ab23fd1e8934715e1aca1",
+        "plan_commit": "35c15dff26469dc3bf67b12c7b161f29a8cb143a",
+        "prior_attempts": {
+          "qpi": {
+            "end_sha256": "c4d64012cea1526390a437f9a68862793309d595a3cbbd8d6d85578204982bc5",
+            "failed_node": "tests/test_qemu_qemm_native.py::test_qemm_report_and_manager_survive_fresh_owner",
+            "junit_sha256": "4b43aa9283f407d4bc3d308870879cc42e52658a6702b570103843040c7a6b55",
+            "reaped": true,
+            "reported_pages": 272,
+            "revision": "9e6be6e7dc8c286b25eaccf9df0d47b6cc2e7cce",
+            "stage": "reporting after checkpoint restore"
+          }
+        },
+        "runs": {
+          "jem": {
+            "build": "86992f5e",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "7a512cb1134d594f791f42f5bada84c3125ca3fc7ad624029943c0e52555ed70",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_jemmex_native.py": 15
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "7485f71a06dd0ee018b1365afd99c774e25acec18d00bdaae91f84dad1c1f8bd",
+            "inputs": [
+              "attt",
+              "boot",
+              "firmware",
+              "jemmex",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "cce91c6ddc647186a4db666103f3cd427e9cd513059e0aafa6d0e340f809d2d2",
+            "junit_sha256": "09dfa553fbb8e34df92d29b80d9837e335e95591923a64a6744cee6ec3331ec7",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_dos_exec[com]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_dos_exec[mz]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_dos_exec[tsr]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_dos_exec[async]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_cold_ledger",
+              "tests/test_qemu_jemmex_native.py::test_jemmex_ledger_speaker_through_restore",
+              "tests/test_qemu_jemmex_native.py::test_jemmex_ledger_consumes_the_saved_make_once[keyboard]",
+              "tests/test_qemu_jemmex_native.py::test_jemmex_ledger_consumes_the_saved_make_once[keyboard-with-speaker]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_control_receipts",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_service_after_restore[ems]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_service_after_restore[ems-page0]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_service_after_restore[xms]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_service_after_restore[devices]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_hma",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_game_after_restore"
+            ],
+            "nodes_sha256": "1aec9e3b36c3ebfb7b4fb296201f1fa1ccc54ea9d5d71d83baa24b71a7297223",
+            "origin": "staged",
+            "passed": 15,
+            "properties_sha256": "d40cc5d814946efaf2dd1e28f39e4536b5fad995f3917deb24e7f906cf7cd108",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "859ba713ed2175577f5f70a7733a0366796577462359166cd0b76d17646229a1",
+            "revision": "469305d4",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "jemmex-native",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "e7b4f4bbc906d2ce7f6458584009b48d4cdeb6adedbe772e66518d7cb46be78a"
+          },
+          "jem-src": {
+            "build": "86992f5e",
+            "environment_sha256": "a17e400bd9fd9569a00f3f034af5844617da3fb5f94618b47166231ee198d61f",
+            "errors": 0,
+            "events_sha256": "7a512cb1134d594f791f42f5bada84c3125ca3fc7ad624029943c0e52555ed70",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_jemmex_native.py": 15
+            },
+            "group_gone": true,
+            "import_layer": "source",
+            "import_roots": [
+              "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+              "player/fdisbull_player/__init__.py",
+              "src/fdisbull/__init__.py"
+            ],
+            "imports_sha256": "7485f71a06dd0ee018b1365afd99c774e25acec18d00bdaae91f84dad1c1f8bd",
+            "inputs": [
+              "attt",
+              "boot",
+              "firmware",
+              "jemmex",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "4ddad946883c4b3b6d556ecfac1c94bb322b82df1271775726ac8ead43d9990a",
+            "junit_sha256": "2854929008474a1ded5cc605551bc2485eaba95d8802e5de23a404e998cab5e0",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_dos_exec[com]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_dos_exec[mz]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_dos_exec[tsr]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_dos_exec[async]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_cold_ledger",
+              "tests/test_qemu_jemmex_native.py::test_jemmex_ledger_speaker_through_restore",
+              "tests/test_qemu_jemmex_native.py::test_jemmex_ledger_consumes_the_saved_make_once[keyboard]",
+              "tests/test_qemu_jemmex_native.py::test_jemmex_ledger_consumes_the_saved_make_once[keyboard-with-speaker]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_control_receipts",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_service_after_restore[ems]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_service_after_restore[ems-page0]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_service_after_restore[xms]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_service_after_restore[devices]",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_hma",
+              "tests/test_qemu_jemmex_native.py::test_freedos_jemmex_game_after_restore"
+            ],
+            "nodes_sha256": "1aec9e3b36c3ebfb7b4fb296201f1fa1ccc54ea9d5d71d83baa24b71a7297223",
+            "origin": "source",
+            "passed": 15,
+            "properties_sha256": "fef1c1293d36fe27ecbb0f2d401bd7bd1c57157cf9b0ccaabdff70fab756dba8",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "7c33f7c1e1564bc819a02c24f7df4f9520b4be5625cf7aae4bc32e8c201b280c",
+            "revision": "469305d4",
+            "runner_sha256": "b2613ddf8ad14233eb5bc4ff7e0721e018dbdeccc1b01f983c7b7b61a3add40e",
+            "selection": "jemmex-native",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "e7b4f4bbc906d2ce7f6458584009b48d4cdeb6adedbe772e66518d7cb46be78a"
+          },
+          "jpair": {
+            "build": "86992f5e",
+            "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "020306ad3fd4d98a99b9c33af71e2e8b325c81ebbc46b2938a44cd0c637dddab",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_jemmex_paired.py": 3
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "41e621d9ea1f15fa004e6121afc10663aeacbc1df473c811bbff5f6acb185975",
+            "inputs": [
+              "attt",
+              "boot",
+              "component",
+              "firmware",
+              "jemmex",
+              "layers",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "f606af2e3492311556017684919f15972b1b7cb486ae70fc3b8f3c5d475a0517",
+            "junit_sha256": "9c5523fb293ad73da515e0b72f798deb56b5c1d8a694a0d16e602395acba0b5d",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_jemmex_paired.py::test_jemmex_game_matches_dosbox_and_plain_freedos",
+              "tests/test_qemu_jemmex_paired.py::test_jemmex_ledger_matches_dosbox[after-restore]",
+              "tests/test_qemu_jemmex_paired.py::test_jemmex_ledger_matches_dosbox[pending-at-save]"
+            ],
+            "nodes_sha256": "29c928e015ac5adfddb71e9a57b5b15e54082989fe2d1958f959f16ddc77a073",
+            "origin": "staged",
+            "passed": 3,
+            "properties_sha256": "ed0dc6b09fb11fcfc7212036da645f38cea533de576e9d44bf309ec3937e3836",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "4d61ff7c70ff08a2925419a8459248a4c805a966fb42873632baaf2dc0970ed2",
+            "revision": "469305d4",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "jemmex-paired",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "a69a33ca138615bbce9fd491a4c60ac902c7cdee727d3757a4d68bbc88b93173"
+          },
+          "jpair-src": {
+            "build": "86992f5e",
+            "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+            "environment_sha256": "a17e400bd9fd9569a00f3f034af5844617da3fb5f94618b47166231ee198d61f",
+            "errors": 0,
+            "events_sha256": "020306ad3fd4d98a99b9c33af71e2e8b325c81ebbc46b2938a44cd0c637dddab",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_jemmex_paired.py": 3
+            },
+            "group_gone": true,
+            "import_layer": "source",
+            "import_roots": [
+              "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+              "player/fdisbull_player/__init__.py",
+              "src/fdisbull/__init__.py"
+            ],
+            "imports_sha256": "41e621d9ea1f15fa004e6121afc10663aeacbc1df473c811bbff5f6acb185975",
+            "inputs": [
+              "attt",
+              "boot",
+              "component",
+              "firmware",
+              "jemmex",
+              "layers",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "47c8936d2a66d7323a6070b136a73dd0fac866227283d43c210566b17eae57be",
+            "junit_sha256": "04f4de00284f23309da80b0648fd99e66147fbd2733a20dea82db1ae46fe51e1",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_jemmex_paired.py::test_jemmex_game_matches_dosbox_and_plain_freedos",
+              "tests/test_qemu_jemmex_paired.py::test_jemmex_ledger_matches_dosbox[after-restore]",
+              "tests/test_qemu_jemmex_paired.py::test_jemmex_ledger_matches_dosbox[pending-at-save]"
+            ],
+            "nodes_sha256": "29c928e015ac5adfddb71e9a57b5b15e54082989fe2d1958f959f16ddc77a073",
+            "origin": "source",
+            "passed": 3,
+            "properties_sha256": "c679d1296b8eb720c8dc7c0336ed7f7eb02621b5d188dc42145c2d69c01b4b28",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "0cf7f535f0ca21b641e6b306e0e765ac45d10db371a1dad6d53ad8bdcfd037b8",
+            "revision": "469305d4",
+            "runner_sha256": "b2613ddf8ad14233eb5bc4ff7e0721e018dbdeccc1b01f983c7b7b61a3add40e",
+            "selection": "jemmex-paired",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "a69a33ca138615bbce9fd491a4c60ac902c7cdee727d3757a4d68bbc88b93173"
+          },
+          "protected": {
+            "build": "72fccdaa",
+            "errors": 0,
+            "events_sha256": "d881f0be9675f8497740f13cff959b8fb3aca5d38e680c070422e047e63194c6",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_dos_le_checkpoint_native.py": 2,
+              "tests/test_qemu_dos_le_trace_native.py": 5,
+              "tests/test_qemu_dos_modes_checkpoint_native.py": 6,
+              "tests/test_qemu_memory_rule_views_native.py": 1,
+              "tests/test_qemu_remapped_tasks_checkpoint_native.py": 4
+            },
+            "imports_sha256": "41422244a8a83ad3a4db2f3cecb9fe5949dd99cbf945892129dc73d8d96878f0",
+            "junit_sha256": "9fd9c70a98285fc28f9379dbfbf96b7b2d58c66f2883021f93c6f7b37d098a56",
+            "nodes": [
+              "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[protected-standard]",
+              "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[v86-standard]",
+              "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[paged-standard]",
+              "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_mode_checkpoint_restores_source_layers_and_repeat_hook[paged-virtual-precise]",
+              "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_protected_loaded_descriptors_checkpoint_and_return[v86]",
+              "tests/test_qemu_dos_modes_checkpoint_native.py::test_native_protected_loaded_descriptors_checkpoint_and_return[paged]",
+              "tests/test_qemu_remapped_tasks_checkpoint_native.py::test_remapped_task_checkpoint_rebinds_only_original_context[standard]",
+              "tests/test_qemu_remapped_tasks_checkpoint_native.py::test_remapped_task_checkpoint_rebinds_only_original_context[virtual-precise]",
+              "tests/test_qemu_remapped_tasks_checkpoint_native.py::test_remapped_protected_checkpoint_preserves_descriptors_and_future_task_hook[com]",
+              "tests/test_qemu_remapped_tasks_checkpoint_native.py::test_remapped_protected_checkpoint_preserves_descriptors_and_future_task_hook[mz]",
+              "tests/test_qemu_dos_le_trace_native.py::test_authored_carrier_structure_assembles_without_native_execution",
+              "tests/test_qemu_dos_le_trace_native.py::test_native_loader_le_binding_traces_and_cold_readback[standard]",
+              "tests/test_qemu_dos_le_trace_native.py::test_native_loader_le_binding_traces_and_cold_readback[virtual]",
+              "tests/test_qemu_dos_le_trace_native.py::test_native_owned_restore_fresh_le_rebind_and_cold_traces[standard]",
+              "tests/test_qemu_dos_le_trace_native.py::test_native_owned_restore_fresh_le_rebind_and_cold_traces[virtual]",
+              "tests/test_qemu_dos_le_checkpoint_native.py::test_native_le_checkpoint_capture_history_branch_and_cold_restore[standard]",
+              "tests/test_qemu_dos_le_checkpoint_native.py::test_native_le_checkpoint_capture_history_branch_and_cold_restore[virtual]",
+              "tests/test_qemu_memory_rule_views_native.py::test_private_rule_irq_hooks_and_cold_restore"
+            ],
+            "nodes_sha256": "e4e9094d86fae4c6b2f1e6775716770ce17cce2a9bfe76fa79de53d65a0c19a4",
+            "origin": "staged",
+            "passed": 18,
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "reviewed_group": "checkpoint-contract",
+            "reviewed_run": "protected",
+            "reviewed_sha256": "46c997e8316eb01313994c470fb36ce91403ea9f99b70ab815951ed6f2862630",
+            "revision": "72fccdaa",
+            "selection": "protected-source-native",
+            "skipped": 0,
+            "test_commit": "72fccdaa"
+          },
+          "qemm": {
+            "build": "86992f5e",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "0023478d882c274bdc13fcd00a449c88c3b5fa3915564c07e3debe49450e5141",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_native.py": 13
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "cfac3a1afcb0276ad2bb4ebf2180b53453e088a150564567296b8c543177d0fb",
+            "inputs": [
+              "attt",
+              "firmware",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "272a9864ee4fa6f36dbc39a2306372d5a73f840821fe44c32f7fef3d02c47d19",
+            "junit_sha256": "7712ff941279489917d6e513a104515ab5f30f5dc7b7b2c819be14546eda6060",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_native.py::test_qemm_report_and_manager_survive_fresh_owner",
+              "tests/test_qemu_qemm_native.py::test_edr_qemm_selects_dos_child_and_observes_return[com]",
+              "tests/test_qemu_qemm_native.py::test_edr_qemm_selects_dos_child_and_observes_return[mz]",
+              "tests/test_qemu_qemm_native.py::test_edr_qemm_selects_dos_child_and_observes_return[tsr]",
+              "tests/test_qemu_qemm_native.py::test_edr_qemm_selects_dos_child_and_observes_return[async]",
+              "tests/test_qemu_qemm_native.py::test_qemm_read_only_dos_controls_and_single_step",
+              "tests/test_qemu_qemm_native.py::test_qemm_process_restore_expires_prior_observation",
+              "tests/test_qemu_qemm_native.py::test_qemm_original_game_restores_and_finishes_round",
+              "tests/test_qemu_qemm_native.py::test_qemm_allocation_and_future_execution_after_restore[ems]",
+              "tests/test_qemu_qemm_native.py::test_qemm_allocation_and_future_execution_after_restore[ems-page0]",
+              "tests/test_qemu_qemm_native.py::test_qemm_allocation_and_future_execution_after_restore[xms]",
+              "tests/test_qemu_qemm_native.py::test_qemm_allocation_and_future_execution_after_restore[devices]",
+              "tests/test_qemu_qemm_native.py::test_qemm_xms_a20_high_memory_and_release"
+            ],
+            "nodes_sha256": "6704bf4b0dea3b3cee15ac4616b5a9e3f7603ebb4bc8aed091cd91cc75cb85b5",
+            "origin": "staged",
+            "passed": 13,
+            "properties_sha256": "e70709b369f54adc375166a391c633c5c198f9f274fca25ad019f0a0bcdaea98",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "e218077e93069d43a0cd66b44fcb374eb4d8e56637e5e6ca44926be97eb3acad",
+            "revision": "469305d4",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "qemm-edr-native",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "0fc97398efbdc6baea5f71317eb9e5c01389e9c3ea5d244ae283081fec3a36c6"
+          },
+          "qemm-src": {
+            "build": "86992f5e",
+            "environment_sha256": "a17e400bd9fd9569a00f3f034af5844617da3fb5f94618b47166231ee198d61f",
+            "errors": 0,
+            "events_sha256": "0023478d882c274bdc13fcd00a449c88c3b5fa3915564c07e3debe49450e5141",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_native.py": 13
+            },
+            "group_gone": true,
+            "import_layer": "source",
+            "import_roots": [
+              "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+              "player/fdisbull_player/__init__.py",
+              "src/fdisbull/__init__.py"
+            ],
+            "imports_sha256": "cfac3a1afcb0276ad2bb4ebf2180b53453e088a150564567296b8c543177d0fb",
+            "inputs": [
+              "attt",
+              "firmware",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "62e33ca87831ad7aebd90478a08c56708700725df7fb7340b78d9d22bdbffa09",
+            "junit_sha256": "860274b4f25d1017ec5a673d441795de3a40e4bf9022cd6b5216b0c2a0a48292",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_native.py::test_qemm_report_and_manager_survive_fresh_owner",
+              "tests/test_qemu_qemm_native.py::test_edr_qemm_selects_dos_child_and_observes_return[com]",
+              "tests/test_qemu_qemm_native.py::test_edr_qemm_selects_dos_child_and_observes_return[mz]",
+              "tests/test_qemu_qemm_native.py::test_edr_qemm_selects_dos_child_and_observes_return[tsr]",
+              "tests/test_qemu_qemm_native.py::test_edr_qemm_selects_dos_child_and_observes_return[async]",
+              "tests/test_qemu_qemm_native.py::test_qemm_read_only_dos_controls_and_single_step",
+              "tests/test_qemu_qemm_native.py::test_qemm_process_restore_expires_prior_observation",
+              "tests/test_qemu_qemm_native.py::test_qemm_original_game_restores_and_finishes_round",
+              "tests/test_qemu_qemm_native.py::test_qemm_allocation_and_future_execution_after_restore[ems]",
+              "tests/test_qemu_qemm_native.py::test_qemm_allocation_and_future_execution_after_restore[ems-page0]",
+              "tests/test_qemu_qemm_native.py::test_qemm_allocation_and_future_execution_after_restore[xms]",
+              "tests/test_qemu_qemm_native.py::test_qemm_allocation_and_future_execution_after_restore[devices]",
+              "tests/test_qemu_qemm_native.py::test_qemm_xms_a20_high_memory_and_release"
+            ],
+            "nodes_sha256": "6704bf4b0dea3b3cee15ac4616b5a9e3f7603ebb4bc8aed091cd91cc75cb85b5",
+            "origin": "source",
+            "passed": 13,
+            "properties_sha256": "3ea974c86dd9ff47a85d5a5e3b62d551066f58896652ddb96e81a9ed9dd82cc2",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "4342d93edabee0d9ca4a505b3288d10647110c908f9c6660b0afdc9e89a6aa95",
+            "revision": "469305d4",
+            "runner_sha256": "b2613ddf8ad14233eb5bc4ff7e0721e018dbdeccc1b01f983c7b7b61a3add40e",
+            "selection": "qemm-edr-native",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "0fc97398efbdc6baea5f71317eb9e5c01389e9c3ea5d244ae283081fec3a36c6"
+          },
+          "qgame": {
+            "build": "86992f5e",
+            "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "9caf18c664fbdee4c46d98de3f71be5c37a97c2bf5513cf1cf6caf57d84fcef2",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_game_parity_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "9a3009a0d806815a4d10761139851439c36d94a19be5f81ccfb021e55e3ec781",
+            "inputs": [
+              "attt",
+              "boot",
+              "component",
+              "firmware",
+              "layers",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "de62ad89fc162fd57d913046169531ac787f7f605803c32000f543da5f25accd",
+            "junit_sha256": "8a75bfee1f52310b05c705085abd9a8fec657247aafcbe46b8e379536c3bbf03",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_game_parity_native.py::test_three_runtime_game_states_and_text_agree"
+            ],
+            "nodes_sha256": "813ea13c4295eb49a0462741e5d92e10799ad8c779a3fe98f1e84bd203482b46",
+            "origin": "staged",
+            "passed": 1,
+            "properties_sha256": "decff2dedb9f06a5db3ef34e47dee1696cbbed8b4cba57adf11b0ec8d53bb947",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "bb108e0029b9225eb049d3d80f085aa00e9561479e5132cfb45b23b3f8d99bdf",
+            "revision": "469305d4",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "qemm-game-paired",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "5cb8ef75b43915cc3d2e0acbdda66bbcdf2c98a1a8003922de2d181c0122be47"
+          },
+          "qgame-src": {
+            "build": "86992f5e",
+            "dosbox": "ccb045b9971c5a468dc604314f9367efde634c51ee5c2196c0ae1166c5268bee",
+            "environment_sha256": "a17e400bd9fd9569a00f3f034af5844617da3fb5f94618b47166231ee198d61f",
+            "errors": 0,
+            "events_sha256": "9caf18c664fbdee4c46d98de3f71be5c37a97c2bf5513cf1cf6caf57d84fcef2",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_game_parity_native.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "source",
+            "import_roots": [
+              "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+              "player/fdisbull_player/__init__.py",
+              "src/fdisbull/__init__.py"
+            ],
+            "imports_sha256": "9a3009a0d806815a4d10761139851439c36d94a19be5f81ccfb021e55e3ec781",
+            "inputs": [
+              "attt",
+              "boot",
+              "component",
+              "firmware",
+              "layers",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "45cd232f862dbc6618fb68cb1ef0d2b4dd2672594e8e4208abe486208d5fe1a3",
+            "junit_sha256": "dd1d061154895400fe7360ead8b2d33ed4077be279de35cba531e8c3019651c0",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_game_parity_native.py::test_three_runtime_game_states_and_text_agree"
+            ],
+            "nodes_sha256": "813ea13c4295eb49a0462741e5d92e10799ad8c779a3fe98f1e84bd203482b46",
+            "origin": "source",
+            "passed": 1,
+            "properties_sha256": "f6d93bffcdb5d24758d2bce4a1918d36418d4bff87817e3c1ff2018855ba80cc",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "28447207480e94cd988011412ed2da419d5a8734d8e65b67cdd9bd8dd9facb12",
+            "revision": "469305d4",
+            "runner_sha256": "b2613ddf8ad14233eb5bc4ff7e0721e018dbdeccc1b01f983c7b7b61a3add40e",
+            "selection": "qemm-game-paired",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "5cb8ef75b43915cc3d2e0acbdda66bbcdf2c98a1a8003922de2d181c0122be47"
+          },
+          "qledger": {
+            "build": "86992f5e",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "a9e7d06ea90734d91af2f6db5620a2203a7f367568c57d5799d3600756a6a102",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_ledger_native.py": 4
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "6604e34cfb19c64d9163a6809510eef1242f37ce065ebe8df5c7ac09f195b550",
+            "inputs": [
+              "firmware",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "3ea7a9ab6da7bd02d9865be7c0080495b81b1d70ebbdface2dae652998cc580b",
+            "junit_sha256": "719b86374cba1a57d5278004ab773f95ebb3d271e6ddbee08bf3ef71d188b052",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_ledger_native.py::test_cold_qemm_rejoins_the_open_ledger_on_shift_a",
+              "tests/test_qemu_qemm_ledger_native.py::test_qemm_ledger_speaker_through_restore",
+              "tests/test_qemu_qemm_ledger_native.py::test_qemm_ledger_consumes_the_saved_make_once[keyboard]",
+              "tests/test_qemu_qemm_ledger_native.py::test_qemm_ledger_consumes_the_saved_make_once[keyboard-with-speaker]"
+            ],
+            "nodes_sha256": "9e3399c620afcb1221c688037f0df6bb2c8fcecab16d718267d3cf810edc7f65",
+            "origin": "staged",
+            "passed": 4,
+            "properties_sha256": "64afeb03170e35165533989f4c9bfcfd3c1fd59b0b2f540cd4d19b8c2d4e698e",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "940864d0bf3eea61499e0e61e91222ca261d3a15ae758c256f8570708f832c78",
+            "revision": "469305d4",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "qemm-ledger-native",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "9cc9f70ee27de91f8007425dc777654d1d07362d60665433bdd57916ca32e093"
+          },
+          "qledger-src": {
+            "build": "86992f5e",
+            "environment_sha256": "a17e400bd9fd9569a00f3f034af5844617da3fb5f94618b47166231ee198d61f",
+            "errors": 0,
+            "events_sha256": "a9e7d06ea90734d91af2f6db5620a2203a7f367568c57d5799d3600756a6a102",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_ledger_native.py": 4
+            },
+            "group_gone": true,
+            "import_layer": "source",
+            "import_roots": [
+              "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+              "player/fdisbull_player/__init__.py",
+              "src/fdisbull/__init__.py"
+            ],
+            "imports_sha256": "6604e34cfb19c64d9163a6809510eef1242f37ce065ebe8df5c7ac09f195b550",
+            "inputs": [
+              "firmware",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "baea864903f89bf396abf57ceeba3085418741c78cff7b44b3e0aa4110d7ac0f",
+            "junit_sha256": "1d868db518613129220f5b97380abd7d0fd04b6b5ddf97da96792d21066260f9",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_ledger_native.py::test_cold_qemm_rejoins_the_open_ledger_on_shift_a",
+              "tests/test_qemu_qemm_ledger_native.py::test_qemm_ledger_speaker_through_restore",
+              "tests/test_qemu_qemm_ledger_native.py::test_qemm_ledger_consumes_the_saved_make_once[keyboard]",
+              "tests/test_qemu_qemm_ledger_native.py::test_qemm_ledger_consumes_the_saved_make_once[keyboard-with-speaker]"
+            ],
+            "nodes_sha256": "9e3399c620afcb1221c688037f0df6bb2c8fcecab16d718267d3cf810edc7f65",
+            "origin": "source",
+            "passed": 4,
+            "properties_sha256": "c2f6b8a1d95a4007fabcd3c84b9b1dde34b5fba6544a92c4d27d9cb792ecbe4d",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "26b07893092588c33e08d4e132fe7ff48b02405c3b530a6b08ff8fd9e66fdfae",
+            "revision": "469305d4",
+            "runner_sha256": "b2613ddf8ad14233eb5bc4ff7e0721e018dbdeccc1b01f983c7b7b61a3add40e",
+            "selection": "qemm-ledger-native",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "9cc9f70ee27de91f8007425dc777654d1d07362d60665433bdd57916ca32e093"
+          },
+          "qpair": {
+            "build": "86992f5e",
+            "dosbox": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "0d37caae19848c80a837ffb18be1f5e5ebc2ce8b072a2d1d9c606565c3c5af5d",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_ledger_paired.py": 2
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "aa4dd2e639e0f4e10a7f57b8546e2e21835e8c1be67ac18aba2dab82e5a1a722",
+            "inputs": [
+              "boot",
+              "component",
+              "firmware",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img",
+              "stable"
+            ],
+            "inputs_sha256": "e3b3059379460b6040c8e9c236686a284a2f31f50ecd6406cd586d490ca873b6",
+            "junit_sha256": "5ac542443ac1cc90212a3b785eb86e1ba8a04468df50320410d900ade79e1be7",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_ledger_paired.py::test_both_engines_reconstruct_the_same_guest_record_and_pixels[after-restore]",
+              "tests/test_qemu_qemm_ledger_paired.py::test_both_engines_reconstruct_the_same_guest_record_and_pixels[pending-at-save]"
+            ],
+            "nodes_sha256": "cb6e79e1edebb2740761987c15939f566c47596891eb4eb6815a3f4ae2c56283",
+            "origin": "staged",
+            "passed": 2,
+            "properties_sha256": "80675112ffcc85651f5292b79628faf7a21f4632e39916d66adf2cfa5ce23512",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "db3c083e80ca9f1cf53b7466476a526378febd81ddf1f9184923537e0e1a2cd1",
+            "revision": "469305d4",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "qemm-ledger-paired",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "777e99d71b8be099c31ebecf0cf04f6be1f7a52be8da95ab5042e72634a53f5d"
+          },
+          "qpair-src": {
+            "build": "86992f5e",
+            "dosbox": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382",
+            "environment_sha256": "a17e400bd9fd9569a00f3f034af5844617da3fb5f94618b47166231ee198d61f",
+            "errors": 0,
+            "events_sha256": "0d37caae19848c80a837ffb18be1f5e5ebc2ce8b072a2d1d9c606565c3c5af5d",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_ledger_paired.py": 2
+            },
+            "group_gone": true,
+            "import_layer": "source",
+            "import_roots": [
+              "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+              "player/fdisbull_player/__init__.py",
+              "src/fdisbull/__init__.py"
+            ],
+            "imports_sha256": "aa4dd2e639e0f4e10a7f57b8546e2e21835e8c1be67ac18aba2dab82e5a1a722",
+            "inputs": [
+              "boot",
+              "component",
+              "firmware",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img",
+              "stable"
+            ],
+            "inputs_sha256": "c7cda4e39e9c691813184acfcf0e0cbb805dde155bb4ad94cb1b0e4b12a94dfb",
+            "junit_sha256": "d726df95960982697e9488c7799784bcf1323a74a97904d8ea50b6901c341c56",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_ledger_paired.py::test_both_engines_reconstruct_the_same_guest_record_and_pixels[after-restore]",
+              "tests/test_qemu_qemm_ledger_paired.py::test_both_engines_reconstruct_the_same_guest_record_and_pixels[pending-at-save]"
+            ],
+            "nodes_sha256": "cb6e79e1edebb2740761987c15939f566c47596891eb4eb6815a3f4ae2c56283",
+            "origin": "source",
+            "passed": 2,
+            "properties_sha256": "2e76c1429098ab805901cc62f432d90f67ef359bfae27bf6ea418d26d1db08ec",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "caff1228fe754b64c8c3c6ea1e497ed6cab0c286523acd44d88cb69044c1ac9b",
+            "revision": "469305d4",
+            "runner_sha256": "b2613ddf8ad14233eb5bc4ff7e0721e018dbdeccc1b01f983c7b7b61a3add40e",
+            "selection": "qemm-ledger-paired",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "777e99d71b8be099c31ebecf0cf04f6be1f7a52be8da95ab5042e72634a53f5d"
+          },
+          "qref": {
+            "build": "86992f5e",
+            "dosbox": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "32de8431ab7b0d26cf618e5fd34257014e11b8e718ac35d16b5d356d0c2abd6f",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_ledger_reference.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "d725f0b55635e176052975df1dc733fc237e2d57466838f626e7d61150f69a34",
+            "inputs": [
+              "nasm",
+              "stable"
+            ],
+            "inputs_sha256": "bd7f57a4201e5941106f3bc6e9abe35000680c195ba78994ffe37a2f09b9d942",
+            "junit_sha256": "edc5f47b7d45c0761d6e40e2213b58f72f19a96c3945d1c5acf516de5826b69c",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_ledger_reference.py::test_ledger_rejoins_on_reference"
+            ],
+            "nodes_sha256": "0dbdcc31cd42aff1d4d93b7ea7c4dcc6156e7396aeac7563a316391ada42a406",
+            "origin": "staged",
+            "passed": 1,
+            "properties_sha256": "ea4116fccf656257b7d407726d5db2cb19319ac1317f01dcad7c0c7b355dc704",
+            "result_sha256": "78c181a3e722da6dc35694054eaedb95431f31f7087383f4fc4a49d52ca0dbbe",
+            "revision": "469305d4",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "qemm-ledger-reference",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "03e63e1b110a162ba3c08a76b8384ccbd6e7b4de49ad27181e201d3b1b090e2f"
+          },
+          "qref-src": {
+            "build": "86992f5e",
+            "dosbox": "5c56f8694f1503f14fb46f1f4181db6962a2387f76dd58e643a1803d5a9a0382",
+            "environment_sha256": "a17e400bd9fd9569a00f3f034af5844617da3fb5f94618b47166231ee198d61f",
+            "errors": 0,
+            "events_sha256": "32de8431ab7b0d26cf618e5fd34257014e11b8e718ac35d16b5d356d0c2abd6f",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_qemm_ledger_reference.py": 1
+            },
+            "group_gone": true,
+            "import_layer": "source",
+            "import_roots": [
+              "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+              "player/fdisbull_player/__init__.py",
+              "src/fdisbull/__init__.py"
+            ],
+            "imports_sha256": "d725f0b55635e176052975df1dc733fc237e2d57466838f626e7d61150f69a34",
+            "inputs": [
+              "nasm",
+              "stable"
+            ],
+            "inputs_sha256": "d6255cb0cc1798807c18857f98d8e975d25d64ab30bef349233370f125ca9ee8",
+            "junit_sha256": "12d57c36c016df6ed624bd14e58d777022b476efba4090d9bcdcd2c1b0d7af48",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_qemm_ledger_reference.py::test_ledger_rejoins_on_reference"
+            ],
+            "nodes_sha256": "0dbdcc31cd42aff1d4d93b7ea7c4dcc6156e7396aeac7563a316391ada42a406",
+            "origin": "source",
+            "passed": 1,
+            "properties_sha256": "ea4116fccf656257b7d407726d5db2cb19319ac1317f01dcad7c0c7b355dc704",
+            "result_sha256": "571eb9b2cf26975e05004934ab31757cc9f4a40d849c9cca2f04891cb51de506",
+            "revision": "469305d4",
+            "runner_sha256": "b2613ddf8ad14233eb5bc4ff7e0721e018dbdeccc1b01f983c7b7b61a3add40e",
+            "selection": "qemm-ledger-reference",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "03e63e1b110a162ba3c08a76b8384ccbd6e7b4de49ad27181e201d3b1b090e2f"
+          },
+          "scheduler": {
+            "build": "86992f5e",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "f1ebd3fb1cc440918401963f0d0b41c6dc09516c7ccb594fd19c7e82e08c654f",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_dos_cascade_guards_native.py": 2,
+              "tests/test_qemu_dos_cascade_preemption_native.py": 2,
+              "tests/test_qemu_dos_irq1_preemption_native.py": 1,
+              "tests/test_qemu_dos_irq_preemption_guards_native.py": 3,
+              "tests/test_qemu_dos_irq_preemption_native.py": 3,
+              "tests/test_qemu_dos_irq_preemption_quantum_native.py": 1,
+              "tests/test_qemu_dos_scheduler_guards_native.py": 3,
+              "tests/test_qemu_dos_scheduler_native.py": 4,
+              "tests/test_qemu_dos_task_guards_native.py": 4
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "ffaa0b190871d0e31ffb87d1ddfd1e3ce115078af218413afbba91c1f52a0bcb",
+            "inputs": [
+              "boot",
+              "firmware",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "fdbc7fda7489b0ef85a9c832d9d98470c8b4ff832502b857e6927027abfe68f6",
+            "junit_sha256": "4dd17f40600f728cf94e5faf19a2f0440bf9a5846709922e7171a682018a7122",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_dos_scheduler_native.py::test_native_scheduler_owns_v86_interrupt_frames_and_cold_restore[frames]",
+              "tests/test_qemu_dos_scheduler_native.py::test_native_scheduler_owns_v86_interrupt_frames_and_cold_restore[x87]",
+              "tests/test_qemu_dos_scheduler_native.py::test_native_scheduler_owns_v86_interrupt_frames_and_cold_restore[instrumented]",
+              "tests/test_qemu_dos_scheduler_native.py::test_native_scheduler_owns_v86_interrupt_frames_and_cold_restore[debug-watchpoints]",
+              "tests/test_qemu_dos_scheduler_guards_native.py::test_native_iret_width_mismatch_refuses_before_frame_pop",
+              "tests/test_qemu_dos_scheduler_guards_native.py::test_native_v86_gp_records_error_code_frame_before_handler",
+              "tests/test_qemu_dos_scheduler_guards_native.py::test_native_interrupt_frame_refuses_unowned_ring0_before_any_write",
+              "tests/test_qemu_dos_irq_preemption_native.py::test_native_real_irq0_preemption_cold_frame_and_pic_restore[standard]",
+              "tests/test_qemu_dos_irq_preemption_native.py::test_native_real_irq0_preemption_cold_frame_and_pic_restore[virtual-x87]",
+              "tests/test_qemu_dos_irq_preemption_native.py::test_native_real_irq0_preemption_cold_frame_and_pic_restore[instrumented]",
+              "tests/test_qemu_dos_irq_preemption_quantum_native.py::test_irq0_quantum_three_cold_restore_preserves_inflight_phase",
+              "tests/test_qemu_dos_irq_preemption_guards_native.py::test_real_irq0_defers_until_eligible_and_obeys_cpu_shadow[if]",
+              "tests/test_qemu_dos_irq_preemption_guards_native.py::test_real_irq0_defers_until_eligible_and_obeys_cpu_shadow[mask]",
+              "tests/test_qemu_dos_irq_preemption_guards_native.py::test_real_irq0_defers_until_eligible_and_obeys_cpu_shadow[chain-shadow]",
+              "tests/test_qemu_dos_irq1_preemption_native.py::test_real_i8042_irq1_preempts_two_native_tasks",
+              "tests/test_qemu_dos_cascade_preemption_native.py::test_native_rtc_cascade_and_nested_keyboard_cold_restore[8]",
+              "tests/test_qemu_dos_cascade_preemption_native.py::test_native_rtc_cascade_and_nested_keyboard_cold_restore[1]",
+              "tests/test_qemu_dos_cascade_guards_native.py::test_nested_iret_without_master_eoi_refuses_before_popping_frame",
+              "tests/test_qemu_dos_cascade_guards_native.py::test_master_cascade_eoi_before_slave_faults_without_switch",
+              "tests/test_qemu_dos_task_guards_native.py::test_native_recreated_lifetime_cannot_dispatch_old_hook",
+              "tests/test_qemu_dos_task_guards_native.py::test_native_task_query_rejects_mmio_without_changing_stopped_pc",
+              "tests/test_qemu_dos_task_guards_native.py::test_native_binding_rejects_wrong_uuid_and_odd_anchor_before_ownership",
+              "tests/test_qemu_dos_task_guards_native.py::test_native_reset_preserves_anchor_but_invalidates_task_epoch"
+            ],
+            "nodes_sha256": "c1e76c31c38cad7b71e77cd609ab2265ee830616afffe2245c0d2e0ff2f2f236",
+            "origin": "staged",
+            "passed": 23,
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "aed772c2287ec7a184f1341b379ee33530c45888bf43951db2b8a8633a0c6969",
+            "revision": "8394b5c7",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "authored-task-native",
+            "skipped": 0,
+            "test_commit": "8394b5c7",
+            "tests_sha256": "fa9f305229f56a237fbb8bcdf03a9213528e74983a8a1ebb1a91d1280f217c74"
+          },
+          "v86": {
+            "build": "86992f5e",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "7f80a4e4326d664db4778bd803e482657c31de8c71e1b09ad6c28303cc7de6fe",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_v86_cold_cli_native.py": 2
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "67679f4c07c636375676e512b99e4cb431502739a6427056e9f96aed911f8edb",
+            "inputs": [
+              "boot",
+              "firmware",
+              "jemmex",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "7ab2e3f9107050af7fb806450db4aaedb5777416b2e8a3b7beec3ae9fe8e71c8",
+            "junit_sha256": "f7aff2ebe975aa3c1137875f4de321f65988037e318b0b72bae34a59408c9ee0",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_v86_cold_cli_native.py::test_fresh_server_refuses_other_dos_manager_then_restores_own[jemmex]",
+              "tests/test_qemu_v86_cold_cli_native.py::test_fresh_server_refuses_other_dos_manager_then_restores_own[qemm]"
+            ],
+            "nodes_sha256": "8799f43983f918ce6c161190c99cbeeeb8ca1533afcdd194dbc8dacf637f3d00",
+            "origin": "staged",
+            "passed": 2,
+            "properties_sha256": "794977f62e3ff47dea83e8330aff40fd09b34aa5d2ffc6f2e26616c1b5ea37db",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "500c1800b5ff98ea7334c04ed6f0651054687d522d8290f1d5c3968a0626e4cd",
+            "revision": "469305d4",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "v86-manager-recovery-native",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "3232029fa24099ae834971d331c0091d54a12ef60c130477f581625513d8b684"
+          },
+          "v86-src": {
+            "build": "86992f5e",
+            "environment_sha256": "a17e400bd9fd9569a00f3f034af5844617da3fb5f94618b47166231ee198d61f",
+            "errors": 0,
+            "events_sha256": "7f80a4e4326d664db4778bd803e482657c31de8c71e1b09ad6c28303cc7de6fe",
+            "failures": 0,
+            "files": {
+              "tests/test_qemu_v86_cold_cli_native.py": 2
+            },
+            "group_gone": true,
+            "import_layer": "source",
+            "import_roots": [
+              "packages/fdisbull-core/src/fdisbull_core/__init__.py",
+              "player/fdisbull_player/__init__.py",
+              "src/fdisbull/__init__.py"
+            ],
+            "imports_sha256": "67679f4c07c636375676e512b99e4cb431502739a6427056e9f96aed911f8edb",
+            "inputs": [
+              "boot",
+              "firmware",
+              "jemmex",
+              "machine_qemu",
+              "mcopy",
+              "nasm",
+              "qemm",
+              "qemu",
+              "qemu_img"
+            ],
+            "inputs_sha256": "e09dc90c42e4f468a2e103bddb46aec27bba07f98279badd21851ff8b3ff2c6b",
+            "junit_sha256": "662d80647a0b08ecd4f23455c79c7eb5aec46d2c35ce485c3624fd1e2caea90f",
+            "leader_reaped": true,
+            "nodes": [
+              "tests/test_qemu_v86_cold_cli_native.py::test_fresh_server_refuses_other_dos_manager_then_restores_own[jemmex]",
+              "tests/test_qemu_v86_cold_cli_native.py::test_fresh_server_refuses_other_dos_manager_then_restores_own[qemm]"
+            ],
+            "nodes_sha256": "8799f43983f918ce6c161190c99cbeeeb8ca1533afcdd194dbc8dacf637f3d00",
+            "origin": "source",
+            "passed": 2,
+            "properties_sha256": "01f146907b8c224d2c6293950b983d93032d652cbc8cc62fe867963b1176053f",
+            "qemu": "77f3e5f43e48209c37d16ca7662aac93b44f942196b0e7c106fef4d13ec38aee",
+            "result_sha256": "74e930c4f9a1f7067056a77b8767a6b69d12db0a8ad823ffd1e31adc95730b8f",
+            "revision": "469305d4",
+            "runner_sha256": "b2613ddf8ad14233eb5bc4ff7e0721e018dbdeccc1b01f983c7b7b61a3add40e",
+            "selection": "v86-manager-recovery-native",
+            "skipped": 0,
+            "test_commit": "469305d4",
+            "tests_sha256": "3232029fa24099ae834971d331c0091d54a12ef60c130477f581625513d8b684"
+          },
+          "vendor-host": {
+            "build": "86992f5e",
+            "environment_sha256": "27280f1caa7491657df52550fd0b4cca1423330a57802dd2c694e2d905ce2834",
+            "errors": 0,
+            "events_sha256": "624a3c38b60523e451ba4de5797a8fe0e82976da0d8f6eed4f491d98a99d3c44",
+            "failures": 0,
+            "files": {
+              "tests/test_desqview_guest_input.py": 16,
+              "tests/test_desqview_runtime.py": 22,
+              "tests/test_dos_process_image.py": 45,
+              "tests/test_jemmex_runtime.py": 16,
+              "tests/test_qemm_api.py": 7,
+              "tests/test_qemm_runtime.py": 43,
+              "tests/test_qemu_dos_scheduler.py": 42,
+              "tests/test_qemu_dos_task_public.py": 2,
+              "tests/test_qemu_dos_task_views.py": 39,
+              "tests/test_qemu_dos_tasks.py": 20,
+              "tests/test_qemu_dos_v86.py": 31,
+              "tests/test_qemu_dos_v86_rpc.py": 26,
+              "tests/test_runtime_desqview_containment.py": 16,
+              "tests/test_runtime_desqview_epoch.py": 2,
+              "tests/test_runtime_desqview_physical.py": 48,
+              "tests/test_vendor_receiver.py": 4
+            },
+            "group_gone": true,
+            "import_layer": "wheel",
+            "import_roots": [
+              "fdisbull/__init__.py",
+              "fdisbull_core/__init__.py",
+              "fdisbull_player/__init__.py"
+            ],
+            "imports_sha256": "2f4fb8f47430a20b9f534f794864f5a91bc7ccf82d62f3cefd4aa029ba5120c7",
+            "inputs": [
+              "mcopy"
+            ],
+            "inputs_sha256": "bce5eb19eadb5999dd95d61cfa4bf74da4c91ed67e64c1485d8be0aff1bfc946",
+            "junit_sha256": "327afb9d993018d9464fc7622072b573198ed6f4eb78d05970cbfb9bf971fdab",
+            "leader_reaped": true,
+            "nodes_sha256": "cb3827905149028320139a07ab4c586484871e7c94effd23f852ba69f0d0f64a",
+            "origin": "staged",
+            "passed": 379,
+            "result_sha256": "94061f7b2f6ea6ac370db7ba0f0dded2c9e1a85c795df7d25115f93b40566fe0",
+            "revision": "b9bbe50d",
+            "runner_sha256": "017e72df164c3546f16606ceda85680e0a43038dac2e101e3529df990c1cf0c7",
+            "selection": "vendor-observation-host",
+            "skipped": 0,
+            "test_commit": "b9bbe50d",
+            "tests_sha256": "8af24d512954716b7a8d7dacd99a700ceb070309dd3f367f87aab00ea0d15cec"
+          }
+        },
+        "scope": "edr-qemm-900-freedos-jemmex-noram",
+        "selection_sha256": "acc5adf975e4a5d24e87161e1d4bfb256c5f777a41c7db7b263d13e1c408458a",
+        "source_builds": {
+          "72fccdaa": {
+            "artifacts_sha256": "59f1e3a9992a75733a9da2f16b2a14d769ff1b4e2fcff66f258d551b6d92d02a",
+            "source_commit": "72fccdaa4ba4f82faeb2fbd77e8ebcf32a4371e5",
+            "source_tree": "1404b1f68c6f4a38cb4a0355c1c86a94de056674",
+            "wheels": {
+              "fdisbull": "5e8f4a776617ce143fb8c9991fd32959d71db7d81f2d5eed4163382660d726ab",
+              "fdisbull_core": "308ae216b49a2b1120b2b538fbffb1ab31884bc4187bbcc87e2243eee3addf7b",
+              "fdisbull_player": "cb3ad8d3b356a2bc6b5625e22cd142db2df2afc018a3dfbcc96997e88c1b9ff3"
+            }
+          },
+          "86992f5e": {
+            "artifacts_sha256": "7f1adf7ff532ed5f29df73399f32e8eeaa5862a0d34914ebc775edb349bdf19d",
+            "source_commit": "86992f5e87116195a1278ddf8d6a4d5896b1b739",
+            "source_tree": "c1a4bf6a165a033bf5f3049841b68d1c1dcd3d8e",
+            "wheels": {
+              "fdisbull": "ed6f5f4b2d4b9b89f3bd3622724ec5c79cb44342efece7f4cfea4935e7e61423",
+              "fdisbull_core": "c899cd819d51e691a4e3b38d6f1d627227e8de69a487c8724f300092cdd7158a",
+              "fdisbull_player": "7d930f4630a9d0fa2e9ab75c40ee376b72fcacce48f5a5c73cdffdf081402414"
+            }
+          }
+        },
+        "source_commit": "86992f5e87116195a1278ddf8d6a4d5896b1b739",
+        "source_tree": "c1a4bf6a165a033bf5f3049841b68d1c1dcd3d8e",
+        "test_hashes": {
+          "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
+          "tests/native_fixture.py": "b47fe94fb5f82e1e0421289ef7b4d3078f4c9c6b461312cc2b667454ea7a10f2",
+          "tests/support/desqview_guest.py": "b6a878e5790649073cdc77b61865653b2f7d00db68077491c327777d7cb21ad4",
+          "tests/support/dos_guest_receiver.py": "1875cf172fb8ce740c096936caac292875c644fe102c9b6ea334112bacb21086",
+          "tests/support/dos_memory_services.py": "8c27613723be60691da384c683349a7a3b13cc7e631a6495fd4da241ffa5d357",
+          "tests/support/dos_process_fixture.py": "bfe5bf83768ea24a6152a7136ac40285e68afe8a6b866d2d7550445581897f28",
+          "tests/support/dos_vga_pages.py": "d3c71139982cb2a260bab625e12060dbb96b3d71efe86b6066b1dc9f56449954",
+          "tests/support/ems_window.py": "b58ac04797cc93f6c2527666b2824be708233697fc76f1f94bd3305985f6d798",
+          "tests/support/ledger_audio.py": "4741f569be7ec5bf00514993bdd0d7fc5a3af7e07dc9a4ea27fb8ae80084c926",
+          "tests/support/paired_video_frame_fixture.py": "1774766ef45b483a403589d314668f4312ad822395c8bddb1787a858b964fe51",
+          "tests/support/paired_video_frame_oracle.py": "8bf83093447571ac980dffbc3221bfaa397d283e78239518815d502e03d81491",
+          "tests/support/qemm_io.py": "e2b84f7902032bdaecbb42e1105d2e0479a87ee0196dbc8d579034fa2dbf28ce",
+          "tests/support/qemm_ledger.py": "e7e2a30684614efce8301f8754f445ceb2876eb3740616c588aa29ab89a94832",
+          "tests/support/qemm_round.py": "d26da63fd6425165ac06229cf13ebc07682f3237286d9a21fe4efbc0160092a1",
+          "tests/support/qemu_audio_fixture.py": "0de426726b6196a43b49140fa7b412da349ebbab3af6cbf02814cc5e58778151",
+          "tests/support/qemu_child_python.py": "3169df47f9cb7e6ea47142039a55eac321ff3cb59b85ba97a2373b37a230bb9b",
+          "tests/support/qemu_clock_fixture.py": "566fc6402d5334232ee5bffc5306e4cf656cf12cfd5b1a242d39e5a90950931e",
+          "tests/support/qemu_dos_cascade_fixture.py": "60f28ae5d8be3a04842cb7633f2270b251e4720ad7f8acb8ebec27a8a374ae8f",
+          "tests/support/qemu_dos_irq_fixture.py": "0694a4c00af8cad51176ed77504f9f95c89c4d55586df82d23eccb77b245a551",
+          "tests/support/qemu_dos_le_fixture.py": "9f1cf67dbaa5d88e8476673d0e5ae44a151ebf529dd60b97de7c57657bd2957d",
+          "tests/support/qemu_dos_mouse_fixture.py": "84a8da87815da62e33e4ccf22007bea9b5eab3786a2762ff236a7ec63d5a58a5",
+          "tests/support/qemu_dos_scheduler_fixture.py": "b64f3f15bc8b4c03f5463d67941cda606ff74a27845ea26a47086ee38aa5598c",
+          "tests/support/qemu_dos_task_fixture.py": "41059e373ed83cfade77377d98581372296a25968854308437781b02dc2f5af9",
+          "tests/support/qemu_game_admission.py": "da110aaf930fba3c97727c1aa6d5edbdd0af8d4e44d355060ae10d8d6b6caada",
+          "tests/support/qemu_image_fixture.py": "7679f707250caca9f1388e4727ea4916bb9ee39bfd39996f91413a7e5fdb9e71",
+          "tests/support/qemu_io_fixture.py": "3cbc4a9476edd0cb79e785926ef842bee2cb726b049dea981960acec6d5fbe17",
+          "tests/support/vendor_receiver.py": "ab80d18a4cf4e4c7da2c429b08e4198e16f925c84e069e74df4ad22e1679e61d",
+          "tests/test_desqview_guest_input.py": "f75df3c957aa70b508964d27befd9051b9db16110fc3263a71e4c012a87d9a5b",
+          "tests/test_desqview_runtime.py": "904afe19e3e0028f0fab239edcaf2b473fb40663de003ceadb455d8ba37e4b81",
+          "tests/test_dos_loader.py": "1be1fc49ba4d8c3ad7b88bea34aff28fc6d8197cbc9f8f980df12080e5039b27",
+          "tests/test_dos_process_image.py": "2455313ca532fc6f43074783724f166e01022d0de08ea54cab99d5e4e2443da7",
+          "tests/test_jemmex_runtime.py": "7ba151814c8d793d302967dec876774dfce59f4e98ee7171723405753946f698",
+          "tests/test_le_driver.py": "c19a865c73de131ff388028eb46c46e50293ea911992b613206c46a4d9b8535f",
+          "tests/test_le_loader.py": "5925482162ad2148ad18b29dfac00d2d7ae994c1f18484e442f8f8ebb92b4f1a",
+          "tests/test_le_runtime_carrier.py": "69121ce59d2b5b1bc8a9959bc51c1bd0b20ebe1417fef7d34b4d87b4caeeafdd",
+          "tests/test_memory_search_runtime.py": "121879e555c98c5d02215356073f92b57b35af5f4d3d508965e9b36b3b3e1186",
+          "tests/test_paired_video_frame_native.py": "6de7f985e4826d53bda30c08b7af713854094490f053f18bc5cc83a33d82daac",
+          "tests/test_qemm_api.py": "15d7a595a97840ef58f6a9141e9147c720230f8d5362b01a7701248cf6c6fa23",
+          "tests/test_qemm_runtime.py": "3702d757daecf944fbad3b3e94155d3cf2b7d81ae111ccdbeacf44bb8a0914fb",
+          "tests/test_qemu_audio_native.py": "30f55b3045af603b2bf477449eeb4fc5d7f6d51fa3b9ea80e8f2210cc839e828",
+          "tests/test_qemu_clock_budget_native.py": "e04f2471e789a48049125f5011b95811f16a1fd3d5fcae341583f47db814f438",
+          "tests/test_qemu_dos_cascade_guards_native.py": "7fb71f71dbd10c2969097a1afbb557a4d232e5e0a922fd9d8c4185fdd8c98f20",
+          "tests/test_qemu_dos_cascade_preemption_native.py": "b57c22e24e75c2a5a359b84ce84229bad3ae5b38be961724cc033bf0d5e1f016",
+          "tests/test_qemu_dos_checkpoint_sessions_native.py": "75941ea715100b690e2aa12940de19b804151c7de9c88f207cd0ae82d164009f",
+          "tests/test_qemu_dos_frames_native.py": "666813022ca472b4affa62d23ae9d7c49f11b12c8828f050294fbef0fdbe0fb0",
+          "tests/test_qemu_dos_game_parity_native.py": "2172a99fa0affa30f9437a872ead24ad3383e76cb6f8cae69b641eab42763643",
+          "tests/test_qemu_dos_history_native.py": "0e0048606cba0dad37fa9f7aa15098436f7f75c6971749340ece17364854349f",
+          "tests/test_qemu_dos_irq1_preemption_native.py": "8524d6bc1449a9d3a74d47e9434e8c789f8282a0b2c4ce616e987cd43d31ba19",
+          "tests/test_qemu_dos_irq_preemption_guards_native.py": "0b14de4a1797e03da8bf73ed8811f11cc4af01245b64f5aa3c1c0b3c66f70b2c",
+          "tests/test_qemu_dos_irq_preemption_native.py": "3ee41d26a79cbdc43ed6636335d14a27457d58ee153b4c223bbc92a9e406a95d",
+          "tests/test_qemu_dos_irq_preemption_quantum_native.py": "5dd46cf35105ab044bb59170df92ac1f5dcb090626ea8eebf266884f12956642",
+          "tests/test_qemu_dos_le_checkpoint_native.py": "b636548cc375b382e99b5b3107eea769790d81f8a92f3bc15f16cfb609a57130",
+          "tests/test_qemu_dos_le_match.py": "dd1d8ab43d072d9c97b9b2a482fa661605eeca485611f3c281c5e7e802761b27",
+          "tests/test_qemu_dos_le_trace_native.py": "7258210374bb32d58f9a3bd278e33f2c83af25f5551037ea5a40aacea0925f89",
+          "tests/test_qemu_dos_memory_services_native.py": "747647535fd9bb87545e1c87773bee881857ab918e17f531b59466404a505920",
+          "tests/test_qemu_dos_modes_checkpoint_native.py": "a69a69592465459b59e4c5f2c14d9e54cd8ca7c0a02e48a6e323441a3f8a40ae",
+          "tests/test_qemu_dos_mouse_coordinate_native.py": "16729a14ac843c4394eb9752cd82b71297df62e6ea7d8ac947c454d8d4f8ccf5",
+          "tests/test_qemu_dos_mouse_native.py": "ea123c438bb0eb882715802b3071d68a5b4cd1dec03faef5335c3f0442bca287",
+          "tests/test_qemu_dos_process_native.py": "fdeef836bbd9ce9bdc49f57d4e12492de74a8714508d29460f160ea8491b2ac6",
+          "tests/test_qemu_dos_scheduler.py": "2c0a6235533cc52ff90ec2e2131e22e301a23be910cf88a97ae63473712f4dc5",
+          "tests/test_qemu_dos_scheduler_guards_native.py": "19ef40cf7f58f4b36a0dea86b368a71aabecaf7fd62482c19fdcb30bef0dd424",
+          "tests/test_qemu_dos_scheduler_native.py": "29c3a99ec7789b61a7b4e8c3b529d39dcd1bcdeb581c8c34fc46e39627fe0872",
+          "tests/test_qemu_dos_source_admission.py": "00543f49b1b6ecee138f1e46b29b17355bf95cffc87d16ace5f3c56f88da52ab",
+          "tests/test_qemu_dos_task_guards_native.py": "3c1e250167f2fa847b8ab6a74b4fb8907fff24d9c5207c7be6ae11092f94f1ab",
+          "tests/test_qemu_dos_task_public.py": "905d757e2c36d975512d87ee493301f77574a4e07ea6b6f59d49699301697702",
+          "tests/test_qemu_dos_task_views.py": "f71b30fa18466799a3c79039eb0469bde8b51de6103114e455ad2667d3a63df7",
+          "tests/test_qemu_dos_tasks.py": "7fbe97bc7259b15ade2744781d320758e7f9c37ec994f13d5f398938dff72446",
+          "tests/test_qemu_dos_v86.py": "bea2e3366d39203f2e302bac1f480a48a526bed183e5afe0142969aad0b634b8",
+          "tests/test_qemu_dos_v86_rpc.py": "cb05d2d156140b2e7355b5e0f725fed823ac0add8e90b3276d0bffab1b8929bd",
+          "tests/test_qemu_dosbox_keyboard_parity_native.py": "c36de0f120c6ba568a52237956439a3555266ebf7ec780c93ec4899a34e0f134",
+          "tests/test_qemu_dosbox_parity_native.py": "b00c7d1b92e5a2316987b4f443bd54c38c3e0566a0ba1bdd4497407cce1def04",
+          "tests/test_qemu_dosbox_vga_modes_native.py": "70215d1d7239def12722c6a169f16853f3fa6109f6e54bc50e80eb6ae4a13dc0",
+          "tests/test_qemu_frame_keys_native.py": "55e9d29588be3628ca97f76f3f72ca7e5dcfe61a104cea01f48a86709034c40c",
+          "tests/test_qemu_game_cli_native.py": "72a7fc57276a061921b4cfe33fb9019cd7ca3ef7cb0540f9730bd20d314c6eeb",
+          "tests/test_qemu_instrumented_checkpoint_native.py": "87cefe02b34d7d68a6d8f15b38f45e512a755eb4e46e7544e6b75648d159094e",
+          "tests/test_qemu_jemmex_native.py": "bbee8d90893952d0967f45e558bd666b552cb5d76e7b5c2825a5f069338520b4",
+          "tests/test_qemu_jemmex_paired.py": "4f56950ff751706aedd683adc9d1e7a735ca887e552e062ff8b995cf6aa79a09",
+          "tests/test_qemu_memory_rule_views_native.py": "9e9b809dcf5c3e758fc328cff7d4661c83aa293ddf865367bf52e26ac8b0a932",
+          "tests/test_qemu_memory_rules_native.py": "84917989350f47c2c1bb78faa259a0ae5c5030fd14891f737159a6a4d859ea34",
+          "tests/test_qemu_owned_checkpoint.py": "15948563fb08a7ef11be88e4dd2961e7f4be562e372226bfb95a7823634e653c",
+          "tests/test_qemu_qemm_game_parity_native.py": "7b9452798bf3f3a15069cd50964a734e9d7c724f9dbca56691879e88588c61e6",
+          "tests/test_qemu_qemm_ledger_native.py": "98fc45ba060ade99f1dfa99d80b691b45080197dc5851fb60e7962fb21833526",
+          "tests/test_qemu_qemm_ledger_paired.py": "9efd22cc7611c7aa32944cb1231bdecdb65767a1ec341412fd413461c91e6926",
+          "tests/test_qemu_qemm_ledger_reference.py": "3a3fc49ed18a0c2316e7949f06425dc6cbef77005588b53cb90fda0f8fc313aa",
+          "tests/test_qemu_qemm_native.py": "24f56fa140f95fb88039d35c9082d6589c36804fcc2ec28dff80518d8b106ac0",
+          "tests/test_qemu_remapped_tasks_checkpoint_native.py": "a2e9acddf1d68e1cd10d8ac6de0a60c285b04398996b895d17812a4491fdebe2",
+          "tests/test_qemu_runtime_memory.py": "f7b82b72943c577d39c4f47d62ecbdef19988f1b30f3e0ee673ffb6444ecd425",
+          "tests/test_qemu_screenshot_source_native.py": "511ebd04760e02764739f415b14a04e4a045c3f5d0cbea345a96927bd0bf40e4",
+          "tests/test_qemu_v86_cold_cli_native.py": "7058df2f2c19c21ed62c16b13fb2c40063d92153804b112c4951956d98f7714a",
+          "tests/test_qpi.py": "9f1d2e23e1c716672955762a93712465de901f3447b69b82e30763b1adad1540",
+          "tests/test_runtime_desqview.py": "e514f5bc616d80305eebb1d461d365a822c3bb9dad7ff3ded1dfc4c720870155",
+          "tests/test_runtime_desqview_containment.py": "9b4c53ce1ef14d09dee885849c8cefc6d0d39e92c07535440931ebc82ee2e040",
+          "tests/test_runtime_desqview_epoch.py": "08a99e66be729cc91185d558372718cb476957aed021d6b970eab6f143740f5d",
+          "tests/test_runtime_desqview_physical.py": "cc7af2b12b0eb0030a2b739c9b107e53659e8717220ed604157cfc5bcdf80b95",
+          "tests/test_vendor_receiver.py": "7b19225706178a08f9e735dea15920ac7297dcd8fbdb220688eecf9f9b077f7b"
+        },
+        "wheels": {
+          "fdisbull": "ed6f5f4b2d4b9b89f3bd3622724ec5c79cb44342efece7f4cfea4935e7e61423",
+          "fdisbull_core": "c899cd819d51e691a4e3b38d6f1d627227e8de69a487c8724f300092cdd7158a",
+          "fdisbull_player": "7d930f4630a9d0fa2e9ab75c40ee376b72fcacce48f5a5c73cdffdf081402414"
+        },
+        "decision": "qualified",
+        "independent": true,
+        "observations_sha256": "b26b8631200d4af74b9287eab0fe5fcd186a087bd5c4a4649ecfe07f28053a91"
+      }
     },
     {
       "id": "desqview-task-switching",

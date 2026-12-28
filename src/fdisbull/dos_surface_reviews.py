@@ -1850,7 +1850,176 @@ def _vendor_sources(review, declaration, plan, root, fixtures):
         _check(row['files'].keys() == selected, 'incomplete vendor test files for ' + key)
 
 
+V86_MANAGER = 'qemm-and-protected-v86'
+V86_FILES = {'src/fdisbull/dos_guest/process_loader.asm', 'src/fdisbull/data/freedos-runtime-recipe.json',
+             'src/fdisbull/data/qpi-probe.json', 'src/fdisbull/data/FdisbullQpiProbe.txt'}
+V86_CASES = {
+    'qemm': 'qemm-edr-native', 'jem': 'jemmex-native', 'qgame': 'qemm-game-paired',
+    'qledger': 'qemm-ledger-native', 'qref': 'qemm-ledger-reference', 'qpair': 'qemm-ledger-paired',
+    'jpair': 'jemmex-paired', 'v86': 'v86-manager-recovery-native',
+}
+V86_RUNS = {**VENDOR_RUNS, **V86_CASES}
+
+
+def _cold_child(row, exit_code):
+    _check(row['exit'] == exit_code and row['imports_match'] is True
+           and _hash(row['child_sha256']) and _hash(row['checkpoint_sha256']),
+           'missing cold process outcome')
+
+
+def _v86_services(row, manager, primary):
+    _check(row['manager'] == manager and row['entries'] == primary['entries']
+           and row['control'] == primary['control'], 'different V86 client or entry')
+    for name, code in (('com', 37), ('mz', 42), ('tsr', 37), ('async', 37)):
+        entry = row['entries'][name]
+        _check(entry['mode'] == 'v86' and entry['paging'] == 'legacy-32'
+               and entry['exec_exit'] == code and entry['exec_live_ranges'] == 0 and entry['exec_code_bytes'] > 0
+               and _hash(entry['child_sha256']), 'unverified V86 process boundary')
+    _check(row['entries']['com'] == row['entries']['async']
+           and row['entries']['tsr']['resident_mapping'] == 'v86-resident-allocation-only',
+           'missing resident or asynchronous outcome')
+    control = row['control']
+    _check(control['passes'] == 2 and control['split'] == [2, 5] and control['same_epoch'] is True
+           and control['ip'] == 0x101 and _hash(control['child_sha256']), 'incomplete paged read or step')
+    first, second = row['ems']
+    _check(first['checkpoint_sha256'] != second['checkpoint_sha256'], 'reused EMS checkpoint')
+    for stage, cut in enumerate((first, second), 1):
+        _cold_child(cut, 42)
+        _check(cut['cut'] == stage and cut['page'] == stage % 2 and cut['restored'] == list(range(stage, 5))
+               and cut['changed'] == 4 and cut['fresh'] == 8
+               and cut['child_sha256'] == primary['ems'][0]['child_sha256']
+               and cut['page0'] == '0e58a98c20b0edb743164bae23af8ff3e278c5f495950d8b5269c18acdd4f02b'
+               and cut['page1'] == 'aeeb65621e79f8f4252d0bbed20b6ca1386b6656996492134a8bc80c80caefbd',
+               'incomplete EMS remap, fresh layer or release')
+    _cold_child(row['xms'], 42)
+    _cold_child(row['devices'], 42)
+    _cold_child(row['game'], 0)
+    hma = row['hma']
+    result, error = hma['release']
+    _check(all(row[k]['child_sha256'] == primary[k]['child_sha256'] for k in ('xms', 'devices', 'hma'))
+           and row['devices']['saved_file_cursor'] == 5 and hma['a20'] in ([0, 1, 0], [1, 1, 1])
+           and (result == 1 or (hma['a20'][0] == 1 and result == 0 and error == 0x94)),
+           'missing device cursor, XMS or A20 recovery')
+
+
+def _v86_ledger(ledger, reference, comparison):
+    variants = {'ordinary', 'queued'}
+    if comparison is None:
+        variants.update(('ordinary-speaker', 'queued-speaker'))
+    _check(ledger.keys() == variants, 'missing V86 ledger variant')
+    for name, row in ledger.items():
+        _cold_child(row, 42)
+        read, frame, clock, closing, original, restored = row['clock_ns']
+        _check(row['stream_refused'] is True and row['owners'] == 3 and row['cursor'] == 5
+               and row['bios_key'] == '411e' and row['record'] == row['readback']
+               and row['green'] == '53c02d7589cd911947546e03c122aa83637720739c6cde6209592454d904df33'
+               and row['record'] == '90658f9f0f9fa118f12edb7b227973db83ac7f3ce18d8d16460034622c454bf8'
+               and 0 < read < frame <= clock < closing and min(original, restored) > 0,
+               'incomplete file, device or owner continuity')
+        if not name.endswith('speaker'):
+            _check(row['child_sha256'] == reference['source_sha256'], 'different ledger source')
+        if comparison is not None:
+            _check(row['reference'] == dict(reference, ref=comparison), 'different reference ledger')
+        if name.startswith('queued'):
+            key = row['pending']
+            before, after = key['ring']
+            _check(key['fifo'] >= 0 and key['full'] in (0, 1) and key['fifo'] + key['full'] > 0
+                   and key['makes'] == 2 and key['stale_release_refused'] is True
+                   and before in range(0x1e, 0x3d, 2) and after == (0x1e if before == 0x3c else before + 2)
+                   and key['red'] == '801c16cf5a8e5045a1b8f357b11226696e21e720feaf98e42291db3b5e169259'
+                   and 0 < key['saved_ns'] < read,
+                   'missing pending key or BIOS ring movement')
+        if name.endswith('speaker'):
+            notes = row['speaker']
+            expected = [1193, 2386] if name.startswith('queued') else [1193, 1193, 2386]
+            _check(row['fresh_window'] is True and [n['divisor'] for n in notes] == expected
+                   and all(_hash(n['pcm_sha256']) and n['frames'] >= 4800
+                           and type(n['hz']) in (int, float) and 0 < n['hz'] <= 16000
+                           and abs(n['hz'] * n['divisor'] / 1193182 - 1) <= 0.03 for n in notes)
+                   and all(a['frames'] + 4800 <= b['frames'] and a['ns'] < b['ns']
+                           for a, b in zip(notes, notes[1:])), 'missing speaker continuation')
+
+
+def _v86_results(review):
+    inputs, facts, runs = review['inputs'], review['observations'], review['runs']
+    _check(inputs['qemm'] == '260f118658e7be83d8a4c58a48afdba408a89e8755a992effdc0aeb08c77febe'
+           and inputs['jemmex'] == '4b3046802518739652e0d90b92bbe240ac58870c572e3db9f6bbb94cc7d10ec2'
+           and {'tests/support/ems_window.py', 'tests/support/qemm_io.py', 'tests/support/qemm_ledger.py',
+                'tests/support/dos_memory_services.py', 'tests/support/ledger_audio.py'} <= review['test_hashes'].keys(),
+           'changed memory manager or missing service clients')
+    _check(facts.keys() == {key + suffix for key in V86_CASES for suffix in ('', '-src')},
+           'missing V86 origin')
+    failure = review['prior_attempts']['qpi']
+    _check(failure['stage'] == 'reporting after checkpoint restore'
+           and failure['failed_node'] in runs['qemm-src']['nodes'] and failure['reaped'] is True
+           and failure['reported_pages'] == 272 and _hash(failure['end_sha256'])
+           and _hash(failure['junit_sha256']) and failure['junit_sha256'] != runs['qemm-src']['junit_sha256'],
+           'missing QPI reporting failure')
+    canonical = facts['qemm']['service']
+    reference = facts['qref']['reference']
+    _check(reference['ref'] == 'stable' and _hash(reference['record_sha256']), 'missing reference ledger')
+    for suffix in ('', '-src'):
+        def result(key):
+            return facts[key + suffix]
+
+        for kind, labels, boot, driver, config in (
+                ('qemm', ('qemm', 'qgame', 'qledger', 'qpair', 'v86'), 'qemm',
+                 '47d53260c3034534c6a6c5fbbde86af38391af1ab2c1874e769e61dd74feff60',
+                 'a4465f796267d1219f085440887b6aeea9311eddedd20319e87c8eb5a4abe839'),
+                ('jemmex', ('jem', 'jpair', 'v86'), 'boot', inputs['jemmex'],
+                 'e9bfb3dc28288808d1cfbb0d21eab9ec4c6d1a9a1ec943706a199dae92b62c56')):
+            for key in labels:
+                disk = result(key)[kind]
+                _check(disk['boot_sha256'] == inputs[boot] and disk['driver_sha256'] == driver
+                       and disk['configuration_sha256'] == config and _hash(disk['prepared_sha256'])
+                       and disk['prepared_count'] == runs[key + suffix]['passed'] - int(key == 'qemm'),
+                       'missing V86 disk identity')
+        for key, ref in (('qref', 'stable'), ('qpair', 'stable'), ('qgame', 'layers'), ('jpair', 'layers')):
+            _check(runs[key + suffix]['dosbox'] == inputs[ref], 'wrong DOSBox-X ledger or game profile')
+        qpi = result('qemm')['service']['qpi']
+        _check(qpi['version'] == '9.00' and qpi['pages'] == 272
+               and qpi['qpi_renewed_epoch'] > qpi['qpi_before_epoch']
+               and all(_hash(qpi[k]) for k in ('qpi_sha256', 'qpi_reobserved_sha256',
+                                                'checkpoint_sha256', 'process_checkpoint')),
+               'missing QPI observations or stale epoch')
+        for key, manager, pair in (('qemm', 'QEMM', 'qgame'), ('jem', 'JemmEx', 'jpair')):
+            service = result(key)['service']
+            _v86_services(service, manager, canonical)
+            game = result(pair)['game']
+            _cold_child(game, 0)
+            _check(game['matched'] == 7 and game['dosbox_sha256'] == inputs['layers']
+                   and game['freedos_sha256'] == inputs['boot']
+                   and game['child_sha256'] == inputs['attt'] == service['game']['child_sha256']
+                   and _hash(game['winning_screen_sha256']) and _hash(game['three_runtime_observations_sha256'])
+                   and game['winning_screen_sha256'] == service['game']['winning_screen_sha256']
+                   and game['three_runtime_observations_sha256'] == facts['qgame']['game']['three_runtime_observations_sha256'],
+                   'missing V86 game, text or continuation agreement')
+        _check(result('qref')['reference'] == reference, 'changed reference ledger result')
+        for key, ref in (('qledger', None), ('jem', None), ('qpair', 'stable'), ('jpair', 'layers')):
+            _v86_ledger(result(key)['ledger'], reference, ref)
+        switch = result('v86')['switch']
+        _check(Counter(s['role'] for s in switch['servers']) == {'reader': 2, 'writer': 2}
+               and all(type(s['modules']) is int and s['modules'] > 0
+                       and _hash(s['imports_sha256']) and _hash(s['stderr_sha256'])
+                       for s in switch['servers']), 'missing fresh V86 servers')
+        for role in ('writer', 'reader'):
+            origins = {(s['modules'], s['imports_sha256']) for s in switch['servers'] if s['role'] == role}
+            installed = {(s['modules'], s['imports_sha256']) for s in facts['v86']['switch']['servers']
+                         if s['role'] == role}
+            _check(origins == installed and len(origins) == 1, 'inconsistent V86 server imports')
+        _check(switch['directions'].keys() == {'qemm', 'jemmex'}, 'missing foreign manager direction')
+        for row in switch['directions'].values():
+            _check(row['refused'] is True and row['ended'] == 3 and row['exit'] == 37
+                   and row['child_sha256'] == canonical['entries']['com']['child_sha256']
+                   and _hash(row['checkpoint_sha256']) and _hash(row['selected_profile_sha256'])
+                   and _hash(row['other_profile_sha256']) and row['selected_profile_sha256'] != row['other_profile_sha256'],
+                   'missing foreign manager refusal, cleanup or matching restore')
+
+
 VENDOR_REVIEWS = {
+    V86_MANAGER: ('edr-qemm-900-freedos-jemmex-noram',
+                  '958ac70dab76caa1502fafe14ce4968cc66e05237dd91bc5caaffe3408ce99bf',
+                  V86_RUNS, V86_CASES, V86_FILES, _v86_results),
     DESQVIEW: ('desqview-2.8-32mib',
                '28e693cb3ec922f39db231ddafa1705c976e00cfcd961b6adbb7ba03c05f50fb',
                DESQVIEW_RUNS, DESQVIEW_ORIGINS, DESQVIEW_FILES, _desqview_results),

@@ -195,6 +195,36 @@ same checkpoint with a fresh epoch, no live source mapping and the expected
 exit code. Both directions are exercised. This checks a machine archive,
 which is different from a portable file written by a DOS application.
 
+### Scope of the local V86 review
+
+Both the checkout and the staged wheels ran the eight manager selections.
+The source audit binds three supporting selections for host behavior,
+protected-mode source handling and authored task switching. Each consumer
+uses its original runtime and input identities. Disk copies have separate
+hashes because preparing a boot disk can change timestamps.
+
+An earlier source run completed the QPI restores but failed when recording
+the saved digest. That failure is retained separately. The corrected case
+checks the digest returned by both loads against the original receipt.
+
+At each EMS cut the restored application observed four changed physical
+pages on remap and eight fresh layer identities across the two logical
+pages. The final stage confirmed release. This verifies observations within
+machine epochs. It does not grant authority to reuse an address or handle
+after release. The application tests also checked COM and MZ entry, TSR
+residency, asynchronous return and a read across a page boundary.
+
+Seven ATTT.COM game and text observations matched the DOSBox-X and plain
+FreeDOS runs. The ledger compared the same record, cursor, readback,
+keyboard word and VGA colors before and after recovery. The separate
+speaker and queued-key cases require the restored samples and saved key
+to continue under new owners. File-close duration may vary.
+
+The review excludes EMM386, high memory using PSE-36, other disk layouts,
+unobserved manager internals and arbitrary writes. The protected-mode
+fixtures are independent of the two V86 application runs. They do not
+establish a flat protected-mode stop on either manager.
+
 ## DESQview 2.8
 
 The second disk boots a QEMM installation with two menu entries called Native
