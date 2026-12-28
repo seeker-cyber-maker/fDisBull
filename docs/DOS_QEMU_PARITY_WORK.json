@@ -1778,6 +1778,11 @@
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_paired_parent_child_cold_restore_native.py"],
       "scope": "Restore the selected parent while its child waits for BIOS input. Both the host interrupt and 100 ms guest stop must locate the child without assuming DS is its PSP and confirm child 37 followed by parent 17."
     },
+    "tsr-parent-return-paired": {
+      "environment_profile": "paired-dos-checkpoint-tsr",
+      "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_paired_tsr_return_native.py"],
+      "scope": "Save after IRET has restored the selected parent and before its next store. Require matching flags, stack, child allocation and progress to exit 17 from the original and reopened machines for both AH=31h and INT 27h."
+    },
     "checkpoint-tsr-paired": {
       "environment_profile": "paired-dos-checkpoint-tsr",
       "argv": ["python", "-m", "pytest", "-q", "--maxfail=1", "--require-native", "tests/test_paired_tsr_checkpoint_native.py"],
@@ -3564,6 +3569,7 @@
         "checkpoint-child-paired",
         "checkpoint-tsr-paired",
         "source-host",
+        "tsr-parent-return-paired",
         "core-native",
         "protected-source-native",
         "vendor-observation-host",
@@ -4557,6 +4563,7 @@
         "core-paired",
         "checkpoint-child-paired",
         "checkpoint-tsr-paired",
+        "tsr-parent-return-paired",
         "legacy-process-identity",
         "debug-stop-native",
         "public-call-paired",
@@ -5084,6 +5091,7 @@
         "checkpoint-input-paired",
         "checkpoint-child-paired",
         "checkpoint-tsr-paired",
+        "tsr-parent-return-paired",
         "video-client-paired",
         "guest-doctor-native",
         "screenshot-source-cold",

@@ -1471,7 +1471,7 @@ inventing a successful termination. The protocol corroborates guest state;
 it is not authentication against a guest that controls its own memory.
 
 The paired checkpoint selections in the [work plan](DOS_QEMU_PARITY_WORK.json)
-use separate native saves for each backend. Both selections require a
+use separate native saves for each backend. These selections require a
 DOSBox-X build with saved process identity support.
 
 - `checkpoint-input-paired` saves at an idle BIOS keyboard poll. The
@@ -1488,6 +1488,12 @@ DOSBox-X build with saved process identity support.
   IRET must restore the stack and flags before the parent changes its
   marker. AX returns as 6A5Bh, the marker becomes BEEFh and the selected
   parent exits 17. The low byte of the INT 27h status is unspecified.
+- [`tsr-parent-return-paired`](../tests/test_paired_tsr_return_native.py)
+  saves the first parent instruction after IRET. The interrupt frame has
+  already been consumed, AX is 6A5Bh, and the marker is still zero. A fresh
+  interpreter must recover that exact boundary and the resident allocation,
+  then observe the marker become BEEFh and the parent exit with code 17.
+  The final marker alone cannot establish how often the handler ran.
 
 These observations cover the two authored programs with the tested stable
 and layers builds. They do not establish interchangeability of the saves or
