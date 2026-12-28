@@ -62,7 +62,10 @@ FDISBULL_REQUIRE_DOOM_QEMU_MOUSE=1 python -m pytest -q --require-qemu-games \
   tests/test_doom_qemu_mouse_native.py::test_native_doom_primary_ps2_shot
 ```
 
-The test creates its own boot derivative and mouse configuration. It reads
+The test creates its own boot derivative and mouse configuration. It keeps
+the original startup prefix and both configuration files if present.
+The launcher turns the template into drive C and mounts the game on drive D,
+so the batch file invokes the driver from C. The test reads
 the ammunition digits from the status bar before and after an input-free
 control, one left-button press and release, and another input-free interval.
 QMP confirms delivery to the machine. The HUD is the separate observation

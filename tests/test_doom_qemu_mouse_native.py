@@ -4,19 +4,22 @@ Use a private external pytest base and FDISBULL_TARGET_STORE. No state restore,
 audio export, source mutation, gameplay writes or legacy backend.
 """
 import os
+import shutil
 import sys
 from pathlib import Path
 
 import pytest
 
+from fdisbull.dos_process_image import _root_present
 from fdisbull.project import Project
+from fdisbull.qemm_runtime import _FATVolume
 from fdisbull.qemu_clock import clock_timer_allows_continuation
 from support.doom_gameplay import (
     capture_statusbar, decode_ammo_from_wad, digest, runtime_inputs, stage_game, statusbar_delta,
 )
 from support.doom_le_qemu import PINS
-from support.dos_process_fixture import BASELINE_BATCH, BASELINE_CONFIG, prepare_dos_baseline
-from support.qemu_dos_mouse_fixture import CTMOUSE_SHA256, prepare_mouse_disk
+from support.dos_process_fixture import write_image_files
+from support.qemu_dos_mouse_fixture import CTMOUSE_SHA256
 from test_doom_qemu_pistol_guest_exit_native import _assert_dispatched_chord, _public_exit
 
 
@@ -27,6 +30,36 @@ SETTINGS = {
 }
 ARGS = r"-warp 1 1 -skill 2 -nomonsters -nomusic -config D:\MOUSE.CFG"
 BOOT = "552f7cbb0625960c050a3e682a4d2121cc2ffdfa9dc9d592ccd49edf179333dc"
+
+
+def _workspace_startup(prefix):
+    """The launcher puts the supplied FAT12 bytes on C: and the game on D:."""
+    if b"\x00" in prefix or b"\x1a" in prefix:
+        raise ValueError("Cannot append mouse startup past a DOS terminator")
+    return prefix + b"\r\nSET BLASTER=A220 I7 D1 H5 T6\r\nC:\\CTMOUSE.EXE /P\r\n"
+
+
+def _mouse_template(rt, root, driver):
+    # A floppy-only launch uses A:. Here the boot drive changes when the
+    # launcher builds a disk with two partitions from the original template.
+    source, path = rt["boot"], root / "mouse.img"
+    initial = _FATVolume(source.read_bytes())
+    assert not _root_present(initial, "CTMOUSE.EXE")
+    prefix = initial.read("\\FDAUTO.BAT", maximum=65536)
+    batch = _workspace_startup(prefix)
+    with source.open("rb") as original, path.open("xb") as copy:
+        shutil.copyfileobj(original, copy)
+    write_image_files(path, root / "driver-files", rt["mcopy"],
+                      {"CTMOUSE.EXE": driver.read_bytes(), "FDAUTO.BAT": batch})
+    prepared = _FATVolume(path.read_bytes())
+    for name in ("CONFIG.SYS", "FDCONFIG.SYS"):
+        assert _root_present(prepared, name) == _root_present(initial, name)
+        if _root_present(initial, name):
+            assert prepared.read("\\" + name, maximum=65536) == initial.read("\\" + name, maximum=65536)
+    assert prepared.read("\\FDAUTO.BAT", maximum=65536) == batch
+    assert prepared.read("\\CTMOUSE.EXE", maximum=65536) == driver.read_bytes()
+    assert digest(source) == BOOT
+    return dict(image=path, prepared_sha256=digest(path))
 
 
 def _mouse_cfg(original):
@@ -127,13 +160,7 @@ def test_native_doom_primary_ps2_shot(tmp_path, pytestconfig, record_property):
     tool = Path(os.environ["FDISBULL_QEMU_IMG"]).expanduser().resolve(strict=True)
     driver = Path(os.environ["FDISBULL_CTMOUSE_EXE"]).expanduser().resolve(strict=True)
     assert tool.is_file() and os.access(tool, os.X_OK) and digest(driver) == CTMOUSE_SHA256
-    baseline = prepare_dos_baseline(
-        rt["boot"], root / "baseline.img", rt["mcopy"],
-        config=b"SWITCHES=/F\r\n" + BASELINE_CONFIG,
-        batch=BASELINE_BATCH + b"SET BLASTER=A220 I7 D1 H5 T6\r\n",
-    )
-    disk = prepare_mouse_disk(baseline["image"], root / "mouse.img", driver, rt["mcopy"])
-    assert disk["startup_prefix"] == baseline["batch"]
+    disk = _mouse_template(rt, root, driver)
     game = stage_game(root, source)
     cfg = game / "MOUSE.CFG"
     with cfg.open("xb") as stream:
@@ -189,8 +216,7 @@ def test_native_doom_primary_ps2_shot(tmp_path, pytestconfig, record_property):
             error.add_note(f"QEMU cleanup also failed: {failures}")
         assert digest(rt["boot"]) == BOOT and digest(driver) == CTMOUSE_SHA256
         assert digest(rt["qemu"]) == rt["binary_sha256"]["qemu"]
-        for image in (baseline, disk):
-            assert digest(image["image"]) == image["prepared_sha256"]
+        assert digest(disk["image"]) == disk["prepared_sha256"]
         for directory in (source, game):
             assert {name: digest(directory / name) for name in PINS} == PINS
 

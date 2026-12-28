@@ -119,6 +119,20 @@ def test_historical_save_selectors_match_the_archived_receipts(monkeypatch, tmp_
             _selected(key)
 
 
+def test_mouse_startup_keeps_the_prefix_and_uses_the_composite_boot_drive():
+    from test_doom_qemu_mouse_native import _workspace_startup
+
+    prefix = b"@ECHO OFF\r\nSET KEEP=1\r\n"
+    result = _workspace_startup(prefix)
+    assert result.startswith(prefix)
+    assert result[len(prefix):].splitlines() == [
+        b"", b"SET BLASTER=A220 I7 D1 H5 T6", b"C:\\CTMOUSE.EXE /P"
+    ]
+    for marker in (b"\x00", b"\x1a"):
+        with pytest.raises(ValueError, match="terminator"):
+            _workspace_startup(prefix + marker)
+
+
 def test_mouse_cfg_preserves_other_defaults_and_selects_primary_button():
     from test_doom_qemu_mouse_native import SETTINGS, _mouse_cfg
 
