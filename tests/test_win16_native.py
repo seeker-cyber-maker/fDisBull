@@ -51,6 +51,30 @@ def _body_changes(before,after):
     return changes
 
 
+def _startup_frame(session, project, output, advance, mark):
+    """Observe a single stopped frame at the end of the startup allowance."""
+    # Each intermediate timed pause runs a Wine helper in the carrier while
+    # its window may still be initializing. Keep the existing total allowance.
+    sequence = advance(session, startup=True, interval_ms=18_000)
+    try:
+        frame = session.screenshot('gui-readiness.png', hooks=False)
+    except WindowsCaptureUnavailable as error:
+        reason = error.capture_receipt.get('reason')
+        stage = ('window-not-yet-available' if reason == 'no-visible-client-window'
+                 else 'startup-capture-failed')
+        mark(stage, pause_sequence=sequence, reason=reason)
+        raise
+    path = output / 'initial.png'
+    project.debug_export(frame['artifact'], path)
+    with Image.open(path) as source:
+        initial = source.convert('RGB')
+    if not _snake_frame_ready(initial):
+        mark('visible-window-child-view-not-yet-painted', frame=frame, pause_sequence=sequence)
+        raise RuntimeError('No painted Snake child view at the end of the startup interval')
+    mark('actual-ne-client-frame', frame=frame, dimensions=initial.size, pause_sequence=sequence)
+    return frame, initial
+
+
 def _record_scene_failure(receipt, error):
     """Keep the known application stop without requesting any more guest time."""
     if not isinstance(error, SceneError) or type(error.result) is not dict:
@@ -418,24 +442,7 @@ def qualify_win16_snake(output,*,qemu,kernel,runtime,fixture,initial,debug_probe
          mark('actual-ne-memory-execution-breakpoint-step-trace',memory=memory,breakpoint=bp,step=stepped,trace=trace)
         else:mark('controlled-entry-jmp-step-and-breakpoint-without-far-call-trace',memory=memory,breakpoint=bp,step=stepped)
        else:mark('controlled-gui-arm-without-optional-entry-step-or-far-call-trace',memory=memory)
-       # Avoid interrupting the loader every 1.5 s before the first client
-       # paint. Spend five initial intervals together and observe the final
-       # interval, keeping the 12-interval readiness budget unchanged.
-       continue_to_slice(session,startup=True,interval_ms=7500)
-       frame=None
-       for poll in range(8):
-        if poll:
-         continue_to_slice(session,startup=True)
-        try:
-         candidate=session.screenshot('gui-readiness-'+str(poll)+'.png',hooks=False)
-         path=OUT/('readiness-'+str(poll)+'.png');project.debug_export(candidate['artifact'],path)
-         painted=Image.open(path).convert('RGB');painted.load()
-         if _snake_frame_ready(painted):frame=candidate;break
-         mark('visible-window-child-view-not-yet-painted',frame=candidate)
-        except WindowsCaptureUnavailable as error:mark('window-not-yet-available',error=str(error))
-       if frame is None:raise RuntimeError('No painted Snake child view within bounded progression')
-       project.debug_export(frame['artifact'],OUT/'initial.png');initial=Image.open(OUT/'initial.png').convert('RGB');initial.load()
-       mark('actual-ne-client-frame',frame=frame,dimensions=initial.size)
+       frame, initial = _startup_frame(session,project,OUT,continue_to_slice,mark)
        # The supplied window explicitly asks for a game-view focus click. This
        # black board point lies outside its blue controls and initial snake.
        assert initial.getpixel((80,190))==(0,0,0)

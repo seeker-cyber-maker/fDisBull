@@ -5090,9 +5090,89 @@
               5,
               7
             ]
+          },
+          {
+            "source_commit": "0f8c8c2fb3bc91c32f1aa6be127cd62bc3fb8a68",
+            "profile": "windows-win16",
+            "failure_phase": "startup before the first painted window",
+            "observed": "visible-window-child-view-not-yet-painted",
+            "passed": 21,
+            "failed": 1,
+            "unrun": 1,
+            "owner_reaped": true,
+            "continued": false,
+            "verified_pauses": 1,
+            "adapter_sha256": "024a84d21bc01b93edcae0a20d6743434f19cbb14f833593ea1bc437b499c3fd",
+            "artifacts_sha256": "24b514195320a6285e75ee0cb478e8cd2fddddfd241f215587fdd2e0e5741cca",
+            "runtime_sha256": "785d526c05e3bc0e020e0f6368f099cf3b2ca2fcb42e3e9447a9cea4853d5117",
+            "stop_record_sha256": "cc59edc53df58743f2c3795d0e98b0e3d0df216687ba5357b92c4d66c040e507",
+            "junit_sha256": "fe36e9ed3bb168b0567f2da57b9b08083768d848ca7e6eafddca1fed7fb9c937",
+            "applications_sha256": "4d890b4b5e961f1ebd0dc1f1c37e2e906287ced033991115da820666f6ae8475",
+            "startup_requests_ms": [
+              [
+                7500,
+                7432,
+                7319,
+                7265,
+                6752
+              ],
+              [
+                1500
+              ]
+            ]
+          },
+          {
+            "source_commit": "f73bdca2496064305fb753bb631cfdbebea3bc17",
+            "profile": "windows-win16",
+            "failure_phase": "startup before the first painted window",
+            "observed": "window-not-yet-available",
+            "passed": 21,
+            "failed": 1,
+            "unrun": 1,
+            "owner_reaped": true,
+            "continued": false,
+            "verified_pauses": 1,
+            "adapter_sha256": "6106978e82e569ef5f02b44bbcdb60f65f9b5223f836933280a22437ab9d488c",
+            "artifacts_sha256": "952509f1c57d348736e1e6cabee30b859ca67fed64ae915351bb6a46144a18c9",
+            "runtime_sha256": "4ddc1d35773cab1e067def4ea1a3f186c2fe9d2c81f95da545514806f14003ff",
+            "stop_record_sha256": "bfe65030b53e20b3fd9a779e7770f2853da852cac4f4b31edc75c53872a70fad",
+            "junit_sha256": "7306b96bbc00feef02a1d63e24a71111a41bdecfa7fd78866b6ba52fad061233",
+            "applications_sha256": "8231dd1aeb40c79741156145ea1fb0b5c1e44880a8da4c805f808347391212b8",
+            "startup_requests_ms": [
+              [
+                7500,
+                7425,
+                7303,
+                7219,
+                6557
+              ],
+              [
+                1500
+              ]
+            ]
           }
         ],
-        "disposition": "Both failed Win16 attempts produced the same unexpected guest stop at different stages. The revised accounting kept the startup requests within one shrinking interval and observed N and R. The later named action remained incomplete. Cause unresolved. No current Windows qualification."
+        "disposition": "Two further PE32 passes and two Win16 stops are retained. Each latest Win16 run stopped after one verified pause and before focus. The wait arithmetic fix alone did not resolve the issue. The previous named-action failure remains open. No Windows qualification.",
+        "pe32_followups": [
+          {
+            "source_commit": "0f8c8c2fb3bc91c32f1aa6be127cd62bc3fb8a68",
+            "application_checks": 18,
+            "original_reaped": true,
+            "fresh_reaped": true,
+            "junit_sha256": "52f0deb9c7669a761acb6a970c0f3a53828ba51a153709bd3d4c337821d4d5f9",
+            "applications_sha256": "e70141613d25a2ac5943f5c2bb689da26642a723f396649bdda35c964e6f58a9",
+            "runtime_sha256": "785d526c05e3bc0e020e0f6368f099cf3b2ca2fcb42e3e9447a9cea4853d5117"
+          },
+          {
+            "source_commit": "f73bdca2496064305fb753bb631cfdbebea3bc17",
+            "application_checks": 18,
+            "original_reaped": true,
+            "fresh_reaped": true,
+            "junit_sha256": "32b77c720bd47406bfa06f470bcdd08bd919ff12a10d06441e748bb758c3c9bd",
+            "applications_sha256": "868e514032f8c8b0a37131cda8741bf6f25f7241be7622352e93d2a51664567f",
+            "runtime_sha256": "4ddc1d35773cab1e067def4ea1a3f186c2fe9d2c81f95da545514806f14003ff"
+          }
+        ]
       }
     },
     {

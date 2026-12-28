@@ -75,3 +75,81 @@ def test_expired_status_cannot_authorize_forwarding_a_known_event(tmp_path, monk
         runner._continue_to_slice(SimpleNamespace(run=run), lambda *a, **k: None, tmp_path, receipt)
     assert calls == [1500] and not receipt['forwarded_startup_int21']
     assert receipt['first_unknown_av'] == {'retained': True}
+
+
+@pytest.mark.parametrize('result', ['ready', 'unpainted', 'no-visible-client-window', 'capture-failed'])
+def test_only_one_stopped_frame_decides_readiness(tmp_path, result):
+    from PIL import Image
+
+    calls = []
+    events = []
+
+    def advance(session, *, startup, interval_ms):
+        calls.append(('advance', startup, interval_ms))
+        return 7
+
+    def screenshot(name, *, hooks):
+        calls.append(('screenshot', hooks))
+        if result not in ('ready', 'unpainted'):
+            raise runner.WindowsCaptureUnavailable({'available': False, 'reason': result})
+        return {'artifact': 'stopped-client'}
+
+    def export(artifact, path):
+        assert artifact == 'stopped-client'
+        image = Image.new('RGB', (160, 120))
+        if result == 'ready':
+            image.paste((0, 0, 170), (0, 0, 160, 40))
+            image.paste((0, 170, 0), (30, 64, 38, 72))
+            image.paste((85, 255, 85), (38, 64, 46, 72))
+        image.save(path)
+
+    def observe():
+        return runner._startup_frame(SimpleNamespace(screenshot=screenshot),
+                                     SimpleNamespace(debug_export=export), tmp_path, advance,
+                                     lambda stage, **row: events.append((stage, row)))
+
+    if result == 'ready':
+        frame, image = observe()
+        assert frame['artifact'] == 'stopped-client' and runner._snake_frame_ready(image)
+        assert events[0][0] == 'actual-ne-client-frame'
+    elif result == 'unpainted':
+        with pytest.raises(RuntimeError, match='No painted'):
+            observe()
+        assert events[0][0] == 'visible-window-child-view-not-yet-painted'
+    else:
+        with pytest.raises(runner.WindowsCaptureUnavailable) as failure:
+            observe()
+        assert failure.value.capture_receipt['reason'] == result
+        expected = 'window-not-yet-available' if result == 'no-visible-client-window' else 'startup-capture-failed'
+        assert events[0][0] == expected and events[0][1]['reason'] == result
+    assert len(events) == 1 and events[0][1]['pause_sequence'] == 7
+    assert calls == [('advance', True, 18_000), ('screenshot', False)]
+
+
+@pytest.mark.parametrize('problem', ['pending', 'unknown', 'expired'])
+def test_no_readiness_capture_after_unverified_startup(tmp_path, monkeypatch, problem):
+    calls, elapsed, receipt = [], [0], {'source_sha256': runner.SNAKE_EXE_SHA256}
+    monkeypatch.setattr(runner, 'time', SimpleNamespace(monotonic_ns=lambda: elapsed[0]))
+    monkeypatch.setattr(runner, '_retain_unknown_av', lambda *args: {'retained': True})
+
+    def run(*, timeout_ms):
+        calls.append(timeout_ms)
+        assert len(calls) == 1
+        if problem == 'expired':
+            elapsed[0] = 18_000_000_000
+            return _accepted(sorted(runner.SNAKE_STARTUP_INT21)[0])
+        if problem == 'unknown':
+            return _accepted(None)
+        return dict(outcome='timeout', session=dict(state='stopped', stop_reason=dict(kind='timeout'),
+                    pause_helper=dict(mechanism='observed-target32-ntdll-export', pending=True)))
+
+    def advance(session, **kwargs):
+        result = runner._continue_to_slice(session, lambda *a, **k: None, tmp_path, receipt, **kwargs)
+        return runner._verified_pause(result, None)
+
+    error = TimeoutError if problem == 'expired' else RuntimeError
+    with pytest.raises(error):
+        runner._startup_frame(SimpleNamespace(run=run), None, tmp_path, advance, None)
+    assert calls == [18_000] and receipt['startup_slice_requests_ms'] == [calls]
+    if problem == 'unknown':
+        assert receipt['first_unknown_av'] == {'retained': True} and not receipt['forwarded_startup_int21']

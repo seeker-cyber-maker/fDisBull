@@ -451,7 +451,7 @@ That earlier strict failure remains visible. The campaign does not
 establish published-kit compatibility, Windows qualification or permission
 to remove the fallback.
 
-### Windows shared-core regression on December 27, 2026
+### Windows shared-core regression on December 28, 2026
 
 **This campaign is open.** The previous PE32 and Win16 decision at
 `65619158` and `2cef9fa8` covered an earlier implementation. The
@@ -472,7 +472,13 @@ counts of 3, 3, 5 and 7. The subsequent named action stopped before its
 outcome. All three failures have matching guest exception locations. Their
 cause remains unresolved.
 
-The two new runs preserved the stop and terminated their owners. Each
+PE32 passed all 18 checks again at both `0f8c8c2f` and `f73bdca2`. The
+second build used the corrected guest wait and host deadline handling.
+Win16 stopped after the first verified pause on each build. The first
+client was visible but unpainted. The second was unavailable. Neither run
+reached focus or sent a key. The clock fix alone did not resolve the stop.
+
+The two latest runs preserved the stop and terminated their owners. Each
 left the final checkpoint test unrun in that selection. A separate checkpoint
 test cannot qualify the interrupted GUI sequence. Neither Windows profile
 qualifies a DOS operation.

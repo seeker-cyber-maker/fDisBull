@@ -242,14 +242,18 @@ and `FDISBULL_NE_GUI_NO_FARCALL_TRACE=1` switches isolate narrower execution
 sequences. Missing explicit inputs skip ordinary unit runs and fail required
 native runs. Full-route qualification requires all the debugger probes.
 
-The generated Win16 test gives Wine 7.5 seconds before requesting its first
-timed pause. It then checks for the painted child window and can use seven
-more 1.5-second intervals. An expected startup exception consumes part of
-the current interval. Each continuation uses the whole milliseconds left
-on that interval's monotonic deadline. With less than one millisecond left,
-the check stops before any further continuation. The receipt records each
-request under `startup_slice_requests_ms`. The nominal readiness budget is
-18 seconds. Capture, transport and shutdown can add host time.
+The generated Win16 test uses one 18-second startup interval. The earlier
+7.5-second pause and seven possible 1.5-second polls could interrupt the
+carrier while the child window was still initializing. The new observation
+requires a verified native pause and a painted stopped frame before focus
+or keyboard input. It distinguishes an absent window, an unpainted client
+and a failed screen capture. It cannot determine the time of first paint.
+
+Expected startup events consume the same monotonic allowance. Each
+continuation uses the whole milliseconds remaining. With less than one
+millisecond left the check stops. The receipt records each request under
+`startup_slice_requests_ms`. Capture, transport and shutdown can add host
+time.
 
 The Win16 host reports `host_deadline_expired` if the wait has no time left
 for another dispatch. A pending exception or process exit keeps its original
