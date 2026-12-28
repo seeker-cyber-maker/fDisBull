@@ -640,13 +640,22 @@ static int install(uintptr_t addr,int slot) {
     if(!writemem(addr,&cc,1)) return 0;
     bp[slot].address=addr;bp[slot].used=bp[slot].armed=1;return 1;
 }
+/* Check and subtract the same sample. A tick between two reads could
+ * otherwise turn a just-expired interval into a long unsigned wait. */
+static DWORD event_wait_ms(ULONGLONG deadline,DWORD limit) {
+    ULONGLONG now=GetTickCount64();
+    if(now>=deadline) return 0;
+    ULONGLONG left=deadline-now;
+    return left<limit?(DWORD)left:limit;
+}
+
 /* Administrative events drain by default. The early-loader profile can leave
  * a CREATE_PROCESS/LOAD_DLL event pending for observation before continuation. */
 static int wait_event(DWORD timeout,int pausing) {
     ULONGLONG deadline=GetTickCount64()+timeout;
     do {
         input_flush();
-        if(!WaitForDebugEvent(&ev,(DWORD)min(10,deadline>GetTickCount64()?deadline-GetTickCount64():0))) {
+        if(!WaitForDebugEvent(&ev,event_wait_ms(deadline,10))) {
             if(GetLastError()==ERROR_SEM_TIMEOUT) continue;
             fatal("wait-debug-event");
         }
@@ -1221,7 +1230,8 @@ int main(int argc,char **argv) {
             ULONGLONG deadline=GetTickCount64()+n;
             int proceed=(hit<0 && !guard_pending) || single_step(n);
             if(proceed && !exited) {
-                resume_event();DWORD remaining=deadline>GetTickCount64()?(DWORD)(deadline-GetTickCount64()):1;
+                resume_event();
+                DWORD remaining=event_wait_ms(deadline,n);
                 if(!wait_event(remaining,0)) {
                     if(!request_pause() || !wait_event(5000,1)) fatal("timeout-pause");
                 }

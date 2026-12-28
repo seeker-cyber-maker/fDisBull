@@ -32,6 +32,14 @@ def _integer(value, name='integer'):
     return value
 
 
+def _expired_wait(state):
+    """Keep a pending exception or process exit visible when the host runs out of time."""
+    stop = dict(state['stop_reason'], host_deadline_expired=True, native_budget_pause=False)
+    if stop['kind'] not in ('exception', 'exited'):
+        stop.update(native_kind=stop['kind'], kind='timeout')
+    return dict(state, stop_reason=stop)
+
+
 def _descriptor_signature(value):
     """Only actual descriptor fields define an address binding, not a stop count."""
     return tuple(value[k] for k in ('selector','base','limit','present','default_big','type','dpl'))
@@ -458,9 +466,7 @@ class Win16DebugSession(WindowsUIMixin):
             self._validate_controls()
             remaining=int((deadline-time.monotonic())*1000)
             if remaining<=0:
-                state=self.call('status')
-                state['stop_reason'].update(native_kind=state['stop_reason']['kind'],kind='timeout',native_budget_pause=False)
-                return state
+                return _expired_wait(self.call('status'))
             state=self.call('slice',{'timeout_ms':remaining},timeout_ms=timeout_ms)
             if state['stop_reason']['kind']!='memory-access' or self._watch_stop(state):return state
 
@@ -660,13 +666,22 @@ class Win16DebugSession(WindowsUIMixin):
         while True:
             remaining=int((deadline-time.monotonic())*1000)
             if remaining<=0:
-                state=self.call('status');state['stop_reason'].update(native_kind=state['stop_reason']['kind'],kind='timeout');break
+                state=_expired_wait(self.call('status'))
+                break
             state=self.call('run',{'timeout_ms':remaining},timeout_ms=remaining+15000)
             if state['stop_reason']['kind']!='memory-access' or self._watch_stop(state):break
-        stop=state['stop_reason'];stop['project_address']=None if stop['kind']=='exited' else self.project_address(stop['address'])
+        stop=state['stop_reason']
+        if stop.get('host_deadline_expired'):
+            stop.setdefault('project_address',None)
+        else:
+            stop['project_address']=None if stop['kind']=='exited' else self.project_address(stop['address'])
         result={'run':self.run_id,'outcome':stop['kind'],'session':state,
             'host_elapsed_ms':(time.monotonic()-started)*1000,'instruction_completed':None}
-        self._windows_state_changed();self._refresh_spectator_after_stop(result);self._event('run',result);return result
+        self._windows_state_changed()
+        if not stop.get('host_deadline_expired'):
+            self._refresh_spectator_after_stop(result)
+        self._event('run',result)
+        return result
 
     def step(self,count=1,*,timeout_ms=10000):
         bounded(count,'count',1,10000);bounded(timeout_ms,'timeout_ms',1,600000)
@@ -674,13 +689,16 @@ class Win16DebugSession(WindowsUIMixin):
         state=self.call('status')
         for _ in range(count):
             remaining=int((deadline-time.monotonic())*1000)
-            if remaining<=0:break
+            if remaining<=0:
+                state=_expired_wait(state)
+                break
             before=self.registers();runtime=_integer(before['linear_ip'])
             raw=self._read_runtime(runtime, min(15,before['selector_descriptor']['limit']-(_integer(before['eip'])&65535)+1) if before['cpu_mode']=='protected16' else 15)
             while True:
                 remaining=int((deadline-time.monotonic())*1000)
                 if remaining<=0:
-                    state=self.call('status');state['stop_reason'].update(native_kind=state['stop_reason']['kind'],kind='timeout');break
+                    state=_expired_wait(state)
+                    break
                 state=self.call('step',{'timeout_ms':remaining},timeout_ms=remaining+15000)
                 if state['stop_reason']['kind']!='memory-access' or self._watch_stop(state):break
             if state['stop_reason']['kind']!='step':break
@@ -693,7 +711,10 @@ class Win16DebugSession(WindowsUIMixin):
         self._windows_state_changed();result={'run':self.run_id,'requested':count,'executed':len(events),
             'completed':len(events)==count,'outcome':'step' if len(events)==count else state['stop_reason']['kind'],
             'events':events,'session':state}
-        self._refresh_spectator_after_stop(result);self._event('step',result);return result
+        if not state['stop_reason'].get('host_deadline_expired'):
+            self._refresh_spectator_after_stop(result)
+        self._event('step',result)
+        return result
 
     def trace(self,name='trace.json',*,count=512,timeout_ms=10000,fast_forward=False):
         _file_name(name)

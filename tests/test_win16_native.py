@@ -195,7 +195,8 @@ def _continue_to_slice(session,mark,output,receipt,*,count=20,interval_ms=1500,s
         if outcome['outcome']=='exception':
             stop=outcome['session']['stop_reason']
             forwarded=receipt.setdefault('forwarded_startup_int21',[])
-            expected=(startup and _access_violation(stop) and type(stop.get('first_chance')) is int
+            expected=(startup and not stop.get('host_deadline_expired') and _access_violation(stop)
+                      and type(stop.get('first_chance')) is int
                       and stop['first_chance']==1
                       and receipt.get('source_sha256')==SNAKE_EXE_SHA256
                       and stop.get('project_address') in SNAKE_STARTUP_INT21

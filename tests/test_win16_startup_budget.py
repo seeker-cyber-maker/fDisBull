@@ -56,3 +56,22 @@ def test_exhausted_interval_never_continues_past_an_accepted_event(tmp_path, mon
         runner._continue_to_slice(SimpleNamespace(run=run), lambda *a, **k: None,
                                   tmp_path, report, interval_ms=1500)
     assert calls == [1500] and report['startup_slice_requests_ms'] == [calls]
+
+
+def test_expired_status_cannot_authorize_forwarding_a_known_event(tmp_path, monkeypatch):
+    receipt = {'source_sha256': runner.SNAKE_EXE_SHA256}
+    event = _accepted(sorted(runner.SNAKE_STARTUP_INT21)[0])
+    event['session']['stop_reason']['host_deadline_expired'] = True
+    calls = []
+
+    def run(*, timeout_ms):
+        calls.append(timeout_ms)
+        if len(calls) != 1:
+            pytest.fail('Expired status forwarded a previous stop')
+        return event
+
+    monkeypatch.setattr(runner, '_retain_unknown_av', lambda *args: {'retained': True})
+    with pytest.raises(RuntimeError, match='before continuation'):
+        runner._continue_to_slice(SimpleNamespace(run=run), lambda *a, **k: None, tmp_path, receipt)
+    assert calls == [1500] and not receipt['forwarded_startup_int21']
+    assert receipt['first_unknown_av'] == {'retained': True}

@@ -249,9 +249,18 @@ the current interval. Each continuation uses the whole milliseconds left
 on that interval's monotonic deadline. With less than one millisecond left,
 the check stops before any further continuation. The receipt records each
 request under `startup_slice_requests_ms`. The nominal readiness budget is
-18 seconds. Capture, transport and shutdown can add host time. Only the four
-known startup sites for this exact fixture can pass the first-chance check,
-once per site during startup. Unexpected exceptions stop the test. An
+18 seconds. Capture, transport and shutdown can add host time.
+
+The Win16 host reports `host_deadline_expired` if the wait has no time left
+for another dispatch. A pending exception or process exit keeps its original
+stop kind. Other stopped states report a timeout and preserve the prior
+`native_kind`. None of these host observations count as a new guest pause
+or permit startup exception forwarding. In the guest, each event wait samples
+the clock once and bounds the remaining interval before narrowing
+it to a 32-bit Windows timeout.
+
+Only the four known startup sites for this exact fixture can pass the
+first-chance check, once per site during startup. Unexpected exceptions stop the test. An
 unexpected access violation retains the first fault before any continuation.
 
 Before the N key, the test verifies the focus click's three OS deliveries
