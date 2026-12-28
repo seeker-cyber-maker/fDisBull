@@ -29,6 +29,15 @@ A number may recur in a different machine. On interrupted readback inspect
 the error's result and the project's `layer-transition` events before deciding
 how to proceed. Repeating an accepted change advances the generation again.
 
+The [native JSON checks](../tests/test_qemu_layer_commands_native.py) run
+two small FreeDOS programs. The first takes a short or near conditional
+branch twice. It checks the fetched instruction and ordinary RAM on the
+first pass, disables the layer and repeats with the original instruction.
+The second program reserves a counter slot. A hook activates the layer
+once, then the client deletes the hook. The guest increments the counter,
+returns to its own store instruction and exits normally. Both programs
+finish with empty layer and hook lists and unchanged source files.
+
 The [paired COM test](../tests/test_qemu_dos_layer_rpc_native.py) compares
 the guest's instruction operand with a normal read of the same bytes. It
 checks the original values, a data layer, two overlay orders, a cleared stack
