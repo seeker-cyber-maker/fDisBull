@@ -98,6 +98,23 @@ results for different executables and guest images separate.
 These local runs do not change qualification, the installed application, the
 backend default or the decision required to retire DOSBox-X.
 
+## Linux bridge cold exit (2026-12-28)
+
+The [strict bridge check](UNIFIED_DEBUGGER.md#cold-dos-process-exit) passed
+all 17 cases locally on the installed test wheels from `86992f5e` with 4096
+MiB. The parent exited with 42. A fresh VM bound the saved DOS process,
+loaded the original and derived bytes, and reported actual exit 37 for
+the fork. The two executable aliases, debugger layers, input, replay in a
+replacement VM and disconnect cleanup passed in the same selection.
+
+The Linux amd64 candidate used DOSBox-X `029bd65c`, the layers overlay
+and the console wait and echo changes. Of 11,984 entries in the compared
+DOS-only archives, only `opt/fdisbull/dosbox-x` changed. Its SHA-256 was
+`b609f0f0bb7a67473b9e8e23da959fdd7d20f9b11e6b740997624f1c295a66d2`.
+The earlier 0.34.1 guest proved the edited operand only. Its fallback
+review remains scoped to that binary. No replacement was installed, and
+this result covers neither native FreeDOS nor the Windows runtime.
+
 ## Shared stopped debugger client (2026-12-11)
 
 The [shared COM client](DOS_QEMU_CONTROL_CLIENT.md) crosses register reads,

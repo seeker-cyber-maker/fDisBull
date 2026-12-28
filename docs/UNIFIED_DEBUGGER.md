@@ -124,6 +124,26 @@ restored framebuffer is invalid until DOSBox completes a new frame; a rejected
 capture preserves the live session. State files and the project database
 remain private local inputs.
 
+### Cold DOS process exit
+
+To check whether the Linux guest can resume an identified process, set
+`FDISBULL_MACHINE_QEMU`, `FDISBULL_DOS_KERNEL` and `FDISBULL_DOS_INITRAMFS`
+to the matching local files. Run from the checkout with a private temporary
+directory and object store. Choose enough memory for the prepared guest.
+
+```bash
+FDISBULL_REQUIRE_DOS_QEMU=1 FDISBULL_REQUIRE_DOS_QEMU_MEMORY=1 \
+FDISBULL_DOS_QEMU_MEMORY_MIB=4096 FDISBULL_REQUIRE_COLD_DOS_GUEST_EXIT_IDENTITY=1 \
+python -m pytest -q --maxfail=1 -o junit_family=legacy \
+  --junitxml="$TMPDIR/bridge.xml" tests/test_dos_qemu.py
+```
+
+The original program exits with 42. A fork changes its exit operand to 37
+while preserving the parent. A fresh receiver must load both versions,
+confirm the saved process and observe a nonresident exit 37 from the fork.
+Check `bridge_fork_identity_bound` and `bridge_fork_exit_code` in the XML.
+An older guest can reach AX=4C25h at INT 21h without proving termination.
+
 ## Boot and outer-machine debugging
 
 Import the original raw x86 disk image with an explicit bitness, base and
