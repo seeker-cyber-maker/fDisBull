@@ -106,7 +106,8 @@ def test_com_native_launch_and_breakpoint(tmp_path):
 
 
 @pytest.mark.parametrize('recorded_memory', [None, 1536])
-def test_qemu_state_fork_reuses_source_allowlist_and_recorded_memory(tmp_path, monkeypatch, recorded_memory):
+@pytest.mark.parametrize('explicit', [True, False])
+def test_qemu_state_fork_reuses_source_allowlist_and_recorded_memory(tmp_path, monkeypatch, recorded_memory, explicit):
     binary=tmp_path/'LONG GAME.COM';binary.write_bytes(CODE)
     seen={}
     class Session:
@@ -118,15 +119,19 @@ def test_qemu_state_fork_reuses_source_allowlist_and_recorded_memory(tmp_path, m
     with Project.create(tmp_path/'fork.fdb',binary,image='com') as db:
         metadata={'files':[{'path':binary.name},{'path':'FBABCDEF.COM'}],
                   'source_files':[{'path':binary.name}]}
+        if not explicit:
+            metadata.update(format='dosbox-x-native', backend='dosbox-qemu')
         if recorded_memory is not None:
             metadata['guest_memory_mib'] = recorded_memory
         monkeypatch.setattr(db,'debug_state_info',lambda artifact: {'version':1,'sha256':'fake','metadata':metadata})
         def debugger(executable,game_dir,**options):
             seen.update(options);return Session()
         monkeypatch.setattr(db,'debugger',debugger)
-        db.debug_fork_state('old','agent',tmp_path,backend='dosbox-qemu',kernel='kernel',initramfs='initramfs',
+        db.debug_fork_state('old','agent',tmp_path,backend='dosbox-qemu' if explicit else None,
+                            kernel='kernel',initramfs='initramfs',
                             registers={'eax':{'expected':0,'value':1}})
     assert seen['files']==[binary.name] and seen['loaded']=='old'
+    assert seen['backend'] == 'dosbox-qemu'
     assert seen.get('memory_mib') == recorded_memory
 
 
@@ -143,3 +148,17 @@ def test_com_refuses_stale_static_breakpoint(tmp_path):
             d.delete_breakpoint(stop['breakpoint_id'])
             with pytest.raises(ValueError,match='Runtime code bytes differ'):
                 d.breakpoint('1000:0100')
+
+
+@pytest.mark.parametrize('metadata', [
+    {'format': 'other-dos-zip'}, {'format': 'dosbox-x-native', 'backend': 'qemu-dos'},
+    {'backend': 'unknown-producer'},
+])
+def test_unknown_zip_producer_cannot_select_a_new_default(tmp_path, monkeypatch, metadata):
+    binary = tmp_path / 'EXIT.COM'
+    binary.write_bytes(CODE)
+    with Project.create(tmp_path / 'saved.fdb', binary, image='com') as project:
+        monkeypatch.setattr(project, 'debug_state_info', lambda _: dict(version=1, metadata=metadata))
+        monkeypatch.setattr(project, 'debugger', lambda *a, **kw: pytest.fail('Unexpected new launch'))
+        with pytest.raises(ValueError, match='Unknown DOSBox-X state'):
+            project.debug_fork_state('old', 'unused', tmp_path, registers={'eax': {'expected': 0, 'value': 1}})

@@ -86,3 +86,13 @@ def test_packaged_resources_match_recipe_and_load_from_zip(tmp_path):
           'print(json.dumps({k:hashlib.sha256(v).hexdigest() for k,v in _recipe_files().items()}))')
     result=subprocess.run([sys.executable,'-I','-c',code,str(package)],capture_output=True,text=True,check=True)
     assert json.loads(result.stdout)=={name:_sha(data) for name,data in expected.items()}
+
+
+@pytest.mark.parametrize('invalid', [None, True, 1, [], ['bad'], [{}]])
+def test_malformed_file_index_reports_input_error(component, invalid):
+    path = component / 'manifest.json'
+    manifest = json.loads(path.read_text())
+    manifest['files'] = invalid
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match='Invalid FreeDOS runtime manifest'):
+        runtime.resolve_runtime(component)

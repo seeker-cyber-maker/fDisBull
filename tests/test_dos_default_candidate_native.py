@@ -219,3 +219,27 @@ def test_legacy_path_cannot_be_probed_or_retried(tmp_path, runtime, tool, record
         assert db.debug_runs()['runs'] == []
     assert target.read_bytes() == raw and list(target.parent.iterdir()) == [target]
     record_property('persisted_runs', 0)
+
+
+def test_malformed_freedos_component_returns_one_z_error(tmp_path, runtime, record_property):
+    from fdisbull.freedos_runtime import FORMAT, VERSION
+
+    database, target, raw = program(tmp_path, 'MZ')
+    cmd, env = command('fdisbull')
+    actions = tmp_path / 'actions.py'
+    actions.write_text("ACTIONS = {}\n")
+    component = tmp_path / 'broken'
+    component.mkdir()
+    (component / 'manifest.json').write_text(json.dumps(dict(format=FORMAT, version=VERSION, files=None)))
+    env['FDISBULL_FREEDOS_RUNTIME'] = str(component)
+    run = subprocess.run(cmd + ['z-controller', str(database), '--game-dir', str(target.parent),
+                                '--actions', str(actions)], input='', text=True, capture_output=True,
+                         env=env, cwd=target.parent, timeout=30)
+    assert run.returncode == 1 and 'Traceback' not in run.stderr
+    result = json.loads(run.stdout)
+    assert result['ok'] is False and 'Invalid FreeDOS runtime manifest' in result['error']
+    assert '--backend dosbox' in result['error']
+    with Project(database) as db:
+        assert db.debug_runs()['runs'] == []
+    assert target.read_bytes() == raw
+    record_property('persisted_runs', 0)

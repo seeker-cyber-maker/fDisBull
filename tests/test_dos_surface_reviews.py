@@ -30,6 +30,7 @@ def historical_files(monkeypatch):
         'debugger.py': 'ae259b8239d7ee014a4d4d29cc6c8243d80dee6cbfa60e4ea72434ce0fc56b39',
         'dos_migration.py': '048037b5c73c9fc18b38752add89793c7c940a15797f73772ab031e1fc105ffc',
         'dos_tools.py': '5aafad0e31b0876d51bf78ca96c92e35f40ca1ad04be6ba50ba7976d00503c83',
+        'freedos_runtime.py': 'cbb23ee3ee3ea7c03bb33b15fa4c26e1f508d7f85e7095758a7157613f5a4333',
         'ida_dosbox.py': 'e73455388a7374fab4e38246db7efaa87477e964452e609f1a5d6cb0e4f29aa9',
         'qemu_dos_process.py': '954f046702d6f9eb9c39f559b965312708f4d796ef4f91b95bd0e891848d5949',
         'qemu_machine.py': 'a68254e7263fa1f53459f18a54dfcf16b7194446224fe49c7ded783934f44fa9',

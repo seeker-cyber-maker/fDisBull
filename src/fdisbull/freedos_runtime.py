@@ -73,7 +73,8 @@ def resolve_runtime(path=None):
         raise ValueError('FreeDOS runtime manifest is oversized')
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     if (not isinstance(manifest, dict) or manifest.get('format') != FORMAT
-            or manifest.get('version') != VERSION or set(manifest.get('files', {})) != set(REQUIRED)):
+            or manifest.get('version') != VERSION or not isinstance(manifest.get('files'), dict)
+            or set(manifest['files']) != set(REQUIRED)):
         raise ValueError('Invalid FreeDOS runtime manifest')
     for name in REQUIRED:
         record = manifest['files'][name]

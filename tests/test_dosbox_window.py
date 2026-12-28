@@ -280,6 +280,7 @@ def test_fork_state_forwards_window_to_owned_session(tmp_path, monkeypatch):
         result = project.debug_fork_state('old', 'agent', tmp_path, window=True,
                                           registers={'eax': {'expected': 0, 'value': 1}})
     assert seen['window'] is True and seen['loaded'] == 'old'
+    assert seen['backend'] == 'dosbox'  # Untagged legacy ZIP recovery is not a new DOS launch.
     assert result == {'name': 'derived.sav'}
     args = parser().parse_args(['debug-fork-state', 'p', 'a', '--executable', 'agent', '--game-dir', 'game', '--window'])
     assert args.window is True

@@ -564,11 +564,6 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if options:
             raise ValueError('Native DOS fork options require backend=qemu-dos')
         fmt = info.get('metadata', info).get('format')
-        # Forking a persisted DOSBox-X state is recovery, never a new launch.
-        if fmt == 'dosbox-x-native' and backend is None:
-            backend = info['metadata'].get('backend', 'dosbox')
-            if backend not in ('dosbox', 'dosbox-qemu'):
-                raise ValueError('Unknown DOSBox-X state producer')
         if fmt == 'scummvm-agi-native-slot-v1':
             raise ValueError('ScummVM native save slots do not support DOS memory/register forks')
         if fmt == 'fdisbull-qemu-agi-state-1':
@@ -589,6 +584,14 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         elif pe:
             from .wine_state import validate_edits,apply_edits
         else:
+            # Old DOSBox-X ZIP states predate the format tag. Recovery must
+            # never enter the selection path for a new COM/MZ launch.
+            if backend is None:
+                if fmt not in (None, 'dosbox-x-native'):
+                    raise ValueError('Unknown DOSBox-X state format. Select the original backend explicitly.')
+                backend = info['metadata'].get('backend', 'dosbox')
+                if backend not in ('dosbox', 'dosbox-qemu'):
+                    raise ValueError('Unknown DOSBox-X state producer')
             from .debug_state import validate_edits,apply_edits
         validate_edits(memory,registers)
         if not memory and not registers:

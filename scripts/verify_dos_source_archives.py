@@ -71,7 +71,7 @@ def _candidate_archive(root, report):
             or not all(report['stale_reviews'].values())):
         raise ValueError('Candidate archive is missing expected review holds or has invalid evidence')
     # The archive verifier never imports production code from the archive.
-    files = ('dos_default', 'debugger', 'dos_migration', 'dos_tools', 'dos_session', 'cli',
+    files = ('dos_default', 'debugger', 'dos_migration', 'dos_tools', 'dos_session', 'freedos_runtime', 'cli',
              'qemu_machine', 'qemu_dos_process', 'z_controller', 'z_qemu', 'ida_dosbox',
              'dinopark_scenes', 'text_host')
     for relative in ['docs/DOS_QEMU_PARITY_WORK.json', *(f'src/fdisbull/{name}.py' for name in files)]:

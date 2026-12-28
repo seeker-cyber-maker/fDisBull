@@ -70,7 +70,9 @@ fdisbull-dos debug "$PROJECT" --backend dosbox --executable "$FDISBULL_DOSBOX" -
 
 Pass `backend='dosbox'` in Python. Legacy token lists and the DOSBox CD mount
 profile require that selection. A DOSBox-X state fork with no selector keeps
-its recorded producer. Native QEMU forks still require `backend='qemu-dos'`.
+its recorded producer. Old DOSBox ZIPs without a format or producer tag
+keep the DOSBox-X route. Unrecognized tags stop before a new default
+session can start. Native QEMU forks still require `backend='qemu-dos'`.
 There is no conversion of machine states between engines. The saved-script
 grammar, v1 text-host configuration, IDA endpoint selection, explicit
 `dosbox-qemu`, Rust-DOS, raw machines and Windows keep their existing contracts.
