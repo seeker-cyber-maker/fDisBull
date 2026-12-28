@@ -72,6 +72,54 @@ def test_empty_queue_alone_does_not_prove_acceptance(monkeypatch, change):
     assert len(calls) <= 4 and len(slices) <= 2
 
 
+def _menu_key(delivery_outcomes):
+    """Model one deferred make, then a make accepted at a tracking stop."""
+    calls, windows = [], []
+    class Menu:
+        def keyboard_key_down(self, key):
+            calls.append(('down', key))
+            return dict(lease='owned-alt')
+
+        def keyboard_key_up(self, lease):
+            calls.append(('up', lease))
+
+        def run(self, *, timeout_ms):
+            windows.append((timeout_ms, len(calls)))
+            if len(calls) == 2:
+                return dict(outcome='timeout', timed_out=True)
+            return delivery_outcomes[len(windows) - 1]
+
+        def tracking_status(self):
+            return dict(fenced=False)
+
+        def input_state(self):
+            waiting = len(windows) == 1
+            last = dict(delivery='not_dispatched' if waiting else 'qmp_accepted', edge_count=1)
+            return dict(valid=True, pending_edges=int(waiting), leases={'owned-alt': {}} if len(calls) == 1 else {},
+                        last_delivery=last, guest_consumed=None)
+
+    return Menu(), calls, windows
+
+
+def test_menu_modifier_waits_past_an_internal_tracking_stop_before_release():
+    interrupted = dict(outcome='tracking-budget', timed_out=True)
+    no_run = dict(outcome='timeout', timed_out=True,
+                  session=dict(stop_reason=dict(origin='deadline-before-dispatch')))
+    elapsed = dict(outcome='timeout', timed_out=True, session=dict(stop_reason=dict(kind='timeout')))
+    debug, calls, windows = _menu_key([interrupted, interrupted, no_run, elapsed])
+    guest.tap(debug, 'alt')
+    assert calls == [('down', 'alt'), ('up', 'owned-alt')]
+    assert windows == [(190, 1)] * 4 + [(540, 2)]
+
+
+def test_menu_modifier_exhaustion_never_dispatches_a_second_chord():
+    debug, calls, windows = _menu_key([dict(outcome='tracking-budget', timed_out=True)] * 8)
+    with pytest.raises(TimeoutError, match='Alt'):
+        guest.keys(debug, 'alt', 'z')
+    assert calls == [('down', 'alt')]
+    assert windows == [(190, 1)] * 8
+
+
 def test_no_menu_command_before_observation(monkeypatch):
     calls = []
     def missing(debug, *needles):

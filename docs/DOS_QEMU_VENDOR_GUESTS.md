@@ -195,6 +195,14 @@ Target and Native Anchor. Both run the same 734-byte `\DV\MS.COM`. The test
 uses guest keyboard input and VGA text predicates. Its execution stops are
 debugger observations. It never writes task identifiers or task data.
 
+Menu input separates Alt down and up. The keyboard adapter may accept a
+press while an internal tracking stop interrupts the guest. The test keeps
+that same press held until a regular execution interval completes. It uses
+at most eight 190 ms windows, with no second press. The release has the same
+1,520 ms total budget. Its first window reserves 540 ms for the status
+check and input acknowledgement. A lost acknowledgement stops the case.
+Only after observing the menu does the helper send the next command.
+
 A foreground window can coexist with a running background copy. At file
 offset 90 the test independently checks the current task, process, membership,
 source identity and 364 bytes in three source ranges against physical memory.

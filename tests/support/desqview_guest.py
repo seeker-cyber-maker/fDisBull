@@ -32,22 +32,32 @@ def run(debug, ms):
     outcome = debug.run(timeout_ms=ms)
     assert outcome['outcome'] in ('tracking-budget', 'timeout'), outcome['outcome']
     assert not debug.tracking_status()['fenced']
+    return outcome
 
 
-def _deliver(debug, count, *, release=False):
+def _deliver(debug, count, *, release=False, menu_key=False):
     """Wait for the current batch without ever submitting another copy."""
     # The first run includes the QMP status check and input acknowledgement.
     # Give the release more of its 1,520 ms here. A longer key-down interval
     # could trigger auto-repeat. A transport timeout still ends the attempt.
     intervals = (540,) + (140,) * 7 if release else (190,) * 8
     for ms in intervals:
-        run(debug, ms)
+        result = run(debug, ms)
         state = debug.input_state()
         assert state['valid']
         if not state['pending_edges']:
             receipt = state['last_delivery']
             assert receipt['delivery'] == 'qmp_accepted' and receipt['edge_count'] == count
+            if menu_key:
+                # QMP can accept Alt just as the tracker interrupts the VM.
+                # Spend the remaining windows with that same lease held.
+                # Only the menu check in keys() proves a visible response.
+                reason = result.get('session', {}).get('stop_reason', {})
+                if result['outcome'] == 'tracking-budget' or reason.get('origin') == 'deadline-before-dispatch':
+                    continue
             return state
+    if menu_key:
+        raise TimeoutError('No completed Alt interval before the menu deadline')
     raise TimeoutError('Keyboard edges still pending')
 
 
@@ -55,7 +65,7 @@ def tap(debug, *chord):
     # DESQview can miss an Alt tap if both edges arrive in a single batch.
     # Keep the down and up intervals separate, including for shifted text.
     held = [debug.keyboard_key_down(key)['lease'] for key in chord]
-    _deliver(debug, len(held))
+    _deliver(debug, len(held), menu_key=chord == ('alt',))
     for lease in reversed(held):
         debug.keyboard_key_up(lease)
     assert not _deliver(debug, len(held), release=True)['leases']
