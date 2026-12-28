@@ -87,10 +87,11 @@ def test_qemm_report_and_manager_survive_fresh_owner(tmp_path, qemm_disk, record
         record_property('qpi_version', result['observation']['version'])
         record_property('qpi_sha256', result['report']['sha256'])
         record_property('qpi_captured_pages', result['report']['mappings']['captured_pages'])
-        saved = debug.save_state()['artifact']
+        saved = debug.save_state()
         original = debug.vm.process
         first_run = debug.run_id
-        assert debug.load_state(saved)['checkpoint_epoch'] == 1
+        resumed = debug.load_state(saved['artifact'])
+        assert resumed['checkpoint_epoch'] == 1 and resumed['sha256'] == saved['sha256']
         assert original.poll() is not None
         assert debug.guest_profile['memory_manager']['observed'] == 'unknown'
         assert 'qemm_observation' not in project.debug_runs()['runs'][0]['metadata']
@@ -104,7 +105,8 @@ def test_qemm_report_and_manager_survive_fresh_owner(tmp_path, qemm_disk, record
     with Project(database) as project, project.debugger(executable, tmp_path, **options) as debug:
         fresh = debug.vm.process
         assert debug.run_id != first_run
-        restored = debug.load_state(saved)
+        restored = debug.load_state(saved['artifact'])
+        assert restored['sha256'] == saved['sha256']
         assert fresh.poll() is not None and restored['checkpoint_epoch'] == 1
         assert debug.guest_profile['memory_manager']['observed'] == 'unknown'
         assert qpi_ready(debug) == base
