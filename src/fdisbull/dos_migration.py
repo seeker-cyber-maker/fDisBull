@@ -85,8 +85,9 @@ def migration_status(*, details=False, surface=None, slice=None):
     pending = []
     for row in rows:
         if row.get('method', row.get('id')) not in verified:
-            if row.get('qualification') == 'qualified':
-                row['qualification'] = 'unqualified'
+            # Older extra surfaces may omit this key. Expose the same
+            # decision in filtered replies as in the global switch gate.
+            row['qualification'] = 'unqualified'
             pending.append(row)
     # A claim is effective only after its own evidence validator accepts
     # it. A missing or duplicate row remains open even with identical labels.

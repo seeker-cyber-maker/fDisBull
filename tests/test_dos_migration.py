@@ -17,6 +17,37 @@ from scripts.dosbox_rpc_census import census
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_every_reported_surface_has_an_explicit_verified_qualification():
+    report = migration_status(details=True)
+    current = set(report['surface_reviews']['current'])
+    rows = [row for section in ('public_methods', 'rpc_methods', 'extra_surfaces') for row in report[section]]
+    for row in rows:
+        name = row.get('method', row.get('id'))
+        assert row['qualification'] == ('qualified' if name in current else 'unqualified'), name
+    assert sum(r['qualification'] == 'unqualified' for r in rows) == report['default_switch_gate']['unqualified_surfaces']
+
+
+@pytest.mark.parametrize('label', [None, 'pending'])
+def test_incomplete_labels_are_unqualified_in_filtered_json_without_mutating_inventory(monkeypatch, label):
+    from copy import deepcopy
+    from fdisbull import dos_migration as migration
+
+    inventory = deepcopy(migration._inventory())
+    item = next(row for row in inventory['extra_surfaces'] if row['id'] == 'hardware-and-driver-compatibility')
+    if label is None:
+        item.pop('qualification', None)
+    else:
+        item['qualification'] = label
+    before = deepcopy(item)
+    monkeypatch.setattr(migration, '_inventory', lambda: inventory)
+    response = respond({'method': 'dos-migration', 'params': {'surface': item['id']}})
+    assert response['ok']
+    selected, = response['result']['extra_surfaces']
+    assert selected['qualification'] == 'unqualified'
+    assert response['result']['default_switch_gate']['eligible'] is False
+    assert item == before
+
+
 def test_unreviewed_campaign_label_cannot_clear_the_installed_gate(monkeypatch):
     from copy import deepcopy
     from fdisbull import dos_migration as migration
