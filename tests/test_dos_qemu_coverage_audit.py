@@ -177,6 +177,57 @@ def sample(tmp_path):
     return run
 
 
+@pytest.mark.parametrize('owner', ['work_groups', 'required_campaigns'])
+@pytest.mark.parametrize('profile', ['direct', 'nested', 'flag'])
+def test_audit_refuses_retired_paired_doom_gates_but_retains_history(sample, tmp_path, owner, profile):
+    sample('tests/test_one.py')
+    target = tmp_path / PLAN
+    plan = json.loads(target.read_text())
+    name = 'doom-hud-paired'
+    plan['environment_profiles'].update({
+        'dosbox': {'inputs': ['FDISBULL_DOSBOX']},
+        'direct': {'extends': ['dosbox']},
+        'nested': {'extends': ['direct']},
+        'flag': {'inputs': []},
+    })
+    flags = ['--require-native'] if profile == 'flag' else []
+    plan['test_sets'][name] = dict(environment_profile=profile, scope='paired HUD',
+                                   argv=['python', '-m', 'pytest', *flags, 'tests/test_one.py'])
+    target.write_text(json.dumps(plan))
+    retired = audit(tmp_path)
+    assert retired['errors'] == [] and retired['doom_sets'][name]['referenced_by'] == []
+    if owner == 'required_campaigns':
+        plan[owner].append(dict(id='game', existing_test_sets=[name]))
+        inventory = tmp_path / 'inventory.json'
+        source = json.loads(inventory.read_text())
+        source['required_campaigns'].append(dict(id='game', qualification='unqualified'))
+        inventory.write_text(json.dumps(source))
+    else:
+        plan[owner][0]['existing_test_sets'].append(name)
+    target.write_text(json.dumps(plan))
+    report = audit(tmp_path)
+    assert any(name in message and 'retired paired Doom' in message for message in report['errors'])
+
+
+@pytest.mark.parametrize(('name', 'scope', 'expected'), [
+    ('doom-reference-native', 'unpaired HUD', 'no paired exemption'),
+    ('doom-crossload-paired', 'paired save', 'review separately'),
+    ('doom-save-cross-engine-native', 'paired save', 'review separately'),
+])
+def test_audit_preserves_unpaired_reference_and_cross_engine_reviews(sample, tmp_path, name, scope, expected):
+    sample('tests/test_one.py')
+    target = tmp_path / PLAN
+    plan = json.loads(target.read_text())
+    plan['environment_profiles']['reference'] = {'inputs': ['FDISBULL_DOSBOX']}
+    plan['test_sets'][name] = dict(environment_profile='reference', scope=scope,
+                                   argv=['python', '-m', 'pytest', 'tests/test_one.py'])
+    plan['work_groups'][0]['existing_test_sets'].append(name)
+    target.write_text(json.dumps(plan))
+    report = audit(tmp_path)
+    assert report['errors'] == []
+    assert expected in report['doom_sets'][name]['scope']
+
+
 def test_source_archive_reports_history_and_full_checkout_requires_it(sample, tmp_path):
     sample('tests/test_one.py')
     plan = json.loads((tmp_path / PLAN).read_text())

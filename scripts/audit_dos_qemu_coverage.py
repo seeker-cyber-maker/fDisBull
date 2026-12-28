@@ -9,6 +9,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from collections import Counter, defaultdict
 from importlib.machinery import PathFinder
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,12 +55,31 @@ def matches_node(path, node, *, prefix=False):
     return True
 
 
-def doom_scope(name, test, profile):
+PAIRED_DOOM = 'QEMU half only for sunset, paired selector still includes DOSBox-X'
+
+
+def _needs_dosbox(test, profiles):
+    if '--require-native' in test['argv']:
+        return True
+    todo, seen = [test['environment_profile']], set()
+    while todo:
+        key = todo.pop()
+        if key in seen:
+            continue
+        seen.add(key)
+        profile = profiles.get(key, {})
+        if key == 'dosbox' or 'FDISBULL_DOSBOX' in profile.get('inputs', ()):
+            return True
+        todo.extend(profile.get('extends', ()))
+    return False
+
+
+def doom_scope(name, test, profiles):
     """Decision 2 covers paired tests only. A cross-engine save is not two independent halves."""
     if 'cross-engine' in name or 'crossload' in name:
         return 'cross-engine dependency, review separately'
-    if 'dosbox' in profile.get('extends', []) and ('paired' in name or 'paired' in test['scope'].lower()):
-        return 'QEMU half only for sunset, paired selector still includes DOSBox-X'
+    if _needs_dosbox(test, profiles) and re.search(r'\bpaired\b', name + ' ' + test.get('scope', '').lower()):
+        return PAIRED_DOOM
     return 'no paired exemption inferred'
 
 
@@ -216,10 +236,13 @@ def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
         errors.extend(f'missing historical record: {ref}' for ref in sorted(unavailable))
 
     referenced = defaultdict(list)
+    gates = set()
     for section in ('work_groups', 'required_campaigns', 'supporting_work'):
         for item in plan[section]:
             for name in item['existing_test_sets']:
                 referenced[name].append(item['id'])
+                if section != 'supporting_work':
+                    gates.add(name)
                 if name not in plan['test_sets']:
                     errors.append(f"{item['id']}: unknown test set {name}")
 
@@ -233,7 +256,10 @@ def audit(root=ROOT, *, require_history=False, require_current_reviews=False):
             files.add(profile['controller_contract'])
         selected, excluded = selections(name, test['argv'], errors)
         if 'doom' in name or any('test_doom_' in arg for arg in selected):
-            doom[name] = dict(scope=doom_scope(name, test, profile), referenced_by=referenced.get(name, []))
+            scope = doom_scope(name, test, plan['environment_profiles'])
+            doom[name] = dict(scope=scope, referenced_by=referenced.get(name, []))
+            if name in gates and scope == PAIRED_DOOM:
+                errors.append(f'{name}: retired paired Doom selector in a sunset gate, select the QEMU case')
         if excluded or any('::' in arg for arg in selected):
             restricted[name] = dict(selected=selected, deselected_prefixes=excluded)
         for arg in selected + excluded:
