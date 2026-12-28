@@ -650,6 +650,24 @@
         "FDISBULL_REQUIRE_QEMU_DOS_OS": "1"
       }
     },
+    "paired-console-restore": {
+      "extends": [
+        "paired-dos",
+        "dosbox-direct-restore"
+      ],
+      "inputs": [],
+      "require": {},
+      "note": "Select one layers-capable DOSBox-X with guest-stack console waits and process identity. Verify the idle return with fresh states before the game. Keep the matched QEMU image and boot inputs explicit."
+    },
+    "paired-console-fallback": {
+      "extends": [
+        "paired-dos-fallback",
+        "dosbox-direct-restore"
+      ],
+      "inputs": [],
+      "require": {},
+      "note": "Select one layers-capable DOSBox-X with guest-stack console waits and process identity. Verify the idle return with fresh states before the game. Keep the matched QEMU image and boot inputs explicit."
+    },
     "dosbox-in-qemu": {
       "inputs": [
         "FDISBULL_MACHINE_QEMU",
@@ -2490,18 +2508,20 @@
       "scope": "Original COM and MZ games without a reference runtime. ATTT fresh and cold outcomes, macros, waits, saved scripts, Five Dice full scorecard and Snake growth, pause, reset and exit. Both games compare an uninterrupted continuation with a cold QEMU restore. Five Dice also resumes inside the pinned FreeDOS console idle interrupt and checks both saved return frames. A separate Python producer exits before the independent JSON server restores the same read. Snake compares indexed memory and rendered pixels before any post-load input. Its BIOS check observes the original low tick word store, then reopens a queued Up arrow before four turns and verifies the original MZ reads each key once. Check direct machine launches and cleanup for each selected case. The ATTT checkpoint script compares uninterrupted and restored play at both the default and an explicit stable-board interval. A separate original-game case consumes a one-shot before saving at the input instruction."
     },
     "real-game-paired": {
-      "environment_profile": "paired-dos",
+      "environment_profile": "paired-console-restore",
       "argv": [
         "python",
         "-m",
         "pytest",
         "-q",
         "--require-native",
+        "--maxfail=1",
+        "tests/test_dosbox_console_wait_native.py",
         "tests/test_qemu_dos_game_parity_native.py",
         "tests/test_qemu_dos_workloads_native.py"
       ],
       "execution": "not_run_by_this_reconciliation",
-      "scope": "Compare the original game observations. Check Snake's first clock store against each machine's own BIOS clock. Snake checks both outcomes of its keyboard branch, the idle near jump and return, all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
+      "scope": "First verify that the selected DOSBox-X preserves the DOS console idle return on the guest stack. Compare the original game observations. Check Snake's first clock store against each machine's own BIOS clock. Snake checks both outcomes of its keyboard branch, the idle near jump and return, all four enhanced arrows against the guest reads, key and tick counts, board cells and exit."
     },
     "doom-gameplay-paired": {
       "environment_profile": "private-doom-gameplay",
@@ -2648,7 +2668,7 @@
       "scope": "DOSBox-X only. Console redirection, echo and saved guest frames, original Five Dice at the idle IRET and Snake before graphics initialization on the receiving machine."
     },
     "fallback-paired": {
-      "environment_profile": "paired-dos-fallback",
+      "environment_profile": "paired-console-fallback",
       "argv": [
         "python",
         "-m",
@@ -2656,11 +2676,12 @@
         "-q",
         "--maxfail=1",
         "--require-native",
+        "tests/test_dosbox_console_wait_native.py",
         "tests/test_dos_fallback_rehearsal_native.py",
         "tests/test_dos_game_fallback_native.py",
         "tests/test_dos_workload_fallback_native.py"
       ],
-      "scope": "Independent checkpoints and wrong-format refusals for ATTT, Five Dice and Snake. Preserve input, scores, display, queued movement and guest return on explicit per-engine recovery. This case retains its prepared Snake graphics recipient. The stricter direct-restore-legacy case starts in text mode. Use the guest-stack console build for the ATTT idle restore. Separate authored lost-acknowledgement case."
+      "scope": "First verify that the selected DOSBox-X preserves the DOS console idle return on the guest stack. Independent checkpoints and wrong-format refusals for ATTT, Five Dice and Snake. Preserve input, scores, display, queued movement and guest return on explicit per-engine recovery. This case retains its prepared Snake graphics recipient. The stricter direct-restore-legacy case starts in text mode. Use the guest-stack console build for the ATTT idle restore. Separate authored lost-acknowledgement case."
     },
     "fallback-dosbox-qemu": {
       "environment_profile": "dosbox-in-qemu",

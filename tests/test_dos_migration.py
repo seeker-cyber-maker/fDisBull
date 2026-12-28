@@ -787,6 +787,27 @@ def test_mouse_client_calls_are_scoped_to_pinned_driver_evidence():
     assert all((ROOT / p).is_file() for p in spec['argv'] if p.startswith('tests/'))
 
 
+@pytest.mark.parametrize(('name', 'base'), [
+    ('real-game-paired', 'paired-dos'),
+    ('fallback-paired', 'paired-dos-fallback'),
+])
+def test_game_recovery_checks_the_selected_dos_console_before_the_round(name, base):
+    plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
+    profiles = plan['environment_profiles']
+    spec = plan['test_sets'][name]
+    assert profiles[spec['environment_profile']]['extends'] == [base, 'dosbox-direct-restore']
+    assert profiles['dosbox-direct-restore']['require']['FDISBULL_REQUIRE_DOSBOX_CONSOLE_WAIT'] == '1'
+    assert '--require-native' in spec['argv'] and '--maxfail=1' in spec['argv']
+    files = [arg for arg in spec['argv'] if arg.startswith('tests/')]
+    assert files[0] == 'tests/test_dosbox_console_wait_native.py'
+    game = 'test_dos_game_fallback_native' if name == 'fallback-paired' else 'test_qemu_dos_game_parity_native'
+    assert 'tests/' + game + '.py' in files[1:]
+    # The independent QEMU run and the two-reference Snake client have no
+    # dependency on the DOSBox console wait used by the tic-tac-toe game.
+    assert files[0] not in plan['test_sets']['real-game-qemu-only']['argv']
+    assert plan['test_sets']['checkpoint-snake-rpc-paired']['environment_profile'] == 'paired-dos-fallback'
+
+
 def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     campaign = next(g for g in plan['required_campaigns'] if g['id'] == 'dosbox-fallback-rehearsal')

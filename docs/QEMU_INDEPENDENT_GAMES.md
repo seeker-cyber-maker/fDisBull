@@ -3,8 +3,7 @@
 The `real-game-qemu-only` selection in [the work plan](DOS_QEMU_PARITY_WORK.json)
 is a separate run from `real-game-paired`. It uses the original freeware
 programs from `fixtures/freeware-games`. No DOSBox-X installation is required
-for this selection. Ordinary product defaults, paired acceptance and the
-fallback checks are unchanged.
+for this selection. The product default remains DOSBox-X.
 
 The QEMU-only client uses shared debugger errors from
 `fdisbull.debug_errors`. The original names remain available from
@@ -13,6 +12,22 @@ path completes with `dosbox_transport_loaded=false`. The separate
 `dosbox-qemu` profile still runs DOSBox-X inside Linux. Prepare that
 guest from the same package as the client so its broker and shared
 error module match the recorded hashes.
+
+## Select the reference for a paired cold game
+
+For `real-game-paired` and `fallback-paired`, point `FDISBULL_DOSBOX` at
+the combined layers build with guest-stack console recovery and cold
+process identity. Apply the inherited `dosbox-direct-restore` requirements
+in the work plan. Both selections start with the
+[console idle return checks](../tests/test_dosbox_console_wait_native.py).
+They exercise the selected executable and its own fresh saves before
+starting a game. The flags alone cannot establish that behavior.
+
+The [console wait notes](../native/dosbox-console-wait/README.md) explain
+why an older reference can load the 80-column board correctly and switch
+to 40 columns on the winning move. Keep the full 80-column comparison.
+Do not load a state produced by a different build. The separate Snake
+RPC comparison continues to exercise both reference profiles.
 
 ## Check FreeDOS without a game
 
