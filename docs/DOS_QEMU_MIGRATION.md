@@ -1495,6 +1495,12 @@ DOSBox-X build with saved process identity support.
   then observe the marker become BEEFh and the parent exit with code 17.
   The final marker alone cannot establish how often the handler ran.
 
+At the post-IRET boundary on the local 0.35 development wheels, all eight
+native saves reproduced their own original observations. FLAGS was 0202h
+on QEMU and 7202h on the two DOSBox-X profiles. Compare the stack, flags
+and allocation addresses within each engine. The shared observations are
+the return to parent IP 014Dh, the marker transition and normal exit 17.
+
 These observations cover the two authored programs with the tested stable
 and layers builds. They do not establish interchangeability of the saves or
 the behavior of other resident programs.

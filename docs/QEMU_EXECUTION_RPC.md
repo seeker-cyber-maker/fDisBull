@@ -91,6 +91,13 @@ return code cannot tell you how the DOS program ended.
 | Normal parent return | `guest_exit` | The previously observed DOS termination report. |
 | Resident child | `guest_tsr` | The previously observed resident return. Closing also ends this machine's resident state. |
 
+If QEMU disappears while the selected program is stopped, the next
+`dos_process_info()` observation can discover that loss before a close
+request. The [emulator-loss check](../tests/test_qemu_dos_owner_loss_native.py)
+verifies the active process becomes `observation_failed`, its live ranges
+are withdrawn, and the project still has no DOS return after reopening.
+Keep that failure distinct from an explicit `session.stop`.
+
 Failure to reap, an unclean process result or a failed receipt write prevents
 a successful reply. Inspect the original project and cleanup evidence before
 any further action. The [paired tests](../tests/test_qemu_dos_shutdown_native.py)
