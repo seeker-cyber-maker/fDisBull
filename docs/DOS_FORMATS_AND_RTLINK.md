@@ -119,6 +119,14 @@ DOSBox-X token and CD-image profile. QEMU refuses both `--argument` and
 `--cd-image`. Use `fdisbull-dos debug --help` for native workspace, timing,
 device and checkpoint options.
 
+## Native data discs and Python launches
+
+[Build a private data CD profile](DOS_QEMU_DATA_CD.md) for a small
+single-track ISO, CUE or INS with the program on C: and the data on D:.
+The dedicated CLI uses the resulting native boot disk. Python callers
+can use `fdisbull.dos_session.open_session` with an explicit prepared CD
+or an ordinary FreeDOS workspace. Both routes preserve the raw CP437 tail.
+
 ## DOSBox-X launch options
 
 `open_dos_session(project, executable, game_dir, arguments=[...], cd_image=...)`

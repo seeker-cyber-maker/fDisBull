@@ -7,6 +7,10 @@ covers 145 operations and seven campaigns on the reviewed implementation.
 Eligibility is a request for review. It never selects a backend, starts
 a guest or permits DOSBox-X removal.
 
+For a small data disc with C: program files and D: CD access, use the
+[separate native CD profile](DOS_QEMU_DATA_CD.md). It retains the normal
+COM/MZ loader and does not occupy D: with workspace files.
+
 For the current status of your installation, run `fdisbull dos-migration`.
 The command reads the installed inventory and compares the loaded product
 with its reviewed implementation. It launches no guest. In the result,
