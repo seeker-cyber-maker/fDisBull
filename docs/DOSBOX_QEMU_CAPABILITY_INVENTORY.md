@@ -25,8 +25,8 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**52 surfaces and seven campaigns remain open**. The 93 bounded decisions
-cover 58 public methods, 19 local RPCs and 16 additional operations.
+**51 surfaces and seven campaigns remain open**. The 94 bounded decisions
+cover 58 public methods, 19 local RPCs and 17 additional operations.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -239,6 +239,29 @@ placement, room transitions, general dialogs, workflow popup handling,
 automatic replay and general timing equivalence remain open. Neither
 review closes a compatibility campaign or changes backend selection.
 
+### Stopped macOS display on December 28, 2026
+
+The explicit native window and the local preview are reviewed for
+manual refresh at a stopped guest. The AppKit helper verifies its own
+on-screen window and backing RGB before reporting success. It cannot
+become the key or main window and has no path for sending guest input.
+An unconfirmed presentation refuses before publishing the session.
+
+The new panel test at `0cf79af9` ran against the `17cf9300` installation.
+One window followed 24 alternating guest changes. Both distinct images
+matched separate captures, and each refresh preserved registers, guest
+time, epoch and counter. The panel test also exercised local input
+filtering and three nonactivating resize and show/hide cycles. The
+separate loopback tests covered revocation and fresh preview ownership
+after both idle and active video restore.
+
+The legacy selection uses the layers-capable DOSBox-X reference and
+two SDL guard sources from the checkout. macOS ran 51 checks. Its single
+Linux-only skip ran in an offline Linux ARM64 installation of the same
+wheels and confirmed refusal before launch without a display. This
+leaves continuous playback, prolonged window-manager changes, forced
+focus, full compositor output and other desktop platforms open.
+
 ### Windows shared-core regression on December 27, 2026
 
 **This campaign is open.** The previous PE32 and Win16 decision at
@@ -264,6 +287,14 @@ The two new runs preserved the stop and terminated their owners. Each
 left the final checkpoint test unrun in that selection. A separate checkpoint
 test cannot qualify the interrupted GUI sequence. Neither Windows profile
 qualifies a DOS operation.
+
+The host verification at `7db1e20d` adds separate evidence for each
+pause in the named action. A successful continuation now requires two
+additional OS keyboard deliveries, an idle queue and the same window
+as the original client. Simulated sessions verify refusal of a reused
+pause and a missing delivery. An exception preserves the first stop
+without a further keyboard read. The Win16 guest has not been rerun
+with these checks.
 
 ### Public routes
 

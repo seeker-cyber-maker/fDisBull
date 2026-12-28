@@ -331,7 +331,19 @@ SCENE_RUNS = {
     'workflow-stable': 'workflow-adapters-native',
 }
 
-OBSERVED_GROUPS = {TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE}
+DISPLAY = 'native-display-window'
+DISPLAY_RUNS = {
+    'panel': 'appkit-window-native', 'preview': 'retained-preview-native',
+    'host': 'consumers-host', 'legacy': 'window-legacy',
+}
+DISPLAY_FIXTURES = {
+    'src/fdisbull/native_runtime/qemu-spectator.m',
+    'experimental/dosbox-x/headless-agent.patch',
+    'experimental/dosbox-x/layers/headless-agent.patch',
+}
+LINUX_DISPLAY_GUARD = 'tests/test_dosbox_window.py::test_window_requires_display_on_linux_when_no_driver_is_selected'
+
+OBSERVED_GROUPS = {TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE, DISPLAY}
 OBSERVED_RPC = {
     'trace.read', 'trace.start', 'trace.stop',
     'execution.timing', 'input.keyboard.down', 'input.keyboard.press',
@@ -340,7 +352,7 @@ OBSERVED_RPC = {
     'frame.step', 'input.keyboard.frame_edges', 'video.probe',
     'video.screenshot', 'state.save', 'state.load',
 }
-OBSERVED_NATIVE = {'python-frame-rgba', 'udl-uil-block-services'}
+OBSERVED_NATIVE = {'python-frame-rgba', 'udl-uil-block-services', DISPLAY}
 BLOCK_FIXTURES = {'src/fdisbull/dos_guest/score_service.asm', 'src/fdisbull/data/dos-score-service.json',
                   'tests/fixtures/dos_block_regions.asm'}
 
@@ -359,13 +371,15 @@ _REVIEWED = {
     BLOCKS: '29161e7a2bd3034e707fbba0d9584a56fb6e7fd370359b2feb7508c8c5de0708',
     CHECKPOINT: '4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8',
     SCENE: 'c8e5488c7aa72811e919ce2c8ef4020922085ccfd40cba442ea0034429aa6f20',
+    DISPLAY: '3c0f994f44e791a8853b53eac4f525efb406b5cd23ccfae347b11a178dc33426',
 }
 
 GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METHODS,
           HISTORIES: HISTORY_METHODS, MOUSE: MOUSE_METHODS,
           TRACE: TRACE_METHODS, TIMING: TIMING_METHODS, FRAMES: FRAMES_METHODS,
           HOOKS: HOOKS_METHODS, BLOCKS: BLOCKS_METHODS,
-          CHECKPOINT: CHECKPOINT_METHODS, SCENE: SCENE_METHODS}
+          CHECKPOINT: CHECKPOINT_METHODS, SCENE: SCENE_METHODS,
+          DISPLAY: {DISPLAY: 'dot_mode'}}
 # The packaged inventory and the source audit must validate the same selectors.
 _PROFILES = {
     RAM: ('fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process', RAM_RUNS),
@@ -387,6 +401,8 @@ _PROFILES = {
              'checkpoints', CHECKPOINT_RUNS),
     SCENE: ('fdisbull-scene-review-1', 'witnessed-scenes-and-bounded-player-routes',
              'workflows', SCENE_RUNS),
+    DISPLAY: ('fdisbull-display-review-1', 'macos-stopped-view-only-display',
+              'clock-media-input', DISPLAY_RUNS),
 }
 
 
@@ -488,10 +504,11 @@ def _pair_result(key, run, inputs):
                and run['snake_growth_reset'] is True, f'incomplete RAM observations for {key}')
 
 
-def _run_result(key, name, run, tests):
+def _run_result(key, name, run, tests, *, expected_skips=0):
     counts = run['files']
     _check(run['selection'] == name and type(run['passed']) is int and run['passed'] > 0
-           and all(type(run[k]) is int and run[k] == 0 for k in ('failures', 'errors', 'skipped'))
+           and all(type(run[k]) is int and run[k] == 0 for k in ('failures', 'errors'))
+           and type(run['skipped']) is int and run['skipped'] == expected_skips
            and all(_hash(run[k]) for k in ('junit_sha256', 'nodes_sha256', 'events_sha256', 'imports_sha256'))
            and type(counts) is dict and all(k in tests and type(n) is int and n > 0 for k, n in counts.items())
            and sum(counts.values()) == run['passed'], f'incomplete run {key}')
@@ -521,6 +538,11 @@ def _proof(group, proof, rows):
             _check(row['method'] == name and 'operation' not in row
                    and row['native_route'].startswith(f"QemuDOSProcessSession.call('{operation}')"),
                    f'changed RPC route for {name}')
+        elif name == DISPLAY:
+            _check(row['id'] == name and row['status'] == 'partial'
+                   and row['native_route'].startswith('Explicit macOS COM/MZ window')
+                   and 'qemu_spectator' in proof['modules']['fdisbull']
+                   and 'qemu_native_window' in proof['modules']['fdisbull'], 'changed view-only display route')
         elif name in OBSERVED_NATIVE:
             owner = 'QemuDOSProcessSession' if group == BLOCKS else 'QemuFrameContractMixin'
             _check(row['id'] == name and row['native_route'].startswith(f'{owner}.{operation}'),
@@ -560,10 +582,14 @@ def _proof(group, proof, rows):
     _check(support <= tests.keys() and all(
         re.fullmatch(r'tests/(?:support/)?[A-Za-z0-9_]+\.py', path) and _hash(value)
         for path, value in tests.items()), 'invalid test sources')
-    required = {'qemu', 'firmware', 'boot', 'mcopy', 'qemu_img', 'nasm', 'freedos', 'stable', 'layers',
-                'qemu_layers', 'layers_firmware', 'machine_qemu'}
+    required = {'qemu', 'firmware', 'boot', 'mcopy', 'qemu_img', 'nasm', 'layers', 'machine_qemu'}
+    if group == DISPLAY:
+        required.update(('clang', 'xcode'))
+    else:
+        required.update(('stable', 'freedos', 'qemu_layers', 'layers_firmware'))
     if group in OBSERVED_GROUPS:
-        required.update(('clock', 'as', 'ld', 'objcopy'))
+        if group != DISPLAY:
+            required.update(('clock', 'as', 'ld', 'objcopy'))
         if group == CHECKPOINT:
             required.update(('pio', 'snake', 'dice', 'attt', 'save_operations', 'save_stop', 'provenance'))
         if group == SCENE:
@@ -587,10 +613,13 @@ def _proof(group, proof, rows):
         required.update(('dice', 'snake', 'status' if group == RAM else 'attt'))
     inputs = proof['inputs']
     _check(required <= inputs.keys() and all(map(_hash, inputs.values())), 'missing runtime inputs')
-    _check(inputs['stable'] != inputs['layers'], 'two distinct DOSBox-X profiles required')
+    if group != DISPLAY:
+        _check(inputs['stable'] != inputs['layers'], 'two distinct DOSBox-X profiles required')
     _check(len({r['junit_sha256'] for r in runs.values()}) == len(runs), 'reused run receipt')
     for key, name in required_runs.items():
-        _run_result(key, name, runs[key], tests)
+        # Only this platform-specific guard has a separate installed Linux result.
+        platform_skip = group == DISPLAY and key == 'legacy'
+        _run_result(key, name, runs[key], tests, expected_skips=int(platform_skip))
     if group == RAM:
         _ram_outcomes(runs, inputs)
     elif group == WORKSPACE:
@@ -1141,10 +1170,49 @@ def _scene_outcomes(proof, runs, facts, inputs):
            'incomplete post-restore game progression')
 
 
+def _display_outcomes(proof, runs, facts, inputs):
+    """Separate actual WindowServer receipts from legacy and Linux refusal checks."""
+    for key, run in runs.items():
+        _check(run['group_gone'] is run['leader_reaped'] is True
+               and all(_hash(run[k]) for k in ('runner_sha256', 'inputs_sha256', 'result_sha256')),
+               f'incomplete display run {key}')
+        if key != 'legacy':
+            _check(run['qemu'] == inputs['qemu'], f'wrong display executable for {key}')
+        if key in ('host', 'legacy'):
+            _check(run['dosbox'] == inputs['layers'], f'wrong window reference for {key}')
+    panel, preview = facts['panel'], facts['preview']
+    _check(_hash(runs['panel']['test_revision'], 40)
+           and runs['panel']['test_revision'] != proof['source_commit']
+           and runs['panel']['runner_sha256'] != runs['preview']['runner_sha256']
+           and panel['nonactivating_show_hide_cycles'] == '3' and panel['stopped_refreshes'] == '24'
+           and panel['helper_reaped'] == 'True' and panel['owners_reaped'] == '1'
+           and _hash(panel['baseline_sha256']) and _hash(panel['changed_sha256'])
+           and panel['screen_rgb_sha256'] == panel['baseline_sha256'] != panel['changed_sha256'],
+           'incomplete AppKit window, refresh or cleanup')
+    _check(preview['authored_com_sha256'] == panel['authored_com_sha256']
+           and preview['owners_reaped'] == [1, 2, 2] and preview['idle'] == 'idle-restored'
+           and preview['active'] == 'active-restored' and preview['restart'] == 'fresh-public-stream-and-preview'
+           and len(preview['text_surfaces']) == len(set(preview['text_surfaces'])) == 2
+           and all(map(_hash, preview['text_surfaces'])), 'incomplete retained preview or revocation')
+    legacy = runs['legacy']
+    supplement = legacy['platform_result']
+    _check(legacy['skipped_node'] == supplement['node'] == LINUX_DISPLAY_GUARD
+           and LINUX_DISPLAY_GUARD not in legacy['nodes'] and _hash(legacy['selected_sha256'])
+           and supplement['arch'] == 'linux-aarch64' and supplement['passed'] == 1
+           and supplement['errors'] == supplement['failures'] == supplement['skipped'] == 0
+           and supplement['removed'] is True and supplement['modules'] > 0
+           and supplement['artifacts_sha256'] == proof['artifacts_sha256']
+           and supplement['source_commit'] == proof['source_commit']
+           and all(_hash(supplement[k]) for k in ('inputs_sha256', 'cleanup_sha256', 'junit_sha256', 'imports_sha256'))
+           and all(r['junit_sha256'] != supplement['junit_sha256'] for r in runs.values()),
+           'missing independent Linux display refusal')
+
+
 def _observed_outcomes(group, proof, runs, inputs):
     """Check the envelopes and guest observations shared by these profiles."""
-    _check(inputs['qemu'] == inputs['qemu_layers'] == inputs['clock'],
-           'different executable for a native observation')
+    if group != DISPLAY:
+        _check(inputs['qemu'] == inputs['qemu_layers'] == inputs['clock'],
+               'different executable for a native observation')
     facts = proof['observations']
     _check(isinstance(facts, dict) and facts and facts.keys() <= runs.keys(), 'unowned observations')
     if group in (FRAMES, HOOKS, BLOCKS):
@@ -1160,6 +1228,8 @@ def _observed_outcomes(group, proof, runs, inputs):
                    f'changed guest observations for {key}')
         else:
             _check('observations_sha256' not in run, f'missing guest observations for {key}')
+    if group == DISPLAY:
+        return _display_outcomes(proof, runs, facts, inputs)
     if group in (CHECKPOINT, SCENE):
         return _combined_runs(group, proof, runs, inputs)
     for key, run in runs.items():
@@ -1343,6 +1413,8 @@ def _source(plan, group, root, proof, read):
             expected.update(('native/qemu-ide-pio/manifest.json', 'native/qemu-ide-pio/sync-pio-read.patch'))
         if name == BLOCKS:
             expected.update(BLOCK_FIXTURES)
+        if name == DISPLAY:
+            expected.update(DISPLAY_FIXTURES)
         _check(proof['native_inputs'].keys() == expected, 'incomplete native inputs')
         for path, pin in proof['native_inputs'].items():
             _current(read(root, path) == pin, f'changed {path}')
@@ -1424,10 +1496,11 @@ def check_surfaces(inventory, *, root=None, plan=None):
                 _source(plan, owner, root, proof, read)
             _current(module_digest(proof['modules'], root, read=read) == proof['modules_sha256'],
                      'changed implementation')
-            if group == BLOCKS and root is None:
+            if group in (BLOCKS, DISPLAY) and root is None:
                 parent = Path(find_spec('fdisbull').origin).parent
-                _check(proof['native_inputs'].keys() == BLOCK_FIXTURES, 'incomplete service fixtures')
-                for path in BLOCK_FIXTURES:
+                fixtures = BLOCK_FIXTURES if group == BLOCKS else DISPLAY_FIXTURES
+                _check(proof['native_inputs'].keys() == fixtures, 'incomplete packaged fixtures')
+                for path in fixtures:
                     if path.startswith('src/fdisbull/'):
                         _current(read(parent, path.removeprefix('src/fdisbull/')) == proof['native_inputs'][path],
                                  f'changed {path}')

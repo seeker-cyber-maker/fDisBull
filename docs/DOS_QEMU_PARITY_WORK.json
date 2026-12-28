@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 93,
+    "qualified_surfaces_added": 94,
     "qualified_campaigns_added": 0,
     "test_references_are_not_results": true
   },
@@ -4338,7 +4338,7 @@
       "surface_ids": [
         "native-display-window"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "Explicit native macOS stopped-surface window for COM/MZ. Private loopback previews support either a stopped display with screendump or a retained source raster.",
       "source_paths": [
         "src/fdisbull/ida_dosbox.py",
@@ -4364,7 +4364,8 @@
       ],
       "minimum_acceptance": [
         "The requested window is observable, controls/cleanup remain owned, and ordinary host input cannot bypass the declared agent-input policy."
-      ]
+      ],
+      "review_sha256": "3c0f994f44e791a8853b53eac4f525efb406b5cd23ccfae347b11a178dc33426"
     },
     {
       "id": "planned-block-services",

@@ -468,6 +468,7 @@ def test_mouse_review_requires_independent_driver_and_release_evidence(review_gr
     (reviews.CHECKPOINT, 'state.load', 'rpc_methods'),
     (reviews.CHECKPOINT, 'debug-load-anchor-stone', 'public_methods'),
     (reviews.SCENE, 'debug-scene-act', 'public_methods'),
+    (reviews.DISPLAY, 'native-display-window', 'extra_surfaces'),
 ])
 def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, monkeypatch, group, row, section):
     inv, _, groups, records = review_groups
@@ -488,6 +489,12 @@ def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, mon
 
 
 @pytest.mark.parametrize(('group', 'key', 'path', 'change'), [
+    (reviews.DISPLAY, 'panel', ('helper_reaped',), 'False'),
+    (reviews.DISPLAY, 'panel', ('stopped_refreshes',), '0'),
+    (reviews.DISPLAY, 'panel', ('nonactivating_show_hide_cycles',), '0'),
+    (reviews.DISPLAY, 'panel', ('baseline_sha256',), '0' * 64),
+    (reviews.DISPLAY, 'preview', ('restart',), 'old-stream'),
+    (reviews.DISPLAY, 'preview', ('owners_reaped',), [1, 2, 1]),
     (reviews.CHECKPOINT, 'input-stable', ('strict_dosbox_cold_exit',), False),
     (reviews.CHECKPOINT, 'input-layers', ('cold', 'dosbox', 'guest_exit_observed'), False),
     (reviews.CHECKPOINT, 'child-stable', ('guest-interval', 'initial_ds_matches_child', 'qemu-dos'), 'True'),
@@ -535,11 +542,15 @@ def test_rehashed_observations_cannot_replace_guest_results(review_groups, group
     _bind(inv, groups[group], proof)
     current, errors, stale = reviews.check_surfaces(inv)
     assert errors and not stale and current == _methods_except(group)
-    if group in (reviews.CHECKPOINT, reviews.SCENE):
+    if group in (reviews.CHECKPOINT, reviews.SCENE, reviews.DISPLAY):
         assert 'changed independent review' not in errors[0]
 
 
 @pytest.mark.parametrize(('group', 'run', 'field'), [
+    (reviews.DISPLAY, 'panel', 'test_revision'),
+    (reviews.DISPLAY, 'panel', 'runner_sha256'),
+    (reviews.DISPLAY, 'legacy', 'platform_result'),
+    (reviews.DISPLAY, 'host', 'dosbox'),
     (reviews.CHECKPOINT, 'rpc-layers', 'test_build'),
     (reviews.CHECKPOINT, 'rpc-stable', 'owners'),
     (reviews.CHECKPOINT, 'native', 'cold_children'),
@@ -601,6 +612,8 @@ def test_changed_native_inputs_distinguish_shared_and_local_owners(review_groups
         ('tests/test_qemu_checkpoint_script.py', {reviews.CHECKPOINT, reviews.SCENE}),
         ('tests/test_qemu_scene_act.py', {reviews.MOUSE, reviews.TIMING, reviews.SCENE}),
         ('tests/fixtures/dos_block_regions.asm', {reviews.BLOCKS}),
+        ('tests/test_qemu_native_window_native.py', {reviews.DISPLAY}),
+        ('experimental/dosbox-x/layers/headless-agent.patch', {reviews.DISPLAY}),
         (next(iter(records[reviews.TRACE]['native_inputs'])), {reviews.TRACE}),
         ('tests/test_qemu_screenshot_source.py', {reviews.FRAMES, reviews.HOOKS}),
     ):
@@ -611,14 +624,18 @@ def test_changed_native_inputs_distinguish_shared_and_local_owners(review_groups
         expected[path] = before
 
 
-def test_installed_service_data_is_part_of_the_review(review_groups, monkeypatch):
+@pytest.mark.parametrize(('group', 'fixture'), [
+    (reviews.BLOCKS, 'dos_guest/score_service.asm'),
+    (reviews.DISPLAY, 'native_runtime/qemu-spectator.m'),
+])
+def test_installed_native_data_is_part_of_the_review(review_groups, monkeypatch, group, fixture):
     inv, _, _, _ = review_groups
     read = reviews._file
     monkeypatch.setattr(reviews, '_file',
-                        lambda root, path: '0' * 64 if path == 'dos_guest/score_service.asm' else read(root, path))
+                        lambda root, path: '0' * 64 if path == fixture else read(root, path))
     current, errors, stale = reviews.check_surfaces(inv)
-    assert current == _methods_except(reviews.BLOCKS) and not errors
-    assert stale == {reviews.BLOCKS: 'changed src/fdisbull/dos_guest/score_service.asm'}
+    assert current == _methods_except(group) and not errors
+    assert stale == {group: 'changed src/fdisbull/' + fixture}
 
 
 @pytest.mark.parametrize('group', sorted(reviews.OBSERVED_GROUPS))
@@ -664,3 +681,29 @@ def test_source_audit_preserves_the_record_reviewed_before_disposition(review_gr
     current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
     assert current == _methods_except(group) and not stale
     assert len(errors) == 1 and 'different record submitted for review' in errors[0]
+
+
+@pytest.mark.parametrize('change', ['missing', 'hidden', 'another', 'artifact', 'skip', 'cleanup', 'duplicate'])
+def test_linux_guard_dispositions_apply_to_exactly_one_legacy_skip(review_groups, change):
+    inv, _, groups, records = review_groups
+    proof = records[reviews.DISPLAY]
+    legacy = proof['runs']['legacy']
+    guard = legacy['platform_result']
+    if change == 'missing':
+        legacy['skipped'] = 2
+    elif change == 'hidden':
+        legacy['skipped'] = 0
+    elif change == 'another':
+        guard['node'] = legacy['nodes'][0]
+    elif change == 'artifact':
+        guard['artifacts_sha256'] = 'a' * 64
+    elif change == 'skip':
+        guard['skipped'] = 1
+    elif change == 'cleanup':
+        guard['removed'] = False
+    else:
+        guard['junit_sha256'] = legacy['junit_sha256']
+    _bind(inv, groups[reviews.DISPLAY], proof)
+    current, errors, stale = reviews.check_surfaces(inv)
+    assert not stale and current == _methods_except(reviews.DISPLAY)
+    assert len(errors) == 1 and 'changed independent review' not in errors[0]

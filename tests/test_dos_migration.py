@@ -628,7 +628,14 @@ def test_large_page_restore_requires_its_own_reference_when_selected(tmp_path, m
 
 
 def test_driver_and_preview_witnesses_keep_their_distinct_qualification_gates():
-    rows = {r['id']: r for r in migration_status(details=True)['extra_surfaces']}
+    report = migration_status(details=True)
+    rows = {r['id']: r for r in report['extra_surfaces']}
+    display = 'native-display-window'
+    scope = report['surface_reviews']['scopes'].get(display)
+    assert (rows[display].get('qualification') == 'qualified') == bool(scope)
+    if scope:
+        assert scope['methods'] == [display] and scope['scope'] == 'macos-stopped-view-only-display'
+    assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
     assert rows['hardware-and-driver-compatibility']['status'] == 'partial'
     assert rows['native-display-window']['status'] == 'partial'
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
@@ -640,7 +647,7 @@ def test_driver_and_preview_witnesses_keep_their_distinct_qualification_gates():
         ('native-display-window', 'retained-preview-native', 'FDISBULL_REQUIRE_QEMU_SPECTATOR'),
     ):
         section = next(g for g in plan['work_groups'] if g['id'] == group)
-        assert section['qualification'] == 'unqualified'
+        assert section['qualification'] == ('qualified' if group == display else 'unqualified')
         assert key in section['existing_test_sets']
         spec = plan['test_sets'][key]
         assert plan['environment_profiles'][spec['environment_profile']]['require'][flag] == '1'
