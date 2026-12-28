@@ -1,5 +1,29 @@
 # DOSBox-X to QEMU: migration plan and handoff log
 
+## Local default review (2026-12-28)
+
+The [source inventory](DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
+now binds all 145 operations and seven campaigns to local decisions. Check
+the installed client with `fdisbull dos-migration`. A stale or missing
+supplier reopens its obligations. Eligibility leaves the launcher, fallback
+and installation untouched. The runtime check is a separate operation.
+
+* The finite Linux counted-step result belongs to `d789393a`. All five
+  cases and the final audit passed. This consumes the approved attempt.
+  Preserve the earlier refusals and the history in the
+  [counted-step gate](QEMU_STEP_COUNT_GATE.md).
+* The Win16 observation and the PE32 cases cover the selected applications.
+  Earlier startup failures remain separate. The later pass does not isolate
+  the cause of every earlier stop.
+* MS-DOS 6.22 adds separate HIMEM and EMM386 checks. Both resident program
+  return paths preserve their own flags. Paged LE recovery remains bound to
+  its reviewed producer. Do not transfer a machine state to another engine.
+* Keep explicit `dosbox` and `dosbox-qemu` recovery available. No backend
+  changes automatically on failure. A future default proposal must cover
+  omitted-backend calls, installation prerequisites and rollback. DOSBox-X
+  retirement requires its own review. Exact-source release checks stay
+  with the CI owner.
+
 ## Process lifetime and input across stops (2026-12-27)
 
 The following checks use the selectors in [the parity plan](DOS_QEMU_PARITY_WORK.json).

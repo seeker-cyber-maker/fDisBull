@@ -325,8 +325,10 @@ fdisbull debug analysis.fdb --executable /path/to/patched/dosbox-x --game-dir /p
   TSR identity. On macOS, [QEMU DOS dot mode](docs/QEMU_SPECTATOR.md)
   shows the last stopped display in a view-only window. Refresh with
   `debug-spectator-frame`. It requires Apple command line tools and a desktop.
-  The [migration log](docs/DOS_QEMU_HANDOFF.md) tracks the remaining
-  slices; DOSBox remains the default and a selectable fallback.
+  Run `fdisbull dos-migration` to check the [reviewed scope](docs/DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
+  of your installation. DOSBox remains the default and a selectable fallback.
+  The [migration log](docs/DOS_QEMU_HANDOFF.md) records the separate steps
+  required to change the default or retire DOSBox-X.
   A separate [source-raster observation](docs/DOS_QEMU_SOURCE_FRAMES.md)
   records retained pixels and selected stopped CPU/RAM under a cooperative
   control lease. Its keyboard/scheduler scope leaves mouse neutrality and

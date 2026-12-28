@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 144,
+    "qualified_surfaces_added": 145,
     "qualified_campaigns_added": 7,
     "test_references_are_not_results": true
   },
@@ -4562,7 +4562,8 @@
       "surface_ids": [
         "hardware-and-driver-compatibility"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
+      "review_sha256": "c0cbc0b7f64974832178d81dd17ab44519a94b1599acc5f35fa926b220b24859",
       "implementation": "HimemX and JemmEx service clients, selected QEMM 9.00 V86 DOS EXEC and original DESQview 2.8 task tests. See docs/DOS_QEMU_VENDOR_GUESTS.md for required private inputs and limits. The explicit FreeDOS JemmEx NORAM configuration also binds DOS EXEC and separate fresh-owner continuations. See docs/DOS_QEMU_MEMORY_SERVICES.md.",
       "source_paths": [
         "src/fdisbull/qemu_machine.py",

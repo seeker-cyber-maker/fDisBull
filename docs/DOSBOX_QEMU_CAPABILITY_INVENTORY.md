@@ -25,9 +25,11 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**one surface remains open and all seven campaigns have local decisions**. The 144 bounded decisions
-cover 85 public methods, 37 local RPCs and 22 additional operations.
-The hardware decision remains under review.
+**all 145 operations and seven campaigns have scoped local decisions**.
+Run `fdisbull dos-migration` on the intended installation. A current
+`default_switch_gate.eligible` permits review of the default only. It leaves
+`dosbox` selected, retains both legacy routes and gives no removal approval.
+An implementation change can reopen any affected decision.
 The Windows review covers the pinned applications and retains the earlier Win16 stops.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -40,6 +42,22 @@ primitives, and the minimum independent observations for each campaign. The
 listed test sets are reusable selections; only separately linked execution
 receipts establish results. A missing runtime, skipped native case or absent
 primitive remains an open gate.
+
+### Selected hardware and DOS drivers on December 28, 2026
+
+The review covers 32 selections. It links the vendor, workload and device
+comparisons to two distinct [Microsoft DOS 6.22 boots](DOS_QEMU_MEMORY_SERVICES.md#microsoft-dos-622-on-the-original-144-mb-installation-floppy)
+on private media. With HIMEM.SYS, a 1,024-byte XMS transfer survived a
+cold restore. Both paths released the block and exited 42. With EMM386 RAM,
+the raw V86 guest reported frame D800h. Both checkpoint positions preserved
+the four 4 KiB mappings of each selected 16 KiB page through the next
+observed remap and release. No DOS process or exit inference follows
+from those machine stops.
+
+Keep the ordinary and synchronous PIO clocks distinct. The QEMU-only
+Doom cases, default mono capture and explicit stereo case retain their
+own acceptance rules. The review does not establish general device,
+sample, timing or application-frame equivalence.
 
 ### DOS programs and resident returns on December 28, 2026
 
@@ -575,8 +593,9 @@ routes, their input and recovery constraints, and the real-game text check.
 - [Spectator controls](QEMU_SPECTATOR.md) offer a native macOS window for
   stopped COM/MZ display surfaces and a separate loopback preview for
   retained source rasters. Both require explicit refresh.
-- [HimemX and JemmEx](DOS_QEMU_MEMORY_SERVICES.md) have authored XMS,
-  EMS, A20 and cold recovery checks. Wider hardware campaigns remain open.
+- [Memory services](DOS_QEMU_MEMORY_SERVICES.md) cover selected HimemX,
+  JemmEx, HIMEM.SYS and EMM386 configurations. Additional hardware and
+  driver combinations require their own checks.
 - The independently reviewed [bounded macro adapter](QEMU_MACROS.md) now
   composes admitted native input, run, wait and observation primitives while
   preserving held-key ownership and incomplete stops. The [host proof adapter](QEMU_MODEL_PROOFS.md) now checks caller-supplied

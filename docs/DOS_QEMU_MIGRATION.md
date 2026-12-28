@@ -2,7 +2,10 @@
 
 `qemu-dos` supplies an explicit, native QEMU PC backend. It boots a caller-owned
 disk and can launch an original COM/MZ project through real DOS. `dosbox` remains the default
-for DOS programs while replacement capabilities and compatibility are being qualified.
+for DOS programs. The [local capability review](DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
+covers 145 operations and seven campaigns on the reviewed implementation.
+Eligibility is a request for review. It never selects a backend, starts
+a guest or permits DOSBox-X removal.
 
 For the current status of your installation, run `fdisbull dos-migration`.
 The command reads the installed inventory and compares the loaded product

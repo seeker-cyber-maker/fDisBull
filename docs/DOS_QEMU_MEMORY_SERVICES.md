@@ -362,6 +362,8 @@ FDISBULL_REQUIRE_QEMU_DOS_OS=1 FDISBULL_REQUIRE_QEMU_MEMORY_SERVICES=1 \
 
 Compare application data, BIOS input, rendered pixels and return codes for
 the ledger. Compare the seven game positions, scores and CP437 screens with
-plain FreeDOS and DOSBox-X. Each backend owns its state. Other manager builds,
-EMM386, scheduler behavior, audio fidelity and exact file-close timing need
-separate evidence.
+plain FreeDOS and DOSBox-X. Each backend owns its state. The separate
+[Microsoft DOS cases](#microsoft-dos-622-on-the-original-144-mb-installation-floppy)
+cover HIMEM.SYS and raw EMM386 RAM remaps. They do not extend the tracked
+JemmEx application profile. Other manager builds, scheduler behavior, audio
+fidelity and exact file-close timing need separate evidence.
