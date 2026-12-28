@@ -177,8 +177,13 @@ def _open_campaigns(root, inventory, plan, errors, stale, validator, verified):
             except (KeyError, ValueError, TypeError, OSError, AttributeError) as error:
                 errors.append(f'{name}: Windows review is invalid ({error})')
                 pending.add(name)
-        elif name == validator.FALLBACK or name in validator.VENDOR_REVIEWS or name in combined.COMBINED_REVIEWS:
-            if name in combined.COMBINED_REVIEWS:
+        elif (name in (validator.FALLBACK, validator.PROGRAMS) or name in validator.VENDOR_REVIEWS
+              or name in combined.COMBINED_REVIEWS):
+            if name == validator.PROGRAMS:
+                kind = 'program and TSR'
+                status, reason = combined.check_programs(validator, inventory, verified, declaration=declared,
+                                                         plan=plan, root=root)
+            elif name in combined.COMBINED_REVIEWS:
                 kind = 'combined campaign'
                 status, reason = combined.check_combined(validator, inventory, verified, name, root=root,
                                                          declaration=declared, plan=plan)

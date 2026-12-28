@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from fdisbull.cli import main, respond
+from fdisbull import dos_surface_reviews as reviews
 from fdisbull.debugger import DebugSession, DebugWorkspace
 from fdisbull.dos_campaign_reviews import COMBINED_REVIEWS
 from fdisbull.dos_surface_reviews import VENDOR_REVIEWS
@@ -17,6 +18,25 @@ from scripts.dosbox_rpc_census import census
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _assert_switch_gate(report):
+    gate = report['default_switch_gate']
+    qualified = report['surface_reviews']
+    expected = (len(qualified['current']) == sum(report['inventory_counts'].values())
+                and not qualified['errors'] and not qualified['stale']
+                and all(report.get('campaign_reviews', {}).get(name, {}).get('implementation_matches')
+                        for name in reviews.REQUIRED_CAMPAIGNS))
+    assert gate['eligible'] is expected
+    assert gate['unqualified_surfaces'] == sum(report['inventory_counts'].values()) - len(qualified['current'])
+    assert report['status'] == ('qualified' if expected else 'in_progress')
+    assert report['default_backend'] == 'dosbox' and not report['automatic_runtime_fallback']
+    assert not report['dosbox_removal_permitted']
+
+
+def _core_status(report, key):
+    scope = report['surface_reviews']['scopes'].get(reviews.CORE)
+    return 'qualified' if scope and key in scope['methods'] else 'unqualified'
 
 
 def test_every_reported_surface_has_an_explicit_verified_qualification():
@@ -115,7 +135,9 @@ def test_windows_review_is_bound_to_the_loaded_module_set(tmp_path, monkeypatch)
         report = migration.migration_status()
         gate = report['default_switch_gate']
         assert (campaign['id'] not in gate['unqualified_campaigns']) is ok
-        assert not gate['eligible'] and not report['dosbox_removal_permitted']
+        _assert_switch_gate(report)
+        if not ok:
+            assert not gate['eligible']
         assert report['runtime_validation'] == 'not_run'
         detail = report['campaign_reviews'][campaign['id']]
         assert detail['implementation_matches'] is ok
@@ -289,7 +311,7 @@ def test_history_and_coordinate_witnesses_require_their_actual_guests():
     assert profiles['native-layers']['require']['FDISBULL_REQUIRE_QEMU_LAYERS'] == '1'
     assert profiles['frame-dosbox']['require']['FDISBULL_REQUIRE_FRAME_NATIVE'] == '1'
     assert profiles['native-workflows']['require']['FDISBULL_REQUIRE_QEMU_MOUSE'] == '1'
-    assert report['default_backend'] == 'dosbox' and not report['default_switch_gate']['eligible']
+    _assert_switch_gate(report)
 
 
 def test_checkpoint_script_key_and_frame_clients_keep_runtime_requirements():
@@ -369,25 +391,25 @@ def test_exact_surface_and_slice_discovery_fit_the_default_wire_budget(tmp_path)
     assert not (tmp_path / 'unused').exists()
 
 
-def test_unqualified_slices_keep_default_and_fallback_policy_explicit():
+def test_default_and_fallback_remain_explicit_at_every_gate_state():
     report = migration_status()
     assert report['native_backend'] == 'qemu-dos'
     assert report['default_backend'] == 'dosbox'
     assert report['retained_fallback_backends'] == ['dosbox', 'dosbox-qemu']
     assert report['automatic_runtime_fallback'] is False
     assert report['dosbox_removal_permitted'] is False
-    assert report['default_switch_gate']['eligible'] is False
-    assert report['default_switch_gate']['unqualified_surfaces'] > 0
+    _assert_switch_gate(report)
     assert report['runtime_validation'] == 'not_run'
     assert 'public_methods' not in report  # The ordinary summary stays compact.
     report['default_backend'] = 'accidental-caller-mutation'
     assert migration_status()['default_backend'] == 'dosbox'
 
 
-def test_diagnostic_rpc_consumers_remain_unqualified_until_dispositioned():
-    output = migration_status(surface='debug.output.read')['rpc_methods'][0]
-    diagnostic = migration_status(surface='debugger.execute_command')['rpc_methods'][0]
-    assert output['qualification'] == diagnostic['qualification'] == 'unqualified'
+def test_diagnostic_rpc_consumers_require_a_reviewed_disposition():
+    report = migration_status(details=True)
+    methods = {r['method']: r for r in report['rpc_methods']}
+    output, diagnostic = methods['debug.output.read'], methods['debugger.execute_command']
+    assert output['qualification'] == diagnostic['qualification'] == _core_status(report, 'debug.output.read')
     assert output['current_status'] == 'partial'
     assert 'debug-diagnostics' in output['native_route']
     assert "call('debug.output.read')" in output['native_route']
@@ -401,8 +423,9 @@ def test_diagnostic_rpc_consumers_remain_unqualified_until_dispositioned():
     assert diagnostic['legacy_contract']['allowed_commands'] == ['HELP', 'CPU', 'PIC']
     assert diagnostic['legacy_contract']['requires_stopped'] is True
     assert 'runtime_source_matching._descriptors' in diagnostic['consumers']
-    assert output['disposition']['status'] == diagnostic['disposition']['status'] == 'open'
-    assert migration_status()['default_switch_gate']['eligible'] is False
+    status = 'reviewed-local' if reviews.CORE in reviews.DECISIONS else 'open'
+    assert output['disposition']['status'] == diagnostic['disposition']['status'] == status
+    _assert_switch_gate(report)
 
 
 @pytest.mark.parametrize(('method', 'family', 'group'), [
@@ -487,7 +510,8 @@ def test_score_service_discovery_and_selection_match_the_inventory():
     report = migration_status(surface='udl-uil-block-services')
     row, = report['extra_surfaces']
     assert row['status'] == 'partial'
-    assert 'debug-block-service' in row['native_route'] and not report['default_switch_gate']['eligible']
+    assert 'debug-block-service' in row['native_route']
+    _assert_switch_gate(report)
     assert (row['qualification'] == 'qualified') == (row['id'] in report['surface_reviews']['current'])
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     section, = [g for g in plan['work_groups'] if row['id'] in g['surface_ids']]
@@ -503,7 +527,7 @@ def test_screenshot_selection_and_operation_status_match_the_inventory():
         row, = report['public_methods']
         assert 'advance_source_frames' in row['native_route']
         assert (row['qualification'] == 'qualified') == (surface in report['surface_reviews']['current'])
-        assert not report['default_switch_gate']['eligible']
+        _assert_switch_gate(report)
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     groups = {entry['id']: entry for entry in plan['work_groups']}
     for group in ('screenshot-hooks', 'coherent-frames'):
@@ -559,7 +583,7 @@ def test_retained_raster_and_coordinate_clicks_have_independent_reviews():
         expected = 'qualified' if scope and name in scope['methods'] else 'unqualified'
         assert extras[name].get('qualification', 'unqualified') == expected
     assert report['default_backend'] == 'dosbox'
-    assert report['default_switch_gate']['eligible'] is False
+    _assert_switch_gate(report)
 
 
 def test_work_plan_partitions_every_inventory_obligation_once():
@@ -615,6 +639,8 @@ def test_work_plan_partitions_every_inventory_obligation_once():
     declared = [r['id'] for r in plan['required_campaigns'] if r.get('qualification') == 'qualified']
     assert 'dosbox-fallback-rehearsal' in declared
     reviewed = {*VENDOR_REVIEWS, *COMBINED_REVIEWS}
+    if reviews.PROGRAMS in reviews.DECISIONS:
+        reviewed.add(reviews.PROGRAMS)
     assert reviewed <= set(declared)
     assert set(declared) <= {'windows-shared-core-regression', 'dosbox-fallback-rehearsal', *reviewed}
     assert plan['policy']['qualified_campaigns_added'] == len(declared)
@@ -729,7 +755,7 @@ def test_driver_and_preview_witnesses_keep_their_distinct_qualification_gates():
     assert (rows[display].get('qualification') == 'qualified') == bool(scope)
     if scope:
         assert scope['methods'] == [display] and scope['scope'] == 'macos-stopped-view-only-display'
-    assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
+    _assert_switch_gate(report)
     assert rows['hardware-and-driver-compatibility']['status'] == 'partial'
     assert rows['native-display-window']['status'] == 'partial'
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
@@ -741,7 +767,8 @@ def test_driver_and_preview_witnesses_keep_their_distinct_qualification_gates():
         ('native-display-window', 'retained-preview-native', 'FDISBULL_REQUIRE_QEMU_SPECTATOR'),
     ):
         section = next(g for g in plan['work_groups'] if g['id'] == group)
-        assert section['qualification'] == ('qualified' if group == display else 'unqualified')
+        approved = group == display or group in reviews.DECISIONS
+        assert section['qualification'] == ('qualified' if approved else 'unqualified')
         assert key in section['existing_test_sets']
         spec = plan['test_sets'][key]
         assert plan['environment_profiles'][spec['environment_profile']]['require'][flag] == '1'
@@ -774,8 +801,9 @@ def test_private_vendor_campaigns_pin_images_and_require_separate_native_evidenc
         'native-qemm-edr', 'paired-dos'}
     assert 'qemm-game-paired' in campaigns['real-game-comparison']['existing_test_sets']
     for method in ('state.get_registers', 'memory.read'):
-        row, = migration_status(surface=method)['rpc_methods']
-        assert 'QEMM' in row['native_route'] and row['qualification'] == 'unqualified'
+        report = migration_status(surface=method)
+        row, = report['rpc_methods']
+        assert 'QEMM' in row['native_route'] and row['qualification'] == _core_status(report, method)
 
 
 def test_dos_process_execution_inventory_links_scoped_routes_and_paired_gate():
@@ -786,12 +814,12 @@ def test_dos_process_execution_inventory_links_scoped_routes_and_paired_gate():
     assert set(METHODS) == {'execution.continue', 'execution.wait', 'execution.pause', 'execution.step'}
     for method in METHODS:
         entry = rows[method]
-        assert entry['qualification'] == 'unqualified' and entry['current_status'] == 'partial'
+        assert entry['qualification'] == _core_status(report, method) and entry['current_status'] == 'partial'
         assert f"QemuDOSProcessSession.call('{method}')" in entry['native_route']
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     for group in ('core-control', 'source-and-protected-dos'):
         item = next(g for g in plan['work_groups'] if g['id'] == group)
-        if group == 'source-and-protected-dos':
+        if group == 'source-and-protected-dos' or group in reviews.DECISIONS:
             assert item['qualification'] == 'qualified' and item['review_sha256']
         else:
             assert item['qualification'] == 'unqualified'
@@ -812,11 +840,12 @@ def test_dos_keyboard_rpc_profiles_have_separate_host_and_bios_evidence():
     methods = {row['method']: row for row in report['rpc_methods']}
     for name in (*METHODS, 'agent.capabilities'):
         assert f"QemuDOSProcessSession.call('{name}')" in methods[name]['native_route']
-        group = 'coherent-frames' if name == FRAME_EDGES else 'clock-and-physical-input'
+        group = ('core-control' if name == 'agent.capabilities' else
+                 'coherent-frames' if name == FRAME_EDGES else 'clock-and-physical-input')
         scope = report['surface_reviews']['scopes'].get(group)
         expected = 'qualified' if scope and name in scope['methods'] else 'unqualified'
         assert methods[name]['qualification'] == expected
-    assert methods['agent.capabilities']['qualification'] == 'unqualified'
+    assert methods['agent.capabilities']['qualification'] == _core_status(report, 'agent.capabilities')
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     for group in ('core-control', 'clock-and-physical-input'):
         rows = next(g for g in plan['work_groups'] if g['id'] == group)
@@ -918,7 +947,7 @@ def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
         assert decision['evidence_sha256'] == campaign['review_sha256']
         assert decision['scope'] == 'local-explicit-dosbox-fallback'
     assert report['default_backend'] == 'dosbox' and not report['automatic_runtime_fallback']
-    assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
+    _assert_switch_gate(report)
     direct = plan['test_sets']['direct-restore-legacy']
     assert direct['environment_profile'] == 'dosbox-direct-restore'
     assert 'tests/test_dosbox_direct_restore_native.py' in direct['argv']
@@ -947,7 +976,7 @@ def test_scoped_dos_control_calls_stay_linked_to_both_evidence_levels():
     for name in (*METHODS, 'breakpoints.list'):
         row = methods[name]
         assert f"QemuDOSProcessSession.call('{name}')" in row['native_route']
-        assert row['qualification'] == 'unqualified' and row['current_status'] == 'partial'
+        assert row['qualification'] == _core_status(report, name) and row['current_status'] == 'partial'
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     group = next(g for g in plan['work_groups'] if g['id']=='core-control')
     for name in ('dos-control-host','dos-control-paired-native'):
@@ -983,7 +1012,7 @@ def test_stopped_file_positions_keep_reference_and_cold_restore_separate():
         assert name in group['existing_test_sets'] and batch['environment_profile'] == profile
         assert path in row['tests'] and path in batch['argv']
     assert '--require-native' in plan['test_sets']['workspace-handles-reference']['argv']
-    assert report['default_backend'] == 'dosbox' and not report['default_switch_gate']['eligible']
+    _assert_switch_gate(report)
 
 
 def test_workspace_frame_and_producer_batches_retain_explicit_runtime_selection():

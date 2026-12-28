@@ -221,3 +221,37 @@ def check_combined(api, inventory, verified, name, *, root=None, declaration=Non
     except (AttributeError, ImportError, KeyError, OSError, OverflowError, TypeError, ValueError) as error:
         return 'invalid', str(error)
     return 'current', None
+
+
+def check_programs(api, inventory, verified, *, declaration=None, plan=None, root=None):
+    """A process and TSR decision needs every original comparison, including both return routes."""
+    name = api.PROGRAMS
+    try:
+        item = _item(inventory, name)
+        decision = item['review']
+        api._check(item['qualification'] == 'qualified'
+                   and decision['format'] == 'fdisbull-dos-program-review-1'
+                   and decision['scope'] == 'selected-dos-programs-tsr-and-driver'
+                   and decision['decision'] == 'qualified' and decision['independent'] is True
+                   and decision['note'].strip() and decision['differences'].strip()
+                   and api.digest(decision) == api.DECISIONS.get(name), 'missing independent program decision')
+        api._current(api._decisions() == api.DECISIONS and (root is None or api._decisions(root) == api.DECISIONS),
+                     'changed program decision registry')
+        original = {k: v for k, v in decision.items() if k not in ('decision', 'independent', 'observations_sha256')}
+        api._check(api.digest(original) == decision['observations_sha256'], 'different program observations')
+        selected = _linked_selections(api, inventory, verified, decision, root, plan)
+        api._check(len(selected) == 18
+                   and {'checkpoint-child-paired', 'checkpoint-tsr-paired', 'tsr-parent-return-paired',
+                        'public-call-paired', 'debug-stop-native'} <= selected,
+                   'incomplete program comparisons')
+        if plan is not None:
+            api._check(declaration['review_sha256'] == api.DECISIONS[name]
+                       and selected == set(declaration['existing_test_sets'])
+                       and len(selected) == len(declaration['existing_test_sets']), 'incomplete program selection')
+            api._current(api.campaign_selection(plan, declaration) == decision['selection_sha256'],
+                         'changed program inputs or acceptance criteria')
+    except api.StaleReview as error:
+        return 'stale', str(error)
+    except (AttributeError, ImportError, KeyError, OSError, OverflowError, TypeError, ValueError) as error:
+        return 'invalid', str(error)
+    return 'current', None

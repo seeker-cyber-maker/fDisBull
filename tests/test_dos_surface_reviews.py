@@ -649,7 +649,8 @@ def test_changed_native_inputs_distinguish_shared_and_local_owners(review_groups
         ('scripts/qemu_dos_offline.py', {reviews.CONSUMERS}),
         ('tests/test_qemu_consumer_refusal.py', {reviews.CONSUMERS}),
         ('tests/test_qemu_checkpoint_script.py', {reviews.CHECKPOINT, reviews.SCENE}),
-        ('tests/test_qemu_scene_act.py', {reviews.MOUSE, reviews.TIMING, reviews.SCENE, reviews.CONSUMERS}),
+        ('tests/test_qemu_scene_act.py', {reviews.MOUSE, reviews.TIMING, reviews.SCENE, reviews.CONSUMERS}
+         | ({reviews.HARDWARE} if reviews.HARDWARE in records else set())),
         ('tests/fixtures/dos_block_regions.asm', {reviews.BLOCKS}),
         ('tests/test_qemu_native_window_native.py', {reviews.DISPLAY}),
         ('experimental/dosbox-x/layers/headless-agent.patch', {reviews.DISPLAY}),
@@ -692,11 +693,15 @@ def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeyp
     assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(review['current'])
     # A Windows campaign follows its own guest resources and installed modules.
     expected = {reviews.FALLBACK, *reviews.VENDOR_REVIEWS, *COMBINED_REVIEWS}
+    if reviews.PROGRAMS in reviews.DECISIONS:
+        expected.add(reviews.PROGRAMS)
     if report['campaign_reviews'].get(WINDOWS, {}).get('implementation_matches'):
         expected.add(WINDOWS)
     assert set(report['default_switch_gate']['unqualified_campaigns']) == set(reviews.REQUIRED_CAMPAIGNS) - expected
     assert report['campaign_reviews'][reviews.FALLBACK]['implementation_matches'] is True
-    assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
+    expected_gate = len(review['current']) == 145 and expected == set(reviews.REQUIRED_CAMPAIGNS)
+    assert report['default_switch_gate']['eligible'] is expected_gate
+    assert not report['dosbox_removal_permitted']
 
 
 @pytest.mark.parametrize(('group', 'key', 'field', 'value'), [

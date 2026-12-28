@@ -529,6 +529,58 @@ _PROFILES = {
 }
 
 
+CORE = 'core-control'
+HARDWARE = 'hardware-driver-campaigns'
+PROGRAMS = 'native-dos-program-and-tsr'
+CORE_PUBLIC = {
+    'debug-breakpoint': 'breakpoint', 'debug-contexts': 'contexts',
+    'debug-delete-breakpoint': 'delete_breakpoint', 'debug-memory': 'memory',
+    'debug-registers': 'registers', 'debug-run': 'run', 'debug-script': 'script',
+    'debug-status': 'status', 'debug-step': 'step', 'debug-tracking': 'tracking_status',
+    'debug-write-memory': 'write_memory', 'debug-write-registers': 'write_registers',
+}
+CORE_RPC = {
+    'agent.capabilities', 'breakpoints.create', 'breakpoints.delete', 'breakpoints.list',
+    'debug.output.read', 'debugger.execute_command', 'execution.continue', 'execution.pause',
+    'execution.step', 'execution.wait', 'memory.read', 'memory.write', 'session.status',
+    'session.stop', 'state.get_registers', 'state.set_register',
+}
+PROFILE_METHODS = {
+    CORE: {**CORE_PUBLIC, **{k: k for k in sorted(CORE_RPC)}, 'static-analysis-and-artifacts': 'host'},
+    HARDWARE: {'hardware-and-driver-compatibility': 'guest'},
+}
+PROFILE_SCOPES = {
+    CORE: 'selected-stopped-machine-and-dos-controls',
+    HARDWARE: 'selected-dos-drivers-devices-and-games',
+}
+
+
+def _decisions(root=None):
+    # The host selection itself imports this validator. Keep the immutable
+    # decision digests separate so signing the observations cannot change the
+    # implementation that was tested. Standalone audits use the evaluator's
+    # copy for authority and compare it with the audited tree separately.
+    package = Path(__file__).parent if root is None else root / ROOTS['fdisbull'] / 'fdisbull'
+    path = package / 'data' / 'dos-review-decisions.json'
+    try:
+        if path.resolve() != path or not path.is_file():
+            return {}
+        pins = json.loads(path.read_bytes())
+        if (isinstance(pins, dict) and pins.keys() <= {CORE, HARDWARE, PROGRAMS}
+                and all(isinstance(v, str) and re.fullmatch('[0-9a-f]{64}', v) for v in pins.values())):
+            return pins
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return {}
+
+
+DECISIONS = _decisions()
+for _group, _methods in PROFILE_METHODS.items():
+    if _group in DECISIONS:
+        GROUPS[_group] = _methods
+        _REVIEWED[_group] = DECISIONS[_group]
+
+
 class StaleReview(ValueError):
     """The evidence describes another source tree, selection or installation."""
 
@@ -2409,6 +2461,218 @@ def check_vendor(inventory, verified, name, *, root=None, declaration=None, plan
     return 'current', None
 
 
+_PROFILE_RUNS = {
+    CORE: {
+        'asm-host': 'helper-assembly-host',
+        'async': 'dos-async-controls-native',
+        'byte': 'dos-byte-watch-native',
+        'calllayers': 'public-call-paired',
+        'callstable': 'public-call-paired',
+        'control-host': 'dos-control-host',
+        'core-paired': 'core-paired',
+        'corelegacy': 'core-legacy',
+        'counted': 'counted-step-owned',
+        'ctll': 'dos-control-paired-native',
+        'ctls': 'dos-control-paired-native',
+        'diagl': 'diagnostic-client-paired',
+        'diagnostic-host': 'diagnostic-client-host',
+        'diags': 'diagnostic-client-paired',
+        'edit': 'guarded-machine-edits-native',
+        'int': 'dos-interrupt-native',
+        'inventory-host': 'inventory-and-public-host',
+        'legacyid': 'legacy-process-identity',
+        'loop': 'dos-loop-native',
+        'loopref': 'dos-loop-paired',
+        'once': 'dos-once-native',
+        'points': 'dos-project-points-native',
+        'pointsref': 'dos-project-points-paired',
+        'reg': 'dos-register-view-native',
+        'shutdown-host': 'shutdown-client-host',
+        'shutdownl': 'shutdown-client-paired',
+        'shutdowns': 'shutdown-client-paired',
+        'single': 'core-control-paired-native',
+        'source-guards-host': 'guarded-edits-and-source-host',
+        'steplegacy': 'public-step-legacy',
+        'stopack': 'debug-stop-native',
+        'tracking': 'tracking-lifetime-paired',
+    },
+    HARDWARE: {'memsvc': 'memory-services-native', 'msdos': 'msdos622-native'},
+}
+
+
+_COUNTED_RECEIPTS = {
+    'pending_sha256': '441e03cc3fc8f8338c3eaf659186ee71f332db756b1e4725c9d26bfa2c3e3643',
+    'approval_sha256': '1f98b62f0329e80a379725160f6cc7503ba33ba7c760d12d978024783d19d90a',
+    'controller_sha256': 'bf33ff32bae59dc63043b1721749899871beeb35ae182dc8fc997e2b43582259',
+    'controller_check_sha256': 'b13e62b3b02d40eac00215442281842ca0c9e2c5b39569c515de77baa752fce8',
+}
+_COUNTED_NODES = 'ca2ff81c8ee0744130d2cf680f9e3116eee3a4f3d3b1f6ea1b4e047bb98a5a7e'
+_COUNTED_PRODUCER = '5e1b501e61c1110d63713deffabad38db6d6f4857a7f9d29e9f9d0e9eeccecdc'
+
+
+def _check_counted(run, facts, inputs):
+    """A completed ordinary prefix and a terminal user stop have different meanings."""
+    _check(run['source_commit'] == 'd789393a18b3e31cdb8f82bffdba00a65e5d2f00'
+           and run['origin'] == 'linux-arm64-export' and run['qemu'] == inputs['linux_qemu'] == _COUNTED_PRODUCER
+           and run['nodes_sha256'] == _COUNTED_NODES
+           and run['junit_sha256'] == '754b427b065527f7a0181d686cc0461f842cd1b5646d9c07af8e2b63617dd029'
+           and run['events_sha256'] == 'b21d1752b7c9aae50e03739aa971e5b1b5ff00017675b9bd4d2368d633bac5b4'
+           and inputs['linux_qemu'] != inputs['qemu'] and run['passed'] == facts['reaped'] == 5
+           and facts['logs'] == 10 and facts['records'] == 33 and facts['mappings'] == 66
+           and facts['admitted_source_files'] == 162 and facts['source_entries'] == 8198,
+           'unverified counted-step producer or ownership')
+    _check(facts['machine']['cpu_model'] == '486' and facts['machine']['cpus'] == 1
+           and facts['machine']['memory_mib'] == 32 and facts['machine']['boot_device'] == 'floppy'
+           and facts['controller_commit'] == 'ca4449ca31695f76c26e5908da0de8ab1532271d'
+           and all(facts[k] == v for k, v in _COUNTED_RECEIPTS.items()) and _hash(facts['records_sha256'])
+           and digest(facts['worker_limits']) == '75cac50cfbbb22075bd1e7f0cacde5b2d0e8a49de7510680fe8342c185555c8b',
+           'incomplete counted-step review')
+    expected = [('step', 3, 3)] * 3 + [('breakpoint', 2, 1), ('watchpoint', 1, 0)]
+    _check(len(facts['cases']) == len(expected), 'missing counted-step case')
+    for case, (outcome, dispatches, ordinary) in zip(facts['cases'], expected):
+        _check(case['terminal'] == outcome and case['dispatches'] == dispatches and case['ordinary'] == ordinary
+               and case['pcs'] == ['0x7c32', '0x7c33', '0x7c2e'][:dispatches]
+               and case['complete'] is (ordinary == 3), 'changed counted-step outcome')
+
+
+def _control_results(runs, facts, inputs):
+    _check_counted(runs['counted'], facts['counted'], inputs)
+    _check(runs['inventory-host']['selection'] == 'inventory-and-public-host'
+           and runs['source-guards-host']['selection'] == 'guarded-edits-and-source-host'
+           and sum(runs['source-guards-host']['subtests'].values()) == 44, 'missing host checks')
+    _check(inputs['layers'] != inputs['stable'], 'missing second comparison build')
+    for labels in (('ctll', 'ctls'), ('diagl', 'diags'), ('shutdownl', 'shutdowns'), ('calllayers', 'callstable')):
+        first, second = (runs[label] for label in labels)
+        _check((first['dosbox'], second['dosbox']) == (inputs['layers'], inputs['stable'])
+               and first['selection'] == second['selection'] and first['nodes'] == second['nodes'],
+               'different paired controls')
+    edits, = facts['edit']
+    _check(edits['counter_hex'] == '0700,2900,0700' and edits['stale_refusals'] == '4'
+           and edits['reopened_reports'] == '3' and edits['owner_returncode'] == '0', 'machine edits unverified')
+    _check(len(facts['stopack']) == 3 and all(r['guest_exit'] == '37' and r['initial_event_count'] == '1'
+           for r in facts['stopack']), 'initial stop mismatch')
+    for ref in ('diagl', 'diags'):
+        _check(any(q.get('retained_records') == '1024' for q in facts[ref])
+               and any(q.get('qemu_gdt_source_offset') == q.get('dosbox_gdt_source_offset') == '360'
+                       for q in facts[ref]), 'diagnostic records or source mismatch')
+
+
+def _hardware_results(runs, facts, inputs):
+    _check(runs['memsvc']['selection'] == 'memory-services-native'
+           and runs['msdos']['selection'] == 'msdos622-native'
+           and len({inputs[k] for k in ('boot', 'dos622', 'himem', 'himemx', 'jemmex', 'emm386')}) == 6,
+           'different memory manager profiles required')
+    xms, page1, page0 = facts['msdos']
+    _check(xms['dos_version'] == '6.22' and xms['xms_version'] == '0x300' and xms['guest_return_codes'] == '42,42'
+           and all(q['owners_reaped'] == '3' and q['disk_sha256'] == inputs['dos622']
+                   and q['himem_sha256'] == inputs['himem'] and q['emm386_sha256'] == inputs['emm386']
+                   and q['qemu_sha256'] == inputs['qemu'] for q in facts['msdos']),
+           'unverified MS-DOS driver tuple')
+    _check(page1['checkpoint_stage'] == '1' and page0['checkpoint_stage'] == '2'
+           and all(q['released_stage'] == q['returned_pages'] == '4' and q['ems_frame'] == '0xd8000'
+                   for q in (page1, page0)) and page1['checkpoint_sha256'] != page0['checkpoint_sha256']
+           and page1['page1_sha256'] != page1['page0_sha256']
+           and all(page1[k] == page0[k] for k in ('page1_sha256', 'page0_sha256', 'client_sha256')),
+           'incomplete EMS window recovery')
+    services = facts['memsvc']
+    _check({q['ems_checkpoint_page'] for q in services if q.get('ems_release_stage') == '4'} == {'0', '1'}
+           and {q['cold_observations'] for q in services if q.get('bios_query_sequence') == '10001110'} == {'4', '7'}
+           and {q.get('xms_gate_sequence') for q in services if 'xms_checkpoint_stage' in q} == {'1001100', '10011100'},
+           'incomplete FreeDOS manager or A20 observations')
+
+
+def _profile_proof(name, proof, named, root, plan, read):
+    """Validate each independently reviewed selection, including its carried evidence."""
+    methods = PROFILE_METHODS[name]
+    review = proof['review']
+    _check(proof['format'] == 'fdisbull-dos-profile-review-1' and proof['scope'] == PROFILE_SCOPES[name]
+           and review['scope'] == proof['scope'] and review['decision'] == 'qualified'
+           and review['independent'] is True and review['note'].strip() and proof['differences'].strip()
+           and _hash(proof['source_commit'], 40) and _hash(proof['source_tree'], 40)
+           and digest({k: v for k, v in proof.items() if k != 'review'}) == review['observations_sha256'],
+           'incomplete profile decision')
+    _check(digest(proof) == DECISIONS[name], 'changed independent profile decision')
+    _current(_decisions() == DECISIONS and (root is None or _decisions(root) == DECISIONS),
+             'changed profile decision registry')
+    _check(proof['contracts'].keys() == methods.keys(), 'incomplete operation contracts')
+    for key, route in methods.items():
+        row, item = named[key], proof['contracts'][key]
+        _check(contract(row) == item['row_sha256'] and item['disposition'].strip()
+               and row['slice'] == ('core' if name == CORE else 'qualification'), 'different contract ' + key)
+        if key in CORE_PUBLIC:
+            _check(row['operation'] == route and row['method'] == key, 'wrong public route ' + key)
+        elif key in CORE_RPC:
+            _check(row['method'] == key and 'operation' not in row
+                   and row['native_route'].startswith(f"QemuDOSProcessSession.call('{key}')"), 'wrong RPC ' + key)
+        else:
+            _check(row['id'] == key and 'operation' not in row, 'wrong extra surface ' + key)
+    runs, links = proof['runs'], proof['links']
+    facts, tests, inputs = proof['observations'], proof['test_hashes'], proof['inputs']
+    _check(facts.keys() == runs.keys() and all(map(_hash, inputs.values()))
+           and len(runs) == len({r['junit_sha256'] for r in runs.values()}), 'incomplete profile evidence')
+    builds = proof['source_builds']
+    primary = proof['source_commit'][:8]
+    _check(builds.keys() == {primary, *(r['build'] for r in runs.values() if r['origin'] == 'staged')}
+           and digest(builds) == proof['packages_sha256']
+           and all(builds[primary][k] == proof[k] for k in ('source_commit', 'source_tree', 'artifacts_sha256', 'wheels'))
+           and all(item['source_commit'].startswith(prefix) and _hash(item['source_commit'], 40)
+                   and _hash(item['source_tree'], 40) and _hash(item['artifacts_sha256'])
+                   and item['wheels'].keys() == ROOTS.keys() and all(map(_hash, item['wheels'].values()))
+                   for prefix, item in builds.items()), 'incomplete profile builds')
+    selections = set()
+    _check(runs.keys() == _PROFILE_RUNS[name].keys(), 'incomplete direct selections')
+    for label, run in runs.items():
+        _run_result(label, _PROFILE_RUNS[name][label], run, tests)
+        _check(run['observations_sha256'] == digest(facts[label]), 'different observation ' + label)
+        if label != 'counted':
+            _check(run['leader_reaped'] and run['group_gone'] and run['origin'] == 'staged'
+                   and run['import_layer'] == 'wheel' and run['build'] in proof['source_builds']
+                   and digest({k: inputs[k] for k in run['inputs']}) == run['runtime_sha256'],
+                   'unverified staged run ' + label)
+        selections.add(run['selection'])
+    # These rows retain their own original build and report identities. The
+    # combined review pins the full module and test closure again, including
+    # the selectors supplied by an earlier implementation.
+    _check(links.keys() == proof['dependencies'].keys(), 'missing supplying decision')
+    carried = set()
+    for owner, rows in links.items():
+        _check(_hash(proof['dependencies'][owner]) and rows, 'missing supplying review ' + owner)
+        for label, row in rows.items():
+            _check(row['passed'] > 0 and row['selection'] not in selections
+                   and all(_hash(row[k]) for k in ('run_sha256', 'junit_sha256', 'events_sha256', 'nodes_sha256',
+                                                   'imports_sha256', 'test_closure_sha256'))
+                   and row['files'].keys() <= set(row['test_files']) <= tests.keys()
+                   and row['test_closure_sha256'] == digest({k: tests[k] for k in row['test_files']})
+                   and sum(row['files'].values()) == row['passed'],
+                   'invalid carried evidence ' + label)
+            carried.add(row['selection'])
+    if name == CORE:
+        _control_results(runs, facts, inputs)
+    else:
+        _hardware_results(runs, facts, inputs)
+    if plan is not None:
+        owner, = [g for g in plan['work_groups'] if g['id'] == name]
+        _check(owner['qualification'] == 'qualified' and owner['review_sha256'] == digest(proof)
+               and len(owner['surface_ids']) == len(methods) and set(owner['surface_ids']) == methods.keys(),
+               'changed plan decision')
+        chosen = owner['existing_test_sets']
+        _check(len(chosen) == len(set(chosen)) and set(chosen) == selections | carried, 'changed profile selections')
+        _current(selection(plan, owner, chosen) == proof['selection_sha256'], 'changed selected arguments or profiles')
+        records = [*runs.values(), *(r for linked in links.values() for r in linked.values())]
+        for run in records:
+            args = plan['test_sets'][run['selection']]['argv']
+            _check(run['files'].keys() == {a.partition('::')[0] for a in args if a.startswith('tests/')},
+                   'changed selection files for ' + run['selection'])
+        for path, expected in tests.items():
+            _current(read(root, path) == expected, 'changed ' + path)
+    for path, expected in proof['native_inputs'].items():
+        if root is not None:
+            _current(read(root, path) == expected, 'changed ' + path)
+        elif path.startswith('src/fdisbull/'):
+            package = Path(find_spec('fdisbull').origin).parent
+            _current(read(package, path.removeprefix('src/fdisbull/')) == expected, 'changed ' + path)
+
+
 def check_surfaces(inventory, *, root=None, plan=None):
     """Return explicitly covered IDs only. Any inconsistent set stays open."""
     rows = [r for key in ('public_methods', 'rpc_methods', 'extra_surfaces') for r in inventory[key]]
@@ -2444,7 +2708,13 @@ def check_surfaces(inventory, *, root=None, plan=None):
         if group not in reviews and not claimed.intersection(methods):
             continue
         try:
-            if group == WORKSPACE:
+            if group in PROFILE_METHODS:
+                if group == CORE:
+                    _check(CORE_PUBLIC.keys() <= public and CORE_RPC <= rpc
+                           and 'static-analysis-and-artifacts' in extras, 'wrong core operation kind')
+                else:
+                    _check(methods.keys() <= extras, 'wrong hardware operation kind')
+            elif group == WORKSPACE:
                 _check(methods.keys() <= extras, 'workspace reviews require native-only file rows')
             elif group in OBSERVED_GROUPS:
                 _check(methods.keys() & rpc == methods.keys() & OBSERVED_RPC
@@ -2459,14 +2729,17 @@ def check_surfaces(inventory, *, root=None, plan=None):
             pin = digest(proof)
             _check(claimed >= methods.keys() and all(
                 named[n].get('review_sha256') == pin for n in methods), 'surface review mismatch')
-            _proof(group, proof, named)
+            if group in PROFILE_METHODS:
+                _profile_proof(group, proof, named, root, plan, read)
+            else:
+                _proof(group, proof, named)
             if group in (DOS_SOURCE, LAYER_CONTROL):
                 submitted = {k: v for k, v in proof.items() if k != 'review'}
                 _check(proof['scope'] == proof['review']['scope']
                        and digest(submitted) == proof['review']['observations_sha256'],
                        'different linked observations submitted for review')
                 _linked_runs(group, proof)
-            if plan is not None:
+            if plan is not None and group not in PROFILE_METHODS:
                 owner = groups[group]
                 _check(owner.get('qualification') == 'qualified' and owner.get('review_sha256') == pin,
                        'work plan review mismatch')
