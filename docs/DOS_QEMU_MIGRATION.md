@@ -2649,6 +2649,30 @@ directories as well. The tool ZIP and source distribution contain the plan
 and the test sources. The report lists historical evidence absent from these
 archives under `unavailable_history`.
 
+### Check a tool-only package against the legacy references
+
+The tool ZIP and source distribution deliberately omit `experimental/`.
+A strict audit inside either archive alone must reopen the native display
+review and its fallback dependency when the DOSBox-X patches are missing.
+Use the matching trusted source tools with the clean build's package receipt,
+full commit and separately obtained stable and layers patches.
+
+```sh
+python3 -I -B scripts/verify_dos_source_archives.py \
+  --artifacts "$ARTIFACTS" --payloads "$PAYLOADS" --commit "$COMMIT" \
+  --dosbox-patches "$REFERENCE_CHECKOUT/experimental/dosbox-x"
+```
+
+The check compares both archives with the package receipt and checks the
+tool-only distribution rules before placing `headless-agent.patch` and
+`layers/headless-agent.patch` in a private temporary copy. It refuses
+missing, redirected or changed references. Nothing is added to the shipped
+files. The output identifies the two external hashes and reports the
+absent history separately for each archive. Keep `--require-history` for
+the full checkout. This procedure runs no guest.
+
+### Controlled native selections
+
 The [counted-step controller](QEMU_STEP_COUNT_GATE.md) must own the
 `counted-step-owned` run. The selector and environment flag alone cannot
 start that gate. The helper assembly profile checks the embedded program against
