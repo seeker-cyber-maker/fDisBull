@@ -1,4 +1,5 @@
 """Original programs on a private FreeDOS system disk with an image-backed D:."""
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import os
@@ -200,11 +201,65 @@ def test_missing_media_holds_before_appended_loader(tmp_path, monkeypatch, recor
     record_property('owners_reaped', 1)
 
 
+@contextmanager
+def _dos_command(database, options):
+    """Serve native requests without importing a paired test or any legacy adapter."""
+    import select
+    import subprocess
+    import sys
+    import time
+    from fdisbull.output_limits import MAX_INLINE_BYTES
+    from support.qemu_child_python import child_pythonpath
+
+    env = dict(os.environ, FDISBULL_MAX_OUTPUT_BYTES=str(MAX_INLINE_BYTES))
+    if env.get('FDISBULL_REQUIRE_DOS_TOOLS_CLI') == '1':
+        command = [str(Path(sys.executable).with_name('fdisbull-dos'))]
+        env.pop('PYTHONPATH', None)
+    else:
+        command = [sys.executable, '-B', '-m', 'fdisbull.dos_tools']
+        env['PYTHONPATH'] = child_pythonpath()
+    command += ['debug', str(database), *options]
+    with subprocess.Popen(command, cwd=database.parent, env=env,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+        def receive(identifier):
+            deadline = time.monotonic() + 60
+            data = bytearray()
+            while not data.endswith(b'\n'):
+                remaining = deadline - time.monotonic()
+                assert remaining > 0 and select.select([process.stdout], [], [], remaining)[0]
+                block = os.read(process.stdout.fileno(), 65536)
+                assert block
+                data.extend(block)
+                assert len(data) <= MAX_INLINE_BYTES
+            reply = json.loads(data)
+            assert reply['id'] == identifier and reply['ok'], reply.get('error')
+            return reply['result']
+
+        def invoke(method, **params):
+            payload = dict(id=method, method=method, params=dict(project=str(database), **params))
+            process.stdin.write(json.dumps(payload).encode() + b'\n')
+            process.stdin.flush()
+            return receive(method)
+
+        try:
+            yield invoke, receive('launch')
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+                raise
+        assert process.returncode == 0
+
+
 def test_dedicated_dos_cli_uses_the_prepared_cd_with_no_dosbox(tmp_path, monkeypatch, record_property):
     import subprocess
     import sys
     from support.qemu_child_python import child_pythonpath
-    from test_qemu_game_cli_native import _server, _end
+
+    legacy_loaded = 'fdisbull.dosbox_rpc' in sys.modules
 
     runtime = tools()
     for key in tuple(os.environ):
@@ -232,7 +287,7 @@ def test_dedicated_dos_cli_uses_the_prepared_cd_with_no_dosbox(tmp_path, monkeyp
             '--dos-boot-image', str(image), '--dos-mcopy', runtime['FDISBULL_QEMU_DOS_MCOPY'],
             '--dos-arguments', tail, '--qemu-clock', 'virtual', '--qemu-transport', 'pipe',
             '--boot-timeout-ms', '30000', '--qemu-firmware', runtime['FDISBULL_QEMU_DOS_FIRMWARE']]
-    with _server(database, tmp_path / 'debug.log', [], dos_tools=tool) as (invoke, _, launch):
+    with _dos_command(database, tool) as (invoke, launch):
         run = launch['run']
         info = invoke('debug-dos-process', run=run)
         assert info['command_tail']['hex'] == tail.encode('cp437').hex()
@@ -247,10 +302,13 @@ def test_dedicated_dos_cli_uses_the_prepared_cd_with_no_dosbox(tmp_path, monkeyp
         assert check_result(data, finished=True) == (0, 1, 1)
         exit_result = invoke('debug-run', run=run, timeout_ms=15000)
         assert exit_result['process']['termination']['code'] == 37
-        _end(invoke, run)
+        closed = invoke('debug-stop', run=run)
+        assert closed['closed'] and closed['process_reaped']
         history = invoke('debug-runs')['runs']
         assert len(history) == 1 and history[0]['ended'] and history[0]['metadata']['backend'] == 'qemu-dos'
     assert sha256(image.read_bytes()).hexdigest() == receipt['guest_profile']['boot_image']['sha256']
+    if not legacy_loaded:
+        assert 'fdisbull.dosbox_rpc' not in sys.modules
     record_property('command_tail', tail.encode('cp437').hex())
     record_property('exit_code', 37)
     record_property('owners_reaped', 1)
