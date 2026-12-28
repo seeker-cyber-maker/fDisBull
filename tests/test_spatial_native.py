@@ -39,7 +39,7 @@ def test_native_pinned_spatial_evidence_and_fair_play_checkpoint(tmp_path, nativ
     database = tmp_path / 'spatial.fdb'
     with Project.create(database, binary, image='com') as project:
         project.analyze(max_instructions=64)
-        with project.debugger(native_backend, tmp_path) as session:
+        with project.debugger(native_backend, tmp_path, backend='dosbox') as session:
             session.run(guest_ms=100, timeout_ms=5000, fast_forward=True)
             initial = session.frame_probe([[0, 0], [100, 100]])
             red, black = [sample['rgb'] for sample in initial['samples']]

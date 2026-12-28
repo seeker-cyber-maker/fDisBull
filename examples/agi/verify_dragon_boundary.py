@@ -96,7 +96,7 @@ def main(argv=None):
             src.backup(dst)
             require(dst.execute('pragma integrity_check').fetchone()[0]=='ok','Database copy integrity differs')
         with Project(OUT/'private-copy.fdb') as p:
-          with p.debugger(BACKEND,GAME,version=VERSION,fair_play=True) as d:
+          with p.debugger(BACKEND,GAME,version=VERSION,fair_play=True,backend='dosbox') as d:
             try:
                 # Fresh runtime identity discovery uses original game boot only,
                 # then the one requested native checkpoint replaces that CPU state.

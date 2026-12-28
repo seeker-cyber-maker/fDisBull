@@ -25,17 +25,27 @@ def add_options(command):
     group.add_argument('--boot-timeout-ms', type=int, help='QEMU DOS startup deadline in milliseconds')
 
 
+def native_defaults(options):
+    launch = dict(options)
+    if launch.get('qemu_clock') is None:
+        launch['qemu_clock'] = 'virtual'
+    if launch.get('qemu_transport') is None:
+        launch['qemu_transport'] = 'pipe'
+    return launch
+
+
 def launch_options(args):
     selected = {name: args[name] for name in _LAUNCH if args.get(name) is not None}
+    if args['backend'] is None:
+        # Only the opened project can establish whether this is a DOS launch.
+        return selected
     if args['backend'] != 'qemu-dos':
         if selected:
             raise ValueError('--' + next(iter(selected)).replace('_', '-') + ' requires --backend qemu-dos')
         return {}
     if not (selected.get('dos_boot_image') or selected.get('freedos_runtime')):
         raise ValueError('QEMU DOS needs --dos-boot-image or a prepared --freedos-runtime')
-    selected.setdefault('qemu_clock', 'virtual')
-    selected.setdefault('qemu_transport', 'pipe')
-    return selected
+    return native_defaults(selected)
 
 
 def unavailable(session):

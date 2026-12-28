@@ -7,6 +7,7 @@ No game, save, checkpoint, or database bytes are distributed with this script.
 """
 import argparse
 import hashlib
+import inspect
 import json
 from pathlib import Path
 import sqlite3
@@ -42,7 +43,9 @@ def main():
             'input_project':str(project),'checkpoint':args.checkpoint}
     process=None
     try:
-        with Project(output/'parking.fdb') as p, p.debugger(backend,game) as d:
+        # The documented 0.10 replay wheel predates backend selection.
+        options = {'backend': 'dosbox'} if 'backend' in inspect.signature(Project.debugger).parameters else {}
+        with Project(output/'parking.fdb') as p, p.debugger(backend,game,**options) as d:
             process=d.rpc.process
             report['run']=d.run_id
             report['restored']=d.load_state(args.checkpoint)

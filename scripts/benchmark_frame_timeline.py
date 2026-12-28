@@ -669,7 +669,7 @@ def main(argv=None):
             "expected_final_controls": EXPECTED, "no_guest_file_writes": True}
         cold_start = time.perf_counter_ns()
         with Project.create(output / "benchmark.fdb", binary, image="com") as project:
-            with project.debugger(backend, guest, version=1) as session:
+            with project.debugger(backend, guest, backend='dosbox', version=1) as session:
                 for name in ("advance_frames", "frame_inputs", "timeline_start", "timeline_advance",
                              "timeline_rewind", "timeline_status", "timeline_pin", "timeline_image", "timeline_stop"):
                     require(callable(getattr(session, name, None)), f"Required API is unavailable: {name}")

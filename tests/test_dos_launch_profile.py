@@ -60,7 +60,7 @@ def test_plain_iso_and_cue_links_are_explicit(tmp_path):
 
 def test_cli_exposes_switch_values_without_stealing_them():
     from fdisbull.dos_tools import parser
-    r=parser().parse_args(['debug','x.fdb','--executable','agent','--game-dir','game','--argument=-p','--cd-image','GAME.INS'])
+    r=parser().parse_args(['debug','x.fdb','--backend','dosbox','--executable','agent','--game-dir','game','--argument=-p','--cd-image','GAME.INS'])
     assert r.argument==['-p'] and r.cd_image=='GAME.INS'
 
 

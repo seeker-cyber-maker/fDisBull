@@ -168,3 +168,40 @@ def test_invalid_checkpoint_preparation_fails_before_project_open(monkeypatch):
     with pytest.raises(ValueError,match='checkpoint preparation'):
         module.host(cfg)
     assert trace==[]
+
+
+@pytest.mark.parametrize('selection,expected', [
+    ({}, {'backend': 'dosbox'}),
+    ({'backend_name': 'dosbox'}, {'backend': 'dosbox'}),
+    ({'backend_name': 'rust-dos', 'deterministic': True, 'real_mode': True},
+     {'backend': 'rust-dos', 'deterministic': True, 'real_mode': True,
+      'fair_play': False, 'spatial_mode': None}),
+])
+def test_v1_text_host_keeps_its_saved_state_backend(selection, expected):
+    cfg = dict(config(), **selection)
+    _, timeout = module._config(cfg)
+    trace = []
+    project = fake_project(trace)(cfg['project'])
+    with module._client(project, cfg, timeout):
+        assert trace[1] == ('debugger', ('debugger', 'game'), dict(version=1, **expected))
+        assert trace.count(('state', 'saved-state')) == 1
+    assert trace[-1] == 'session exit'
+
+
+def test_v1_native_profile_uses_its_own_player(monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+    from fdisbull import qemu_text_host
+
+    cfg = config()
+    del cfg['state'], cfg['bindings']
+    cfg.update(prepare_guest_ms=100, qemu_dos=dict(dos_boot_image='boot.img', dos_mcopy='mcopy',
+               qemu_firmware='firmware', qemu_checkpoint_tool='qemu-img', qemu_retrace='precise'))
+    _, timeout = module._config(cfg)
+    project = Mock()
+    player = Mock(return_value=nullcontext('native'))
+    monkeypatch.setattr(qemu_text_host, 'open_player', player)
+    with module._client(project, cfg, timeout) as selected:
+        assert selected == 'native'
+    player.assert_called_once_with(project, cfg, timeout)
+    project.debugger.assert_not_called()

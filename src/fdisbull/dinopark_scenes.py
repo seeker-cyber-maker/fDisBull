@@ -1969,7 +1969,7 @@ def run_session(argv=None, *, command_reader=None, output=None, on_ready=None, o
     say = print if output is None else output
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--game-dir', type=Path, required=True)
-    parser.add_argument('--backend', type=Path, required=True)
+    parser.add_argument('--backend', type=Path, required=True, help='DOSBox-X executable for the original park workflow')
     parser.add_argument('--work-dir', type=Path, required=True, help='new private directory, outside repository and source game')
     parser.add_argument('--verify', action='store_true', help='run bounded office/bank/office check')
     parser.add_argument('--load-save', type=Path, help='resume a named native save bundle in a fresh guest')
@@ -2048,7 +2048,7 @@ def run_session(argv=None, *, command_reader=None, output=None, on_ready=None, o
                 journal.write(json.dumps(item, sort_keys=True) + '\n')
                 journal.flush()
                 os.fsync(journal.fileno())
-            with project.debugger(args.backend, game, version=1, _on_spawn=on_spawn) as debug:
+            with project.debugger(args.backend, game, backend='dosbox', version=1, _on_spawn=on_spawn) as debug:
                 debug = BankInputSession(debug,event)
                 receipt['run'] = debug.run_id
                 # Previously researched NEW GAME setup; all mutations are on a private copy.

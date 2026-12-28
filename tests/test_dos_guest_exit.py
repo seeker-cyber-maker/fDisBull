@@ -200,7 +200,7 @@ def test_cold_native_checkpoint_state_load_error_closes_session():
 def test_selected_dos_process_exit_is_observed_before_session_close(tmp_path,emulator,code,exit_code,resident,mz):
     path=create_project(tmp_path,bytes.fromhex(code),mz=mz)
     with Project(path) as project:
-        with project.debugger(emulator,tmp_path) as debug:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as debug:
             entry=debug.registers()
             result=debug.run(timeout_ms=3000,guest_ms=1000,fast_forward=True)
             kind='guest_tsr' if resident else 'guest_exit'
@@ -232,7 +232,7 @@ def test_selected_dos_process_exit_is_observed_before_session_close(tmp_path,emu
 def test_pause_and_explicit_session_close_are_not_dos_guest_exit(tmp_path,emulator):
     path=create_project(tmp_path,bytes.fromhex('ebfe'))
     with Project(path) as project:
-        with project.debugger(emulator,tmp_path) as debug:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as debug:
             result=debug.run(timeout_ms=3000,guest_ms=30,fast_forward=True)
             assert result['outcome']=='guest_time'
             assert 'guest_exit' not in result['session']['stop_reason']
@@ -257,7 +257,7 @@ def test_explicit_stop_during_dos_console_read(tmp_path, emulator, read):
     code = bytes.fromhex('c606300101' + read + 'cd21c606310101ebfe')
     path = create_project(tmp_path, code.ljust(0x40, b'\0') + bytes([8]) + bytes(10))
     with Project(path) as project:
-        with project.debugger(emulator, tmp_path) as debug:
+        with project.debugger(emulator, tmp_path, backend='dosbox') as debug:
             assert debug.run(guest_ms=150, timeout_ms=4000)['outcome'] == 'guest_time'
             assert debug.memory('1000:0130', length=2)['hex'] == '0100'
         receipt = debug.close()
@@ -336,7 +336,7 @@ def test_remapped_int20_that_returns_is_not_process_exit(tmp_path,emulator):
     # Set vector 20h to our IRET, invoke it, and loop. Merely decoding CD20
     # must never be promoted to a DOS process-completion event.
     path=create_project(tmp_path,bytes.fromhex('ba0d01b82025cd21cd20ebfe90cf'))
-    with Project(path) as project, project.debugger(emulator,tmp_path) as debug:
+    with Project(path) as project, project.debugger(emulator,tmp_path,backend='dosbox') as debug:
         result=debug.run(timeout_ms=3000,guest_ms=30,fast_forward=True)
         assert result['outcome']=='guest_time',result
         assert result['session']['state']=='stopped'
@@ -364,7 +364,7 @@ def test_child_exit_does_not_complete_parent_process(tmp_path,emulator):
     code.extend(bytes(0xb2-len(code)))
     path=create_project(tmp_path,bytes(code))
     (tmp_path/'CHILD.COM').write_bytes(bytes.fromhex('b8254ccd21'))
-    with Project(path) as project, project.debugger(emulator,tmp_path) as debug:
+    with Project(path) as project, project.debugger(emulator,tmp_path,backend='dosbox') as debug:
         parent_psp=debug.registers()['segments']['ds']
         breakpoint=debug.breakpoint(f'1000:{after_child:04x}')
         result=debug.run(timeout_ms=3000,fast_forward=True)
@@ -380,7 +380,7 @@ def test_child_exit_does_not_complete_parent_process(tmp_path,emulator):
 def test_native_state_restore_retains_selected_process_identity(tmp_path,emulator):
     code=bytes.fromhex('b80700050500a32001b8004ccd21')
     path=create_project(tmp_path,code)
-    with Project(path) as project, project.debugger(emulator,tmp_path) as debug:
+    with Project(path) as project, project.debugger(emulator,tmp_path,backend='dosbox') as debug:
         prepare_native_fixture(debug)
         psp=debug.registers()['segments']['ds']
         breakpoint=debug.breakpoint('1000:0109')
@@ -396,7 +396,7 @@ def test_native_state_restore_retains_selected_process_identity(tmp_path,emulato
 def test_cold_session_restore_uses_only_saved_process_identity(tmp_path,emulator):
     path=create_project(tmp_path,bytes.fromhex('b82a4ccd21'))
     with Project(path) as project:
-        with project.debugger(emulator,tmp_path) as first:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as first:
             prepare_native_fixture(first)
             entry_psp=first.registers()['segments']['ds']
             state=first.save_state()
@@ -411,7 +411,7 @@ def test_cold_session_restore_uses_only_saved_process_identity(tmp_path,emulator
                 assert identity['sha256']==artifact['sha256']
                 assert type(identity['psp']) is int and 1 <= identity['psp'] <= 0xffff
                 assert identity['psp']==int(entry_psp,16)
-        with project.debugger(emulator,tmp_path) as second:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as second:
             second.load_state(state['artifact'])
             if identity is None:
                 # Legacy native payloads carry no trusted selected-target
@@ -451,7 +451,7 @@ def test_cold_parent_restore_tracks_ancestor_while_child_is_current(tmp_path,emu
     path=create_project(tmp_path,bytes(code))
     (tmp_path/'CHILD.COM').write_bytes(bytes.fromhex('ba2000b9ffff4975fd4a75f7b8254ccd21'))
     with Project(path) as project:
-        with project.debugger(emulator,tmp_path) as first:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as first:
             prepare_native_fixture(first)
             parent_psp=int(first.registers()['segments']['ds'],16)
             stopped=first.run(timeout_ms=3000,guest_ms=30,fast_forward=True)
@@ -470,7 +470,7 @@ def test_cold_parent_restore_tracks_ancestor_while_child_is_current(tmp_path,emu
             assert identity is not None, f'{REQUIRE_COLD_PROCESS_IDENTITY}=1 requires bridge-issued process identity'
             assert identity['psp']==parent_psp
             first.call('breakpoints.delete',{'breakpoint_id':child_exit['breakpoint_id']})
-        with project.debugger(emulator,tmp_path) as second:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as second:
             second.load_state(state['artifact'])
             parent_exit=second.breakpoint(f'1000:{after_child:04x}')
             child_result=second.run(timeout_ms=3000,fast_forward=True)
@@ -490,7 +490,7 @@ def test_cold_parent_restore_tracks_ancestor_while_child_is_current(tmp_path,emu
 def test_cold_restore_rejects_forged_process_identity_psp(tmp_path,emulator):
     path=create_project(tmp_path,bytes.fromhex('b82a4ccd21'))
     with Project(path) as project:
-        with project.debugger(emulator,tmp_path) as first:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as first:
             prepare_native_fixture(first)
             state=first.save_state()
             original=project.db.execute(
@@ -511,7 +511,7 @@ def test_cold_restore_rejects_forged_process_identity_psp(tmp_path,emulator):
             assert preserved['sha256']==original['sha256']
             assert bytes(preserved['data'])==bytes(original['data'])
             assert preserved['metadata']==original['metadata']
-        with project.debugger(emulator,tmp_path) as second:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as second:
             run_id=second.run_id
             process=second.rpc.process
             with pytest.raises(DebuggerError,match='Restored DOS PSP identity is invalid or not current/a validated ancestor'):
@@ -529,7 +529,7 @@ def test_direct_native_state_load_failure_retires_stopped_session(tmp_path,emula
     missing_state=tmp_path/'missing-native-state.sav'
     assert not missing_state.exists()
     with Project(path) as project:
-        with project.debugger(emulator,tmp_path) as debug:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as debug:
             stopped=debug.run(timeout_ms=3000,guest_ms=30,fast_forward=True)
             assert stopped['outcome']=='guest_time' and stopped['session']['state']=='stopped',stopped
             run_id=debug.run_id

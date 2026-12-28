@@ -340,7 +340,8 @@ class QemuMachine:
                  cpu_model='max', boot_image_sha256=None, boot_device='ide', transport='unix', firmware=None,
                  clock_profile='standard', audio_profile='off', retrace_profile='standard',
                  checkpoint_tool=None, _checkpoint_image=None, frame_key_repeat_profile=None,
-                 video_source_profile=None, max_ram_below_4g_mib=None, disk_read_profile=None):
+                 video_source_profile=None, max_ram_below_4g_mib=None, disk_read_profile=None,
+                 _default_producer_sha256=None):
         self.process=None;self.qmp=None;self.gdb=None;self.machine_stopped=bool(paused)
         self.inspection_target='x86_64'
         self._qemu_image_proof=None;self._admission_guest=None
@@ -409,6 +410,8 @@ class QemuMachine:
             from . import qemu_image
             qemu_image.require_platform()
             launcher_sha256=qemu_image.launcher_hash(paths['qemu'],deadline)
+            if _default_producer_sha256 is not None and launcher_sha256 != _default_producer_sha256:
+                raise DebuggerError('Default QEMU launcher changed before startup')
             # Cold executable startup can be slow under native/translated CI.
             version=subprocess.check_output([str(paths['qemu']),'--version'],text=True,stderr=subprocess.STDOUT,timeout=min(30,remaining())).splitlines()[0]
             match=re.search(r'QEMU emulator version (\d+)\.(\d+)',version)
@@ -526,6 +529,9 @@ class QemuMachine:
             self.qmp.operation_deadline=deadline
             self._qemu_image_proof=qemu_image.admit(self,deadline)
             self.inputs['qemu_image']=dict(self._qemu_image_proof.identity)
+            if (_default_producer_sha256 is not None and
+                    self.inputs['qemu_image']['sha256'] != _default_producer_sha256):
+                raise DebuggerError('Live QEMU image differs from the selected default producer')
             self.qmp_commands=frozenset(item['name'] for item in self.qmp.call('query-commands',timeout_ms=max(1,int(remaining()*1000))))
             if max_ram_below_4g_mib is not None:
                 mtree = self.qmp.call('human-monitor-command', {'command-line':'info mtree'})

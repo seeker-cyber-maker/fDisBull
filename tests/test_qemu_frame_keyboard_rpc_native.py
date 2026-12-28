@@ -135,7 +135,7 @@ def test_paired_paused_keyboard_is_atomic_and_consumed_once(tmp_path, clock_runt
     with Project.create(tmp_path / 'edges.fdb', source, image='com') as project:
         project.analyze(max_instructions=128)
         for qemu in (False, True):
-            options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual') if qemu else {}
+            options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual') if qemu else {'backend': 'dosbox'}
             executable = clock_runtime['executable'] if qemu else dosbox
             with project.debugger(str(executable), tmp_path, **options) as debug:
                 owner = _owned_process(debug, qemu=qemu)

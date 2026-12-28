@@ -23,15 +23,22 @@ ROOT = Path(__file__).resolve().parents[1]
 def _assert_switch_gate(report):
     gate = report['default_switch_gate']
     qualified = report['surface_reviews']
-    expected = (len(qualified['current']) == sum(report['inventory_counts'].values())
-                and not qualified['errors'] and not qualified['stale']
-                and all(report.get('campaign_reviews', {}).get(name, {}).get('implementation_matches')
-                        for name in reviews.REQUIRED_CAMPAIGNS))
-    assert gate['eligible'] is expected
+    assert gate['eligible'] is False and report['status'] == 'in_progress'
+    assert 'local evaluation only' in gate['action'].lower()
     assert gate['unqualified_surfaces'] == sum(report['inventory_counts'].values()) - len(qualified['current'])
-    assert report['status'] == ('qualified' if expected else 'in_progress')
-    assert report['default_backend'] == 'dosbox' and not report['automatic_runtime_fallback']
-    assert not report['dosbox_removal_permitted']
+    assert gate['unqualified_campaigns'] == [
+        name for name in reviews.REQUIRED_CAMPAIGNS
+        if not report.get('campaign_reviews', {}).get(name, {}).get('implementation_matches')]
+    assert report['default_backend'] == 'qemu-dos'
+    assert report['reviewed_default_backend'] == 'dosbox'
+    assert report['default_candidate'] == {
+        'scope': 'new-com-mz-launches',
+        'reviewed_base': '291f11df54fec361d86d6212fd78b4bb7c896ce9',
+        'release_authorized': False,
+    }
+    assert report['retained_fallback_backends'] == ['dosbox', 'dosbox-qemu']
+    assert report['automatic_runtime_fallback'] is report['policy']['automatic_runtime_fallback'] is False
+    assert report['dosbox_removal_permitted'] is report['policy']['dosbox_retirement_allowed'] is False
 
 
 def _core_status(report, key):
@@ -365,6 +372,8 @@ def test_exact_surface_and_slice_discovery_fit_the_default_wire_budget(tmp_path)
         assert result.get('format') == all_rows['format'], filters
         assert result['inventory_counts'] == all_rows['inventory_counts']
         assert result['default_switch_gate'] == all_rows['default_switch_gate']
+        for field in ('default_backend', 'reviewed_default_backend', 'default_candidate', 'status'):
+            assert result[field] == all_rows[field]
         return result
 
     with output_policy_context(policy):
@@ -394,15 +403,47 @@ def test_exact_surface_and_slice_discovery_fit_the_default_wire_budget(tmp_path)
 def test_default_and_fallback_remain_explicit_at_every_gate_state():
     report = migration_status()
     assert report['native_backend'] == 'qemu-dos'
-    assert report['default_backend'] == 'dosbox'
-    assert report['retained_fallback_backends'] == ['dosbox', 'dosbox-qemu']
-    assert report['automatic_runtime_fallback'] is False
-    assert report['dosbox_removal_permitted'] is False
     _assert_switch_gate(report)
     assert report['runtime_validation'] == 'not_run'
     assert 'public_methods' not in report  # The ordinary summary stays compact.
     report['default_backend'] = 'accidental-caller-mutation'
-    assert migration_status()['default_backend'] == 'dosbox'
+    report['default_candidate']['release_authorized'] = True
+    _assert_switch_gate(migration_status())
+
+
+def test_candidate_reopens_the_reviewed_dispatcher_without_rewriting_the_ledger():
+    from fdisbull import dos_migration as migration
+
+    ledger = migration._inventory()
+    assert ledger['default_backend'] == 'dosbox'
+    assert all('debugger' in proof['modules']['fdisbull'] for proof in ledger['surface_reviews'].values())
+    assert all(row['qualification'] == 'qualified' for section in
+               ('public_methods', 'rpc_methods', 'extra_surfaces', 'required_campaigns') for row in ledger[section])
+    report = migration_status()
+    _assert_switch_gate(report)
+    evidence = report['surface_reviews']
+    assert evidence['current'] == [] and evidence['scopes'] == {} and evidence['errors'] == []
+    assert evidence['stale'].keys() == ledger['surface_reviews'].keys() == reviews.GROUPS.keys()
+    assert report['default_switch_gate']['unqualified_surfaces'] == 145
+    assert report['default_switch_gate']['unqualified_campaigns'] == list(reviews.REQUIRED_CAMPAIGNS)
+
+
+def test_even_complete_review_results_cannot_authorize_a_local_candidate(monkeypatch):
+    from fdisbull import dos_campaign_reviews as campaigns, dos_migration as migration
+
+    # Isolate the policy decision from the changed module identities checked above.
+    methods = {name for group in reviews.GROUPS.values() for name in group}
+    monkeypatch.setattr(reviews, 'check_surfaces', lambda inventory: (methods, [], {}))
+    monkeypatch.setattr(migration, '_review_matches', lambda review: True)
+    monkeypatch.setattr(campaigns, 'windows_resources_current', lambda *args: True)
+    for module, name in ((campaigns, 'check_programs'), (campaigns, 'check_combined'),
+                         (reviews, 'check_fallback'), (reviews, 'check_vendor')):
+        monkeypatch.setattr(module, name, lambda *args: ('current', None))
+    report = migration_status()
+    assert report['default_switch_gate']['unqualified_surfaces'] == 0
+    assert report['default_switch_gate']['unqualified_campaigns'] == []
+    assert set(report['surface_reviews']['current']) == methods
+    _assert_switch_gate(report)
 
 
 def test_diagnostic_rpc_consumers_require_a_reviewed_disposition():
@@ -582,7 +623,6 @@ def test_retained_raster_and_coordinate_clicks_have_independent_reviews():
         scope = frames if name == 'python-frame-rgba' else report['surface_reviews']['scopes'].get('remote-consumers')
         expected = 'qualified' if scope and name in scope['methods'] else 'unqualified'
         assert extras[name].get('qualification', 'unqualified') == expected
-    assert report['default_backend'] == 'dosbox'
     _assert_switch_gate(report)
 
 
@@ -650,6 +690,7 @@ def test_catalog_is_projectless_and_filterable(tmp_path, capsys):
     assert main(['dos-migration', '--surface', 'debug-layer-enable']) == 0
     reply = json.loads(capsys.readouterr().out)
     assert reply['ok']
+    _assert_switch_gate(reply['result'])
     assert reply['result']['public_methods'][0]['slice'] == 'layers-hooks'
     reply = respond({'method': 'dos-migration', 'params': {'slice': 'checkpoints'}},
                     default_project=str(tmp_path / 'does-not-exist.fdb'))
@@ -946,7 +987,7 @@ def test_explicit_fallback_has_distinct_guest_and_native_rehearsals():
     if decision['implementation_matches']:
         assert decision['evidence_sha256'] == campaign['review_sha256']
         assert decision['scope'] == 'local-explicit-dosbox-fallback'
-    assert report['default_backend'] == 'dosbox' and not report['automatic_runtime_fallback']
+    assert plan['policy']['default_backend'] == report['reviewed_default_backend'] == 'dosbox'
     _assert_switch_gate(report)
     direct = plan['test_sets']['direct-restore-legacy']
     assert direct['environment_profile'] == 'dosbox-direct-restore'

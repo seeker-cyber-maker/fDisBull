@@ -242,9 +242,8 @@ CPU/readback witness. Cold query/search reconstructs recipe and instruction
 proofs from original source and linked ordered receipts; a source flag/hash
 alone is insufficient. Reopening artifacts does not reconnect a guest or
 restore an LE handle. Existing checkpoints/layers/hooks do not gain LE source
-authorization from these traces. DOSBox-X remains default and retained, and
-this slice introduces no CI. Native evidence belongs to exact candidate
-receipts; this contract and host checks alone are not native qualification.
+authorization from these traces. This slice introduces no CI.
+Native evidence belongs to exact candidate receipts. This contract and host checks alone are not native qualification.
 
 ## Stopped protected source admission
 
@@ -274,8 +273,8 @@ drift retires the recipe; checkpoints do not restore it or authorize LE
 layers/hooks. LE object sites remain separate from MZ project addresses.
 
 Use the [LE capture guide](#capture-owned-protected-le-boundaries)
-for APIs, scripts, bounds, lifecycle and cold queries. DOSBox-X remains default;
-no CI is introduced. Native evidence belongs to exact candidate receipts.
+for APIs, scripts, bounds, lifecycle and cold queries.
+No CI is introduced. Native evidence belongs to exact candidate receipts.
 
 For legacy 4 KiB/4 MiB or PAE 4 KiB/2 MiB pages and LDT changes, opt in with
 `dos_source_bind(tracking='paged', expected_source_sha256=...)`. Each stopped

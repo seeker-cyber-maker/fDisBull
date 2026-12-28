@@ -105,7 +105,7 @@ def _observe(directory, runtime, source, *, qemu, record_property):
         static_base = _check_static_extent(project, source)
         project.analyze(max_instructions=64)
         session = (_launch_qemu(project, runtime, directory) if qemu else
-                   project.debugger(str(runtime["dosbox"]), directory))
+                   project.debugger(str(runtime["dosbox"]), directory, backend="dosbox"))
         with session as debug:
             owner = _owned_process(debug, qemu=qemu)
             regs = debug.registers()

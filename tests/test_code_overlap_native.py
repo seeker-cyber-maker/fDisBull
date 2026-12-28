@@ -151,7 +151,7 @@ def _run_entry(tmp_path, backend, *, program, entry, al, df, destination_overrid
         project.analyze(start=f'{_LOAD_SEGMENT:04x}:{program["entry_a"]:04x}')
         project.represent(f'{_LOAD_SEGMENT:04x}:{program["entry_b"]:04x}',
                           'code', size=program['size_b'])
-        with project.debugger(backend, tmp_path) as dos:
+        with project.debugger(backend, tmp_path, backend='dosbox') as dos:
             start = dos.breakpoint(f'{_LOAD_SEGMENT:04x}:{program["entry_a"]:04x}')
             waiting = dos.run(guest_ms=100, timeout_ms=5000,
                               fast_forward=True, stop_on_hook=True)

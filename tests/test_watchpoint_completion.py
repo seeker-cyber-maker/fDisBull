@@ -23,7 +23,7 @@ def test_real_rep_watch_reports_access_without_claiming_whole_completion(tmp_pat
     database=tmp_path/'private.fdb'
     with Project.create(database,program) as project:
         project.analyze(max_instructions=20)
-        with project.debugger(Path(backend).resolve(strict=True),tmp_path) as session:
+        with project.debugger(Path(backend).resolve(strict=True),tmp_path,backend='dosbox') as session:
             # The core may yield between any two MOVSW iterations. Watch the
             # final write of the short copy to require a completed transfer.
             # Keep the first write of the long copy as the partial control.

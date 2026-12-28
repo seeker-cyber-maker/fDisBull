@@ -28,7 +28,7 @@ def launch(tmp_path,runtime,disk,backend,*,obstacle=False):
     else:
         executable=os.environ.get('FDISBULL_DOSBOX_GAME_PARITY') or os.environ.get('FDISBULL_DOSBOX')
         if not executable:pytest.skip('Select the independent DOSBox runtime for paired movement')
-        options={}
+        options={'backend': 'dosbox'}
     before={str(p):hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (binary,runtime['boot_image'],Path(executable))}
     with Project.create(tmp_path/'move.fdb',binary,image='com') as project:
         project.analyze(start=hex(project.regions(1)[0].start+symbols['ready']-0x100),max_instructions=1)

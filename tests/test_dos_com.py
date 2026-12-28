@@ -40,7 +40,7 @@ def test_com_requires_explicit_selection_and_maps_only_file_bytes(tmp_path):
         assert db.regions(signature_child)[0].data.startswith(b'MZ')
         assert any('MZ signature' in w for w in db._document(signature_child)['warnings'])
         with pytest.raises(ValueError,match='unpatched'):
-            db.debugger('/does/not/exist',tmp_path,version=child)
+            db.debugger('/does/not/exist',tmp_path,version=child,backend='dosbox')
 
 
 def test_com_bounds_and_format_selection(tmp_path):
@@ -69,7 +69,7 @@ def test_com_source_hash_guard(tmp_path):
     with Project.create(tmp_path/'guard.fdb',binary,image='com') as db:
         binary.write_bytes(CODE+b'x')
         with pytest.raises(ValueError,match='source hash'):
-            db.debugger('/does/not/exist',tmp_path)
+            db.debugger('/does/not/exist',tmp_path,backend='dosbox')
         assert not db.debug_runs(version=1)['runs']
 
 
@@ -79,7 +79,7 @@ def test_com_native_launch_and_breakpoint(tmp_path):
     binary=tmp_path/'LONG GAME.COM';binary.write_bytes(CODE)
     with Project.create(tmp_path/'run.fdb',binary,image='com') as db:
         db.analyze(max_instructions=10)
-        with db.debugger(emulator,tmp_path) as d:
+        with db.debugger(emulator,tmp_path,backend='dosbox') as d:
             regs=d.registers();cs=int(regs['cs'],16)
             assert int(regs['ip'],16)==0x100
             assert all(int(regs['segments'][r],16)==cs for r in ('ds','es','ss'))
@@ -97,7 +97,7 @@ def test_com_native_launch_and_breakpoint(tmp_path):
             checkpoint=d.save_state()
         assert not alias.exists() and binary.read_bytes()==CODE
     with Project(tmp_path/'run.fdb') as db:
-        with db.debugger(emulator,tmp_path,version=1) as d:
+        with db.debugger(emulator,tmp_path,version=1,backend='dosbox') as d:
             restored=d.load_state(checkpoint['artifact'])
             assert restored['artifact']==checkpoint['artifact']
         db.debug_export(frame['artifact'],tmp_path/'saved.png')
@@ -137,7 +137,7 @@ def test_com_refuses_stale_static_breakpoint(tmp_path):
     binary=tmp_path/'SELF.COM';binary.write_bytes(bytes.fromhex('c606000190ebfe'))
     with Project.create(tmp_path/'self.fdb',binary,image='com') as db:
         db.analyze(max_instructions=12)
-        with db.debugger(emulator,tmp_path) as d:
+        with db.debugger(emulator,tmp_path,backend='dosbox') as d:
             stop=d.breakpoint('1000:0105')
             assert d.run(timeout_ms=5000,fast_forward=True)['outcome']=='breakpoint'
             d.delete_breakpoint(stop['breakpoint_id'])

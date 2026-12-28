@@ -54,7 +54,7 @@ def test_layer_definitions_survive_restart_without_changing_static_bytes(layered
 
 def test_real_fetch_overlay_preserves_guest_data_and_stacks_over_ram(layered_game,layer_backend,tmp_path):
     path,binary=layered_game
-    with Project(path) as p, p.debugger(layer_backend,binary.parent) as d:
+    with Project(path) as p, p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
         prepare_native_fixture(d)
         entry=d.save_state('entry.sav')
         overlay=patch(p,'alternate immediate','execute','2222')
@@ -82,7 +82,7 @@ def test_real_fetch_overlay_preserves_guest_data_and_stacks_over_ram(layered_gam
 
 def test_real_breakpoint_actions_and_zero_ram_cave(layered_game,layer_backend):
     path,binary=layered_game
-    with Project(path) as p, p.debugger(layer_backend,binary.parent) as d:
+    with Project(path) as p, p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
         cave=d.cave('virtual return',address='1000:0100',code_hex='b8efbe',return_to='1000:0009')
         assert d.memory('1000:0100',length=8)['hex']=='00'*8
         d.hook('1000:0002',actions=[{'op':'layers','layers':[cave['layer']]},
@@ -103,12 +103,12 @@ def test_real_breakpoint_actions_and_zero_ram_cave(layered_game,layer_backend):
 def test_real_layered_checkpoint_restarts_with_both_views(layered_game,layer_backend):
     path,binary=layered_game
     with Project(path) as p:
-        with p.debugger(layer_backend,binary.parent) as d:
+        with p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
             prepare_native_fixture(d)
             ram=patch(p,'RAM','ram','3333');overlay=patch(p,'fetch','execute','2222')
             d.layers([ram,overlay]);state=d.save_state('layered.sav')
             assert_checkpoint_crc(p, state['artifact'])
-        with p.debugger(layer_backend,binary.parent) as d:
+        with p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
             d.load_state(state['artifact'])
             assert d.layers()['active']==[ram,overlay]
             d.breakpoint('1000:0009')
@@ -126,7 +126,7 @@ def test_real_guest_self_modification_stops_stale_overlay_before_execution(tmp_p
     binary=tmp_path/'SMC.EXE';binary.write_bytes(mz_file(bytes(module),ss=0,sp=0x200))
     with Project.create(tmp_path/'smc.fdb',binary) as p:
         p.analyze(max_instructions=20)
-        with p.debugger(layer_backend,binary.parent) as d:
+        with p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
             def reach_loop():
                 # Wait until the guest has written the operand and executed
                 # MOV AX,imm16. A host timeout alone can see zero guest ticks.
@@ -169,7 +169,7 @@ def test_real_short_and_near_branch_theories_leave_original_bytes(tmp_path,layer
     binary=tmp_path/'BRANCH.EXE';binary.write_bytes(mz_file(module,ss=0,sp=0x200))
     with Project.create(tmp_path/'branch.fdb',binary) as p:
         p.analyze(max_instructions=30)
-        with p.debugger(layer_backend,binary.parent) as d:
+        with p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
             original=d.memory('1000:0002',length=4)['hex']
             d.branch('hypothesis','1000:0002',mode=mode)
             d.breakpoint(f'1000:{stop:04x}')
@@ -190,7 +190,7 @@ def test_real_guest_crc_reads_original_code_while_overlay_executes(tmp_path,laye
     binary=tmp_path/'CRC.EXE';binary.write_bytes(mz_file(bytes(module),ss=0,sp=0x200))
     with Project.create(tmp_path/'crc.fdb',binary) as p:
         p.analyze(max_instructions=100)
-        with p.debugger(layer_backend,binary.parent) as d:
+        with p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
             d.layer_patch('different execution','1000:0051',expected_hex='1111',data_hex='2222',kind='execute')
             d.breakpoint('1000:0053')
             assert d.run(timeout_ms=2000)['outcome']=='breakpoint'
@@ -213,7 +213,7 @@ def test_real_guest_self_integrity_can_disable_and_restore_ram_layer(tmp_path,la
     binary=tmp_path/'CHECK.EXE';binary.write_bytes(mz_file(bytes(module),ss=0,sp=0x200))
     with Project.create(tmp_path/'check.fdb',binary) as p:
         p.analyze(max_instructions=100)
-        with p.debugger(layer_backend,binary.parent) as d:
+        with p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
             prepare_native_fixture(d)
             entry=d.save_state('entry.sav')
             ram=d.layer_patch('visible experiment','1000:0051',expected_hex='1111',data_hex='2222')['layer']
@@ -242,7 +242,7 @@ def test_real_native_layer_preflight_is_atomic(layered_game,layer_backend):
     import base64
     from fdisbull.dosbox_rpc import DebuggerError
     path,binary=layered_game
-    with Project(path) as p,p.debugger(layer_backend,binary.parent) as d:
+    with Project(path) as p,p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
         ram=patch(p,'ram','ram','3333');overlay=patch(p,'overlay','execute','2222')
         d.layers([ram,overlay])
         def chunk(offset,before,after):
@@ -258,7 +258,7 @@ def test_real_native_layer_preflight_is_atomic(layered_game,layer_backend):
 
 def test_real_script_layer_controls_and_hook_removal(layered_game,layer_backend):
     path,binary=layered_game
-    with Project(path) as p,p.debugger(layer_backend,binary.parent) as d:
+    with Project(path) as p,p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
         overlay=patch(p,'scripted','execute','2222')
         hook=d.hook('1000:0002',actions=[{'op':'layers','layers':[]}])
         assert len(d.hooks()['hooks'])==1
@@ -282,7 +282,7 @@ def test_real_script_layer_controls_and_hook_removal(layered_game,layer_backend)
 
 def test_real_observation_wait_reports_hook_without_resuming(layered_game,layer_backend):
     path,binary=layered_game
-    with Project(path) as p,p.debugger(layer_backend,binary.parent) as d:
+    with Project(path) as p,p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
         hook=d.hook('1000:0002',actions=[{'op':'layers','layers':[]}])
         result=d.wait({'operand':dict(kind='memory',address='1000:0003',length=2)},
                       dict(observation='operand',equals='ffff'),guest_ms=1000,timeout_ms=5000)
@@ -306,7 +306,7 @@ def test_real_dword_immediate_fetch_has_a_separate_data_view(tmp_path,layer_back
     binary=tmp_path/'DWORD.EXE';binary.write_bytes(mz_file(module,ss=0,sp=0x200))
     with Project.create(tmp_path/'dword.fdb',binary) as p:
         p.analyze(max_instructions=20)
-        with p.debugger(layer_backend,binary.parent) as d:
+        with p.debugger(layer_backend,binary.parent,backend='dosbox') as d:
             d.layer_patch('32-bit immediate','1000:0004',expected_hex='11112222',data_hex='33334444',kind='execute')
             d.breakpoint('1000:000d')
             assert d.run(timeout_ms=2000)['outcome']=='breakpoint'

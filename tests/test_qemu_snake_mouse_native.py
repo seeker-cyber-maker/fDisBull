@@ -181,7 +181,7 @@ def test_paired_snake_mouse_step_growth_turn_and_reset(
     for key, path in [('source', SNAKE), ('dosbox', reference), ('qemu', clock_runtime['executable']),
                       ('driver', mouse_inputs['driver']), ('boot', clock_disk['image'])]:
         record_property(key + '_sha256', digest(path))
-    first = _play(tmp_path, False, reference, {}, record_property)
+    first = _play(tmp_path, False, reference, {'backend': 'dosbox'}, record_property)
     second = _play(tmp_path, True, clock_runtime['executable'], options, record_property)
     assert first == second
     assert digest(disk['image']) == disk['prepared_sha256']
@@ -386,7 +386,7 @@ def test_paired_snake_positioned_text_step_after_redraw(
         source.write_bytes(SNAKE.read_bytes())
         with Project.create(tmp_path / (folder.name + '.fdb'), source) as project:
             project.analyze(max_instructions=6000)
-            with project.debugger(str(executable), folder, **(options if qemu else {})) as debug:
+            with project.debugger(str(executable), folder, **(options if qemu else {'backend': 'dosbox'})) as debug:
                 owner = debug.vm.process if qemu else debug.rpc.process
                 _advance(debug, qemu=qemu, milliseconds=400)
                 initial = _sample(debug, qemu)

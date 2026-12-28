@@ -122,7 +122,7 @@ def test_real_experiment_restart_controls_layers_and_offline_exports(tmp_path,ex
         if ram_baseline:
             baseline=[p.debug_layer('RAM baseline',kind='ram',patches=[
                 {'address':'1000:0003','expected_hex':'1111','data_hex':'3333'}])['layer']]
-        with p.debugger(experiment_backend,binary.parent) as d:
+        with p.debugger(experiment_backend,binary.parent,backend='dosbox') as d:
             prepare_native_fixture(d)
             d.layers(baseline)
             bp=d.breakpoint('0x10008')
@@ -148,7 +148,7 @@ def test_real_experiment_restart_controls_layers_and_offline_exports(tmp_path,ex
         assert len(info['controls']['breakpoints'])==3 and info['controls']['hooks'][0]['hits']==0
         assert info['controls']['breakpoints'][0]['params']['cs']=='0x1000'
         assert info['controls']['hooks'][0]['params']['cs']=='0x1000'
-        with p.debugger(experiment_backend,binary.parent) as d:
+        with p.debugger(experiment_backend,binary.parent,backend='dosbox') as d:
             result=d.compare_experiment(saved['artifact'],layers=baseline+[layer],timeout_ms=10000)
             assert result['ok'], result
             assert result['comparison']['observed_difference'] is True
@@ -173,7 +173,7 @@ def test_real_experiment_restart_controls_layers_and_offline_exports(tmp_path,ex
 def test_real_failed_trial_restores_nonzero_hook_count_and_deleted_breakpoint(tmp_path,experiment_backend):
     binary=tmp_path/'FAIL.EXE'
     binary.write_bytes(mz_file(bytes.fromhex('0e1fb81111a3200040ebfa')+bytes(501),ss=0,sp=0x200))
-    with Project.create(tmp_path/'fail.fdb',binary) as p, p.debugger(experiment_backend,binary.parent) as d:
+    with Project.create(tmp_path/'fail.fdb',binary) as p, p.debugger(experiment_backend,binary.parent,backend='dosbox') as d:
         p.analyze(max_instructions=32)
         prepare_native_fixture(d)
         bp=d.breakpoint('1000:0008')
@@ -206,7 +206,7 @@ def test_real_failed_trial_restores_nonzero_hook_count_and_deleted_breakpoint(tm
 
 def test_real_capture_refuses_partial_hooks_and_untracked_native_breakpoints(tmp_path,experiment_backend):
     binary=tmp_path/'GUARD.EXE';binary.write_bytes(mz_file(b'\xeb\xfe'+bytes(510),ss=0,sp=0x200))
-    with Project.create(tmp_path/'guard.fdb',binary) as p, p.debugger(experiment_backend,binary.parent) as d:
+    with Project.create(tmp_path/'guard.fdb',binary) as p, p.debugger(experiment_backend,binary.parent,backend='dosbox') as d:
         script={'format':'fdisbull-script-1','steps':[{'op':'registers'}]}
         hook=d.hook('0x10020',access='w',length=2,actions=[{'op':'layers','layers':[]}])
         d.delete_breakpoint(hook['breakpoints'][0])

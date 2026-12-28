@@ -98,3 +98,25 @@ def test_supplements_only_the_two_inputs_and_requires_current_reviews(reference,
     assert len(roots) == 1 and not roots[0].exists()
     assert check.references(reference) == supplied
     assert sha256(archive.read_bytes()).hexdigest() == pin['sha256']
+
+
+@pytest.mark.parametrize('defect', ['partial', 'campaign', 'wrong-group', 'other-change', 'error'])
+def test_candidate_archive_cannot_hide_another_change(defect, monkeypatch):
+    from copy import deepcopy
+
+    expected = check.coverage.audit(check.coverage.ROOT)
+    monkeypatch.setattr(check.coverage, 'audit', lambda root: expected)
+    check._candidate_archive(check.coverage.ROOT, expected)
+    report = deepcopy(expected)
+    if defect == 'partial':
+        report['open_surfaces'] -= 1
+    elif defect == 'campaign':
+        report['open_campaigns'].pop()
+    elif defect == 'wrong-group':
+        report['stale_reviews']['unknown'] = report['stale_reviews'].pop('core-control')
+    elif defect == 'other-change':
+        report['stale_reviews']['core-control'] = 'missing test'
+    elif defect == 'error':
+        report['errors'].append('bad inventory')
+    with pytest.raises(ValueError, match='expected review holds'):
+        check._candidate_archive(check.coverage.ROOT, report)

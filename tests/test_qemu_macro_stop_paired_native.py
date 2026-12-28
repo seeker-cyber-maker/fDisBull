@@ -177,7 +177,7 @@ def test_paired_macro_first_key_stop_and_cleanup(tmp_path, game_runtime, monkeyp
                 script['backend'] = backend
             saved = project.debug_save_script('first-square.json', script)
             session = (_launch_qemu(project, folder, rt) if qemu else
-                       project.debugger(str(emulator), folder))
+                       project.debugger(str(emulator), folder, backend='dosbox'))
             with session as debug:
                 owner = _owned_process(debug, qemu=qemu)
                 run = debug.run_id

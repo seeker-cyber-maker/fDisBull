@@ -69,7 +69,7 @@ def test_native_predicates_stop_before_effect_and_preserve_hook(tmp_path):
     database = tmp_path / 'event.fdb'
     with Project.create(database, target, image='com') as project:
         project.analyze(max_instructions=64)
-        with project.debugger(executable, disk) as debug:
+        with project.debugger(executable, disk, backend='dosbox') as debug:
             initial = debug.trace_until({'kind': 'register', 'register': 'ip', 'equals': 0x100},
                 action={'op': 'click', 'x': 20, 'y': 20})
             assert initial['matched'] and initial['steps'] == 0
@@ -121,7 +121,7 @@ def test_native_fetch_bytes_survive_a_later_guest_write(tmp_path):
     original = bytes.fromhex('c606000190 b8254c cd21').ljust(32, b'\x90')
     target.write_bytes(original)
     with Project.create(tmp_path / 'fetch.fdb', target, image='com') as project:
-        with project.debugger(executable, disk) as debug:
+        with project.debugger(executable, disk, backend='dosbox') as debug:
             caps = debug.rpc.capabilities
             if os.environ.get('FDISBULL_REQUIRE_DOSBOX_STABLE_TRACE') == '1':
                 assert not caps.get('code_layers'), 'The stable trace check requires the stable agent'
@@ -149,7 +149,7 @@ def test_native_click_trials_keep_shared_handler_register_value(tmp_path):
     database = tmp_path / 'buttons.fdb'
     with Project.create(database, target, image='com') as project:
         project.analyze(max_instructions=128)
-        with project.debugger(executable, disk) as debug:
+        with project.debugger(executable, disk, backend='dosbox') as debug:
             # Let the graphics mode commit before capturing full native state.
             assert debug.run(guest_ms=50, timeout_ms=10000, fast_forward=True)['outcome'] == 'guest_time'
             point = debug.breakpoint(f"1000:{labels['poll']:04x}")
@@ -210,7 +210,7 @@ def test_native_bios_keyboard_status_callback_does_not_invent_input(tmp_path):
     # The skipped-callback raw-step defect would follow the wrong JNZ path.
     target.write_bytes(bytes.fromhex('b8000109c0cd167508c70630010000eb06c70630010100ebfe').ljust(50, b'\0'))
     with Project.create(tmp_path / 'keyboard.fdb', target, image='com') as project:
-        with project.debugger(executable, disk) as debug:
+        with project.debugger(executable, disk, backend='dosbox') as debug:
             result = debug.trace_until({'kind': 'pc-range', 'space': 'project',
                 'start': 0x10117, 'end': 0x10119}, max_steps=100, timeout_ms=10000)
             assert result['matched'] and result['exact_stop'], result
@@ -224,7 +224,7 @@ def test_native_guest_exit_callback_is_terminal_not_a_predicate_match(tmp_path):
     target = disk / 'FINISH.COM'
     target.write_bytes(bytes.fromhex('b8004ccd2190ebfe'))
     with Project.create(tmp_path / 'exit.fdb', target, image='com') as project:
-        with project.debugger(executable, disk) as debug:
+        with project.debugger(executable, disk, backend='dosbox') as debug:
             result = debug.trace_until({'kind': 'register', 'register': 'ax', 'equals': 0xffff},
                                        max_steps=100, timeout_ms=10000)
             assert result['outcome'] == 'exited', result

@@ -22,6 +22,11 @@ required behavior is missing, unqualified, or has no recovery path.
 
 ## Current remaining work
 
+The [local default candidate](DOS_QEMU_DEFAULT_CANDIDATE.md) changes shared
+launch code and reopens all 18 groups and seven campaigns. The scoped counts
+below describe the reviewed parent. The candidate keeps the promotion and
+removal gates closed.
+
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,

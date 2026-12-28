@@ -2,8 +2,8 @@
 
 This profile connects a newly compiled QEMU TCG CPU/machine to fDisBull's
 persistent source analysis and debugger. It is a bounded architecture experiment.
-It does not change the DOS backend selector: DOSBox-X remains the default and
-retained fallback. The dated [handoff](https://gitlab.com/brewster-jennings-group/fdisbull/-/blob/agent/qemu-sunset-284eb73c/docs/DOS_QEMU_HANDOFF.md) records actual local
+For DOS backend selection, see the [migration guide](dos-qemu-migration.md).
+The dated [handoff](https://gitlab.com/brewster-jennings-group/fdisbull/-/blob/agent/qemu-sunset-284eb73c/docs/DOS_QEMU_HANDOFF.md) records actual local
 build/test results and remaining gates.
 
 ## Reuse of the earlier architecture and sweding work
@@ -48,8 +48,8 @@ source, package hashes, graph and any requested existing-analysis fingerprint.
 Two ROMs may share ISA/environment definitions while retaining distinct target
 and closure identities. Resolution never decodes, executes or proves behavior.
 Optional runtime identities stay caller-declared/unverified, and analysis uses
-only existing records. G1 does not qualify source semantics or DOS parity;
-DOSBox-X stays default. See the source guide `docs/CHIP8_PACKAGE_CLOSURE.md` for
+only existing records. G1 does not qualify source semantics or DOS parity.
+See the source guide `docs/CHIP8_PACKAGE_CLOSURE.md` for
 the complete API contract.
 
 ## Original-source map and typed candidates
@@ -343,8 +343,7 @@ use their exact matching binaries and do not acquire v4 or v5 controls. CHIP-8 a
 output, predicates, watchpoints, redirects and task-private views remain
 unavailable in this target. Selected undo and comparative trials are separately
 scoped to the v6 runtime below. IRQ/PIC and
-QEMM/DESQview task semantics remain DOS-profile work; DOSBox-X remains the
-default and retained fallback.
+QEMM/DESQview task semantics remain DOS-profile work.
 
 ## V4 full-checkpoint histories
 
@@ -581,7 +580,7 @@ history branches remain available; the mixed live edge is not a checkpoint.
 Eleven bounded authored native selected-undo witnesses passed locally on macOS
 arm64. This is a bounded experimental capability,
 not CHIP-8 game compatibility, historical timing, DOS parity or a backend
-promotion. DOSBox-X remains the DOS default and retained fallback.
+promotion.
 
 ## V6 comparative trials
 

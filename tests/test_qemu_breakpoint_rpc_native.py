@@ -76,7 +76,7 @@ def test_paired_segmented_breakpoint_rpc(tmp_path, parity_inputs, record_propert
             owner = None
             binary = parity_inputs['qemu' if qemu else 'dosbox']
             options = dict(_qemu_launch_options(parity_inputs), qemu_clock='virtual',
-                           qemu_retrace='precise') if qemu else {}
+                           qemu_retrace='precise') if qemu else {'backend': 'dosbox'}
             try:
                 with project.debugger(str(binary), tmp_path, **options) as debug:
                     owner = _owned_process(debug, qemu=qemu)
@@ -153,7 +153,7 @@ def test_paired_byte_watchpoint_rpc(tmp_path, parity_inputs, record_property, ac
         for qemu in (False, True):
             owner = None
             binary = parity_inputs['qemu' if qemu else 'dosbox']
-            options = dict(_qemu_launch_options(parity_inputs), qemu_clock='virtual') if qemu else {}
+            options = dict(_qemu_launch_options(parity_inputs), qemu_clock='virtual') if qemu else {'backend': 'dosbox'}
             try:
                 with project.debugger(str(binary), tmp_path, **options) as debug:
                     owner = _owned_process(debug, qemu=qemu)

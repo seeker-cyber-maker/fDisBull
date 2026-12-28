@@ -73,7 +73,7 @@ def _launch(project, runtime, game, *, qemu):
         options["qemu_checkpoint_tool"] = str(runtime["checkpoint_tool"])
         options["qemu_clock"] = "virtual"
         return project.debugger(str(runtime["qemu"]), game, **options)
-    return project.debugger(str(runtime["dosbox"]), game)
+    return project.debugger(str(runtime["dosbox"]), game, backend="dosbox")
 
 
 @pytest.fixture

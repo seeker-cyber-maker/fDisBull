@@ -227,7 +227,7 @@ def _paired_keyboard(tmp_path, clock_runtime, clock_disk, *, rpc):
         with Project.create(tmp_path / 'keyboard-pair.fdb', binary, image='com') as project:
             project.analyze(max_instructions=512)
             for qemu in (False, True):
-                options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual') if qemu else {}
+                options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual') if qemu else {'backend': 'dosbox'}
                 executable = clock_runtime['executable'] if qemu else dosbox
                 row = receipt['samples']['qemu' if qemu else 'dosbox'] = {}
                 with project.debugger(str(executable), tmp_path, **options) as debug:

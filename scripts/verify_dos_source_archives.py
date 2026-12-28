@@ -59,7 +59,27 @@ def _unpack(files, prefix, root):
             stream.write(data)
 
 
-def check_role(archive, pin, version, patches):
+def _candidate_archive(root, report):
+    """Require the actual candidate sources and every expected reopening."""
+    install = _sibling('verify_qemu_dos_install')
+    groups, campaigns = install.reviewed_names(root / 'src/fdisbull')
+    expected = groups | set(campaigns)
+    trusted = coverage.audit(coverage.ROOT)
+    if (report['errors'] or trusted['errors'] or report['stale_reviews'] != trusted['stale_reviews']
+            or report['surfaces'] != 145 or report['open_surfaces'] != 145
+            or report['open_campaigns'] != sorted(campaigns) or set(report['stale_reviews']) != expected
+            or not all(report['stale_reviews'].values())):
+        raise ValueError('Candidate archive is missing expected review holds or has invalid evidence')
+    # The archive verifier never imports production code from the archive.
+    files = ('dos_default', 'debugger', 'dos_migration', 'dos_tools', 'dos_session', 'cli',
+             'qemu_machine', 'qemu_dos_process', 'z_controller', 'z_qemu', 'ida_dosbox',
+             'dinopark_scenes', 'text_host')
+    for relative in ['docs/DOS_QEMU_PARITY_WORK.json', *(f'src/fdisbull/{name}.py' for name in files)]:
+        if (root / relative).read_bytes() != (coverage.ROOT / relative).read_bytes():
+            raise ValueError('Candidate archive differs from the local source ' + relative)
+
+
+def check_role(archive, pin, version, patches, *, candidate=False):
     with TemporaryDirectory(prefix='dos-archive-') as tmp:
         # Hash, inspect and unpack a single snapshot. Neither input is edited.
         snapshot = Path(tmp) / archive.name
@@ -78,7 +98,10 @@ def check_role(archive, pin, version, patches):
             with target.open('xb') as stream:
                 stream.write(value)
         # Use the verifier from the trusted checkout, never execute an archive member.
-        report = coverage.audit(root, require_current_reviews=True)
+        report = coverage.audit(root, require_current_reviews=not candidate)
+        if candidate:
+            _candidate_archive(root, report)
+            return dict(archive_sha256=pin['sha256'], release_authorized=False, **report)
     if report['errors'] or report['stale_reviews'] or report['open_surfaces'] or report['open_campaigns']:
         raise ValueError(f'{archive.name} failed DOS review: ' + json.dumps({
             k: report[k] for k in ('errors', 'stale_reviews', 'open_surfaces', 'open_campaigns')
@@ -86,20 +109,23 @@ def check_role(archive, pin, version, patches):
     return dict(archive_sha256=pin['sha256'], **report)
 
 
-def verify(artifacts, receipt, commit, patch_root):
+def verify(artifacts, receipt, commit, patch_root, *, candidate=False):
     contract = payloads.package_contract
     record = contract.loads(receipt.read_bytes())
     pins = contract.validate(record, commit)
     patches = references(patch_root)
-    results = {role: check_role(artifacts / pins[role]['name'], pins[role], record['version'], patches)
+    results = {role: check_role(artifacts / pins[role]['name'], pins[role], record['version'], patches, candidate=candidate)
                for role in ('sdist', 'tool')}
-    return dict(format='fdisbull-dos-source-archives-1', source_commit=commit, archives=results,
+    return dict(format='fdisbull-dos-candidate-archives-1' if candidate else 'fdisbull-dos-source-archives-1',
+                source_commit=commit, archives=results,
                 external_references={k: sha256(v).hexdigest() for k, v in patches.items()},
                 history_required=False, runtime_validation='not_run')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--candidate', action='store_true',
+                        help='Require all local candidate holds, never certify these archives for release')
     parser.add_argument('--artifacts', type=Path, required=True)
     parser.add_argument('--payloads', type=Path, required=True)
     parser.add_argument('--commit', required=True)
@@ -107,7 +133,7 @@ def main():
                         help='Directory containing headless-agent.patch and layers/headless-agent.patch')
     args = parser.parse_args()
     try:
-        result = verify(args.artifacts, args.payloads, args.commit, args.dosbox_patches)
+        result = verify(args.artifacts, args.payloads, args.commit, args.dosbox_patches, candidate=args.candidate)
     except (BadZipFile, KeyError, OSError, TarError, TypeError, ValueError) as error:
         parser.exit(1, f'DOS archive check failed: {error}\n')
     print(json.dumps(result, sort_keys=True))

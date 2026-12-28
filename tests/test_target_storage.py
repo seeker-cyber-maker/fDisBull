@@ -322,7 +322,7 @@ def test_native_dos_breakpoint_event_keeps_runtime_bytes_out_of_fdb(tmp_path, mo
     path = tmp_path / 'native.fdb'
     with Project.create(path, source, image='com') as db:
         db.analyze()
-        with db.debugger(backend, tmp_path) as debug:
+        with db.debugger(backend, tmp_path, backend='dosbox') as debug:
             result = debug.breakpoint('1000:0100')
             assert result['runtime_bytes'] == 'b83412'
             run = debug.run_id

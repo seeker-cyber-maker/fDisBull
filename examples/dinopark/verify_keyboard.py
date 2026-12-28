@@ -55,7 +55,7 @@ def main():
     processes=[]
     with Project.create(private/'dinopark.fdb',mounted/'DINOPARK.EXE') as project:
         saved=project.debug_save_script('DinoPark controller name entry',script)
-        with project.debugger(backend,mounted) as debug:
+        with project.debugger(backend,mounted,backend='dosbox') as debug:
             processes.append(debug.rpc.process)
             result=debug.script(script_id=saved['script_id'],timeout_ms=120000)
             project.debug_export(result['artifact'],evidence/'keyboard-route-result.json')
@@ -78,7 +78,7 @@ def main():
             assert trace['metadata']['complete'],trace
             project.debug_export(trace['artifact'],evidence/'name-dialog-trace.json')
             checkpoint=debug.save_state('typed-name.sav')
-        with project.debugger(backend,mounted) as debug:
+        with project.debugger(backend,mounted,backend='dosbox') as debug:
             processes.append(debug.rpc.process)
             debug.load_state(checkpoint['artifact'])
             debug.run(guest_ms=120,timeout_ms=5000,fast_forward=True)

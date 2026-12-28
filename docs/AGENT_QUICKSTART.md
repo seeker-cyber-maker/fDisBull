@@ -112,11 +112,14 @@ needed for the next operation.
 
 For the DOSBox-X migration, read [native QEMU DOS](DOS_QEMU_MIGRATION.md) and
 run `fdisbull dos-migration`. `qemu-dos` supports raw disks and original COM/MZ
-projects with a separate `--dos-boot-image`; `debug-dos-process` reports the
+projects with a FreeDOS component or separate `--dos-boot-image`.
+The `debug-dos-process` response reports the
 observed PSP, source map and exit/TSR lifecycle. Read the maintained
 [handoff log](DOS_QEMU_HANDOFF.md) before continuing a migration slice.
-`dosbox-qemu` still runs DOSBox inside Linux/QEMU. DOSBox remains the default
-and a retained fallback. `doctor --backend qemu-dos` exercises an authored boot
+The [local default candidate](DOS_QEMU_DEFAULT_CANDIDATE.md) uses native QEMU
+for new COM/MZ launches. Use `--backend dosbox` to select DOSBox-X explicitly.
+`dosbox-qemu` still runs DOSBox inside Linux/QEMU.
+`doctor --backend qemu-dos` exercises an authored boot
 fixture; actual DOS, driver and game qualification are separate gates.
 For the explicit native `qemu-agi` raw LOGIC and resource-package pilot, see
 [QEMU AGI](QEMU_AGI.md) for import, JSON observation and its evidence limits.
@@ -472,7 +475,7 @@ Use `z-controller` when an investigation needs a growing set of executable
 target actions in one retained Project/DebugSession:
 
 ```text
-fdisbull z-controller /private/work/analysis.fdb \
+fdisbull z-controller /private/work/analysis.fdb --backend dosbox \
   --executable /path/to/compatible-dosbox-x \
   --game-dir /private/work/game \
   --actions /private/work/actions.py \

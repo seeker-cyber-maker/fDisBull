@@ -39,10 +39,10 @@ def test_launch_rejects_wrong_source_and_patched_versions_before_spawn(game):
     with Project(project) as db:
         binary.write_bytes(binary.read_bytes()+b'changed')
         with pytest.raises(ValueError,match='source hash'):
-            db.debugger('/does/not/exist',binary.parent)
+            db.debugger('/does/not/exist',binary.parent,backend='dosbox')
         child=db.patch('1000:0000','90')
         with pytest.raises(ValueError,match='unpatched'):
-            db.debugger('/does/not/exist',binary.parent,version=child['id'] if 'id' in child else child['version'])
+            db.debugger('/does/not/exist',binary.parent,version=child['id'] if 'id' in child else child['version'],backend='dosbox')
         assert not db.debug_runs(version=1)['runs']
 
 
@@ -61,7 +61,7 @@ def test_real_mz_launch_uses_structure_not_host_extension(tmp_path, emulator, fi
     with Project.create(database, binary) as project:
         assert project.meta['format'] == 'MZ' and project.meta['filename'] == filename
         project.analyze(max_instructions=32)
-        with project.debugger(emulator, tmp_path) as debug:
+        with project.debugger(emulator, tmp_path, backend='dosbox') as debug:
             alias = tmp_path/debug.metadata['target']
             assert (alias.name != filename) == aliased and alias.read_bytes() == original
             assert debug.metadata['source_filename'] == filename
@@ -76,7 +76,7 @@ def test_real_mz_launch_uses_structure_not_host_extension(tmp_path, emulator, fi
         assert alias.exists() != aliased and binary.read_bytes() == original
     # The same deterministic guest alias also permits native restore after restart.
     with Project(database) as project:
-        with project.debugger(emulator, tmp_path) as debug:
+        with project.debugger(emulator, tmp_path, backend='dosbox') as debug:
             assert debug.metadata['target'] == alias.name
             debug.load_state(state['artifact'])
             assert debug.memory('1000:0110', length=5)['hex'] == b'AGI!\x01'.hex()
@@ -99,7 +99,7 @@ def test_extensionless_launch_cleans_alias_after_transport_failure(tmp_path):
         before={p.name:p.read_bytes() for p in tmp_path.iterdir() if p.is_file() and p.name=='AGI'}
         names={p.name for p in tmp_path.iterdir()}
         with pytest.raises((ValueError,OSError)):
-            project.debugger('/usr/bin/false',tmp_path)
+            project.debugger('/usr/bin/false',tmp_path,backend='dosbox')
         assert {p.name for p in tmp_path.iterdir()}==names
         assert {n:(tmp_path/n).read_bytes() for n in before}==before
         assert project.debug_runs()['runs']==[]
@@ -108,7 +108,7 @@ def test_extensionless_launch_cleans_alias_after_transport_failure(tmp_path):
 def test_real_breakpoint_translation_trace_restart_and_patch_isolation(game,emulator,tmp_path):
     path,binary=game
     with Project(path) as db:
-        with db.debugger(emulator,binary.parent) as debug:
+        with db.debugger(emulator,binary.parent,backend='dosbox') as debug:
             breakpoint=debug.breakpoint('1000:0003')
             assert breakpoint['bytes_verified'] and breakpoint['runtime_bytes']=='bb7856'
             stopped=debug.run(timeout_ms=2000,fast_forward=True)
@@ -174,7 +174,7 @@ def test_real_breakpoint_translation_trace_restart_and_patch_isolation(game,emul
 
 
 def test_real_timeout_is_not_breakpoint_and_speed_is_restored(game,emulator):
-    with Project(game[0]) as db, db.debugger(emulator,game[1].parent) as debug:
+    with Project(game[0]) as db, db.debugger(emulator,game[1].parent,backend='dosbox') as debug:
         result=debug.run(timeout_ms=30,fast_forward=True)
         assert result['timed_out'] and result['outcome']=='timeout'
         assert result['session']['state']=='stopped'
@@ -189,7 +189,7 @@ def test_real_timeout_is_not_breakpoint_and_speed_is_restored(game,emulator):
 def test_real_shared_deadline_keeps_paused_guest_and_exports_frame(game, emulator, tmp_path):
     import time
     from fdisbull.operation_budget import deadline_scope
-    with Project(game[0]) as db, db.debugger(emulator, game[1].parent) as debug:
+    with Project(game[0]) as db, db.debugger(emulator, game[1].parent, backend='dosbox') as debug:
         with deadline_scope(debug, time.monotonic() + .5,
                             rpc_ms=200, admission_ms=200, cleanup_ms=1000):
             with pytest.raises(TimeoutError, match='before RPC dispatch'):
@@ -209,7 +209,7 @@ def test_real_relocated_instruction_bytes_are_checked(game,emulator):
     relocated.write_bytes(mz_file(bytes.fromhex('b80000ebfe')+bytes(507),relocations=[(1,0)],ss=0,sp=0x200))
     with Project.create(path.with_name('reloc.fdb'),relocated,load_segment=0x2000) as db:
         db.analyze(max_instructions=4)
-        with db.debugger(emulator,binary.parent) as debug:
+        with db.debugger(emulator,binary.parent,backend='dosbox') as debug:
             result=debug.breakpoint('2000:0000')
             assert result['bytes_verified']
             assert int.from_bytes(bytes.fromhex(result['runtime_bytes'])[1:],'little')==debug.runtime_load
@@ -224,7 +224,7 @@ def test_real_relocated_instruction_bytes_are_checked(game,emulator):
 
 def test_real_server_eof_reaps_session_and_offline_export_works(game,emulator):
     process=subprocess.Popen([sys.executable,'-m','fdisbull','debug',str(game[0]),
-        '--executable',emulator,'--game-dir',str(game[1].parent)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+        '--backend','dosbox','--executable',emulator,'--game-dir',str(game[1].parent)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
     try:
         launch=json.loads(process.stdout.readline())
         assert launch['ok'],launch
@@ -254,7 +254,7 @@ def access_game(tmp_path):
 
 
 def test_real_read_write_same_value_and_fetch_exclusion(access_game,emulator):
-    with Project(access_game[0]) as db, db.debugger(emulator,access_game[1].parent) as debug:
+    with Project(access_game[0]) as db, db.debugger(emulator,access_game[1].parent,backend='dosbox') as debug:
         bp=debug.breakpoint('1000:0005')
         assert debug.run(timeout_ms=2000)['outcome']=='breakpoint'
         debug.delete_breakpoint(bp['breakpoint_id'])
@@ -276,7 +276,7 @@ def test_real_read_write_same_value_and_fetch_exclusion(access_game,emulator):
 def test_real_native_state_restores_memory_registers_and_new_session(access_game,emulator):
     path,binary=access_game
     with Project(path) as db:
-        with db.debugger(emulator,binary.parent) as debug:
+        with db.debugger(emulator,binary.parent,backend='dosbox') as debug:
             prepare_native_fixture(debug)
             bp=debug.breakpoint('1000:0005')
             assert debug.run(timeout_ms=2000)['outcome']=='breakpoint'
@@ -291,7 +291,7 @@ def test_real_native_state_restores_memory_registers_and_new_session(access_game
             debug.load_state(state['artifact'])
             assert debug.memory('1000:0100',length=2)['hex']=='0000'
             assert int(debug.registers()['instruction_pointer'],16)==5
-    with Project(path) as db, db.debugger(emulator,binary.parent) as debug:
+    with Project(path) as db, db.debugger(emulator,binary.parent,backend='dosbox') as debug:
         debug.load_state(state['artifact'])
         assert debug.memory('1000:0100',length=2)['hex']=='0000'
         assert int(debug.registers()['instruction_pointer'],16)==5
@@ -320,7 +320,7 @@ def test_script_validation_persistence_and_real_execution(access_game,emulator):
     with pytest.raises((ValueError,TypeError)):validate_script({'format':'fdisbull-script-1','steps':[{'op':'click','xx':1,'y':2}]})
     with Project(access_game[0]) as db:
         stored=db.debug_save_script('route.json',script)
-    with Project(access_game[0]) as db, db.debugger(emulator,access_game[1].parent) as debug:
+    with Project(access_game[0]) as db, db.debugger(emulator,access_game[1].parent,backend='dosbox') as debug:
         prepare_native_fixture(debug)
         assert db.debug_scripts()['scripts'][0]['sha256']==stored['sha256']
         result=debug.script(script_id=stored['script_id'])
@@ -339,7 +339,7 @@ def test_real_saved_wait_progress_timeout_and_restart(access_game, emulator, tmp
              guest_ms=1000, slice_ms=10, timeout_ms=10000)]}
     with Project(path) as db:
         stored = db.debug_save_script('wait.json', script)
-    with Project(path) as db, db.debugger(emulator, binary.parent) as debug:
+    with Project(path) as db, db.debugger(emulator, binary.parent, backend='dosbox') as debug:
         bp = debug.breakpoint('1000:0005')
         assert debug.run(timeout_ms=5000)['outcome'] == 'breakpoint'
         debug.delete_breakpoint(bp['breakpoint_id'])
@@ -367,7 +367,7 @@ def test_real_saved_wait_progress_timeout_and_restart(access_game, emulator, tmp
 def test_real_wait_preserves_execution_and_data_breakpoints(access_game, emulator):
     path, binary = access_game
     observations = {'word': {'kind': 'memory', 'address': '1000:0100', 'length': 2}}
-    with Project(path) as db, db.debugger(emulator, binary.parent) as debug:
+    with Project(path) as db, db.debugger(emulator, binary.parent, backend='dosbox') as debug:
         bp = debug.breakpoint('1000:0005')
         wait = debug.wait(observations, dict(observation='word', equals='3412'), guest_ms=100, timeout_ms=5000)
         assert not wait['complete'] and wait['outcome'] == 'breakpoint'
@@ -391,7 +391,7 @@ def test_real_catalog_strlen_returns_expected_value(emulator,tmp_path):
     with Project.create(tmp_path/'libcall.fdb',binary) as p:
         p.auto_analyze(max_instructions=100,max_functions=8)
         assert p.disassembly('1000:0040',lines=1)['instructions'][0]['name']=='strlen'
-        with p.debugger(emulator,tmp_path) as debug:
+        with p.debugger(emulator,tmp_path,backend='dosbox') as debug:
             bp=debug.breakpoint('1000:0009')
             result=debug.run(timeout_ms=5000)
             assert result['outcome']=='breakpoint'
@@ -402,7 +402,7 @@ def test_native_state_fork_edits_and_reinjects_without_changing_parent(access_ga
     path,binary=access_game
     with Project(path) as db:
         static_before=db.disassembly(address='1000:0005',lines=1)['instructions'][0]['bytes']
-        with db.debugger(emulator,binary.parent) as debug:
+        with db.debugger(emulator,binary.parent,backend='dosbox') as debug:
             prepare_native_fixture(debug)
             bp=debug.breakpoint('1000:0005')
             assert debug.run(timeout_ms=2000)['outcome']=='breakpoint'
@@ -416,7 +416,7 @@ def test_native_state_fork_edits_and_reinjects_without_changing_parent(access_ga
         assert fork['metadata']['derivation']['parent_sha256']==parent['sha256']
         assert not fork['metadata']['derivation']['guest_execution_during_edits']
         assert db.debug_state_info(parent['artifact'])['sha256']==parent['sha256']
-        with db.debugger(emulator,binary.parent) as debug:
+        with db.debugger(emulator,binary.parent,backend='dosbox') as debug:
             debug.load_state(fork['artifact'])
             assert debug.memory('1000:0100',length=2)['hex']=='9999'
             assert int(debug.registers()['general']['eax'],16)==0xbeef
@@ -461,7 +461,7 @@ def test_real_explicit_seed_places_breakpoint_despite_persistent_backlog(tmp_pat
     with Project(path) as db:
         result=db.analyze(start='1000:0060',max_instructions=1)
         assert not result['stable'] and result['pending']>0
-        with db.debugger(emulator,binary.parent) as debug:
+        with db.debugger(emulator,binary.parent,backend='dosbox') as debug:
             bp=debug.breakpoint('1000:0060')
             assert bp['bytes_verified'] and bp['runtime_bytes']=='b87856'
             hit=debug.run(timeout_ms=2000,fast_forward=True)
@@ -481,7 +481,7 @@ def test_real_rep_word_watch_stops_after_copy_without_duplicate_byte_hit(tmp_pat
     binary.write_bytes(mz_file(bytes(module),ss=0,sp=0x200))
     with Project.create(tmp_path/'rep.fdb',binary) as db:
         db.analyze(max_instructions=20)
-        with db.debugger(emulator,binary.parent) as debug:
+        with db.debugger(emulator,binary.parent,backend='dosbox') as debug:
             # Both byte watches overlap one word access at the end of the copy.
             watch=debug.breakpoint('1000:0116',access='w',length=2)
             assert debug.memory('1000:0110',length=8)['hex']=='0000000000000000'

@@ -71,7 +71,6 @@ mutation, callback, deadline or evidence results close the VM without replay.
 
 The new host/native witnesses are `tests/test_qemu_input_schedule.py` and
 `tests/test_qemu_input_schedule_native.py`; test paths are not passing receipts.
-All 145 default-switch qualifications remain open and DOSBox stays the default.
 Legacy `guest_ms`, timed press/type, frame presses, pixel/INT33 semantics and
 whole-game timing remain unqualified. The separate host clock-sync controller
 preserves input's first-stop semantics and never re-arms a cancelled batch.
@@ -318,8 +317,7 @@ overlapping coordinates only with the immediately preceding probe, bounded to
 not contain one. Keep `frame_probe`, `video.probe`, coordinate clicks and scene
 readiness unavailable until their mode/frame/state and mouse mappings are
 qualified. Do not infer cursor position, INT33 semantics, VBlank, input
-consumption or guest drawing completion. All 145 promotion qualifications remain
-open, and DOSBox remains the default.
+consumption or guest drawing completion.
 
 ## Observe VGA configuration identity
 
@@ -385,8 +383,7 @@ persistence or late-result failures close without replay; inspect available
 native evidence and completed clock brackets in `error.result`. Successful
 `machine-vga-configuration-observe` journal entries survive reopening as
 history, without restoring a live machine. Reset/overflow/restore identity
-rules do not provide checkpoint compatibility. DOSBox stays the default and
-all 145 promotion qualifications remain open.
+rules do not provide checkpoint compatibility.
 
 ## Declare pixel displacement for relative mouse motion
 
@@ -464,7 +461,6 @@ callbacks with a different application displacement. Do not promote those
 fixture facts to arbitrary DOS drivers/games. Legacy coordinate click/frame
 operations and scene consumers remain unqualified. General `timed_input`,
 `absolute_mouse`, `guest_time_control` and `completed_guest_frames` remain false.
-DOSBox stays the default; all 145 promotion qualifications remain open.
 
 ## Explicit combined SB16 and OPL2 audio
 
@@ -483,7 +479,7 @@ synthesize while stopped. QEMU's existing AdLib timer convention expires an
 armed timer at the next port access; this profile does not establish hardware
 80/320 microsecond timer accuracy or analog audio fidelity. Private rhythm
 noise is repeatable, not a claim of chip-accurate noise. Existing `sb16`,
-PC-speaker and off profiles retain their descriptors. DOSBox-X stays default.
+PC-speaker and off profiles retain their descriptors.
 Exact-binary local qualification is recorded separately in the migration evidence;
 none of these options proves general replay or replacement parity.
 

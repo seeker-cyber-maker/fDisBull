@@ -90,7 +90,7 @@ def native_game(game_name, source, work, backend, *, fair_play=False):
             'backend_sha256':sha(backend),'steps':{}}
     try:
       with Project.create(work/'private.fdb',game/binary,image=image) as p:
-       with p.debugger(backend,game,version=1,fair_play=fair_play) as d:
+       with p.debugger(backend,game,version=1,fair_play=fair_play,backend='dosbox') as d:
         report['boot']=[d.run(guest_ms=5000,timeout_ms=15000,fast_forward=True)]
         for key in keys:
             d.keyboard_press(key,hold_ms=60,gap_ms=50)

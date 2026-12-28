@@ -48,7 +48,9 @@ def test_tools_route_exact_qemu_launch_to_the_shared_debug_workspace(monkeypatch
     assert main(['methods']) == 0
     description = json.loads(capsys.readouterr().out)['result']
     assert description['debug_backends'] == ['dosbox', 'qemu-dos']
-    assert description['default_backend'] == 'dosbox'
+    assert description['default_backend'] == 'qemu-dos'
+    assert description['default_scope'] == 'new-com-mz-launches'
+    assert description['automatic_runtime_fallback'] is False
     tail = '  -p  CAFÉ.TXT '
     args = ['debug', 'one.fdb', '--backend', 'qemu-dos', '--executable', 'qemu', '--game-dir', 'game',
             '--dos-arguments', tail, '--qemu-transport', 'pipe', '--qemu-clock', 'virtual',
@@ -71,8 +73,10 @@ def test_tools_route_exact_qemu_launch_to_the_shared_debug_workspace(monkeypatch
 
 @pytest.mark.parametrize('extra', [
     ['--backend', 'qemu-dos', '--argument=-p'], ['--backend', 'qemu-dos', '--cd-image='],
-    ['--dos-arguments='], ['--qemu-clock', 'standard'], ['--backend', 'dosbox', '--dos-directory', 'tree'],
-    ['--boot-timeout-ms', '240000'], ['--dos-boot-image', 'boot'], ['--qemu-firmware', 'bios'],
+    ['--argument=-p'], ['--cd-image='],
+    *[['--backend', 'dosbox', *option] for option in (
+        ['--dos-arguments='], ['--qemu-clock', 'standard'], ['--dos-directory', 'tree'],
+        ['--boot-timeout-ms', '240000'], ['--dos-boot-image', 'boot'], ['--qemu-firmware', 'bios'])],
 ])
 def test_mixed_profile_refuses_before_any_workspace(extra, monkeypatch, capsys):
     from fdisbull import cli, dos_tools
@@ -87,13 +91,12 @@ def test_mixed_profile_refuses_before_any_workspace(extra, monkeypatch, capsys):
     assert not refusal['ok'] and 'qemu-dos' in refusal['error']['message']
 
 
-@pytest.mark.parametrize('explicit', [True, False])
-def test_tools_keep_tokenized_dosbox_default(explicit, monkeypatch):
+def test_tools_keep_explicit_tokenized_dosbox(monkeypatch):
     from fdisbull import dos_tools
 
     launches = []
     monkeypatch.setattr(dos_tools, 'serve', lambda *args: launches.append(args) or 0)
-    args = ['--backend', 'dosbox'] if explicit else []
+    args = ['--backend', 'dosbox']
     assert main(['debug', 'original', '--executable', 'dosbox', '--game-dir', 'game',
                  '--argument=-p', '--cd-image', 'GAME.INS', *args]) == 0
     assert launches == [('original', dict(executable='dosbox', game_dir='game', arguments=['-p'],

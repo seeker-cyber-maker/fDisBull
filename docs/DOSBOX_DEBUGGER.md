@@ -12,7 +12,7 @@ Import the executable, then analyze code addresses where you want execution brea
 fdisbull import /path/to/dinopark/DINOPARK.EXE dinopark.fdb --load-segment 0x1000
 fdisbull analyze dinopark.fdb --start 1000:75bc --max-instructions 12
 fdisbull disasm dinopark.fdb --address 1000:75bc --lines 4
-fdisbull debug dinopark.fdb --executable /path/to/patched/dosbox-x --game-dir /path/to/dinopark
+fdisbull debug dinopark.fdb --backend dosbox --executable /path/to/patched/dosbox-x --game-dir /path/to/dinopark
 ```
 
 In 0.10.0 an explicit DOS seed is attempted first within that call's instruction budget, even when an older recursive queue is pending. `analyze(start="334b:0aec", max_instructions=1)` can prepare that one valid instruction for breakpoint placement. Remaining recursive work is retained and the analysis still reports its pending status. This does not bypass explicit data definitions, address validation, or runtime byte verification.
@@ -20,7 +20,7 @@ In 0.10.0 an explicit DOS seed is attempted first within that call's instruction
 `debug` emits a launch result containing a `run` ID and then accepts the existing fDisBull JSON-lines request format on stdin. `serve --project dinopark.fdb` can also launch explicitly:
 
 ```json
-{"id":1,"method":"debug-launch","params":{"executable":"/path/to/patched/dosbox-x","game_dir":"/path/to/dinopark","version":1}}
+{"id":1,"method":"debug-launch","params":{"backend":"dosbox","executable":"/path/to/patched/dosbox-x","game_dir":"/path/to/dinopark","version":1}}
 ```
 
 Use the returned ID in place of `RUN` below. One-shot `request` calls cannot retain live sessions; live operations require the same foreground server. EOF, server exit, `debug-stop`, or Python context exit stops and reaps owned emulators. Saved history is explicitly not a liveness check; it cannot reattach an emulator after server restart.
@@ -42,13 +42,13 @@ agent-owned DOSBox session, use a backend rebuilt from the current compatible
 patch and launch with:
 
 ```bash
-fdisbull debug dinopark.fdb --executable /path/to/patched/dosbox-x --game-dir /path/to/dinopark --spectator
+fdisbull debug dinopark.fdb --backend dosbox --executable /path/to/patched/dosbox-x --game-dir /path/to/dinopark --spectator
 ```
 
 `--spectator` is the preferred CLI name; `--dot-mode` and `--window` remain
 compatible aliases. For `serve`, add `"window":true` to `debug-launch`
 parameters; in Python use
-`project.debugger(executable, game_dir, version=1, window=True)`. The native
+`project.debugger(executable, game_dir, backend="dosbox", version=1, window=True)`. The native
 DOSBox IDA endpoint and state-fork launches accept the same CLI aliases
 and the Python `window=True` option. [Rust-DOS](../experimental/rust-dos/README.md)
 uses a separate watch-only viewer for paused frames. The native DOSBox
@@ -345,7 +345,7 @@ Exports verify the stored hash and refuse to overwrite existing files, the proje
 from fdisbull.project import Project
 
 with Project("dinopark.fdb") as project:
-    with project.debugger("/path/to/patched/dosbox-x", "/path/to/dinopark", version=1) as debug:
+    with project.debugger("/path/to/patched/dosbox-x", "/path/to/dinopark", backend="dosbox", version=1) as debug:
         skipped = debug.run(guest_ms=10000, fast_forward=True, timeout_ms=5000)
         screenshot = debug.screenshot("after-intro.png")
         breakpoint = debug.breakpoint("1000:75bc")

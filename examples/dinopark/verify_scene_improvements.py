@@ -41,7 +41,7 @@ def main(args):
             p.debug_save_scene(name,doc,parent=old['id'],author='0.18 acceptance')
         checkpoint=p.db.execute("SELECT * FROM debug_artifacts WHERE kind='state' AND name='private-office.sav'").fetchone()
         state=dict(data=bytes(checkpoint['data']),metadata=json.loads(checkpoint['metadata']))
-        with p.debugger(args.executable,game) as d:
+        with p.debugger(args.executable,game,backend='dosbox') as d:
             processes.append(d.rpc.process);d.load_state(checkpoint['id']);d.run(guest_ms=1000,timeout_ms=5000,fast_forward=True)
             calls=[];memory=d.memory
             def counted(*a,**kw):calls.append((a,kw));return memory(*a,**kw)
@@ -78,7 +78,7 @@ def main(args):
         offline=p.debug_scene_overlay(imported_id,labels='numbers');offline_sha=offline['sha256']
     with Project(target) as p:
         assert p.debug_scene_overlay(imported_id,labels='numbers')['sha256']==offline_sha
-        with p.debugger(args.executable,game) as d:
+        with p.debugger(args.executable,game,backend='dosbox') as d:
             processes.append(d.rpc.process);d.load_state(private['artifact'])
             assert d.scene_check(imported_id,compact=True)['status']=='unavailable'
             d.run(guest_ms=1000,timeout_ms=5000,fast_forward=True)

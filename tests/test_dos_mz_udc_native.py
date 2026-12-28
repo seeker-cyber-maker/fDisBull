@@ -37,7 +37,7 @@ def _run_mz(tmp_path, backend, image_path: Path, *, expected_ax: int,
 
     with Project.create(run_dir / 'analysis.fdb', guest_image) as project:
         project.analyze()
-        with project.debugger(backend, run_dir, version=1) as dos:
+        with project.debugger(backend, run_dir, version=1, backend='dosbox') as dos:
             initial = dos.registers()
             runtime_cs = register_value(initial, 'cs')
             assert int(initial['instruction_pointer'], 16) == 0x00f7

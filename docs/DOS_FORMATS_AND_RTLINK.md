@@ -114,8 +114,9 @@ The dedicated command uses the same QEMU debugger workspace and JSON
 requests as `fdisbull debug`. Read the launch reply first and use its run
 ID for subsequent commands. The COM or MZ receives the exact CP437 tail,
 including leading, repeated and trailing spaces. Check `debug-dos-process`
-for the bytes delivered. Without a backend choice this command keeps the
-DOSBox-X token and CD-image profile. QEMU refuses both `--argument` and
+for the bytes delivered. In the [local candidate](DOS_QEMU_DEFAULT_CANDIDATE.md),
+new COM/MZ sessions default to native QEMU. Select `--backend dosbox` for
+the DOSBox-X token and CD-image profile. QEMU refuses both `--argument` and
 `--cd-image`. Use `fdisbull-dos debug --help` for native workspace, timing,
 device and checkpoint options.
 
@@ -139,7 +140,7 @@ and no alternate emulator or fabricated runtime.
 
 ```sh
 fdisbull import /private/DRAGON/MAINMENU.EXE /private/mainmenu.fdb
-fdisbull-dos debug /private/mainmenu.fdb --executable /private/backend/dosbox \
+fdisbull-dos debug /private/mainmenu.fdb --backend dosbox --executable /private/backend/dosbox \
   --game-dir /private/DRAGON --argument=-p --cd-image /private/GAME.INS
 ```
 

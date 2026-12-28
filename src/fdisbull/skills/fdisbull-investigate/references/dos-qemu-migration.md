@@ -3,8 +3,21 @@
 Use `dos-migration` to inspect the current slices, capability gaps and default
 promotion gate. The ledger covers all current DOSBox RPC methods and public
 debugger routes plus non-method surfaces. Test references are requirements,
-not a claim those tests ran. DOSBox stays the default and remains selectable
-after the migration; an uncertain operation never triggers an implicit fallback.
+not a claim those tests ran.
+
+**Experimental local candidate only.** New COM/MZ launches without a backend
+select `qemu-dos` with pipe transport. This does not change published builds.
+Only the reviewed direct QEMU executable for macOS or Linux is accepted.
+Missing or mismatched inputs stop the launch. There is no automatic fallback.
+
+Set absolute paths in `FDISBULL_QEMU_DOS`, `FDISBULL_QEMU_DOS_MCOPY`,
+`FDISBULL_QEMU_DOS_FIRMWARE` and `FDISBULL_FREEDOS_RUNTIME`. With these set,
+run `fdisbull debug PROJECT --game-dir GAME`. You may supply `--dos-mcopy`,
+`--qemu-firmware` and either `--freedos-runtime` or `--dos-boot-image` directly.
+Use `--dos-arguments` for one literal CP437 command tail. Only the implicit
+COM/MZ route allows you to omit `--executable`. For DOSBox-X recovery, pass
+`--backend dosbox --executable /path/to/dosbox-x`. See the
+[dedicated DOS command](formats-and-media.md) for token arguments and CD images.
 
 For a single route use `dos-migration --surface debug-workspace-status --details`
 or JSON method `dos-migration` with `{"surface":"debug-workspace-status","details":true}`. The reply includes only the selected surface and its
@@ -31,7 +44,7 @@ with both runtimes. Only the latter can compare engines.
 | --- | --- |
 | `dosbox` | Retained patched DOSBox-X; existing COM/MZ project route |
 | `dosbox-qemu` | DOSBox-X inside a prepared Linux/QEMU guest |
-| `qemu-dos` | Native QEMU PC; original raw disk or original COM/MZ plus a separate DOS boot disk |
+| `qemu-dos` | Native QEMU PC with a raw disk or original COM/MZ plus a FreeDOS runtime or DOS boot disk |
 | `qemu-machine` | Existing generic raw machine and QEMM/DESQview contexts |
 
 Native QEMU currently supplies machine controls, physical/virtual memory,
@@ -215,7 +228,7 @@ and bounded CPU/RAM undo. Local native witnesses cover ordinary
 Python/JSON/script step and rewind, retained IRQ branches and separate-process
 restore with task-private RAM/fetch layers and hooks; the dated handoff and
 !117 record the exact validation receipt. The four
-routes are partial and unqualified; DOSBox remains the default.
+routes are partial and unqualified.
 
 ## Selected native CPU/RAM undo
 
@@ -255,8 +268,7 @@ stored, but the partial edit invalidates their live edge. Unselected RAM and
 registers remain current; devices and host files are not rolled back, and a
 native step stop does not prove instruction retirement. This is not full-machine
 rewind or a resumable partial machine state. Immutable projection artifacts
-remain retained, but the live cursor does not reattach after restart. DOSBox
-remains the default.
+remain retained, but the live cursor does not reattach after restart.
 
 ## Native comparative trials
 
@@ -308,8 +320,7 @@ their live cursors invalidated. A frozen selected inverse first needs explicit
 full recovery, which can be `restore_experiment`. Held keys, layers, hooks and
 IRQs use the full checkpoint path without input reinjection. No deterministic
 replay, full equivalence, completed guest frame or host-file rollback is
-claimed. See `docs/DOS_QEMU_MIGRATION.md` and !117 for scope and evidence;
-DOSBox remains default and retained pending local parity.
+claimed. See `docs/DOS_QEMU_MIGRATION.md` and !117 for scope and evidence.
 
 ## Native renderer frame histories
 
@@ -372,8 +383,7 @@ and retained branches (default 16 points, maximum 128), cumulative state/PNG
 payloads (default 512 MiB, maximum 1 GiB), per-state/per-image bounds and the
 earlier-binding 256 MiB project runtime-artifact cap. Live QCOW2 growth remains
 separate. Nine direct native witnesses cover renderer history, cold restore,
-early stops, controller guards and task-private IRQ/layer/hook preservation;
-DOSBox-X remains retained and default.
+early stops, controller guards and task-private IRQ/layer/hook preservation.
 See `docs/DOS_QEMU_MIGRATION.md` for the API example and exact receipt.
 
 ## Check an installation without a game
@@ -409,7 +419,7 @@ directory is unavailable at restore. This checks one file continuation
 without qualifying drivers, games or timing parity.
 
 `pipe` uses private POSIX process streams/FIFOs without a network listener.
-The default `unix` transport remains available for existing environments.
+Explicit `--backend qemu-dos` still defaults to `unix` in `fdisbull debug`.
 Dispatched control failures are terminal when their outcome is uncertain.
 
 ## Launch a caller-owned DOS disk
@@ -453,8 +463,9 @@ semantics just because their method names resemble each other.
 
 ## Keep the fallback testable
 
-Launch an original COM/MZ project explicitly with `--backend dosbox` when a
-migration gap or late regression requires comparison. Retain the old executable,
+Launch an original COM/MZ project with
+`--backend dosbox --executable /path/to/dosbox-x` when a migration gap
+or late regression requires comparison. Retain the old executable,
 its preparation recipe and native regression tests. A raw disk project and a
 COM/MZ project have different address mappings; never silently convert them or
 restore one emulator's checkpoint into the other.

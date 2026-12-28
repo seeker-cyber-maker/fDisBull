@@ -123,7 +123,7 @@ def _play_one_move(debug, key, *, qemu):
 
 
 def _observe_dosbox(project, runtime, directory):
-    with project.debugger(str(runtime["dosbox"]), directory) as debug:
+    with project.debugger(str(runtime["dosbox"]), directory, backend="dosbox") as debug:
         assert debug.contexts()["selected"] == "dos-cpu"
         startup = _read_dosbox_image(debug, len(runtime["source_bytes"]))
         _play_one_move(debug, "q", qemu=False)
@@ -333,7 +333,7 @@ def _complete_round(root, runtime, *, qemu, checkpoint_tool):
     def launch(project):
         if qemu:
             return _launch_qemu(project, game, runtime, checkpoint_tool=checkpoint_tool)
-        return project.debugger(str(runtime['dosbox']), game)
+        return project.debugger(str(runtime['dosbox']), game, backend='dosbox')
 
     def observe(debug, label):
         state = _round_state(debug, qemu=qemu)
@@ -571,7 +571,7 @@ def _fresh_complete_round(root, runtime, *, qemu):
     with Project.create(database, source, image='com') as project:
         project.analyze(max_instructions=4096)
         session = (_launch_qemu(project, game, runtime) if qemu else
-                   project.debugger(str(runtime['dosbox']), game))
+                   project.debugger(str(runtime['dosbox']), game, backend='dosbox'))
         with session as debug:
             run_id = debug.run_id
 

@@ -25,11 +25,11 @@ consume the small [shared analysis package](packages/fdisbull-core/README.md),
 starting with scalar memory search, while remaining independently installable.
 Their Agent BBS projects remain separate.
 
-DOSBox-X and QEMU keep independent build and qualification lifecycles. After
-QEMU parity is qualified, QEMU is intended to become fDisBull's primary backend;
-DOSBox-X remains for DotBox and fDisBull fallback. The current integration does
-not change backend defaults. See [the shared codebase policy](docs/SHARED_CODEBASE.md)
-for package boundaries, active QEMU coordination and migration scope.
+On this [local evaluation branch](docs/DOS_QEMU_DEFAULT_CANDIDATE.md), new
+DOS COM/MZ launches default to native QEMU. DOSBox-X remains available
+explicitly. The shared installation, DotBox and the reviewed release policy
+are unchanged. See [the shared codebase policy](docs/SHARED_CODEBASE.md)
+for package boundaries and migration scope.
 
 The [experimental AGI QEMU target](native/qemu-agi/README.md) includes an explicitly
 selected [native runtime](native/qemu-agi/RUNTIME.md) for the nominal AGI 2.917
@@ -309,7 +309,10 @@ Python packages distribute neither emulators nor game files; native debugging
 attaches to a separately prepared backend and your own inputs:
 
 ```bash
-fdisbull debug analysis.fdb --executable /path/to/patched/dosbox-x --game-dir /path/to/game
+# With the four native inputs configured
+fdisbull debug analysis.fdb --game-dir /path/to/game
+# Explicit DOSBox-X recovery
+fdisbull debug analysis.fdb --backend dosbox --executable /path/to/patched/dosbox-x --game-dir /path/to/game
 ```
 
 - **DOS targets:** the patched [DOSBox-X debugger](docs/DOSBOX_DEBUGGER.md)
@@ -320,13 +323,13 @@ fdisbull debug analysis.fdb --executable /path/to/patched/dosbox-x --game-dir /p
   `--spectator` and its `--dot-mode` and `--window` aliases open a watch-only
   window on compatible builds. A separate
   Linux/QEMU path retains DOSBox inside a guest. The experimental
-  [native QEMU DOS alternative](docs/DOS_QEMU_MIGRATION.md) boots a DOS disk
+  [native QEMU DOS backend](docs/DOS_QEMU_MIGRATION.md) boots a DOS disk
   directly and launches original COM/MZ programs with observed entry, exit and
   TSR identity. On macOS, [QEMU DOS dot mode](docs/QEMU_SPECTATOR.md)
   shows the last stopped display in a view-only window. Refresh with
   `debug-spectator-frame`. It requires Apple command line tools and a desktop.
   Run `fdisbull dos-migration` to check the [reviewed scope](docs/DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
-  of your installation. DOSBox remains the default and a selectable fallback.
+  of your installation. This candidate requires explicit DOSBox-X recovery.
   The [migration log](docs/DOS_QEMU_HANDOFF.md) records the separate steps
   required to change the default or retire DOSBox-X.
   A separate [source-raster observation](docs/DOS_QEMU_SOURCE_FRAMES.md)

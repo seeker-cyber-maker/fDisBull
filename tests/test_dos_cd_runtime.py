@@ -223,21 +223,21 @@ def test_prepared_cd_and_raw_tail_reach_exactly_one_native_call(builder):
     assert project.debugger.call_args.kwargs['dos_arguments'] == '  /x  CAFÉ '
 
 
-def test_default_and_explicit_legacy_use_only_tokenized_launch(monkeypatch):
+def test_only_explicit_legacy_uses_tokenized_launch(monkeypatch):
     import fdisbull.dos_launch_profile as profile
 
     launcher = Mock()
     monkeypatch.setattr(profile, 'open_dos_session', launcher)
     project = Mock()
-    for options in ({}, {'backend': 'dosbox'}):
-        open_session(project, 'dosbox', 'game', cd_image='fixture.iso', arguments=['-p'], **options)
-        assert launcher.call_args.kwargs['cd_image'] == 'fixture.iso'
-        assert launcher.call_args.kwargs['arguments'] == ['-p']
+    open_session(project, 'dosbox', 'game', cd_image='fixture.iso', arguments=['-p'], backend='dosbox')
+    assert launcher.call_args.kwargs['cd_image'] == 'fixture.iso'
+    assert launcher.call_args.kwargs['arguments'] == ['-p']
     for options in ({'backend': 'qemu-dos', 'arguments': []}, {'backend': 'qemu-dos', 'cd_image': 'file.iso'},
-                    {'backend': 'bad'}, {'prepared_cd': {}}, {'dos_arguments': ''}):
+                    {'backend': 'bad'}, {'backend': 'dosbox', 'prepared_cd': {}},
+                    {'backend': 'dosbox', 'dos_arguments': ''}, {'cd_image': 'file.iso'}, {'arguments': []}):
         with pytest.raises(ValueError):
             open_session(project, 'unused', 'game', **options)
-    assert launcher.call_count == 2
+    assert launcher.call_count == 1
     project.debugger.assert_not_called()
 
 

@@ -1,8 +1,10 @@
 # Native QEMU DOS migration
 
-`qemu-dos` supplies an explicit, native QEMU PC backend. It boots a caller-owned
-disk and can launch an original COM/MZ project through real DOS. `dosbox` remains the default
-for DOS programs. The [local capability review](DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
+The [local candidate](DOS_QEMU_DEFAULT_CANDIDATE.md) selects `qemu-dos` for
+new original COM/MZ launches with an omitted backend. Use `--backend dosbox`
+for DOSBox-X recovery. The reviewed parent and existing installations retain
+their own defaults. Historical references to DOSBox-X as the default below
+describe those earlier builds. The [local capability review](DOSBOX_QEMU_CAPABILITY_INVENTORY.md#current-remaining-work)
 covers 145 operations and seven campaigns on the reviewed implementation.
 Eligibility is a request for review. It never selects a backend, starts
 a guest or permits DOSBox-X removal.
@@ -1412,7 +1414,7 @@ project's original SHA-256. Patched project versions and secondary-format
 executable stubs are refused by this initial process path.
 
 For original DOS COM/MZ targets, `Project.debugger(..., dos_arguments="...")`
-also accepts arguments with the default or explicit `dosbox` backend. That
+also accepts arguments with the explicit `dosbox` backend. That
 route passes a bounded CP437 argument vector to DOSBox-X; omission still
 passes an empty vector. The installed DOSBox-X RPC applies its own DOS-safe
 token check and rejects drive-qualified config paths, so use a relative

@@ -35,7 +35,7 @@ def frame_native(tmp_path, monkeypatch):
     target = game / 'FRAMES.COM'; target.write_bytes(fixture['authored_com']())
     monkeypatch.setenv('FDISBULL_TARGET_STORE', str(tmp_path / 'objects'))
     with Project.create(tmp_path / 'frames.fdb', target, image='com') as project:
-        with project.debugger(executable, game, version=1) as debug:
+        with project.debugger(executable, game, version=1, backend='dosbox') as debug:
             assert debug.rpc.capabilities.get('frame_timeline')
             debug.advance_frames(frames=4)
             yield project, debug, game
@@ -85,7 +85,7 @@ def test_full_frame_rewind_branches_input_and_exports_after_project_restart(fram
     with Project(path) as reopened:
         image = reopened.debug_export(restored_png['artifact'], tmp_path / 'offline-restored.png')
         assert hashlib.sha256(Path(image['output']).read_bytes()).hexdigest() == restored_png['sha256']
-        with reopened.debugger(executable, game, version=1) as fresh:
+        with reopened.debugger(executable, game, version=1, backend='dosbox') as fresh:
             fresh.load_anchor_stone(pin['artifact'])
             assert projection(fresh) == endpoint
             assert not fresh.timeline_status()['valid']

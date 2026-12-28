@@ -158,8 +158,11 @@ def test_running_inventory_uses_qualified_operating_report_without_replaying_ui(
 
 
 @pytest.mark.parametrize('interrupt', [False,True])
-def test_native_launch_failure_or_interrupt_always_finalizes_receipt(tmp_path,monkeypatch,interrupt):
+@pytest.mark.parametrize('stage', ['project', 'debugger'])
+def test_native_launch_failure_or_interrupt_always_finalizes_receipt(tmp_path,monkeypatch,interrupt,stage):
     import hashlib
+    from contextlib import nullcontext
+    from unittest.mock import Mock
     from fdisbull import dinopark_scenes as scenes
     game=tmp_path/'game';game.mkdir()
     for name in ('DINOPARK.EXE','VARS.DAT'):
@@ -169,13 +172,21 @@ def test_native_launch_failure_or_interrupt_always_finalizes_receipt(tmp_path,mo
     monkeypatch.setattr(scenes,'EXPECTED_VARS',value)
     backend=tmp_path/'not-launched';backend.write_bytes(b'not an emulator')
     error=scenes.SceneInterrupted if interrupt else RuntimeError
-    class FailBeforeLaunch:
-        @staticmethod
-        def create(*args,**kwargs): raise error('injected setup boundary failure')
-    monkeypatch.setattr(scenes,'Project',FailBeforeLaunch)
+    project = Mock()
+    failure = error('injected setup boundary failure')
+    if stage == 'project':
+        project.create.side_effect = failure
+    else:
+        project.create.return_value = nullcontext(project)
+        project.debugger.side_effect = failure
+    monkeypatch.setattr(scenes, 'Project', project)
     work=tmp_path/'run'
     with pytest.raises(error):
         scenes.run_session(['--game-dir',str(game),'--backend',str(backend),'--work-dir',str(work)])
+    if stage == 'debugger':
+        project.debugger.assert_called_once_with(backend, work / 'game', backend='dosbox', version=1, _on_spawn=None)
+    else:
+        project.debugger.assert_not_called()
     receipt=json.loads((work/'receipt.json').read_text())
     assert receipt['status']==('interrupted' if interrupt else 'failed')
     assert receipt['complete'] is False and receipt['ok'] is False

@@ -41,7 +41,7 @@ def _read_word(debug, cs, expected, *, qemu):
 
 def _observe(project, runtime, directory, *, qemu):
     session = (_launch_qemu(project, runtime, directory) if qemu
-               else project.debugger(str(runtime['dosbox']), directory))
+               else project.debugger(str(runtime['dosbox']), directory, backend='dosbox'))
     with session as debug:
         owned = _owned_process(debug, qemu=qemu)
         initial = debug.registers()

@@ -37,7 +37,7 @@ def main():
         return json.loads((out/name).read_text()) if name.endswith('.json') else None
     with Project.create(out/'dinopark.fdb',binary,load_segment=0x1000) as p:
         p.analyze(start='1000:75bc',max_instructions=128)
-        with p.debugger(backend,game) as d:
+        with p.debugger(backend,game,backend='dosbox') as d:
             if not d.rpc.capabilities.get('code_layers'):raise ValueError('A layers-capable backend is required')
             report={'backend_sha256':hashlib.sha256(backend.read_bytes()).hexdigest(),'run':d.run_id}
             report['intro']=d.run(guest_ms=35000,timeout_ms=10000,fast_forward=True)

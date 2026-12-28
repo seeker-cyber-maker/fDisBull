@@ -126,7 +126,7 @@ def _observe_dosbox_controls(project, directory, runtime):
     source = directory / "AUTHORED PARITY.COM"
     before = _com_fixture()
     source_digest = hashlib.sha256(before).hexdigest()
-    with project.debugger(str(runtime["dosbox"]), directory) as debug:
+    with project.debugger(str(runtime["dosbox"]), directory, backend="dosbox") as debug:
         # The legacy DOSBox session deliberately records no backend key in
         # run metadata; its public context is the DOS CPU. QEMU DOS selects the
         # machine context instead.
@@ -273,7 +273,7 @@ def test_paired_saved_script_reports_selected_dos_completion(tmp_path, parity_in
     try:
         outcome = "guest_tsr" if resident else "guest_exit"
         for qemu in (False, True):
-            options = _qemu_launch_options(parity_inputs) if qemu else {}
+            options = _qemu_launch_options(parity_inputs) if qemu else {'backend': 'dosbox'}
             script = {"format": "fdisbull-script-1", "steps": [
                 {"op": "run", "expect": outcome, "timeout_ms": 5000}
             ]}
@@ -435,7 +435,7 @@ def test_paired_nested_child_through_public_json_and_saved_script(
 
 def _run_exit_dosbox(project, runtime, directory):
     source_hash = project.meta["source_sha256"]
-    with project.debugger(str(runtime["dosbox"]), directory) as debug:
+    with project.debugger(str(runtime["dosbox"]), directory, backend="dosbox") as debug:
         result = debug.run(timeout_ms=5000, guest_ms=1000, fast_forward=True)
         assert result["outcome"] == "guest_exit", result
         info = result["session"]["stop_reason"]["guest_exit"]
@@ -481,7 +481,7 @@ def _owned_process(debug, *, qemu):
 
 def _observe_mz(project, runtime, directory, authored, *, qemu, record_property):
     session = (_launch_qemu(project, runtime, directory) if qemu
-               else project.debugger(str(runtime["dosbox"]), directory))
+               else project.debugger(str(runtime["dosbox"]), directory, backend="dosbox"))
     with session as debug:
         initial = debug.registers()
         psp = _word(initial, "ds")
@@ -666,7 +666,7 @@ def test_paired_mz_relocation_write_and_exit_through_json_and_saved_script(tmp_p
 
 def _observe_exec(project, runtime, directory, symbols, *, qemu):
     session = (_launch_qemu(project, runtime, directory) if qemu
-               else project.debugger(str(runtime["dosbox"]), directory))
+               else project.debugger(str(runtime["dosbox"]), directory, backend="dosbox"))
     with session as debug:
         initial = debug.registers()
         psp = _word(initial, "ds")
@@ -798,7 +798,7 @@ def test_paired_nested_resident_child_keeps_callable_vector_and_mcb(
 
 def _observe_explicit_pause(project, runtime, directory, *, qemu):
     session = (_launch_qemu(project, runtime, directory) if qemu
-               else project.debugger(str(runtime["dosbox"]), directory))
+               else project.debugger(str(runtime["dosbox"]), directory, backend="dosbox"))
     with session as debug:
         psp = _word(debug.registers(), "cs")
         runtime_base = 16 * psp + _CODE_OFFSET

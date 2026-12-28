@@ -81,7 +81,7 @@ def dos_smc(tmp_path, monkeypatch):
         project.analyze(max_instructions=32)
         static = _static(project)
         assert project.disassembly(TARGET, lines=1)['instructions'][0]['bytes'] == 'b81111'
-        with project.debugger(backend, game) as debug:
+        with project.debugger(backend, game, backend='dosbox') as debug:
             assert debug.rpc.capabilities.get('code_layers') == 'normal_core_real_mode_guarded_fetch_v1'
             assert debug.rpc.capabilities.get('save_states') is True
             process = debug.rpc.process

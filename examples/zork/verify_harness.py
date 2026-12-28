@@ -93,7 +93,7 @@ def verify(game_dir,backend,worker_python,output):
         project.attach_file(story,name='story',kind='z_machine_story')
         udl=save_il(project,'mailbox',doc);uil=save_il(project,'mailbox',change_role(doc,'uil'),parent=udl['id'])
         result['revisions']={'udl':udl['id'],'uil':uil['id']}
-        with project.debugger(backend,game,version=1) as dos:
+        with project.debugger(backend,game,version=1,backend='dosbox') as dos:
             # Observe the first page read so the resident resource base is derived.
             bp=dos.breakpoint('1000:2bdd');stop=dos.run(timeout_ms=5000,fast_forward=True)
             if stop['outcome']!='breakpoint':raise RuntimeError('Story page read not reached')
@@ -144,7 +144,7 @@ def verify(game_dir,backend,worker_python,output):
             result['native']['same_session_checkpoint_response_equal']=normalized(response(restored,restored_after,'open mailbox'))==normalized(native_first)
         # A fresh process initializes its original interpreter before restore.
         # Cold restore at COM entry previously failed and is not our recipe.
-        with project.debugger(backend,game,version=1) as dos:
+        with project.debugger(backend,game,version=1,backend='dosbox') as dos:
             prompt(dos);dos.load_state(checkpoint['artifact']);restored=prompt(dos)
             dos.keyboard_type('open mailbox\n');restored_after=prompt(dos)
             result['native']['warm_fresh_session_checkpoint_response_equal']=normalized(response(restored,restored_after,'open mailbox'))==normalized(native_first)

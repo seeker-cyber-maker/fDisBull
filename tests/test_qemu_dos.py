@@ -122,7 +122,7 @@ def test_native_failure_never_silently_relaunches_in_dosbox(monkeypatch, tmp_pat
 
 def test_native_only_options_refuse_on_other_backends_before_launch(tmp_path):
     project = SimpleNamespace(meta={'format': 'COM', 'filename': 'tiny.com'})
-    for backend in (None, 'dosbox', 'dosbox-qemu', 'wine-qemu'):
+    for backend in ('dosbox', 'dosbox-qemu', 'wine-qemu', 'rust-dos'):
         for options in ({'qemu_transport': 'pipe'}, {'qemu_firmware': '/firmware'}):
             with pytest.raises(ValueError, match='native QEMU'):
                 DebugProjectMixin.debugger(project, '/missing/backend', str(tmp_path),

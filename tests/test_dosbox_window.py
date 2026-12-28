@@ -164,10 +164,10 @@ def test_window_keeps_source_hash_and_original_version_guards(tmp_path):
     with Project.create(tmp_path / 'game.fdb', binary) as project:
         binary.write_bytes(binary.read_bytes() + b'changed')
         with pytest.raises(ValueError, match='source hash'):
-            project.debugger('/does/not/exist', tmp_path, window=True)
+            project.debugger('/does/not/exist', tmp_path, window=True, backend='dosbox')
         child = project.patch('1000:0000', '90')['version']
         with pytest.raises(ValueError, match='unpatched'):
-            project.debugger('/does/not/exist', tmp_path, version=child, window=True)
+            project.debugger('/does/not/exist', tmp_path, version=child, window=True, backend='dosbox')
         assert project.debug_runs(version=1)['runs'] == []
 
 
@@ -222,7 +222,7 @@ def test_project_records_window_request_without_changing_paused_entry_contract(t
 
     monkeypatch.setattr('fdisbull.dosbox_rpc.DOSBoxRPC', FakeRPC)
     with Project.create(tmp_path / 'game.fdb', binary) as project:
-        with project.debugger(executable, tmp_path, window=window) as debug:
+        with project.debugger(executable, tmp_path, window=window, backend='dosbox') as debug:
             assert debug.metadata['window_requested'] is window
             assert ('open', window) in calls
             start = next(params for method, params in calls if method == 'session.start')
@@ -239,7 +239,7 @@ def test_real_existing_backend_default_still_launches_stopped(tmp_path):
     original = mz_file(bytes.fromhex('b83412ebfe') + bytes(128), ss=0, sp=128)
     binary.write_bytes(original)
     with Project.create(tmp_path / 'game.fdb', binary) as project:
-        with project.debugger(executable, tmp_path) as debug:
+        with project.debugger(executable, tmp_path, backend='dosbox') as debug:
             assert debug.metadata['window_requested'] is False
             assert debug.rpc.capabilities['video']['headless'] is True
             assert debug.status()['state'] == 'stopped'

@@ -65,8 +65,11 @@ class Session:
         self.project = project
         self.executable = executable
         self.game_dir = game_dir
-        self.debug_options=debug_options
-        self.backend=debug_options.get('backend') or 'dosbox'
+        # Direct sessions must launch the same backend they advertise to IDA.
+        if debug_options.get('backend') is None:
+            debug_options['backend'] = 'dosbox'
+        self.debug_options = debug_options
+        self.backend = debug_options['backend']
         self.debug = None
         self.pending = None
         self.queued = None

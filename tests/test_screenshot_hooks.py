@@ -36,7 +36,7 @@ def policy(layer):
 
 def test_real_screenshot_hooks_visible_capture_restore_grid_click_and_restart(sprite,emulator,tmp_path):
     path,binary,data=sprite
-    with Project(path) as project,project.debugger(emulator,binary.parent) as debug:
+    with Project(path) as project,project.debugger(emulator,binary.parent,backend='dosbox') as debug:
         layer=hide_sprite(debug)
         debug.run(guest_ms=60,timeout_ms=3000,fast_forward=True)
         assert color(project,debug.screenshot(hooks=False))==(0,0,0)
@@ -56,7 +56,7 @@ def test_real_screenshot_hooks_visible_capture_restore_grid_click_and_restart(sp
         assert clicked['click']['accepted'] and debug.layers()['active']==[layer]
         first_policy=debug.screenshot_hooks()['id']
     assert binary.read_bytes()==data
-    with Project(path) as project,project.debugger(emulator,binary.parent) as debug:
+    with Project(path) as project,project.debugger(emulator,binary.parent,backend='dosbox') as debug:
         assert debug.screenshot_hooks()['id']==first_policy
         debug.layers([layer])
         debug.run(guest_ms=60,timeout_ms=3000,fast_forward=True)
@@ -78,7 +78,7 @@ def test_real_screenshot_hooks_visible_capture_restore_grid_click_and_restart(sp
 
 def test_real_screenshot_hook_breakpoint_stop_and_failed_capture_restore_layers(sprite,emulator):
     path,binary,_=sprite
-    with Project(path) as project,project.debugger(emulator,binary.parent) as debug:
+    with Project(path) as project,project.debugger(emulator,binary.parent,backend='dosbox') as debug:
         layer=hide_sprite(debug);debug.run(guest_ms=60,timeout_ms=3000,fast_forward=True)
         debug.screenshot_hooks(policy(layer))
         bp=debug.breakpoint('1000:000a')
@@ -98,7 +98,7 @@ def test_real_screenshot_hook_breakpoint_stop_and_failed_capture_restore_layers(
 
 def test_real_hook_failures_and_stale_frame_are_not_success(sprite,emulator):
     path,binary,_=sprite
-    with Project(path) as project,project.debugger(emulator,binary.parent) as debug:
+    with Project(path) as project,project.debugger(emulator,binary.parent,backend='dosbox') as debug:
         layer=hide_sprite(debug);debug.run(guest_ms=60,timeout_ms=3000,fast_forward=True)
         debug.screenshot_hooks(dict(suspend_layers=[layer]))
         with pytest.raises(ScreenshotHookError) as failed:debug.screenshot()
@@ -115,7 +115,7 @@ def test_real_hook_failures_and_stale_frame_are_not_success(sprite,emulator):
 
 def test_real_post_hook_failure_preserves_capture_and_restores_layers(sprite,emulator):
     path,binary,_=sprite
-    with Project(path) as project,project.debugger(emulator,binary.parent) as debug:
+    with Project(path) as project,project.debugger(emulator,binary.parent,backend='dosbox') as debug:
         layer=hide_sprite(debug);debug.run(guest_ms=60,timeout_ms=3000,fast_forward=True)
         config=policy(layer);config['post']=[dict(op='assert',value=0,equals=1)]
         debug.screenshot_hooks(config)
@@ -132,7 +132,7 @@ def test_real_post_hook_failure_preserves_capture_and_restores_layers(sprite,emu
 @pytest.mark.parametrize('case',['freshness-only','layer-after-repaint'])
 def test_real_freshness_only_and_layer_change_after_repaint_reject_stale_frames(sprite,emulator,case):
     path,binary,_=sprite
-    with Project(path) as project,project.debugger(emulator,binary.parent) as debug:
+    with Project(path) as project,project.debugger(emulator,binary.parent,backend='dosbox') as debug:
         layer=hide_sprite(debug);debug.layers([])
         debug.run(guest_ms=60,timeout_ms=3000,fast_forward=True)
         config=(dict(require_fresh_frame=True) if case=='freshness-only' else dict(pre=[

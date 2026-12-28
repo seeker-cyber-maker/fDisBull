@@ -114,7 +114,7 @@ def test_native_held_lease_public_macro_and_failure_cleanup(tmp_path,emulator):
     with Project.create(tmp_path/'native.fdb',binary) as project:
         project.analyze(max_instructions=4)
         saved=project.debug_define_macros(spec)
-        with project.debugger(emulator,tmp_path) as debug:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as debug:
             with pytest.raises(ValueError):debug.macro(saved['id'],'bad')
             assert debug.keyboard_state()['keyboard']['owned_keys']==0
             result=debug.macro(saved['id'],'start')
@@ -125,14 +125,14 @@ def test_native_held_lease_public_macro_and_failure_cleanup(tmp_path,emulator):
             debug.keyboard_key_up(token)
             debug.run(guest_ms=20,timeout_ms=3000,fast_forward=True)
             assert debug.keyboard_state()['keyboard']['owned_keys']==0
-        with project.debugger(emulator,tmp_path) as debug:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as debug:
             result=debug.macro(saved['id'],'unreturned')
             assert not result['ok'] and debug.closed and result['cleanup'][0]['closed']
-        with project.debugger(emulator,tmp_path) as debug:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as debug:
             result=debug.macro(saved['id'],'fail')
             assert not result['ok'] and debug.closed
             assert result['input_after']['reason']=='session_closed'
-        with project.debugger(emulator,tmp_path) as debug:
+        with project.debugger(emulator,tmp_path,backend='dosbox') as debug:
             token=debug.macro(saved['id'],'start')['outputs']['lease']
             result=debug.macro(saved['id'],'release_fail',args={'lease':token})
             assert not result['ok'] and debug.closed

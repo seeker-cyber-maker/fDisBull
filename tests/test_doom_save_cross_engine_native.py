@@ -147,7 +147,7 @@ def _load_on_engine(root: Path, runtime, backend: str, save_bytes: bytes):
     with Project.create(database, game / "DOOM.EXE", image="mz") as project:
         if backend == "dosbox":
             context = project.debugger(
-                str(runtime["dosbox"]), game, dos_arguments=DOOM_ARGUMENTS,
+                str(runtime["dosbox"]), game, backend="dosbox", dos_arguments=DOOM_ARGUMENTS,
                 _on_spawn=owners.append)
         else:
             context = project.debugger(

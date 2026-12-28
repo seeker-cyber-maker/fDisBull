@@ -245,7 +245,7 @@ def test_paired_public_coordinate_click(tmp_path, clock_runtime, clock_disk, mou
             project.analyze(max_instructions=4096)
             for qemu in (False, True):
                 options = launch_options(clock_runtime, disk, qemu_clock='virtual',
-                                         qemu_retrace='precise') if qemu else {}
+                                         qemu_retrace='precise') if qemu else {'backend': 'dosbox'}
                 owner = None
                 try:
                     with project.debugger(str(executable if qemu else dosbox), tmp_path, **options) as debug:

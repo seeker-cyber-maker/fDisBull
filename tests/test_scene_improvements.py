@@ -36,7 +36,7 @@ def counter_definition(snapshot):
 
 def test_relative_outcomes_repeat_restore_and_compact_saved_script(counter_game,emulator):
     path,binary=counter_game
-    with Project(path) as p,p.debugger(emulator,binary.parent) as d:
+    with Project(path) as p,p.debugger(emulator,binary.parent,backend='dosbox') as d:
         d.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         scene=p.debug_save_scene('counter',counter_definition(d.screenshot()))
         checkpoint=d.save_state('zero.sav')
@@ -77,7 +77,7 @@ def test_relative_outcomes_repeat_restore_and_compact_saved_script(counter_game,
 @pytest.mark.parametrize('access',['x','w'])
 def test_relative_outcome_preserves_debugger_stops(counter_game,emulator,access):
     path,binary=counter_game
-    with Project(path) as p,p.debugger(emulator,binary.parent) as d:
+    with Project(path) as p,p.debugger(emulator,binary.parent,backend='dosbox') as d:
         d.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         scene=p.debug_save_scene('counter',counter_definition(d.screenshot()))
         if access=='hook':d.hook('1000:000b',actions=[{'op':'layers','layers':[]}])
@@ -112,7 +112,7 @@ def test_invalid_relative_expressions_fail_before_input(value):
 
 def test_one_observation_deduplicates_aliases_but_next_observation_is_fresh(counter_game,emulator):
     path,binary=counter_game
-    with Project(path) as p,p.debugger(emulator,binary.parent) as d:
+    with Project(path) as p,p.debugger(emulator,binary.parent,backend='dosbox') as d:
         d.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         doc=definition(d.screenshot());mem={'memory':dict(address='1000:0100',length=1,hex='00')}
         doc['match']={'all':[deepcopy(mem) for _ in range(5)]}
@@ -141,7 +141,7 @@ def test_one_observation_deduplicates_aliases_but_next_observation_is_fresh(coun
 
 def test_numbered_overlay_has_stable_legend_and_offline_restart(mouse_game,emulator,tmp_path):
     path,binary=mouse_game
-    with Project(path) as p,p.debugger(emulator,binary.parent) as d:
+    with Project(path) as p,p.debugger(emulator,binary.parent,backend='dosbox') as d:
         d.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         saved=p.debug_save_scene('test',definition(d.screenshot()))
         rendered=p.debug_scene_overlay(saved['id'],labels='numbers')
@@ -160,7 +160,7 @@ def test_numbered_overlay_has_stable_legend_and_offline_restart(mouse_game,emula
 
 def test_portable_bundle_remaps_evidence_and_ids_atomically(mouse_game,emulator,tmp_path):
     path,binary=mouse_game;bundle=tmp_path/'scenes.zip'
-    with Project(path) as p,p.debugger(emulator,binary.parent) as d:
+    with Project(path) as p,p.debugger(emulator,binary.parent,backend='dosbox') as d:
         d.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         saved=p.debug_save_scene('test',definition(d.screenshot()),author='original agent')
         export=p.debug_export_scenes([saved['id']],bundle)
@@ -178,7 +178,7 @@ def test_portable_bundle_remaps_evidence_and_ids_atomically(mouse_game,emulator,
         p.debug_scene_overlay(new['id'],labels='numbers')
         with pytest.raises(ValueError,match='exists'):p.debug_import_scenes(bundle)
         assert len(p.debug_scenes()['scenes'])==1
-        with p.debugger(emulator,binary.parent) as d:
+        with p.debugger(emulator,binary.parent,backend='dosbox') as d:
             d.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
             assert d.scene_assert('test',compact=True)['status']=='matched'
     # Extra binary/state members and modified images are rejected before any writes.

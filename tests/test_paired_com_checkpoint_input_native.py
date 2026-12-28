@@ -102,7 +102,7 @@ def _owner(debug, backend):
 
 def _open(project, runtime, game, disk, backend):
     if backend == "dosbox":
-        return project.debugger(str(runtime["dosbox"]), game)
+        return project.debugger(str(runtime["dosbox"]), game, backend="dosbox")
     return project.debugger(
         str(runtime["qemu"]), game, backend="qemu-dos",
         dos_boot_image=str(disk), dos_mcopy=str(runtime["mcopy"]),

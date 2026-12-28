@@ -97,7 +97,7 @@ def test_paired_dosbox_qemu_16bit_address_size_rep_preserves_ecx_high_word(
         dosbox_dir = tmp_path / "dosbox"
         dosbox_dir.mkdir()
         (dosbox_dir / source.name).write_bytes(PROGRAM)
-        with project.debugger(str(paired_runtime["dosbox"]), dosbox_dir) as debug:
+        with project.debugger(str(paired_runtime["dosbox"]), dosbox_dir, backend="dosbox") as debug:
             assert debug.contexts()["selected"] == "dos-cpu"
             dosbox = _observe(debug, qemu=False,
                               rep_address=debug.static_base + REP_IP - 0x100)
@@ -170,7 +170,7 @@ def test_paired_dosbox_qemu_32bit_address_size_rep_terminal_step(
         dosbox_dir = tmp_path / "dosbox"
         dosbox_dir.mkdir()
         (dosbox_dir / source.name).write_bytes(PROGRAM32)
-        with project.debugger(str(paired_runtime["dosbox"]), dosbox_dir) as debug:
+        with project.debugger(str(paired_runtime["dosbox"]), dosbox_dir, backend="dosbox") as debug:
             assert debug.contexts()["selected"] == "dos-cpu"
             dosbox = _observe32(debug, qemu=False,
                                 rep_address=debug.static_base + REP32_IP - 0x100)

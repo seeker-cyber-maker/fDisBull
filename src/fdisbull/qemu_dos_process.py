@@ -392,7 +392,8 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                  firmware=None, clock_profile='standard', audio_profile='off', retrace_profile='standard',
                  checkpoint_tool=None, _on_spawn=None, directory=None, file_mode=None, freedos_runtime=None,
                  generation=None, spatial_mode=None, fair_play=False, frame_key_repeat_profile=None,
-                 video_source_profile=None, window=False, disk_read_profile=None):
+                 video_source_profile=None, window=False, disk_read_profile=None,
+                 _default_producer_sha256=None):
         from .qemu_native_window import supported
         if type(window) is not bool:
             raise ValueError('window must be boolean')
@@ -526,6 +527,8 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 timeout_ms=self._remaining(), transport=transport, firmware=firmware,
                 clock_profile=clock_profile, audio_profile=audio_profile,
                 retrace_profile=retrace_profile, checkpoint_tool=checkpoint_tool)
+            if _default_producer_sha256 is not None:
+                self._checkpoint_launch['_default_producer_sha256'] = _default_producer_sha256
             if disk_read_profile is not None:
                 self._checkpoint_launch['disk_read_profile'] = disk_read_profile
             if 'max_ram_below_4g_mib' in profile['machine']:
@@ -754,6 +757,9 @@ class QemuDOSProcessSession(QemuSpectatorMixin, QemuFetchTraceMixin, QemuScreens
                 process_disk=staged, process=deepcopy(self._process), capabilities=self.capabilities,
                 address_mapping='machine virtual/physical controls; source_mapping describes the verified initial load',
                 guest_control='exclusive COM2 UART and an authored parent EXEC helper')
+            if _default_producer_sha256 is not None:
+                self.metadata['backend_selection'] = dict(mode='local-default',
+                    producer_sha256=_default_producer_sha256, automatic_fallback=False)
             if window:
                 self.dot_mode(True, preview='native-window', timeout_ms=self._remaining())
             with project.transaction(True):

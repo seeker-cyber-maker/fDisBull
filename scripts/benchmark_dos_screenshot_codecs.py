@@ -319,7 +319,7 @@ def selected_spawn_environment(pid: int) -> dict[str, str]:
 def debugger_with_receipt(project: object, backend: Path, game: Path, on_spawn: object,
                           report: dict[str, object], spawned: list[object]):
     """Always retain the close event and observed exit, including failed runs."""
-    debug = project.debugger(backend, game, version=1, _on_spawn=on_spawn)
+    debug = project.debugger(backend, game, backend="dosbox", version=1, _on_spawn=on_spawn)
     try:
         with debug:
             yield debug

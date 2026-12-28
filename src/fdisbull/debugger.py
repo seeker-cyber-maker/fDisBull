@@ -194,7 +194,7 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                                    transport=transport,firmware=firmware,clock_profile=clock_profile,audio_profile=audio_profile,
                                    retrace_profile=retrace_profile,_on_spawn=_on_spawn,**checkpoint_options)
 
-    def debugger(self, executable, game_dir=None, *, version=None, backend=None, kernel=None,
+    def debugger(self, executable=None, game_dir=None, *, version=None, backend=None, kernel=None,
                  initramfs=None, files=None, boot_timeout_ms=240000, state=None, remote_server=None, window=False,_on_spawn=None,
                  spatial_mode=None, fair_play=False, memory_mib=None, win16_cpus=None, dot_mode=None, game_id=None, language=None, platform=None,
                  guest_profile=None, qemu_transport=None, qemu_firmware=None, qemu_clock=None, qemu_audio=None, qemu_retrace=None,
@@ -214,6 +214,12 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             raise ValueError('loader_mode must be entry or process-create')
         if loader_mode!='entry' and (self.meta['format']!='PE' or self.bits!=64 or backend not in (None,'wine-qemu')):
             raise ValueError('process-create loader mode requires the native PE64 Wine backend')
+        implicit_dos = backend is None and self.meta['format'] in ('COM', 'MZ')
+        if implicit_dos:
+            from .dos_default import DEFAULT_DOS_BACKEND
+            backend = DEFAULT_DOS_BACKEND
+        elif executable is None:
+            raise ValueError('This backend requires an explicit executable')
         if game_dir is None:
             if backend not in ('qemu-dos', 'qemu-agi'):
                 raise ValueError('This backend requires an explicit game_dir')
@@ -227,7 +233,8 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
             if backend != 'qemu-dos' or self.meta['format'] not in ('COM', 'MZ'):
                 raise ValueError('qemu_disk_read_profile requires a native DOS COM/MZ process')
             from .qemu_machine import validate_disk_read_profile
-            validate_disk_read_profile(qemu_disk_read_profile, qemu_clock, qemu_checkpoint_tool, qemu_firmware)
+            if not implicit_dos:
+                validate_disk_read_profile(qemu_disk_read_profile, qemu_clock, qemu_checkpoint_tool, qemu_firmware)
         if qemu_key_repeat_profile is not None and (
                 backend != 'qemu-dos' or self.meta['format'] not in ('COM', 'MZ')):
             raise ValueError('qemu_key_repeat_profile requires a native DOS COM/MZ process')
@@ -363,6 +370,18 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if backend in ('qemu-machine','qemu-dos'):
             if any(x is not None for x in (kernel,initramfs,files,state,remote_server)):
                 raise ValueError('Raw boot launch uses its project image without guest-controller options')
+            if implicit_dos:
+                from .dos_default import select
+                selected = select(executable, mcopy=dos_mcopy, firmware=qemu_firmware,
+                                  runtime=freedos_runtime, boot_image=dos_boot_image,
+                                  checkpoint_tool=qemu_checkpoint_tool, clock=qemu_clock, timeout_ms=boot_timeout_ms)
+                boot_timeout_ms = selected.timeout_ms
+                executable, dos_mcopy = selected.executable, selected.mcopy
+                qemu_firmware, freedos_runtime = selected.firmware, selected.runtime
+                if qemu_transport is None:
+                    qemu_transport = 'pipe'
+                if qemu_disk_read_profile is not None:
+                    validate_disk_read_profile(qemu_disk_read_profile, qemu_clock, qemu_checkpoint_tool, qemu_firmware)
             options=dict(boot_image=Path(game_dir)/self.meta['filename'],version=version,
                          boot_timeout_ms=boot_timeout_ms,guest_profile=guest_profile,
                          transport=qemu_transport or 'unix',firmware=qemu_firmware,
@@ -375,6 +394,8 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
                 if self.meta['format'] in ('COM', 'MZ'):
                     from .qemu_dos_process import QemuDOSProcessSession
                     options['boot_image'] = dos_boot_image
+                    if implicit_dos:
+                        options['_default_producer_sha256'] = selected.producer_sha256
                     if window:
                         options['window'] = True
                     if qemu_disk_read_profile is not None:
@@ -543,6 +564,11 @@ class DebugProjectMixin(EventSearchProjectMixin, MemoryRuleProjectMixin, MemoryS
         if options:
             raise ValueError('Native DOS fork options require backend=qemu-dos')
         fmt = info.get('metadata', info).get('format')
+        # Forking a persisted DOSBox-X state is recovery, never a new launch.
+        if fmt == 'dosbox-x-native' and backend is None:
+            backend = info['metadata'].get('backend', 'dosbox')
+            if backend not in ('dosbox', 'dosbox-qemu'):
+                raise ValueError('Unknown DOSBox-X state producer')
         if fmt == 'scummvm-agi-native-slot-v1':
             raise ValueError('ScummVM native save slots do not support DOS memory/register forks')
         if fmt == 'fdisbull-qemu-agi-state-1':
@@ -1728,10 +1754,13 @@ class DebugWorkspace:
     def invoke(self, method, project, params):
         from .project import Project
         if method=='debug-launch':
-            if params.get('backend') == 'qemu-dos' and params.get('game_dir') is None:
-                params['game_dir'] = self.startup_workspace
             db = Project(project)
             try:
+                backend = params.get('backend')
+                if params.get('game_dir') is None and (
+                        backend == 'qemu-dos' or
+                        (backend is None and db.meta['format'] in ('COM', 'MZ'))):
+                    params = dict(params, game_dir=self.startup_workspace)
                 session = db.debugger(**params)
                 # A failed first observation gives the caller no run handle.
                 # The project owns the session until that observation succeeds.

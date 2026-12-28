@@ -125,7 +125,7 @@ def test_paired_live_driver_and_guest_mouse_observations(
         for qemu in (False, True):
             exe = clock_runtime['executable'] if qemu else dosbox
             options = launch_options(clock_runtime, baseline, qemu_clock='virtual',
-                                     qemu_retrace='precise') if qemu else {}
+                                     qemu_retrace='precise') if qemu else {'backend': 'dosbox'}
             with project.debugger(str(exe), tmp_path, **options) as debug:
                 owner = _owned_process(debug, qemu=qemu)
                 observed.append(_exercise(debug, offsets, qemu))

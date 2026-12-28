@@ -98,7 +98,7 @@ def test_invalid_clock_option_is_rejected_before_native_constructor(
                              dos_boot_image=tmp_path / 'not-opened.img', qemu_clock=value)
 
 
-@pytest.mark.parametrize('backend', [None, 'dosbox', 'dosbox-qemu', 'wine-qemu'])
+@pytest.mark.parametrize('backend', ['dosbox', 'dosbox-qemu', 'wine-qemu', 'rust-dos'])
 def test_native_clock_option_cannot_be_ignored_by_another_backend(com_project, tmp_path, backend):
     with pytest.raises(ValueError, match='native QEMU'):
         com_project.debugger('/not-started', tmp_path, backend=backend, qemu_clock='standard')

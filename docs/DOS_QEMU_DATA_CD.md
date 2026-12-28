@@ -115,8 +115,10 @@ with Project(database) as project:
 
 The helper also accepts an ordinary native workspace using
 `backend="qemu-dos", freedos_runtime=runtime` without `prepared_cd`.
-An omitted backend retains DOSBox-X and its `arguments` list and
-`cd_image` path. The native path uses a CP437 `dos_arguments` string.
+The [local candidate](DOS_QEMU_DEFAULT_CANDIDATE.md) selects native QEMU
+for new COM/MZ launches with an omitted backend. The native path uses a
+CP437 `dos_arguments` string. Set `backend="dosbox"` for its `arguments`
+list and `cd_image` path.
 Incompatible options and failed launches never select another backend.
 
 ## Acceptance and limits

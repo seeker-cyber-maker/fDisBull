@@ -81,7 +81,7 @@ def test_candidate_loads_or_rejects_raw_cpu_zip_entry(tmp_path, variant, accepte
     database = tmp_path / "analysis.fdb"
 
     with Project.create(database, binary, image="com") as project:
-        with project.debugger(str(executable), game) as debug:
+        with project.debugger(str(executable), game, backend='dosbox') as debug:
             checkpoint = debug._capture_native_checkpoint()
             modified = _rewrite_cpu_member(checkpoint["data"], variant)
             # The bridge binds the selected process to the complete ZIP. Even

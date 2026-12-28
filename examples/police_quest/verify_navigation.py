@@ -28,7 +28,7 @@ def main():
     try:
       with Project.create(root/'private.fdb',game/'AGI.EXE') as p:
        p.analyze(start='1000:7c06',max_instructions=1)
-       with p.debugger(args.backend,game,version=1,boot_timeout_ms=30000) as d:
+       with p.debugger(args.backend,game,version=1,boot_timeout_ms=30000,backend='dosbox') as d:
         def frame(name):
             f=d.screenshot(name,hooks=False); p.debug_export(f['artifact'],root/name); return f
         evidence['steps']['boot']=d.run(guest_ms=5000,timeout_ms=15000,fast_forward=False)

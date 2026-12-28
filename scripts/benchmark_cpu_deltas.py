@@ -359,7 +359,7 @@ def main(argv=None):
             repo / 'src/fdisbull/debugger.py') if path.is_file()}
         with Project.create(output / 'benchmark.fdb', binary) as project:
             project.analyze(max_instructions=32)
-            with project.debugger(backend, guest, version=1) as session:
+            with project.debugger(backend, guest, backend='dosbox', version=1) as session:
                 require(session.rpc.capabilities.get('save_states'), 'Selected backend lacks native save states')
                 for method in ('rewind_start', 'rewind_record', 'rewind', 'rewind_status', 'cpu_delta_start',
                                'cpu_delta_status', 'cpu_delta_record', 'cpu_delta_rewind', 'cpu_delta_recover'):

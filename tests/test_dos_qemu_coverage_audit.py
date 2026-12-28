@@ -167,6 +167,24 @@ def test_current_plan_is_resolvable_and_keeps_matrix():
         assert 'no paired exemption' in doom[name]['scope']
 
 
+def test_candidate_does_not_inherit_the_baseline_source_decisions():
+    plan = json.loads((ROOT / PLAN).read_text())
+    inventory = json.loads((ROOT / plan['inventory']).read_text())
+    assert plan['policy']['default_backend'] == inventory['default_backend'] == 'dosbox'
+    groups = {row['id'] for row in plan['work_groups'] if row['qualification'] == 'qualified'}
+    campaigns = {row['id'] for row in plan['required_campaigns'] if row['qualification'] == 'qualified'}
+    assert len(groups) == 18 and len(campaigns) == 7
+
+    # Every reviewed group includes the dispatcher changed by the candidate.
+    # A structurally valid plan must still fail the current-evidence check.
+    strict = audit(require_current_reviews=True)
+    assert strict['open_surfaces'] == strict['surfaces'] == 145
+    assert strict['open_campaigns'] == sorted(campaigns)
+    assert set(strict['stale_reviews']) == groups | campaigns
+    assert sorted(strict['errors']) == sorted(
+        f'{name}: stale review ({reason})' for name, reason in strict['stale_reviews'].items())
+
+
 @pytest.fixture
 def sample(tmp_path):
     def write(path, text):

@@ -148,7 +148,7 @@ def run(stage, backend, phase):
             qemu_checkpoint_tool=os.environ['FDISBULL_QEMU_IMG'],
         )
         if is_qemu
-        else {}
+        else {'backend': 'dosbox'}
     )
     executable = os.environ['FDISBULL_QEMU_DOS' if is_qemu else 'FDISBULL_DOSBOX']
     before_file = stage / (backend + '-before.json')

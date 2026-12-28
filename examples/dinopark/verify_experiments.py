@@ -71,7 +71,7 @@ def main(*, temporal=False, observation_wait=False):
     with Project.create(database, mounted / 'DINOPARK.EXE', load_segment=0x1000) as p:
         p.analyze(start='334b:0ca2', max_instructions=8)
         if temporal:p.analyze(start='334b:0c9e',max_instructions=8)
-        with p.debugger(backend, mounted) as d:
+        with p.debugger(backend, mounted, backend='dosbox') as d:
             processes.append(d.rpc.process)
             routed = d.script({'format': 'fdisbull-script-1', 'steps': boot}, timeout_ms=60000)
             assert routed['ok'], routed
@@ -92,7 +92,7 @@ def main(*, temporal=False, observation_wait=False):
                     scope='Observed price bytes only; does not establish UI readiness or reproduce E32 cancellation')
                 (evidence/'wait-script.json').write_text(json.dumps(route,indent=2)+'\n')
                 d.load_state(street['artifact'])
-        with p.debugger(backend, mounted) as d:
+        with p.debugger(backend, mounted, backend='dosbox') as d:
             processes.append(d.rpc.process)
             d.load_state(street['artifact'])
             routed = d.script({'format': 'fdisbull-script-1', 'steps': store}, timeout_ms=60000)
@@ -133,7 +133,7 @@ def main(*, temporal=False, observation_wait=False):
         report.update(experiment=saved['artifact'], layer=layer, layer_definition=p.debug_layer_info(layer),
                       original_controls_removed=True)
     with Project(database) as p:
-        with p.debugger(backend, mounted) as d:
+        with p.debugger(backend, mounted, backend='dosbox') as d:
             processes.append(d.rpc.process)
             compared = d.compare_experiment(saved['artifact'], layers=[layer], timeout_ms=60000)
             assert compared['ok'], compared

@@ -60,6 +60,13 @@ for a fresh attempt.
 
 ## Check installed selection before running a guest
 
+For the separate [QEMU default candidate](DOS_QEMU_DEFAULT_CANDIDATE.md),
+append `--candidate` to the verification command below. This requires the
+reviewed parent inventory, all 145 operations and seven campaigns open,
+and refusal of unconfigured or missing implicit executables on COM and MZ.
+The result is a local evaluation only. The ordinary check below still
+rejects that build.
+
 Use this check for the reviewed 0.35 client on a matching host. Use the
 source scripts from the same build, the ZIP application's SHA-256 from the
 trusted builder and the full 40-character source commit. Choose an existing

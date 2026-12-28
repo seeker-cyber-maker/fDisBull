@@ -99,7 +99,7 @@ of a currently loaded bank. Breakpoint the resident loader or qualified thunk,
 observe the read/relocation, then bind the runtime bytes. A flattened analysis
 address must never be sent directly to the live debugger as a guest address.
 
-### Select QEMU for the dedicated DOS command
+### Launch a COM/MZ project with the dedicated DOS command
 
 ```sh
 fdisbull-dos debug /private/tail.fdb --backend qemu-dos \
@@ -113,10 +113,10 @@ The dedicated command uses the same QEMU debugger workspace and JSON
 requests as `fdisbull debug`. Read the launch reply first and use its run
 ID for subsequent commands. The COM or MZ receives the exact CP437 tail,
 including leading, repeated and trailing spaces. Check `debug-dos-process`
-for the bytes delivered. Without a backend choice this command keeps the
-DOSBox-X token and CD-image profile. QEMU refuses both `--argument` and
-`--cd-image`. Use `fdisbull-dos debug --help` for native workspace, timing,
-device and checkpoint options.
+for the bytes delivered. The [experimental local default](dos-qemu-migration.md)
+selects QEMU for new COM/MZ launches when you omit `--backend`.
+QEMU refuses both `--argument` and `--cd-image`.
+Use `fdisbull-dos debug --help` for native workspace, timing, device and checkpoint options.
 
 ### Reproduce the launch contract before diagnosing a format failure
 
@@ -127,7 +127,7 @@ process cleanup. It does not alter flags of `fdisbull debug` on older installati
 
 ```sh
 fdisbull import /private/DRAGON/MAINMENU.EXE /private/mainmenu.fdb
-fdisbull-dos debug /private/mainmenu.fdb --executable /private/backend/dosbox \
+fdisbull-dos debug /private/mainmenu.fdb --backend dosbox --executable /private/backend/dosbox \
   --game-dir /private/DRAGON --argument=-p --cd-image /private/GAME.INS
 ```
 

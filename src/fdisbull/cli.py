@@ -226,7 +226,7 @@ METHODS = {
     "debug-chip8-tick": "Apply explicit stopped CHIP-8 timer ticks without advancing CPU or virtual time; run,ticks",
     "debug-pause": "Request a pause in a supported execution context; run,[context,timeout_ms]",
     "debug-resume": "Resume a supported execution context with its declared budgets; run,[context,timeout_ms,guest_ms,max_instructions]",
-    "debug-launch": "Launch a project session. executable,[game_dir,version,backend,guest_profile,loader_mode,qemu_transport,qemu_firmware,qemu_clock,qemu_audio,qemu_retrace,qemu_checkpoint_tool,qemu_disk_read_profile,qemu_key_repeat_profile,qemu_video_source_profile,agi_runtime_package,dos_boot_image,dos_mcopy,dos_startup_batch,dos_arguments,freedos_runtime,dos_directory,dos_file_mode,dos_generation,deterministic,real_mode,native_extensions,arguments,guest_dir,game_id,language,platform,kernel,initramfs,files,boot_timeout_ms,state,remote_server,window,dot_mode,memory_mib,win16_cpus,spatial_mode,fair_play]",
+    "debug-launch": "Launch a project session. [executable,game_dir,version,backend,guest_profile,loader_mode,qemu_transport,qemu_firmware,qemu_clock,qemu_audio,qemu_retrace,qemu_checkpoint_tool,qemu_disk_read_profile,qemu_key_repeat_profile,qemu_video_source_profile,agi_runtime_package,dos_boot_image,dos_mcopy,dos_startup_batch,dos_arguments,freedos_runtime,dos_directory,dos_file_mode,dos_generation,deterministic,real_mode,native_extensions,arguments,guest_dir,game_id,language,platform,kernel,initramfs,files,boot_timeout_ms,state,remote_server,window,dot_mode,memory_mib,win16_cpus,spatial_mode,fair_play]",
     "debug-le-map": "Rust-DOS LE project: verify where the loaded LE objects are at this pause; run",
     "debug-le-entry": "Rust-DOS LE project: find the module the DOS extender loads, then stop at its LE entry; run,[guest_ms,slice_ms,timeout_ms]",
     "debug-screen-text": "Read the guest text-mode screen from a Rust-DOS session; run",
@@ -695,7 +695,7 @@ def source_catalog_request(method, params):
 # Keep method names and parameter lists in the default response. Additional
 # backend conditions are available separately, even on a small output budget.
 _METHOD_NOTES = {
-    "debug-launch": "Select DOSBox, Rust-DOS, QEMU, Windows or a supported engine explicitly when the default does not apply.",
+    "debug-launch": "New DOS COM/MZ launches default to the reviewed QEMU executable (FDISBULL_QEMU_DOS). Supply executable for explicit backends, including dosbox for recovery. No automatic retry.",
     "debug-breakpoint": "Rust-DOS supports instruction, layered, dosbox-rep, rep-element and rep-boundary views. For instruction use max_steps=1..10000 and max_string_bytes=1..65535. Native ranges watch r, w or rw for up to 10000 instructions. Check native_range.max_ranges.",
     "debug-trace": "Use before-last to leave the last instruction pending. The Rust-DOS layered view separates native runs and stopped substitutions.",
     "debug-click-frame": "Set cell_grid=[columns,rows]. DOSBox-X and Rust-DOS support placement=center (default) or dosbox on supported grids. QEMU requires delivery=observed-int33 and session_id when supplying expected mode or frame.",
@@ -2363,7 +2363,7 @@ def parser():
     from .z_qemu import add_options as add_z_qemu_options
     add_z_qemu_options(c)
     c.add_argument(
-        "--executable", required=True, help="Prepared native debugger backend"
+        "--executable", help="Prepared backend. For new COM/MZ launches omit to use FDISBULL_QEMU_DOS."
     )
     c.add_argument(
         "--game-dir", required=True, help="Private writable target directory"
@@ -3154,7 +3154,7 @@ def parser():
         help="Launch a project execution backend and accept live debugger JSON commands on stdin",
     )
     c.add_argument("project")
-    c.add_argument("--executable", required=True)
+    c.add_argument("--executable", help="Required except for new COM/MZ launches using FDISBULL_QEMU_DOS")
     c.add_argument("--game-dir", help="Target directory; qemu-dos defaults to the captured caller workspace; qemu-agi uses its bound source")
     c.add_argument("--memory-mib", type=int, help="Owned Windows or explicit DOSBox/QEMU guest RAM, up to 8192 MiB")
     c.add_argument("--win16-cpus", type=int, choices=[1, 2],
@@ -3166,6 +3166,7 @@ def parser():
         "--backend",
         choices=["dosbox", "dosbox-qemu", "qemu-dos", "wine-qemu", "ida-wine-qemu", "qemu-machine", "qemu-chip8", "qemu-agi", "wine-ne",
                  "scummvm-agi", "scummvm-gob", "scummvm-kyra", "rust-dos"],
+        help="New DOS COM/MZ launches default to qemu-dos. Select dosbox for DOSBox-X recovery.",
     )
     c.add_argument("--loader-mode", choices=["entry", "process-create"],
                    help="PE64 Wine launch stop, default entry")

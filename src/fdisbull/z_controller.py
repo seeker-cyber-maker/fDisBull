@@ -1061,7 +1061,14 @@ class ZController:
             project_factory = Project
         project = project_factory(project_path)
         try:
-            session = project.debugger(executable, game_dir, **(debugger_options or {}))
+            from .dos_default import DEFAULT_DOS_BACKEND
+            options = debugger_options or {}
+            if (options.get('backend') is None and DEFAULT_DOS_BACKEND == 'qemu-dos'
+                    and project.meta['format'] in ('COM', 'MZ')):
+                from .z_qemu import native_defaults
+                # Keep the backend omitted for the debugger's native input checks.
+                options = native_defaults(options)
+            session = project.debugger(executable, game_dir, **options)
             try:
                 return cls(project, session, actions_path, root=root)
             except BaseException:

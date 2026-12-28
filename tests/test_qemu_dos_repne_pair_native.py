@@ -93,7 +93,7 @@ def test_native_dosbox_qemu_repne_scasb_conditional_terminal_step_parity(
         dosbox_dir = tmp_path / "dosbox"
         dosbox_dir.mkdir()
         (dosbox_dir / source.name).write_bytes(PROGRAM)
-        with project.debugger(str(paired_runtime["dosbox"]), dosbox_dir) as debug:
+        with project.debugger(str(paired_runtime["dosbox"]), dosbox_dir, backend="dosbox") as debug:
             _reach_rep(debug, debug.static_base + REP_IP - 0x100)
             dosbox_before = _snapshot(debug)
             _step(debug, qemu=False)

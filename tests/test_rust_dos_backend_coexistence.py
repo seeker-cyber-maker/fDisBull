@@ -62,7 +62,7 @@ def test_foreign_options_are_refused_before_opening_a_backend(backend, option):
         Project.debugger(project, 'unused', 'unused', backend=backend, **option)
 
 
-def test_default_dos_session_and_rust_session_are_distinct(monkeypatch):
+def test_explicit_dos_session_and_rust_session_are_distinct(monkeypatch):
     from fdisbull import rust_dos_backend, rust_dos_le
     project = SimpleNamespace(meta={'format': 'COM', 'filename': 'fixture.com'})
     def capture(name):
@@ -70,7 +70,7 @@ def test_default_dos_session_and_rust_session_are_distinct(monkeypatch):
     monkeypatch.setattr(debugger, 'DebugSession', capture('dosbox'))
     monkeypatch.setattr(rust_dos_backend, 'RustDOSSession', capture('rust-dos'))
     monkeypatch.setattr(rust_dos_le, 'RustDOSLESession', capture('rust-dos-le'))
-    assert Project.debugger(project, 'app', 'scratch')[0] == 'dosbox'
+    assert Project.debugger(project, 'app', 'scratch', backend='dosbox')[0] == 'dosbox'
     name, opts = Project.debugger(project, 'app', 'scratch', backend='rust-dos', deterministic=True)
     assert name == 'rust-dos' and opts['deterministic'] and not opts['native_extensions']
     project.meta['format'] = 'LE'

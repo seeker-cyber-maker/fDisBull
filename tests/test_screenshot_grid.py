@@ -15,7 +15,7 @@ def test_real_grid_route_click_and_offline_regeneration(tmp_path,emulator):
     module=bytes.fromhex('b81300cd10ebfe')+bytes(505)
     binary=tmp_path/'GRID.EXE';binary.write_bytes(mz_file(module,ss=0,sp=0x200))
     path=tmp_path/'grid.fdb'
-    with Project.create(path,binary) as p,p.debugger(emulator,tmp_path) as d:
+    with Project.create(path,binary) as p,p.debugger(emulator,tmp_path,backend='dosbox') as d:
         assert d.run(guest_ms=100,timeout_ms=2000,fast_forward=True)['outcome']=='guest_time'
         result=d.script({'format':'fdisbull-script-1','steps':[
             {'op':'screenshot','name':'menu-grid.png','grid':True,'grid_step':40,'as':'frame'},
@@ -101,7 +101,7 @@ def test_grid_geometry_and_limits_are_explicit():
 def test_real_marked_click_is_one_script_action_with_fresh_frame(tmp_path,emulator):
     binary=tmp_path/'POINT.EXE'
     binary.write_bytes(mz_file(bytes.fromhex('b81300cd10ebfe')+bytes(505),ss=0,sp=0x200))
-    with Project.create(tmp_path/'point.fdb',binary) as p,p.debugger(emulator,tmp_path) as d:
+    with Project.create(tmp_path/'point.fdb',binary) as p,p.debugger(emulator,tmp_path,backend='dosbox') as d:
         d.run(guest_ms=100,timeout_ms=2000,fast_forward=True)
         result=d.script({'format':'fdisbull-script-1','steps':[
             {'op':'click-frame','x':160,'y':160,'grid_step':8,'hold_ms':50,'as':'action'},

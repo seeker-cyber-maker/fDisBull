@@ -8,6 +8,8 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .dos_default import DEFAULT_DOS_BACKEND
+
 
 _BACKENDS = ('dosbox', 'qemu-dos')
 
@@ -27,9 +29,11 @@ def parser():
     c.add_argument('--offset', type=lambda s: int(s, 0), default=0)
     c.add_argument('--count', type=int, default=32)
     c = sub.add_parser('debug', help='Launch original DOS code and serve the normal debugger JSON protocol')
-    c.add_argument('project'); c.add_argument('--executable', required=True)
-    c.add_argument('--game-dir', required=True)
-    c.add_argument('--backend', choices=_BACKENDS, default='dosbox', help='Select the debugger (default dosbox)')
+    c.add_argument('project')
+    c.add_argument('--executable', help='Required for explicit backends. Defaults to FDISBULL_QEMU_DOS for new COM/MZ launches.')
+    c.add_argument('--game-dir', help='Required for DOSBox-X. Native QEMU uses the startup workspace if omitted.')
+    c.add_argument('--backend', choices=_BACKENDS,
+                   help=f'New COM/MZ launches default to {DEFAULT_DOS_BACKEND}. Select dosbox for DOSBox-X.')
     c.add_argument('--argument', action='append', default=[], help='DOSBox-X only. Repeat for each token. Use --argument=-p for a switch.')
     c.add_argument('--cd-image', help='DOSBox-X only. Mount a read-only .cue, .ins or .iso on drive D.')
     c.add_argument('--version', type=int)
@@ -92,13 +96,17 @@ def main(argv=None):
         if command == 'debug':
             project = options.pop('project')
             arguments = options.pop('argument')
-            if options['backend'] == 'qemu-dos':
+            if options['backend'] is not None and not options['executable']:
+                raise ValueError('Explicit backends require --executable')
+            if options['backend'] in (None, 'qemu-dos'):
                 if arguments or options.pop('cd_image') is not None:
                     raise ValueError('qemu-dos does not accept --argument or --cd-image. '
-                                     'Use --dos-arguments for an exact CP437 command tail.')
+                                     'Use --dos-arguments for an exact CP437 command tail or --backend dosbox for DOSBox-X.')
                 from .cli import serve as serve_debugger
                 return serve_debugger(project, debug_launch={k: v for k, v in options.items() if v is not None})
             options.pop('backend')
+            if not options['game_dir']:
+                raise ValueError('DOSBox-X requires --game-dir')
             foreign = set(options) - {'executable', 'game_dir', 'cd_image', 'version', 'window', 'fair_play'}
             if foreign:
                 option = '--' + min(foreign).replace('_', '-')
@@ -108,7 +116,8 @@ def main(argv=None):
             result = {'format': 'fdisbull-dos-tools-1',
                       'commands': ['rtlink-inspect', 'rtlink-export', 'rtlink-disasm', 'debug'],
                       'rtlink_profile': 'embedded-v2-only', 'flat_output_runnable': False,
-                      'debug_backends': list(_BACKENDS), 'default_backend': 'dosbox',
+                      'debug_backends': list(_BACKENDS), 'default_backend': DEFAULT_DOS_BACKEND,
+                      'default_scope': 'new-com-mz-launches', 'automatic_runtime_fallback': False,
                       'debug_options': ['arguments', 'cd_image', 'version', 'window', 'fair_play', 'backend'],
                       'qemu_launch': {'command_tail': 'dos_arguments', 'image': 'dos_boot_image',
                                       'workspace': 'dos_directory', 'runtime': 'freedos_runtime'},

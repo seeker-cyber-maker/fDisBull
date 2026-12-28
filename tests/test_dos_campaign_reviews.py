@@ -8,6 +8,7 @@ from fdisbull import dos_campaign_reviews as combined
 from fdisbull import dos_migration as migration
 from fdisbull import dos_surface_reviews as reviews
 from scripts.audit_dos_qemu_coverage import PLAN, ROOT
+from test_dos_surface_reviews import historical_files
 
 
 def _item(table, name):
@@ -30,7 +31,19 @@ def _audit(data):
                                    declaration=_item(plan, name), plan=plan)
 
 
-def test_complete_campaign_selection_and_linked_sources(campaign):
+def test_live_candidate_reopens_the_campaign_and_its_installed_status(campaign):
+    name, decision, _, _, _ = campaign
+    assert 'debugger' in decision['modules']['fdisbull']
+    assert reviews.module_digest(decision['modules'], ROOT) != decision['modules_sha256']
+    status, reason = _audit(campaign)
+    assert status == 'stale' and reason
+    report = migration.migration_status(surface='debug-step')
+    assert report['campaign_reviews'][name]['implementation_matches'] is False
+    assert name in report['default_switch_gate']['unqualified_campaigns']
+    assert report['default_switch_gate']['eligible'] is False
+
+
+def test_complete_campaign_selection_and_linked_sources(campaign, historical_files):
     name, decision, _, plan, _ = campaign
     assert _audit(campaign) == ('current', None)
     direct = {r['selection'] for r in decision['runs'].values()}
@@ -67,7 +80,7 @@ def test_outer_rehash_does_not_replace_independent_review(campaign, change):
 
 @pytest.mark.parametrize('change', ['parent', 'vendor', 'policy', 'inherited', 'direct', 'implementation',
                                     'helper', 'native'])
-def test_stale_campaign_gates_reopen(campaign, change, monkeypatch):
+def test_stale_campaign_gates_reopen(campaign, historical_files, change, monkeypatch):
     name, decision, inventory, plan, verified = campaign
     if change == 'parent':
         verified.difference_update(reviews.GROUPS[reviews.CHECKPOINT])
@@ -101,7 +114,7 @@ def test_stale_campaign_gates_reopen(campaign, change, monkeypatch):
     assert status == 'stale' and reason
 
 
-def test_installed_status_tracks_the_same_reviewed_record(campaign, monkeypatch):
+def test_installed_status_tracks_the_same_reviewed_record(campaign, historical_files, monkeypatch):
     name, decision, inventory, _, _ = campaign
     monkeypatch.setattr(migration, '_inventory', lambda: deepcopy(inventory))
     result = migration.migration_status(surface='debug-step')

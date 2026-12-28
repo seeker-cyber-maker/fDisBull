@@ -110,7 +110,7 @@ def test_observed_geometry_contradiction_is_not_success(monkeypatch):
 def test_native_authored_key_event_and_cleanup(keyboard_game,emulator):
     from fdisbull.project import Project
     path,binary=keyboard_game
-    with Project(path) as project, project.debugger(emulator,binary.parent) as session:
+    with Project(path) as project, project.debugger(emulator,binary.parent,backend='dosbox') as session:
         session.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         macros=project.debug_define_macros({'format':'fdisbull-macro-set-1','name':'fixture', 'macros':{
             'start':{'steps':[{'op':'keyboard.press','key':'a','hold_ms':20,'gap_ms':20}]},
@@ -169,7 +169,7 @@ def test_control_macro_cannot_consume_guest_budget(monkeypatch):
 def test_native_move_preserves_caller_owned_key(keyboard_game,emulator):
     from fdisbull.project import Project
     path,binary=keyboard_game
-    with Project(path) as project, project.debugger(emulator,binary.parent) as session:
+    with Project(path) as project, project.debugger(emulator,binary.parent,backend='dosbox') as session:
         session.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         macros=project.debug_define_macros({'format':'fdisbull-macro-set-1','name':'fixture', 'macros':{
             'start':{'steps':[{'op':'keyboard.press','key':'a','hold_ms':20,'gap_ms':20}]},

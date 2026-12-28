@@ -16,7 +16,7 @@ def _capture_views(project, directory, runtime, backend):
     source_address = project.regions(1)[0].start
     source_space = {"space": "source"} if qemu else {}
     session = (_launch_qemu(project, runtime, directory) if qemu else
-               project.debugger(str(runtime["dosbox"]), directory))
+               project.debugger(str(runtime["dosbox"]), directory, backend="dosbox"))
     with session as debug:
         assert debug.contexts()["selected"] == ("machine" if qemu else "dos-cpu")
         layer = debug.layer_patch("Execute overlay", hex(source_address + 1),

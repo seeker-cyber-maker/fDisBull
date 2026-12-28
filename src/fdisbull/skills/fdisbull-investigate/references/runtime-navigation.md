@@ -52,10 +52,11 @@ inside one long startup macro. A failed coastal-view predicate blocks placement,
 while centering and zoom remain available. Return that partial state and its
 available actions so discovery continues through the harness.
 
-For repeated actions, use one `z-controller` and its owned live session:
+For repeated actions on a [configured COM/MZ project](dos-qemu-migration.md),
+keep one live `z-controller` session:
 
 ```sh
-fdisbull z-controller /private/work/game.fdb --executable /path/to/backend \
+fdisbull z-controller /private/work/game.fdb \
   --game-dir /private/work/game --actions /private/work/actions.py \
   --root /private/work --spatial-mode assisted
 ```

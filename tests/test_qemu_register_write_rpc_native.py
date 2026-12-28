@@ -22,7 +22,7 @@ def test_paired_general_register_setter_controls_guest_exit(tmp_path, parity_inp
         project.analyze(max_instructions=8)
         for qemu in (False, True):
             session = (_launch_qemu(project, parity_inputs, tmp_path) if qemu else
-                       project.debugger(str(parity_inputs['dosbox']), tmp_path))
+                       project.debugger(str(parity_inputs['dosbox']), tmp_path, backend='dosbox'))
             with session as debug:
                 owned = _owned_process(debug, qemu=qemu)
                 entry = debug.call('state.get_registers')

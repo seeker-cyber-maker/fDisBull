@@ -1,5 +1,6 @@
 """Changed sources, receipts and selectors must reopen the affected DOS methods."""
 from copy import deepcopy
+from hashlib import sha256
 import json
 
 import pytest
@@ -17,6 +18,55 @@ def ledger():
     group, = [g for g in plan['work_groups'] if g['id'] == reviews.RAM]
     proof = inv['surface_reviews'][reviews.RAM]
     return inv, plan, group, proof
+
+
+@pytest.fixture
+def historical_files(monkeypatch):
+    """Isolate 291f11df evidence mutations from the local dispatcher changes."""
+    # Recreate only the affected module inputs to the real aggregate hash.
+    # Keep file presence, module origins, package membership and all validators live.
+    modules = {
+        'cli.py': '97d9d1e5907c95d5325d61bb6c120a6dbede104b7cd15c7e1ab14dd66ba92f99',
+        'debugger.py': 'ae259b8239d7ee014a4d4d29cc6c8243d80dee6cbfa60e4ea72434ce0fc56b39',
+        'dos_migration.py': '048037b5c73c9fc18b38752add89793c7c940a15797f73772ab031e1fc105ffc',
+        'dos_tools.py': '5aafad0e31b0876d51bf78ca96c92e35f40ca1ad04be6ba50ba7976d00503c83',
+        'ida_dosbox.py': 'e73455388a7374fab4e38246db7efaa87477e964452e609f1a5d6cb0e4f29aa9',
+        'qemu_dos_process.py': '954f046702d6f9eb9c39f559b965312708f4d796ef4f91b95bd0e891848d5949',
+        'qemu_machine.py': 'a68254e7263fa1f53459f18a54dfcf16b7194446224fe49c7ded783934f44fa9',
+        'text_host.py': 'e1d0282c9e201fd04391eea266742478b52f3e3aea3fcc82e02f252bc323858d',
+        'z_controller.py': '8bca00ef5e05867e441f1109adb597f6334143c1d87c5cc63baceefaf89a351a',
+        'z_qemu.py': 'ec4dcbb86d8ae68c523edfc80143089a53928e3f71ad3f82197e01e4eb72a6f2',
+    }
+    # Freeze the historical helper hashes before any test changes a receipt.
+    inventory = migration._inventory()
+    records = [*inventory['surface_reviews'].values(),
+               *(item['review'] for item in inventory['required_campaigns'])]
+    tests = {}
+    for record in records:
+        for path, value in record.get('test_hashes', {}).items():
+            assert tests.setdefault(path, value) == value
+    serialized = json.dumps(tests, sort_keys=True, separators=(',', ':')).encode()
+    assert sha256(serialized).hexdigest() == '21d828ea5fd4f3d9f5ba53df170377602c4c827c313d3e582f64c4c438830688'
+    original = reviews._file
+
+    def read(parent, relative):
+        actual = original(parent, relative)
+        if parent.name == 'fdisbull':
+            return modules.get(relative, actual)
+        if parent == ROOT and relative.startswith('tests/'):
+            return tests.get(relative, actual)
+        return actual
+
+    monkeypatch.setattr(reviews, '_file', read)
+
+
+def test_live_candidate_module_digest_reopens_the_reviewed_surfaces(ledger):
+    inventory, plan, _, _ = ledger
+    proof = inventory['surface_reviews'][reviews.CORE]
+    assert 'debugger' in proof['modules']['fdisbull']
+    assert reviews.module_digest(proof['modules'], ROOT) != proof['modules_sha256']
+    current, errors, stale = reviews.check_surfaces(inventory, root=ROOT, plan=plan)
+    assert not errors and not current and stale.keys() == reviews.GROUPS.keys()
 
 
 def _bind(inv, group, proof):
@@ -101,7 +151,7 @@ def test_success_counts_cannot_replace_the_observations(ledger, change):
 
 
 @pytest.mark.parametrize('change', ['inherited', 'helper', 'selection', 'module'])
-def test_reviewed_inputs_become_stale_together(ledger, change):
+def test_reviewed_inputs_become_stale_together(ledger, historical_files, change):
     inv, plan, group, proof = ledger
     if change == 'inherited':
         plan['environment_profiles']['native-dos']['require']['FDISBULL_REQUIRE_MACHINE'] = '0'
@@ -116,7 +166,7 @@ def test_reviewed_inputs_become_stale_together(ledger, change):
     assert not current.intersection(reviews.RAM_METHODS) and not errors and reviews.RAM in stale
 
 
-def test_a_report_reads_shared_files_once_and_sees_the_next_change(ledger, monkeypatch):
+def test_a_report_reads_shared_files_once_and_sees_the_next_change(ledger, historical_files, monkeypatch):
     inv, _, _, _ = ledger
     real = reviews._file
     calls = []
@@ -233,7 +283,7 @@ def test_changed_inventory_is_observed_by_long_lived_servers(monkeypatch, tmp_pa
 
 
 @pytest.fixture
-def review_groups(ledger, monkeypatch):
+def review_groups(ledger, historical_files, monkeypatch):
     inv, plan, _, _ = ledger
     groups = {g['id']: g for g in plan['work_groups']}
     records = inv['surface_reviews']
@@ -699,8 +749,8 @@ def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeyp
         expected.add(WINDOWS)
     assert set(report['default_switch_gate']['unqualified_campaigns']) == set(reviews.REQUIRED_CAMPAIGNS) - expected
     assert report['campaign_reviews'][reviews.FALLBACK]['implementation_matches'] is True
-    expected_gate = len(review['current']) == 145 and expected == set(reviews.REQUIRED_CAMPAIGNS)
-    assert report['default_switch_gate']['eligible'] is expected_gate
+    assert report['default_switch_gate']['eligible'] is False
+    assert report['default_candidate']['release_authorized'] is False
     assert not report['dosbox_removal_permitted']
 
 
@@ -830,7 +880,7 @@ def _vendor(ledger, name):
 
 
 @pytest.mark.parametrize('name', reviews.VENDOR_REVIEWS)
-def test_vendor_campaign_matches_loaded_product_and_source_plan(ledger, name):
+def test_vendor_campaign_matches_historical_product_and_source_plan(ledger, historical_files, name):
     inv, plan, proof, declaration = _vendor(ledger, name)
     status = migration.migration_status()
     assert status['campaign_reviews'][name]['evidence_sha256'] == reviews.digest(proof)
@@ -842,7 +892,7 @@ def test_vendor_campaign_matches_loaded_product_and_source_plan(ledger, name):
 
 @pytest.mark.parametrize('name', reviews.VENDOR_REVIEWS)
 @pytest.mark.parametrize('damage', ['helper', 'profile', 'module', 'dependency', 'omitted', 'fixture'])
-def test_vendor_review_reopens_on_input_or_dependency_drift(ledger, name, damage):
+def test_vendor_review_reopens_on_input_or_dependency_drift(ledger, historical_files, name, damage):
     inv, plan, proof, declaration = _vendor(ledger, name)
     current = _methods_except()
     if damage == 'helper':
@@ -890,7 +940,7 @@ def test_vendor_review_reopens_on_input_or_dependency_drift(ledger, name, damage
     (('menu_intervals', 'dv-src', 'tracked_release'), -1),
     (('inputs', 'dv'), '0' * 64),
 ])
-def test_desqview_requires_same_input_and_real_recovery_in_both_origins(ledger, path, replacement):
+def test_desqview_requires_same_input_and_real_recovery_in_both_origins(ledger, historical_files, path, replacement):
     inv, plan, proof, declaration = _vendor(ledger, reviews.DESQVIEW)
     target = proof
     for key in path[:-1]:
@@ -926,7 +976,7 @@ def test_desqview_requires_same_input_and_real_recovery_in_both_origins(ledger, 
     (('v86-src', 'switch', 'servers'), []),
     (('v86-src', 'switch', 'servers', 1, 'imports_sha256'), '0' * 64),
 ])
-def test_v86_campaign_checks_both_managers_and_cold_futures(ledger, path, replacement):
+def test_v86_campaign_checks_both_managers_and_cold_futures(ledger, historical_files, path, replacement):
     inv, plan, proof, declaration = _vendor(ledger, reviews.V86_MANAGER)
     target = proof['observations']
     for key in path[:-1]:

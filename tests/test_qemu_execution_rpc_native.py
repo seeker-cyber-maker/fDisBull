@@ -72,7 +72,7 @@ def test_operation_pair(tmp_path, parity_inputs, scenario, record_property):
     with Project.create(tmp_path / 'op.fdb', binary, image='com') as project:
         for qemu in (False, True):
             session = (_launch_qemu(project, parity_inputs, tmp_path) if qemu else
-                       project.debugger(str(parity_inputs['dosbox']), tmp_path))
+                       project.debugger(str(parity_inputs['dosbox']), tmp_path, backend='dosbox'))
             with session as debug:
                 child = _owned_process(debug, qemu=qemu)
                 observed.append(_exercise(debug, scenario, qemu))
@@ -134,7 +134,7 @@ def test_paired_continue_to_execution_and_data_controls(tmp_path, parity_inputs,
         project.analyze(max_instructions=16)
         for qemu in (False, True):
             session = (_launch_qemu(project, parity_inputs, tmp_path) if qemu else
-                       project.debugger(str(parity_inputs['dosbox']), tmp_path))
+                       project.debugger(str(parity_inputs['dosbox']), tmp_path, backend='dosbox'))
             with session as debug:
                 child = _owned_process(debug, qemu=qemu)
                 observed.append(_client_controls(debug, qemu))

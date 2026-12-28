@@ -59,7 +59,7 @@ def test_real_continue_at_bios_callback_does_not_invent_keyboard_input(
     )
     with Project.create(tmp_path / "callback.fdb", binary) as project:
         project.analyze(max_instructions=30)
-        with project.debugger(emulator, tmp_path) as debug:
+        with project.debugger(emulator, tmp_path, backend='dosbox') as debug:
             # Native-ROM instrumentation for this backend regression only. The
             # project API continues to reject addresses outside its MZ regions.
             vector = debug.call(
@@ -177,7 +177,7 @@ def keyboard_game(tmp_path):
 
 def test_real_keyboard_press_type_script_and_restore(keyboard_game, emulator, tmp_path):
     path, binary = keyboard_game
-    with Project(path) as db, db.debugger(emulator, binary.parent) as debug:
+    with Project(path) as db, db.debugger(emulator, binary.parent, backend='dosbox') as debug:
         prepare_native_fixture(debug)
         checkpoint = debug.save_state("before-input.sav")
         bp = debug.breakpoint("1000:0010")
@@ -237,7 +237,7 @@ def test_real_keyboard_chords_atomic_rejection_and_pending_restore(
     keyboard_game, emulator
 ):
     path, binary = keyboard_game
-    with Project(path) as db, db.debugger(emulator, binary.parent) as debug:
+    with Project(path) as db, db.debugger(emulator, binary.parent, backend='dosbox') as debug:
         prepare_native_fixture(debug)
         checkpoint = debug.save_state("clean.sav")
         with pytest.raises(Exception, match="ASCII"):
@@ -280,7 +280,7 @@ def test_real_keyboard_delivery_and_late_modifier_poll(
     path = tmp_path / "poll.fdb"
     with Project.create(path, binary) as project:
         project.analyze(max_instructions=32)
-        with project.debugger(emulator, binary.parent) as debug:
+        with project.debugger(emulator, binary.parent, backend='dosbox') as debug:
             entered = debug.breakpoint("1000:0003")
             assert (
                 debug.run(timeout_ms=5000, fast_forward=True)["outcome"] == "breakpoint"
@@ -315,7 +315,7 @@ def test_real_keyboard_delivery_and_late_modifier_poll(
 
 def test_real_keyboard_mid_dialog_checkpoint_restore(keyboard_game, emulator):
     path, binary = keyboard_game
-    with Project(path) as db, db.debugger(emulator, binary.parent) as debug:
+    with Project(path) as db, db.debugger(emulator, binary.parent, backend='dosbox') as debug:
         wait = debug.breakpoint("1000:0009")
         assert debug.run(timeout_ms=5000, fast_forward=True)["outcome"] == "breakpoint"
         debug.delete_breakpoint(wait["breakpoint_id"])
@@ -354,7 +354,7 @@ def test_real_keyboard_mid_dialog_checkpoint_fresh_session(
     expected = b"TIGA16\r"
     suffix = "TIGA16"[len(prefix) :] + "\n"
     with Project(path) as db:
-        with db.debugger(emulator, binary.parent) as debug:
+        with db.debugger(emulator, binary.parent, backend='dosbox') as debug:
             wait = debug.breakpoint("1000:0009")
             assert (
                 debug.run(timeout_ms=5000, fast_forward=True)["outcome"] == "breakpoint"
@@ -382,7 +382,7 @@ def test_real_keyboard_mid_dialog_checkpoint_fresh_session(
         assert first_process.poll() is not None
 
     # Reopen both project and emulator, not just the native state in one session.
-    with Project(path) as db, db.debugger(emulator, binary.parent) as debug:
+    with Project(path) as db, db.debugger(emulator, binary.parent, backend='dosbox') as debug:
         assert debug.rpc.process.pid != first_process.pid
         restored = debug.load_state(checkpoint["artifact"])
         assert restored["framebuffer"] == "invalidated_until_next_completed_frame"

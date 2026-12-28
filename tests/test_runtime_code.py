@@ -40,7 +40,7 @@ def test_explicit_flat_analysis_seed_is_attempted_within_its_budget(tmp_path):
 def test_native_capture_normalizes_fixups_and_rejects_partial_or_corrupt_observations(tmp_path,backend):
     binary=tmp_path/'RELOC.EXE';binary.write_bytes(mz_file(bytes.fromhex('b80000ebfe')+bytes(507),relocations=[(1,0)],ss=0,sp=0x200))
     with Project.create(tmp_path/'reloc.fdb',binary) as p:
-        with p.debugger(backend,binary.parent) as d:
+        with p.debugger(backend,binary.parent,backend='dosbox') as d:
             full=d.capture_code('1000:0000',length=5)
             partial=d.capture_code('1000:0002',length=1)
         promoted=p.debug_promote_code(full['artifact'],max_instructions=1)
@@ -66,7 +66,7 @@ def test_native_capture_promotes_offline_with_new_edges_and_preserved_parent(tmp
     with Project.create(database,binary) as p:
         p.analyze(max_instructions=64)
         p.annotate('1000:000f','original_arm',kind='name',author='analyst')
-        with p.debugger(backend,binary.parent) as d:
+        with p.debugger(backend,binary.parent,backend='dosbox') as d:
             bp=d.breakpoint('1000:0008')
             assert d.run(timeout_ms=3000)['outcome']=='breakpoint'
             d.delete_breakpoint(bp['breakpoint_id'])

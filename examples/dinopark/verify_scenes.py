@@ -84,7 +84,7 @@ def main(args):
     receipt['framework_source_sha256']={n:hashlib.sha256((Path(fdisbull.__file__).parent/n).read_bytes()).hexdigest()
         for n in ('scenes.py','scene_geometry.py','debugger.py','debug_script.py','cli.py')}
     with Project.create(database,game/'DINOPARK.EXE',load_segment=0x1000) as p:
-        with p.debugger(args.executable,game) as d:
+        with p.debugger(args.executable,game,backend='dosbox') as d:
             processes.append(d.rpc.process);receipt['backend_sha256']=d.metadata['emulator_sha256'];receipt['sessions'].append(d.run_id)
             route(p,d,'new-game-office',[run(35000),click(80,160,'new'),run(2500),click(160,132,'loan'),run(5000),click(175,140,'office'),run(2500)])
             office=shot(p,d,'office-reference');office_ready=selector(d)
@@ -176,7 +176,7 @@ def main(args):
         assert p.debug_scene_info(final['id'])['definition']['objects'][0]['id']==receipt['object_id']
         offline=p.debug_scene_overlay(first['id']);assert offline['sha256']==overlay_hash
         p.debug_export(offline['artifact'],evidence/'office-overlay-after-restart.png')
-        with p.debugger(args.executable,game) as d:
+        with p.debugger(args.executable,game,backend='dosbox') as d:
             processes.append(d.rpc.process);receipt['sessions'].append(d.run_id)
             d.load_state(checkpoint['artifact'])
             unavailable=d.scene_check(final['id']);assert unavailable['status']=='unavailable';save('restored-before-first-frame',unavailable)

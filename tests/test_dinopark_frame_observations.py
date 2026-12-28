@@ -141,7 +141,7 @@ def test_real_native_observer_equals_durable_png_and_leaves_artifacts_unchanged(
     # Authored mode-13 fixture with two distinct pixels; no game bytes.
     target.write_bytes(bytes.fromhex('b81300cd10b800a08ec031ffb80102fcabebfe'))
     with Project.create(tmp_path/'check.fdb', target, image='com') as project:
-        with project.debugger(backend, tmp_path) as debug:
+        with project.debugger(backend, tmp_path, backend='dosbox') as debug:
             debug.run(guest_ms=80, timeout_ms=5000, fast_forward=True)
             legacy, image = scenes.take_frame(project, debug, 'legacy-view', hooks=False)
             before = debug.registers()

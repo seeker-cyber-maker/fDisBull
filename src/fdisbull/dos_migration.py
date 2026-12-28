@@ -6,6 +6,8 @@ from copy import deepcopy
 from importlib.resources import files
 import json
 
+from .dos_default import DEFAULT_DOS_BACKEND, REVIEWED_BASE
+
 
 def _inventory():
     value = json.loads(files('fdisbull').joinpath('data/dos-migration.json').read_text())
@@ -134,18 +136,21 @@ def migration_status(*, details=False, surface=None, slice=None):
         else:
             reviews[name] = dict(implementation_matches=False, reason='no campaign review validator')
             campaigns.append(name)
-    eligible = not (pending or campaigns or errors or stale)
-    # This is an observable gate, not a mutation that changes the user's default.
+    # Keep the inventory as reviewed. Its validators still determine the live
+    # evidence counts, even though this local experiment cannot clear the gate.
     result = dict(format=manifest['format'], inventory_base=manifest['inventory_base'],
-                  status='qualified' if eligible else 'in_progress',
-                  default_backend=manifest['default_backend'], native_backend=manifest['native_backend'],
+                  status='in_progress',
+                  default_backend=DEFAULT_DOS_BACKEND, native_backend=manifest['native_backend'],
+                  reviewed_default_backend=manifest['default_backend'],
+                  default_candidate=dict(scope='new-com-mz-launches', reviewed_base=REVIEWED_BASE,
+                                         release_authorized=False),
                   retained_fallback_backends=manifest['retained_fallback_backends'],
                   automatic_runtime_fallback=False, runtime_validation='not_run',
                   policy=manifest['policy'], qualification_notice=manifest['qualification_notice'],
                   inventory_counts={key: len(value) for key, value in groups.items()},
-                  default_switch_gate=dict(eligible=eligible,
+                  default_switch_gate=dict(eligible=False,
                       unqualified_surfaces=len(pending), unqualified_campaigns=campaigns,
-                      action='review required; this command never changes backend selection'),
+                      action='Local evaluation only. No release or DOSBox removal is authorized.'),
                   dosbox_removal_permitted=False)
     if reviews:
         result['campaign_reviews'] = reviews

@@ -87,7 +87,8 @@ Menus, difficulty selectors, maps and globe controls are part of this interface
 from the start. Turn each learned control into a reusable named action immediately,
 and compose routes from those actions. Use the harness to discover the next step;
 do not wait until a whole route or gameplay scene is understood to build it.
-Use `fdisbull z-controller PROJECT --executable BACKEND --game-dir GAME
+For a COM/MZ project with the local QEMU inputs configured, use
+`fdisbull z-controller PROJECT --game-dir GAME
 --actions ACTIONS.py --root WORKSPACE` for one retained native guest and a
 reloadable trusted Python action file. `list` exposes its contracts; `ctx.state`
 survives edits and `ctx.invoke` composes the current handlers. See the navigation

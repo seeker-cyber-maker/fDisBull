@@ -111,7 +111,7 @@ def test_native_synthetic_original_room_input_and_breakpoint(tmp_path):
     game=tmp_path/'game'; game.mkdir(); binary=game/'GAME.EXE'; data,loop=_guest_binary(); binary.write_bytes(data)
     path=tmp_path/'test.fdb'
     with Project.create(path,binary) as p: p.analyze(max_instructions=30)
-    with Project(path) as p, p.debugger(backend,game) as d:
+    with Project(path) as p, p.debugger(backend,game,backend='dosbox') as d:
         d.run(guest_ms=50,timeout_ms=5000,fast_forward=True)
         scene=p.debug_save_scene('fixture',_scene(d.screenshot()))
         d.bind_runtime_memory('actor',d.runtime_base+0x100,length=4,expected_hex='4142',provenance={'test':'authored MZ'})

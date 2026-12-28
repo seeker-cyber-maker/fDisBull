@@ -39,7 +39,7 @@ def main():
             assert result['ok'],result
             return result['result']
         try:
-            launch=call('debug-launch',executable=str(args.executable.resolve()),game_dir=str(args.game_dir.resolve()))
+            launch=call('debug-launch',backend='dosbox',executable=str(args.executable.resolve()),game_dir=str(args.game_dir.resolve()))
             run=launch['run']
             skip=call('debug-run',run=run,guest_ms=10000,fast_forward=True,timeout_ms=5000)
             assert skip['outcome']=='guest_time' and skip['guest_elapsed_ms']>=10000

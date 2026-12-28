@@ -229,7 +229,7 @@ def test_dosbox_popup_reference(tmp_path, record_property):
     source = digest(binary)
     with Project.create(tmp_path / 'popup.fdb', binary, image='com') as project:
         project.analyze(max_instructions=4096)
-        with project.debugger(dosbox, tmp_path) as debug:
+        with project.debugger(dosbox, tmp_path, backend='dosbox') as debug:
             _park(debug, debug.static_base + ready - 0x100, qemu=False)
             debug.run(guest_ms=70, timeout_ms=5000, fast_forward=True)
             capture = debug.screenshot('reference.png')

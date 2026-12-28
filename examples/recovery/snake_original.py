@@ -102,7 +102,7 @@ def observe(target, build, backend, output, vectors):
                 "snake." + name, [{"address": hex(0x10000 + offset), "size": size}],
                 version=1, boundary="Compiler-listing boundary; source-assisted, not blind recovery",
                 evidence={"listing_sha256": sha((build / "SNAKE.LST").read_bytes())}, author="snake-source-assisted")
-        with project.debugger(backend, target.parent, version=1) as debug:
+        with project.debugger(backend, target.parent, version=1, backend='dosbox') as debug:
             pid = debug.rpc.process.pid
 
             def memory(at, count):

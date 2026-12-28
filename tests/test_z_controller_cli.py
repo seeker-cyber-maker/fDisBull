@@ -75,6 +75,8 @@ def test_cli_ready_timing_includes_project_and_backend_initialization(tmp_path, 
             events.append('session closed')
 
     class Project:
+        meta = {'format': 'PE'}
+
         def __init__(self, path):
             print('project initialization diagnostic')
             events.append(('project opened', path, clock[0]))
@@ -116,3 +118,33 @@ def test_cli_requires_explicit_trusted_action_path_before_open(monkeypatch, caps
         main(['z-controller', 'private.fdb', '--executable', 'backend', '--game-dir', 'game'])
     assert error.value.code == 2
     assert '--actions' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('executable', [None, 'old-dosbox'])
+def test_cli_implicit_dos_preserves_native_preflight_and_command_tail(tmp_path, monkeypatch, capsys, executable):
+    events = []
+
+    class Project:
+        meta = {'format': 'MZ'}
+
+        def __init__(self, path):
+            assert path == 'private.fdb'
+
+        def debugger(self, selected, game_dir, **options):
+            events.append((selected, game_dir, options))
+            raise ValueError('native input unavailable')
+
+        def __exit__(self, *args):
+            events.append('closed')
+
+    monkeypatch.setattr('fdisbull.project.Project', Project)
+    argv = ['z-controller', 'private.fdb', '--game-dir', 'game', '--actions', str(tmp_path / 'actions.py'),
+            '--dos-arguments', 'one  "two three"', '--qemu-firmware', 'firmware']
+    if executable is not None:
+        argv.extend(['--executable', executable])
+    assert main(argv) == 1
+    assert json.loads(capsys.readouterr().out) == {'ok': False, 'error': 'native input unavailable'}
+    assert events == [
+        (executable, 'game', dict(spatial_mode='assisted', dos_arguments='one  "two three"',
+                                  qemu_firmware='firmware', qemu_clock='virtual', qemu_transport='pipe')),
+        'closed']

@@ -327,7 +327,7 @@ def test_paired_int33_position_and_clipping(tmp_path, clock_runtime, clock_disk,
                 key = 'qemu' if qemu else 'dosbox'
                 rows = receipt['phases'][key] = {}
                 options = launch_options(clock_runtime, baseline, qemu_clock='virtual',
-                                         qemu_retrace='precise') if qemu else {}
+                                         qemu_retrace='precise') if qemu else {'backend': 'dosbox'}
                 executable = clock_runtime['executable'] if qemu else dosbox
                 with project.debugger(str(executable), tmp_path, **options) as debug:
                     if qemu:

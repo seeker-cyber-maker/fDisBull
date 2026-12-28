@@ -38,10 +38,14 @@ def owner(tmp_path):
     {'qemu_firmware': 'firmware'}, {'qemu_clock': 'virtual'}, {'qemu_checkpoint_tool': 'img'},
     {'freedos_runtime': 'dos'}, {'boot_timeout_ms': 5000},
 ])
-def test_qemu_options_do_not_leak_to_default_or_rust_session(options):
-    for backend in (None, 'dosbox', 'rust-dos'):
+def test_qemu_options_wait_for_project_format_and_reject_explicit_legacy_or_rust(options):
+    assert launch_options(dict(backend=None, **options)) == options
+    for backend in ('dosbox', 'rust-dos'):
         with pytest.raises(ValueError, match='requires --backend qemu-dos'):
             launch_options(dict(backend=backend, **options))
+
+
+def test_explicit_qemu_still_requires_an_image_or_runtime():
     with pytest.raises(ValueError, match='dos-boot-image'):
         launch_options(dict(backend='qemu-dos'))
 

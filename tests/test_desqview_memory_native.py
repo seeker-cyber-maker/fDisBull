@@ -27,7 +27,7 @@ def test_native_absence_helper_at_exact_ready_point(tmp_path):
     info = write_probe(target, mode='breakpoint', yields=3, nonce='ab' * 16)
     with Project.create(tmp_path / 'helper.fdb', target, image='com') as project:
         project.analyze(max_instructions=512)
-        with project.debugger(executable, disk) as debug:
+        with project.debugger(executable, disk, backend='dosbox') as debug:
             point = debug.breakpoint(f"1000:{info['report']['ready_com_offset']:04x}")
             stopped = debug.run(guest_ms=500, timeout_ms=10000, fast_forward=True)
             assert stopped['outcome'] == 'breakpoint'
@@ -55,7 +55,7 @@ def test_native_snapshot_refine_guarded_edit_and_restart(tmp_path):
     database = tmp_path / 'counter.fdb'
     with Project.create(database, target, image='com') as project:
         project.analyze(max_instructions=64)
-        with project.debugger(executable, disk) as debug:
+        with project.debugger(executable, disk, backend='dosbox') as debug:
             stop = debug.breakpoint('1000:0106')
             assert debug.run(timeout_ms=10000, fast_forward=True)['outcome'] == 'breakpoint'
             address = debug.runtime_load * 16 + 0x120

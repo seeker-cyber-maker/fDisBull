@@ -73,7 +73,8 @@ def _client(project, config, timeout):
         with open_player(project, config, timeout) as client:
             yield client
         return
-    options = {}
+    # In v1, backend is an executable path and an omitted backend_name means DOSBox.
+    options = dict(backend='dosbox')
     if config.get('backend_name') == 'rust-dos':
         options = dict(backend='rust-dos', deterministic=config.get('deterministic', False),
                        real_mode=config.get('real_mode', False),

@@ -1,4 +1,4 @@
-"""Explicit DOS launch selection for Python callers. No backend retry."""
+"""New COM/MZ sessions use native QEMU by default. No backend retry."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -24,29 +24,34 @@ def _check_program(project, game_dir, receipt):
         raise ValueError('Program exceeds remaining CD boot disk capacity')
 
 
-def open_session(project, executable, game_dir, *, backend='dosbox', arguments=None,
+def open_session(project, executable=None, game_dir=None, *, backend=None, arguments=None,
                  cd_image=None, prepared_cd=None, dos_arguments=None, version=None,
                  window=False, spatial_mode=None, fair_play=False, **native):
     """Open the selected DOS debugger with its own options and argument grammar.
 
-    Use DOSBox arguments and cd_image for the original token and mount profile.
+    Use backend='dosbox' with arguments and cd_image for the original mount profile.
     Use a raw dos_arguments string with native QEMU. A prepared_cd receipt
     supplies the complete boot image, so a workspace cannot also occupy D:.
     """
     common = dict(version=version, window=window, spatial_mode=spatial_mode, fair_play=fair_play)
     if backend == 'dosbox':
+        if executable is None or game_dir is None:
+            raise ValueError('DOSBox-X requires executable and game_dir')
         if native or prepared_cd is not None or dos_arguments is not None:
             raise ValueError('Native DOS options require backend=qemu-dos')
         from .dos_launch_profile import open_dos_session
         return open_dos_session(project, executable, game_dir, arguments=arguments, cd_image=cd_image, **common)
-    if backend != 'qemu-dos':
+    if backend not in (None, 'qemu-dos'):
         raise ValueError('Select dosbox or qemu-dos explicitly')
     if arguments is not None or cd_image is not None:
-        raise ValueError('Use dos_arguments and a prepared_cd receipt on qemu-dos')
+        raise ValueError("Use dos_arguments and a prepared_cd receipt on qemu-dos. "
+                         "Token arguments and cd_image require backend='dosbox'.")
+    if backend is None and project.meta['format'] not in ('COM', 'MZ'):
+        raise ValueError('The DOS session default requires an original COM/MZ project')
     if prepared_cd is not None:
         native.update(_cd_launch(prepared_cd, native))
-        _check_program(project, game_dir, prepared_cd)
-    return project.debugger(executable, game_dir, backend='qemu-dos', dos_arguments=dos_arguments,
+        _check_program(project, Path.cwd() if game_dir is None else game_dir, prepared_cd)
+    return project.debugger(executable, game_dir, backend=backend, dos_arguments=dos_arguments,
                             **common, **native)
 
 

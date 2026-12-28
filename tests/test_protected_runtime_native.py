@@ -23,7 +23,7 @@ def test_real_paged_runtime_live_ram_edit_and_full_checkpoint(tmp_path):
     try:
         with Project.create(tmp_path / 'runtime.fdb', binary, image='com') as project:
             project.analyze(start='1000:0500', max_instructions=1)
-            with project.debugger(backend, game) as debug:
+            with project.debugger(backend, game, backend='dosbox') as debug:
                 entry = debug.registers()
                 base = int(entry['segments']['cs'], 16) * 16
                 return_stop = debug.breakpoint('1000:0500')

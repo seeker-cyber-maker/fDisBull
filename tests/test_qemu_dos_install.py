@@ -22,8 +22,11 @@ def test_check_respects_the_effective_review(current):
         assert result['default_backend'] == 'dosbox' and result['native_backend'] == 'qemu-dos'
         assert result['automatic_runtime_fallback'] is result['dosbox_removal_permitted'] is False
     else:
-        with pytest.raises(ValueError, match='incomplete'):
+        with pytest.raises(ValueError, match='Unexpected DOS selection'):
             check.check_gate(current)
+        result = check.check_candidate(current, check.Path(dos_migration.__file__).parent)
+        assert result['eligible_for_review'] is result['release_authorized'] is False
+        assert (result['open_operations'], result['open_groups'], result['open_campaigns']) == (145, 18, 7)
 
 
 @pytest.fixture
@@ -129,10 +132,10 @@ def test_missing_runtime_never_reaches_a_process_or_the_default(tmp_path, monkey
     monkeypatch.setattr(debugger, 'DebugSession', legacy)
     for key in ('FDISBULL_TARGET_STORE', 'FDISBULL_FREEDOS_RUNTIME'):
         monkeypatch.setenv(key, 'inherited')
-    result = check.check_routes(tmp_path, client.executable())
+    result = check.check_routes(tmp_path, client.executable(), candidate=True)
     assert set(result) == {'COM', 'MZ'}
     for row in result.values():
-        assert row == dict(legacy_tail_refusals=2, missing_bridge=True, implicit_native_refused=True,
+        assert row == dict(default_refusals=2, legacy_tail_refusals=1, missing_bridge=True, implicit_native_refused=True,
                            missing_freedos=True, persisted_runs=0)
     assert check.os.environ['FDISBULL_TARGET_STORE'] == check.os.environ['FDISBULL_FREEDOS_RUNTIME'] == 'inherited'
     spawn.assert_not_called()
@@ -153,12 +156,53 @@ def test_real_dispatch_preserves_argument_grammars(tmp_path, monkeypatch, kind):
     monkeypatch.setattr(qemu_dos_process, 'QemuDOSProcessSession', native)
     with Project.create(tmp_path / 'profile.fdb', target, **options) as project:
         tail = 'A "B C"'
-        for selector in ({}, {'backend': 'dosbox'}):
-            assert project.debugger(marker, game, dos_arguments=tail, **selector) is legacy.return_value
-            assert legacy.call_args.args == (project, marker, game)
-            assert legacy.call_args.kwargs['dos_arguments'] == ['A', 'B C']
+        with pytest.raises(ValueError, match='qemu-dos default unavailable'):
+            project.debugger(marker, game, dos_arguments=tail)
+        legacy.assert_not_called()
+        assert project.debugger(marker, game, dos_arguments=tail, backend='dosbox') is legacy.return_value
+        assert legacy.call_args.args == (project, marker, game)
+        assert legacy.call_args.kwargs['dos_arguments'] == ['A', 'B C']
         native.assert_not_called()
         assert project.debugger(marker, game, backend='qemu-dos', dos_arguments=tail) is native.return_value
         assert native.call_args.args == (project, marker, game)
         assert native.call_args.kwargs['arguments'] == tail
-        assert native.call_count == 1 and legacy.call_count == 2
+        assert native.call_count == 1 and legacy.call_count == 1
+
+
+@pytest.mark.parametrize('field', [
+    'base', 'action', 'eligible', 'fallback', 'removal', 'default', 'partial', 'reasons',
+    'qualified', 'explicit', 'windows', 'live', 'broken',
+])
+def test_candidate_cannot_be_mistaken_for_current_approvals(current, field):
+    from copy import deepcopy
+
+    app = check.Path(dos_migration.__file__).parent
+    report = deepcopy(current)
+    if field == 'base':
+        report['default_candidate']['reviewed_base'] = '0' * 40
+    elif field == 'action':
+        report['default_candidate']['release_authorized'] = True
+    elif field == 'eligible':
+        report['default_switch_gate']['eligible'] = True
+    elif field == 'fallback':
+        report['automatic_runtime_fallback'] = True
+    elif field == 'removal':
+        report['dosbox_removal_permitted'] = True
+    elif field == 'default':
+        report['default_backend'] = 'dosbox'
+    elif field == 'partial':
+        report['default_switch_gate']['unqualified_surfaces'] -= 1
+    elif field == 'reasons':
+        report['surface_reviews']['stale']['core-control'] = 'missing file'
+    elif field == 'qualified':
+        report['campaign_reviews']['real-game-comparison']['implementation_matches'] = True
+    elif field == 'explicit':
+        report['retained_fallback_backends'].pop()
+    elif field == 'windows':
+        report['campaign_reviews']['windows-shared-core-regression']['evidence_sha256'] = '0' * 64
+    elif field == 'live':
+        report['runtime_validation'] = 'passed'
+    elif field == 'broken':
+        report['surface_reviews']['errors'].append('failure')
+    with pytest.raises(ValueError):
+        check.check_candidate(report, app)

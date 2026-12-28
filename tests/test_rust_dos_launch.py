@@ -57,7 +57,7 @@ def test_dosbox_shell_command_preserves_original_target(tmp_path, name):
     path.write_bytes(PROGRAM)
     identity = path.stat().st_ino
     with Project.create(tmp_path / "launch.fdb", path, image="com") as project:
-        with project.debugger(os.environ["FDISBULL_DOSBOX"], game) as session:
+        with project.debugger(os.environ["FDISBULL_DOSBOX"], game, backend="dosbox") as session:
             meta = session.metadata
             assert meta["target_aliased"] == (name != "Exit2.COM")
             assert meta["source_filename"] == name

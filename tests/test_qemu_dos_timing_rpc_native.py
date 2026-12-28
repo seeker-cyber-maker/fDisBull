@@ -140,7 +140,7 @@ def test_virtual_clock_and_dosbox_measure_two_bios_ticks(tmp_path, clock_runtime
         _analyze(project, offsets)
         for qemu in (False, True):
             options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual',
-                                     qemu_checkpoint_tool=tool) if qemu else {}
+                                     qemu_checkpoint_tool=tool) if qemu else {'backend': 'dosbox'}
             executable = clock_runtime['executable'] if qemu else dosbox
             with project.debugger(str(executable), tmp_path, **options) as debug:
                 owner = _owned_process(debug, qemu=qemu)

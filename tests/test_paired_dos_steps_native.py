@@ -144,7 +144,7 @@ def _observe(runtime, directory, route, *, qemu, rpc=False):
     source = directory / "STEPS.COM"
     source.write_bytes(PROGRAM)
     owner = None
-    options = dict(_qemu_launch_options(runtime), qemu_clock="virtual", qemu_retrace="precise") if qemu else {}
+    options = dict(_qemu_launch_options(runtime), qemu_clock="virtual", qemu_retrace="precise") if qemu else {"backend": "dosbox"}
     binary = runtime["qemu" if qemu else "dosbox"]
     with Project.create(directory / "steps.fdb", source, image="com") as project:
         project.analyze(max_instructions=32)

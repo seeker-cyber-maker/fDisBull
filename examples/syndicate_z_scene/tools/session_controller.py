@@ -14,7 +14,7 @@ if hashlib.sha256((GAME/'MAIN.EXE').read_bytes()).hexdigest()!='bfbed760ab2def1f
     raise ValueError('This research controller requires the examined MAIN release')
 SOCK=ROOT/'control.sock'
 P=Project.create(ROOT/'native.fdb',GAME/'MAIN.EXE',image='mz')
-D=P.debugger(BACK,GAME)
+D=P.debugger(BACK,GAME,backend='dosbox')
 LOG=(ROOT/'rpc-controller.jsonl').open('x')
 (ROOT/'launch.json').write_text(json.dumps({'run':D.run_id,'pid':D.rpc.process.pid,'capabilities':D.rpc.capabilities,'metadata':D.metadata},indent=2))
 count=0

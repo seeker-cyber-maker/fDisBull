@@ -378,3 +378,36 @@ def test_wire_client_observes_terminal_run_extension(paths,monkeypatch):
         finally:
             client.close()
     assert endpoint.error is None
+
+
+@pytest.mark.parametrize('options,expected', [
+    ({}, 'dosbox'),
+    ({'backend': None}, 'dosbox'),
+    ({'backend': 'dosbox'}, 'dosbox'),
+    ({'backend': 'dosbox-qemu', 'kernel': 'kernel', 'initramfs': 'ramdisk'}, 'dosbox-qemu'),
+    ({'backend': 'qemu-dos', 'dos_boot_image': 'boot.img', 'qemu_transport': 'pipe'}, 'qemu-dos'),
+])
+def test_direct_session_launch_matches_advertised_backend(options, expected):
+    project = Mock(meta={'filename': 'TARGET.COM'})
+    session = Session(project, 'engine', 'game', **options)
+    session.event = Mock()
+    request = (w.string('TARGET.COM') + w.string('') + w.string('') + w.dd(0)
+               + w.string('') + w.dd(0) + bytes(1) + w.dd(0))
+    code, payload = session.dispatch(w.START, w.Reader(request))
+    assert code == w.OK
+    reply = w.Reader(payload)
+    assert (reply.dd(), reply.dd(), reply.string()) == (1, 2, expected)
+    project.debugger.assert_called_once_with('engine', 'game', version=1, **dict(options, backend=expected))
+    session.close()
+
+
+def test_named_dosbox_endpoint_keeps_its_default(paths, monkeypatch):
+    from fdisbull import ida_dosbox
+
+    project, executable, game, _ = paths
+    args = build_parser().parse_args([str(project), '--executable', str(executable), '--game-dir', str(game)])
+    assert args.backend == 'dosbox'
+    monkeypatch.setattr(ida_dosbox.socket, 'socket', Mock())
+    monkeypatch.setattr(ida_dosbox, 'LocalCredential', Mock())
+    endpoint = Endpoint(project, executable, game)
+    assert endpoint.debug_options['backend'] == args.backend

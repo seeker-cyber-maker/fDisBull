@@ -100,7 +100,7 @@ def definition(snapshot):
 
 def test_real_probe_mask_action_outcome_and_restart(mouse_game, emulator, tmp_path):
     path, binary = mouse_game
-    with Project(path) as p, p.debugger(emulator, binary.parent) as d:
+    with Project(path) as p, p.debugger(emulator, binary.parent, backend='dosbox') as d:
         d.run(guest_ms=100, timeout_ms=3000, fast_forward=True)
         probe = d.frame_probe([[0, 0], [319, 199]])
         assert [s["rgb"] for s in probe["samples"]] == [[0, 0, 0], [0, 0, 0]]
@@ -152,7 +152,7 @@ def test_real_probe_mask_action_outcome_and_restart(mouse_game, emulator, tmp_pa
         assert saved["definition"]["objects"][0]["id"] == oid
         regenerated = p.debug_scene_overlay(revision, grid_step=None)
         assert regenerated["metadata"]["source_sha256"] == snapshot["sha256"]
-        with p.debugger(emulator, binary.parent) as d:
+        with p.debugger(emulator, binary.parent, backend='dosbox') as d:
             assert d.rpc.process.pid != first_pid
             d.load_state(checkpoint["artifact"])
             d.run(guest_ms=100, timeout_ms=3000, fast_forward=True)
@@ -168,7 +168,7 @@ def test_real_availability_collisions_revision_history_and_stop(
     mouse_game, emulator, tmp_path
 ):
     path, binary = mouse_game
-    with Project(path) as p, p.debugger(emulator, binary.parent) as d:
+    with Project(path) as p, p.debugger(emulator, binary.parent, backend='dosbox') as d:
         d.run(guest_ms=100, timeout_ms=3000, fast_forward=True)
         doc = definition(d.screenshot())
         doc["objects"][0]["ready"] = {"constant": False}
@@ -246,7 +246,7 @@ def test_real_failed_destination_wait_keeps_input_receipt_after_restart(
     mouse_game, emulator
 ):
     path, binary = mouse_game
-    with Project(path) as p, p.debugger(emulator, binary.parent) as d:
+    with Project(path) as p, p.debugger(emulator, binary.parent, backend='dosbox') as d:
         d.run(guest_ms=100, timeout_ms=3000, fast_forward=True)
         doc = definition(d.screenshot())
         doc["objects"][0].update(outcome={"constant": False}, guest_ms=100)
@@ -272,7 +272,7 @@ def test_real_failed_destination_wait_keeps_input_receipt_after_restart(
 
 def test_real_wait_initial_timeout_and_missing_capture(mouse_game, emulator):
     path, binary = mouse_game
-    with Project(path) as p, p.debugger(emulator, binary.parent) as d:
+    with Project(path) as p, p.debugger(emulator, binary.parent, backend='dosbox') as d:
         d.run(guest_ms=100, timeout_ms=3000, fast_forward=True)
         scene = p.debug_save_scene("test", definition(d.screenshot()))
         result = d.scene_wait(scene["id"], guest_ms=100, timeout_ms=3000)
@@ -406,7 +406,7 @@ def test_bundled_skill_selective_read_and_invalid_paths(capsys):
 
 def test_real_named_keyboard_action_requires_a_new_outcome(keyboard_game, emulator):
     path, binary = keyboard_game
-    with Project(path) as p, p.debugger(emulator, binary.parent) as d:
+    with Project(path) as p, p.debugger(emulator, binary.parent, backend='dosbox') as d:
         d.run(guest_ms=100, timeout_ms=3000, fast_forward=True)
         frame = d.screenshot()
         meta = frame["metadata"]

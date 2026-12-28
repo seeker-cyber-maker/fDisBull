@@ -166,7 +166,7 @@ def run(stage, phase, *, assisted=False):
         else Project(stage / 'dosbox.fdb') as project
     ):
         with project.debugger(
-            os.environ['FDISBULL_DOSBOX'], source.parent, _on_spawn=owners.append
+            os.environ['FDISBULL_DOSBOX'], source.parent, backend='dosbox', _on_spawn=owners.append
         ) as debug:
             entry_context = debug.registers().get('address_context')
             entry = debug.save_state('dos-entry.sav')['artifact']

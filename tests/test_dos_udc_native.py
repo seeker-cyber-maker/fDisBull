@@ -59,7 +59,7 @@ def _run_to_halt(tmp_path, backend, image_path, *, expected_ax, root_ip, expecte
     guest_image.write_bytes(image_path.read_bytes())
     with Project.create(run_dir / 'analysis.fdb', guest_image, image='com') as project:
         project.analyze()
-        with project.debugger(backend, run_dir) as dos:
+        with project.debugger(backend, run_dir, backend='dosbox') as dos:
             # Prove the ready=0 loop takes its conditional edge, then stop at
             # the entry to release only this authored fixture's ready byte.
             branch = dos.breakpoint(f'{_SEGMENT:04x}:{root_ip + 5:04x}')

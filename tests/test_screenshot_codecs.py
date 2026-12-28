@@ -314,7 +314,7 @@ def test_real_codec_rpc_and_persisted_screenshot_artifacts(tmp_path, monkeypatch
     database = tmp_path / 'screen.fdb'
     artifacts = []
     with Project.create(database, target, image='com') as project:
-        with project.debugger(executable, tmp_path) as debug:
+        with project.debugger(executable, tmp_path, backend='dosbox') as debug:
             encodings = debug.rpc.capabilities['video'].get('screenshot_encodings', [])
             assert 'png-indexed' in encodings
             debug.run(guest_ms=80, timeout_ms=5000, fast_forward=True)

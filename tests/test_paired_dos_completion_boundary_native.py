@@ -134,7 +134,7 @@ def test_selected_completion_boundary(tmp_path, parity_inputs, interrupt27, nest
         project.analyze(max_instructions=128)
         for qemu in (False, True):
             session = (_launch_qemu(project, runtime, game) if qemu else
-                       project.debugger(str(runtime['dosbox']), game))
+                       project.debugger(str(runtime['dosbox']), game, backend='dosbox'))
             with session as debug:
                 owner = _owned_process(debug, qemu=qemu)
                 initial = debug.registers()

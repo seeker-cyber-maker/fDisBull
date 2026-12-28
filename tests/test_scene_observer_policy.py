@@ -104,7 +104,7 @@ def test_actual_scene_input_is_not_repeated_after_registered_observer(counter_ga
     from fdisbull.project import Project
     from test_scene_improvements import counter_definition
     path,binary=counter_game
-    with Project(path) as p,p.debugger(emulator,binary.parent) as d:
+    with Project(path) as p,p.debugger(emulator,binary.parent,backend='dosbox') as d:
         d.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         scene=p.debug_save_scene('counter-observed',counter_definition(d.screenshot()))
         bp=d.breakpoint('1000:000b')['breakpoint_id']

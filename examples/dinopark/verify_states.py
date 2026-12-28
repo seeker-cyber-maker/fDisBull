@@ -42,7 +42,7 @@ def main():
             return result['result']
 
         def launch():
-            return call('debug-launch',executable=str(executable),game_dir=str(game))['run']
+            return call('debug-launch',backend='dosbox',executable=str(executable),game_dir=str(game))['run']
 
         try:
             run=launch()
@@ -71,7 +71,7 @@ def main():
             before=original[:4]
             after=((int.from_bytes(bytes.fromhex(before),'little')+1)&65535).to_bytes(2,'little').hex()
             # This one-shot method restores/edits/recaptures in an isolated paused emulator.
-            fork=call('debug-fork-state',artifact=parent['artifact'],executable=str(executable),game_dir=str(game),
+            fork=call('debug-fork-state',backend='dosbox',artifact=parent['artifact'],executable=str(executable),game_dir=str(game),
                 name='derived.sav',memory=[{'address':'0x471a6','expected_hex':before,'data_hex':after}])
             run=launch()
             injected=call('debug-load-state',run=run,artifact=fork['artifact'])

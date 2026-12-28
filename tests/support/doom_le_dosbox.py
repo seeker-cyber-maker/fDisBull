@@ -133,7 +133,7 @@ def run(stage, phase):
     region = next(r for r in image.regions if r.start == obj['virtual_address'])
     owners = []
     with (Project.create(database, game / 'DOOM.EXE', image='mz') if phase == 'hot' else Project(database)) as project:
-        with project.debugger(str(native), game, _on_spawn=owners.append) as debug:
+        with project.debugger(str(native), game, backend='dosbox', _on_spawn=owners.append) as debug:
             if phase == 'hot':
                 reach_site(debug, image)
                 state_id = debug.save_state('doom-le.sav')['artifact']

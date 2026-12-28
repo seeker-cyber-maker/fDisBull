@@ -45,7 +45,7 @@ def test_invalid_retrace_choice_is_rejected_before_constructor(com_project, tmp_
                              qemu_clock='virtual', qemu_retrace=value)
 
 
-@pytest.mark.parametrize('backend', [None, 'dosbox', 'dosbox-qemu', 'wine-qemu'])
+@pytest.mark.parametrize('backend', ['dosbox', 'dosbox-qemu', 'wine-qemu', 'rust-dos'])
 def test_retrace_choice_cannot_be_ignored_by_another_backend(com_project, tmp_path, backend):
     with pytest.raises(ValueError, match='native QEMU'):
         com_project.debugger('/unused', tmp_path, backend=backend, qemu_retrace='standard')

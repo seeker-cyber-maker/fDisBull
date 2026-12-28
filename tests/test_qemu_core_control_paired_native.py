@@ -32,7 +32,7 @@ def _observe_controls(runtime, directory, *, qemu):
     with Project.create(directory / "core-control.fdb", source, image="com") as project:
         project.analyze(max_instructions=32)
         session = (_launch_qemu(project, runtime, directory) if qemu
-                   else project.debugger(str(runtime["dosbox"]), directory))
+                   else project.debugger(str(runtime["dosbox"]), directory, backend="dosbox"))
         with session as debug:
             assert debug.contexts()["selected"] == ("machine" if qemu else "dos-cpu")
             initial = debug.registers()
@@ -105,7 +105,7 @@ def _observe_exit(runtime, directory, *, qemu):
     with Project.create(directory / ("qemu-exit.fdb" if qemu else "dosbox-exit.fdb"),
                         source, image="com") as project:
         session = (_launch_qemu(project, runtime, directory) if qemu
-                   else project.debugger(str(runtime["dosbox"]), directory))
+                   else project.debugger(str(runtime["dosbox"]), directory, backend="dosbox"))
         with session as debug:
             result = debug.run(timeout_ms=5000, **({} if qemu else {"fast_forward": True}))
             assert result["outcome"] == "guest_exit", result

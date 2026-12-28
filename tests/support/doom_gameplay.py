@@ -192,7 +192,7 @@ def decode_ammo_from_wad(wad_path: Path, statusbar: Image.Image) -> dict:
 
 def launch(project: Project, runtime, game: Path, backend: str, *, on_spawn=None):
     if backend == "dosbox":
-        return project.debugger(str(runtime["dosbox"]), game,
+        return project.debugger(str(runtime["dosbox"]), game, backend="dosbox",
                                 dos_arguments=DOOM_ARGUMENTS, _on_spawn=on_spawn)
     if backend == "qemu-dos":
         return project.debugger(

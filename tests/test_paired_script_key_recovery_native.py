@@ -124,7 +124,7 @@ def test_paired_saved_ctrl_a_first_stop_and_caller_recovery(
     for name, executable in engines.items():
         qemu = name == 'qemu'
         pin = digest(executable)
-        options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual') if qemu else {}
+        options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual') if qemu else {'backend': 'dosbox'}
         database = tmp_path / (name + '.fdb')
         with Project.create(database, binary, image='com') as project:
             project.analyze(max_instructions=512)

@@ -149,7 +149,7 @@ def run_case(project_type, backend, root, mode, fixture, ledger, budget_check, t
     ledger.append(record)
     db = directory / 'authored.fdb'
     with project_type.create(db, target, image='com') as project:
-        with injected_loss_scope(project.debugger(backend, game, version=1,
+        with injected_loss_scope(project.debugger(backend, game, backend='dosbox', version=1,
                               _on_spawn=lambda process: track(process, mode, 'failure-arm')), record) as debug:
             process = debug.rpc.process
             record['failed_backend_pid'] = process.pid
@@ -244,7 +244,7 @@ def run_case(project_type, backend, root, mode, fixture, ledger, budget_check, t
     with project_type(db) as reopened:
         record['offline_reopened_image'] = export(
             reopened, image, directory / 'reopened-offline.png')
-        with reopened.debugger(backend, game, version=1,
+        with reopened.debugger(backend, game, backend='dosbox', version=1,
                                _on_spawn=lambda process: track(process, mode, 'recovery-arm')) as fresh:
             fresh_process = fresh.rpc.process
             record['recovery_backend_pid'] = fresh_process.pid

@@ -63,7 +63,7 @@ def _workload_inputs(*, paired):
 
 def _launch(project, directory, runtime, *, qemu, workspace_root=None):
     if not qemu:
-        return project.debugger(str(runtime['dosbox']), directory)
+        return project.debugger(str(runtime['dosbox']), directory, backend='dosbox')
     options = dict(backend='qemu-dos', dos_mcopy=str(runtime['mcopy']),
         qemu_transport='pipe', qemu_firmware=str(runtime['firmware']),
         qemu_clock='virtual', boot_timeout_ms=60000)

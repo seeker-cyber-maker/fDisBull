@@ -118,7 +118,7 @@ def test_tic_tac_toe_text_round_rebind_and_reject_stale_token(tmp_path, game_run
     reference = []
     with Project.create(database, source, image='com') as project:
         project.analyze(max_instructions=4096)
-        with project.debugger(str(game_runtime['dosbox']), game) as debug:
+        with project.debugger(str(game_runtime['dosbox']), game, backend='dosbox') as debug:
             debug.run(timeout_ms=5000, guest_ms=750, fast_forward=True)
             for key, _, board in MOVES:
                 _play_one_move(debug, key, qemu=False)

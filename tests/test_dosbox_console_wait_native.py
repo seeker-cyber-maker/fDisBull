@@ -67,7 +67,7 @@ def test_saved_idle_return_lives_on_guest_stack(tmp_path, console_backend, servi
     source = bytes([0xb8, 0x5a, service]) + bytes.fromhex('cd21 b44c cd21')
     path = create_project(tmp_path, source)
     with Project(path) as project:
-        with project.debugger(console_backend, tmp_path) as debug:
+        with project.debugger(console_backend, tmp_path, backend='dosbox') as debug:
             first = debug.rpc.process
             psp = int(debug.registers()['segments']['ds'], 16)
             assert run(debug)['outcome'] == 'guest_time'
@@ -79,7 +79,7 @@ def test_saved_idle_return_lives_on_guest_stack(tmp_path, console_backend, servi
             exited(run(debug), ord('k'), psp)
     assert first.poll() == 0
     with Project(path) as project:
-        with project.debugger(console_backend, tmp_path) as other:
+        with project.debugger(console_backend, tmp_path, backend='dosbox') as other:
             second = other.rpc.process
             other.load_state(artifact)
             assert at_idle_iret(other, psp, service) == saved
@@ -97,7 +97,7 @@ def test_redirected_stdin_does_not_wait_for_a_keyboard(tmp_path, console_backend
     code = bytes.fromhex('ba2001 b8003d cd21 89c3 31c9 b446 cd21 b408 cd21 b44c cd21')
     path = create_project(tmp_path, code.ljust(32, b'\0') + b'INPUT.TXT\0')
     with Project(path) as project:
-        with project.debugger(console_backend, tmp_path) as debug:
+        with project.debugger(console_backend, tmp_path, backend='dosbox') as debug:
             psp = int(debug.registers()['segments']['ds'], 16)
             exited(run(debug), ord('Z'), psp)
 
@@ -106,7 +106,7 @@ def test_buffered_extended_key_does_not_idle_on_its_second_byte(tmp_path, consol
     # Both reads must finish on one physical Up key. The second returns its scan code.
     path = create_project(tmp_path, bytes.fromhex('b407 cd21 b407 cd21 b44c cd21'))
     with Project(path) as project:
-        with project.debugger(console_backend, tmp_path) as debug:
+        with project.debugger(console_backend, tmp_path, backend='dosbox') as debug:
             psp = int(debug.registers()['segments']['ds'], 16)
             assert run(debug)['outcome'] == 'guest_time'
             debug.keyboard_press('up', hold_ms=50, gap_ms=100)
@@ -119,7 +119,7 @@ def test_guest_idle_vector_stays_on_original_con_path(tmp_path, console_backend)
     handler = bytes.fromhex('2e ff06 4001 fb f4 cf')
     path = create_project(tmp_path, (code.ljust(32, b'\0') + handler).ljust(66, b'\0'))
     with Project(path) as project:
-        with project.debugger(console_backend, tmp_path) as debug:
+        with project.debugger(console_backend, tmp_path, backend='dosbox') as debug:
             psp = int(debug.registers()['segments']['ds'], 16)
             assert run(debug)['outcome'] == 'guest_time'
             assert vector(debug, 0x28) == (psp, 0x120)

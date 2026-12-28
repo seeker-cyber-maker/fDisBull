@@ -90,7 +90,7 @@ def _exercise(debug):
 def _run(tmp_path, binary, *, runtime=None):
     source = tmp_path / 'CONTROL.COM'
     source.write_bytes(PROGRAM)
-    opts = {} if runtime is None else dict(_qemu_launch_options(runtime),
+    opts = {'backend': 'dosbox'} if runtime is None else dict(_qemu_launch_options(runtime),
                                            qemu_clock='virtual', qemu_retrace='precise')
     with Project.create(tmp_path/'control.fdb', source, image='com') as project:
         project.analyze(max_instructions=32)

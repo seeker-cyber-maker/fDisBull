@@ -49,7 +49,7 @@ def launch(tmp_path, runtime, backend):
     source.write_bytes(PROGRAM)
     process = None
     with Project.create(directory / 'call.fdb', source, image='com') as project:
-        options = {} if backend == 'dosbox' else dict(
+        options = dict(backend='dosbox') if backend == 'dosbox' else dict(
             backend='qemu-dos', dos_boot_image=str(runtime['boot']['image']),
             dos_mcopy=str(runtime['mcopy']), dos_startup_batch='FDAUTO.BAT',
             qemu_transport='pipe', qemu_firmware=os.environ.get('FDISBULL_QEMU_DOS_FIRMWARE'),

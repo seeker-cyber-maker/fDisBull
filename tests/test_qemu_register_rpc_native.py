@@ -86,7 +86,7 @@ def test_paired_registers(tmp_path, parity_inputs, record_property):
         project.analyze(max_instructions=64)
         for qemu in (False, True):
             session = (_launch_qemu(project, parity_inputs, tmp_path) if qemu else
-                       project.debugger(str(parity_inputs['dosbox']), tmp_path))
+                       project.debugger(str(parity_inputs['dosbox']), tmp_path, backend='dosbox'))
             with session as debug:
                 owner = _owned_process(debug, qemu=qemu)
                 regs = _exercise(debug, qemu)

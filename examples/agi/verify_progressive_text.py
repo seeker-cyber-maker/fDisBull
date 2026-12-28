@@ -79,7 +79,7 @@ def run(args):
         save()
         if not condition: raise RuntimeError(message)
     with Project.create(root/'private.fdb',game/recipe['binary'],image=recipe['image']) as p:
-      with p.debugger(args.backend,game,version=1) as d:
+      with p.debugger(args.backend,game,version=1,backend='dosbox') as d:
         report['steps']['boot']=d.run(guest_ms=5000,timeout_ms=15000,fast_forward=True)
         for key in recipe['keys']:
             d.keyboard_press(key,hold_ms=60,gap_ms=50)
@@ -285,7 +285,7 @@ def run(args):
             require(old_context['status']!='success' and report['steps']['stale_refusal']['guest_elapsed_ms']==0,'Prior-context command advanced guest')
         restore()
         report['steps']['final_projection']=projection
-        report['host_configuration']={'format':'fdisbull-text-host-1','project':str(p.path),'backend':str(args.backend.resolve()),'game_dir':str(game),
+        report['host_configuration']={'format':'fdisbull-text-host-1','backend_name':'dosbox','project':str(p.path),'backend':str(args.backend.resolve()),'game_dir':str(game),
                                       'version':1,'projection':projection['id'],'state':initial['artifact'],'bindings':definitions,'prepare_guest_ms':100,'timeout_ms':60000}
         (root/'play-private.json').write_text(json.dumps(report['host_configuration'],indent=2))
         trace=d.trace('verified-original-trace.json',count=32,timeout_ms=10000);p.debug_export(trace['artifact'],root/'verified-original-trace.json');report['steps']['trace']=trace

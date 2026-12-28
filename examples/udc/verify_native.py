@@ -56,7 +56,7 @@ def verify_zork(original,emitted,backend,output):
         copied=inventory(game);story=game/'DATA/ZORK1.DAT';info=inspect_story(story)
         with Project.create(target/'private.fdb',game/'_ZORK1.COM',image='com') as project:
             project.analyze(start='1000:2bdd',max_instructions=2000)
-            with project.debugger(backend,game,version=1) as dos:
+            with project.debugger(backend,game,version=1,backend='dosbox') as dos:
                 breakpoint=dos.breakpoint('1000:2bdd');stop=dos.run(timeout_ms=5000,fast_forward=True)
                 if stop['outcome']!='breakpoint':raise RuntimeError('Story mapping breakpoint not reached')
                 registers=dos.registers();base=helper.scalar(registers,'ds')*16+helper.scalar(registers,'edx')
@@ -112,7 +112,7 @@ def verify_dinopark(original,emitted,backend,output):
             dest=game/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source/name,dest)
         copied=inventory(game)
         with Project.create(target/'private.fdb',game/'DINOPARK.EXE',load_segment=0x1000) as project:
-            with project.debugger(backend,game) as dos:
+            with project.debugger(backend,game,backend='dosbox') as dos:
                 def run(ms):
                     result=dos.run(guest_ms=ms,timeout_ms=15000,fast_forward=True,stop_on_hook=True)
                     if result['outcome']!='guest_time' or result.get('hook_hits'):raise RuntimeError('Unexpected guest stop')
@@ -235,7 +235,7 @@ def verify_synthetic(backend,output,*,llvm=None):
         game=target/'GAME.COM';shutil.copyfile(path,game)
         with Project.create(target/'private.fdb',game,image='com') as project:
             project.analyze(start='1000:0100',max_instructions=100)
-            with project.debugger(backend,target) as dos:
+            with project.debugger(backend,target,backend='dosbox') as dos:
                 entry=dos.breakpoint(f'1000:{0x100+begin:04x}')
                 run=dos.run(guest_ms=250,timeout_ms=5000,fast_forward=True,stop_on_hook=True)
                 if run['outcome']!='guest_time':raise RuntimeError('Guest did not await input')

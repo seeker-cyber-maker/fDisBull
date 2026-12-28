@@ -11,8 +11,8 @@ omitted, Python/CLI capture the caller's working directory at launch; a server
 uses its recorded startup workspace. An explicit root is preferable for server
 callers.
 
-Bounded native cases have passed locally; broader qualification remains open. Existing DOSBox remains the default;
-this is not general filesystem parity or qualification of the full migration
+Bounded native cases have passed locally; broader qualification remains open.
+This is not general filesystem parity or qualification of the full migration
 plan. Live mode is currently refused. An explicit controlled host refresh can
 stage a new checkpointed generation for a later cold launch; it does not refresh
 the running guest. Live visibility, automatic keep policies and broad DOS
@@ -478,8 +478,8 @@ Both native provenance and policy routes have Python and `debug-workspace-*`
 JSON interfaces. Missing native extensions refuse these routes. Plain
 `workspace_keep` retains the authored-create contract; supplying a validated
 provenance reference grants the bounded guest-create route. All new surfaces
-remain formally unqualified in the migration inventory. DOSBox-X stays default
-and retained; no CI or backend-default change is required.
+remain formally unqualified in the migration inventory. DOSBox-X remains selectable.
+No CI or backend-default change is required.
 
 
 ## Overwrite, seek and rename saves
@@ -547,7 +547,7 @@ write or zero-count extension that would introduce undefined gap bytes refuses.
 The witness never invents zero-filled DOS file contents. General filesystem
 semantics, multiple simultaneous save handles, arbitrary drivers/TSRs, automatic
 safe-stop selection and broader runtime/context parity remain unqualified.
-DOSBox-X remains default and retained, with no CI requirement for this local slice.
+This local slice has no CI requirement.
 
 
 ## Automatic safe stops and keeps
@@ -613,7 +613,7 @@ whole-FDB rollback remains outside that guarantee.
 N24 uses native VMState schema3/minimum3 and same-binary restore. Existing v1/v2
 save-witness packets remain unchanged; N22 and N23 and their matching runtimes
 stay available for their own checkpoints. Broad runtime/driver and cross-binary
-migration qualification remain open. DOSBox-X remains default and retained.
+migration qualification remain open.
 
 ## Disk-full save failures
 

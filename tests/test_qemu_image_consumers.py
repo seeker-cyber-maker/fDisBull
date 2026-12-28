@@ -113,11 +113,19 @@ def test_dos_in_qemu_timeline_native_boundary_verifies_live_image(monkeypatch, o
         else:
             import json
             item=checkpoint(session)
-            row=dict(kind='state',version=1,data=item['data'],sha256=item['sha256'],
-                     metadata=json.dumps(item['metadata']))
-            session.version={'id':1}
-            session.project=SimpleNamespace(db=SimpleNamespace(execute=lambda *a:
-                SimpleNamespace(fetchone=lambda:row)))
+            row = dict(run='owner', kind='state', version=1, sha256=item['sha256'],
+                       metadata=json.dumps(item['metadata']))
+
+            def execute(sql, params):
+                if params == ('authored-state',):
+                    assert 'a.data' not in sql
+                    return SimpleNamespace(fetchone=lambda: row)
+                assert params == ('authored-state', row['run'], row['version'], row['sha256'], row['metadata'])
+                assert 'a.data' in sql
+                return SimpleNamespace(fetchone=lambda: {'data': item['data']})
+
+            session.version = {'id': 1}
+            session.project = SimpleNamespace(db=SimpleNamespace(execute=execute))
             session.load_state('authored-state')
     assert calls == []
 

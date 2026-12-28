@@ -107,7 +107,7 @@ def test_dosbox_qemu_partial_rep_fetch_progress_and_terminal_step_parity(paired_
         dosbox_dir = tmp_path / "dosbox"
         dosbox_dir.mkdir()
         (dosbox_dir / source.name).write_bytes(PROGRAM)
-        with project.debugger(str(paired_runtime["dosbox"]), dosbox_dir) as debug:
+        with project.debugger(str(paired_runtime["dosbox"]), dosbox_dir, backend="dosbox") as debug:
             dosbox = _observe(debug, qemu=False,
                               rep_address=debug.static_base + REP_IP - 0x100,
                               destination=debug.static_base + DEST_IP - 0x100)

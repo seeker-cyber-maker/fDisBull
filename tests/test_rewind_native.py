@@ -38,7 +38,7 @@ def native(tmp_path,monkeypatch):
     target=game/'REWIND.EXE';target.write_bytes(mz_file(code.ljust(512,b'\0'),ss=0,sp=0x1f0))
     monkeypatch.setenv('FDISBULL_TARGET_STORE',str(tmp_path/'objects'))
     with Project.create(tmp_path/'rewind.fdb',target) as project:
-        with project.debugger(executable,game) as debug:
+        with project.debugger(executable,game,backend='dosbox') as debug:
             prepare_native_fixture(debug)
             yield project,debug,game
 

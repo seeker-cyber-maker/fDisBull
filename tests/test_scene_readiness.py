@@ -125,7 +125,7 @@ def test_native_content_readiness_and_runtime_restore(mouse_game, emulator):
     from fdisbull.project import Project
     from test_scenes import definition, pixel
     path,binary=mouse_game
-    with Project(path) as project, project.debugger(emulator,binary.parent) as session:
+    with Project(path) as project, project.debugger(emulator,binary.parent,backend='dosbox') as session:
         session.run(guest_ms=100,timeout_ms=3000,fast_forward=True)
         original=session.memory('1000:0000',length=4)['hex']
         binding=session.bind_runtime_memory('entry',session.runtime_base,length=4,expected_hex=original,
@@ -159,7 +159,7 @@ def test_native_content_readiness_and_runtime_restore(mouse_game, emulator):
         assert after_restore['content']['ready'] is None and after_restore['status']=='unavailable'
         rebound=session.bind_runtime_memory('entry',session.runtime_base,length=4,expected_hex=original,provenance={'source':'fixture after restore'})
         assert rebound['id']!=binding['id'] and rebound['identity']['epoch']!=binding['identity']['epoch']
-    with Project(path) as project, project.debugger(emulator,binary.parent) as restarted:
+    with Project(path) as project, project.debugger(emulator,binary.parent,backend='dosbox') as restarted:
         with pytest.raises(ValueError,match='invalidated'):
             restarted.runtime_memory(binding['id'],length=4)
 

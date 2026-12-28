@@ -348,7 +348,7 @@ def test_native_paired_interrupted_ctrl_a_and_repeated_a(
         with Project.create(tmp_path / 'key-consumption.fdb', binary, image='com') as project:
             project.analyze(max_instructions=512)
             for qemu in (False, True):
-                options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual') if qemu else {}
+                options = launch_options(clock_runtime, clock_disk, qemu_clock='virtual') if qemu else {'backend': 'dosbox'}
                 executable = clock_runtime['executable'] if qemu else dosbox
                 trace = rows['qemu' if qemu else 'dosbox'] = {}
                 owner = None

@@ -39,6 +39,8 @@ class FakeSession:
 
 
 class FakeProject:
+    meta = {'format': 'PE'}
+
     def __init__(self):
         self.close_count = 0
         self.exports = []
@@ -547,3 +549,30 @@ def test_frontier_raw_override_and_explicit_output(tmp_path):
     assert json.loads(Path(raw['path']).read_text()) == controller.ctx.state['record_frontier']
     assert session.calls == []
     controller.close()
+
+
+@pytest.mark.parametrize('fmt,options,expected', [
+    ('COM', {}, {'qemu_clock': 'virtual', 'qemu_transport': 'pipe'}),
+    ('MZ', {'backend': None, 'qemu_clock': None, 'qemu_transport': 'unix'}, {'qemu_clock': 'virtual'}),
+    ('MZ', {'backend': 'dosbox'}, {}),
+    ('COM', {'backend': 'rust-dos', 'real_mode': True}, {}),
+    ('NE', {}, {}),
+    ('PE', {}, {}),
+])
+def test_open_applies_native_defaults_only_to_new_dos_programs(tmp_path, fmt, options, expected):
+    project = FakeProject()
+    project.meta = {'format': fmt}
+    session = FakeSession()
+    launches = []
+
+    def launch(executable, game_dir, **kwargs):
+        launches.append((executable, game_dir, kwargs))
+        return session
+
+    project.debugger = launch
+    supplied = dict(options)
+    with ZController.open('project.fdb', 'selected', 'game', tmp_path / 'actions.py',
+                          debugger_options=supplied, project_factory=lambda path: project):
+        assert launches == [('selected', 'game', {**options, **expected})]
+        assert supplied == options
+    assert session.close_count == project.close_count == 1
