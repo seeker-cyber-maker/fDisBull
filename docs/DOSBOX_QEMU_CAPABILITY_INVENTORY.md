@@ -25,8 +25,8 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**51 surfaces and seven campaigns remain open**. The 94 bounded decisions
-cover 58 public methods, 19 local RPCs and 17 additional operations.
+**50 surfaces and seven campaigns remain open**. The 95 bounded decisions
+cover 58 public methods, 19 local RPCs and 18 additional operations.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -261,6 +261,42 @@ Linux-only skip ran in an offline Linux ARM64 installation of the same
 wheels and confirmed refusal before launch without a display. This
 leaves continuous playback, prolonged window-manager changes, forced
 focus, full compositor output and other desktop platforms open.
+
+### Installed local clients on December 28, 2026
+
+The [consumer group](DOS_QEMU_PARITY_WORK.json) uses 21 selections.
+The main product is the local `a42eae43` build. The controller tests
+and their assembler requirement were corrected through `82b9a2c6`.
+The paired console selection uses the updated plan at `902a8c88`.
+Earlier, matching checkpoint, display, mouse and workflow runs retain
+their original package and test identities.
+
+- A real JSON server inspected the original tic-tac-toe program and
+  saved after turn four. A second server refused the stale run, restored
+  the checkpoint, won on turn five, reset and exited normally. The
+  source stayed unchanged. Three separate host and Player pairs completed
+  five moves. The IDA-compatible protocol tests used the local client.
+- The installed `fdisbull-dos` command and its module entry point passed
+  the same CP437 argument bytes, including the accented filename and
+  spaces. An authored guest returned the expected checksum 197.
+- A host control fixture lacking the virtual-clock extension produced one
+  attempted QEMU launch and an explicit refusal. The project had no
+  residual run. A separate live case discarded one input acknowledgement.
+  Its owner closed with one uncertain dispatch and no inferred consumption.
+  The next DOSBox-X launch required an explicit choice.
+- The private offline installation verified the three distributions,
+  Player continuation and solver checks. Its FreeDOS file and keyboard
+  cases reaped six owners. Replaying the saved keyboard state produced
+  separate red and green guest images. The Z controller exercised
+  measured samples, interrupted input and observed mouse edges.
+
+The [paired recovery selections](QEMU_INDEPENDENT_GAMES.md) require a
+reference with the guest-stack console wait. The older reference changed
+to 40 columns after the restored winning input. All six observations
+stayed at 80 columns with the selected combined build. The retained
+0.34.1 Linux executable showed the edited exit operand in the restored
+process without confirming that process's exit. External desktop clients,
+published kits and other platforms remain outside the review.
 
 ### Windows shared-core regression on December 27, 2026
 

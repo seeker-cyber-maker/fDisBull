@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 94,
+    "qualified_surfaces_added": 95,
     "qualified_campaigns_added": 0,
     "test_references_are_not_results": true
   },
@@ -4291,7 +4291,7 @@
       "surface_ids": [
         "remote-tool-consumers"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "CLI and JSON processes, a retained QEMU DOS Z-controller with keyboard, frame, observed mode 13h clicks and private checkpoint actions, QEMU DOS endpoint, installed clients and an offline Python client for a matching POSIX target. Wider desktop and bundle qualification remains open.",
       "source_paths": [
         "src/fdisbull/cli.py",
@@ -4352,7 +4352,8 @@
       "minimum_acceptance": [
         "The installed artifact exposes the same admitted contracts as source; missing native extensions never launch another backend silently.",
         "A real remote consumer completes a bounded inspect/action/reopen workflow with the intended native context and immutable source."
-      ]
+      ],
+      "review_sha256": "8c0ca27c6549ab2e578e2eed4c2a5ea6fc0c886b6bd7a103507e5d5682d92cee"
     },
     {
       "id": "native-display-window",

@@ -469,6 +469,7 @@ def test_mouse_review_requires_independent_driver_and_release_evidence(review_gr
     (reviews.CHECKPOINT, 'debug-load-anchor-stone', 'public_methods'),
     (reviews.SCENE, 'debug-scene-act', 'public_methods'),
     (reviews.DISPLAY, 'native-display-window', 'extra_surfaces'),
+    (reviews.CONSUMERS, 'remote-tool-consumers', 'extra_surfaces'),
 ])
 def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, monkeypatch, group, row, section):
     inv, _, groups, records = review_groups
@@ -489,6 +490,22 @@ def test_mixed_public_and_rpc_counts_reopen_with_their_review(review_groups, mon
 
 
 @pytest.mark.parametrize(('group', 'key', 'path', 'change'), [
+    (reviews.CONSUMERS, 'client', ('console', 'cp437_tail'), '20'),
+    (reviews.CONSUMERS, 'client', ('console', 'dos_entrypoint'), 'module'),
+    (reviews.CONSUMERS, 'client', ('game', 'json_runs_ended'), '1'),
+    (reviews.CONSUMERS, 'client', ('game', 'json_winning_turn'), '4'),
+    (reviews.CONSUMERS, 'client', ('player', 'host_and_player_pairs'), '1'),
+    (reviews.CONSUMERS, 'offline', ('offline_restored_pixels',), '0' * 64),
+    (reviews.CONSUMERS, 'bridge', ('bridge_fork_identity_bound',), 'True'),
+    (reviews.CONSUMERS, 'fallback', ('delivery', 'attempts'), 2),
+    (reviews.CONSUMERS, 'fallback', ('delivery', 'dispatch', 'guest_consumed'), True),
+    (reviews.CONSUMERS, 'fallback', ('delivery', 'scheduled', 'dispatch_ns'), 1),
+    (reviews.CONSUMERS, 'fallback', ('screen', 'modes', 5, 'columns'), 40),
+    (reviews.CONSUMERS, 'fallback', ('programs', 'snake', 'foreign_refusals'), '0'),
+    (reviews.CONSUMERS, 'z-native', ('queued', 2, 1), 0),
+    (reviews.CONSUMERS, 'z-paired', ('second.png_paired_pixels',), '1'),
+    (reviews.CONSUMERS, 'z-mouse', (1, 'driver_edges'), '2,1'),
+    (reviews.CONSUMERS, 'snake', ('stale_mouse_refusals',), '0'),
     (reviews.DISPLAY, 'panel', ('helper_reaped',), 'False'),
     (reviews.DISPLAY, 'panel', ('stopped_refreshes',), '0'),
     (reviews.DISPLAY, 'panel', ('nonactivating_show_hide_cycles',), '0'),
@@ -542,11 +559,17 @@ def test_rehashed_observations_cannot_replace_guest_results(review_groups, group
     _bind(inv, groups[group], proof)
     current, errors, stale = reviews.check_surfaces(inv)
     assert errors and not stale and current == _methods_except(group)
-    if group in (reviews.CHECKPOINT, reviews.SCENE, reviews.DISPLAY):
+    if group in (reviews.CHECKPOINT, reviews.SCENE, reviews.DISPLAY, reviews.CONSUMERS):
         assert 'changed independent review' not in errors[0]
 
 
 @pytest.mark.parametrize(('group', 'run', 'field'), [
+    (reviews.CONSUMERS, 'client', 'server_imports_sha256'),
+    (reviews.CONSUMERS, 'z-host', 'revision'),
+    (reviews.CONSUMERS, 'z-paired', 'dosbox'),
+    (reviews.CONSUMERS, 'bridge', 'qemu'),
+    (reviews.CONSUMERS, 'fallback', 'leader_reaped'),
+    (reviews.CONSUMERS, 'cold', 'prior_sha256'),
     (reviews.DISPLAY, 'panel', 'test_revision'),
     (reviews.DISPLAY, 'panel', 'runner_sha256'),
     (reviews.DISPLAY, 'legacy', 'platform_result'),
@@ -577,6 +600,8 @@ def test_installed_review_requires_runtime_and_owner_identity(review_groups, gro
 
 
 @pytest.mark.parametrize(('group', 'record'), [
+    (reviews.CONSUMERS, 'prior_attempts'),
+    (reviews.CONSUMERS, 'console'),
     (reviews.CHECKPOINT, 'prior_register_refusal'),
     (reviews.SCENE, 'prior_host'),
     (reviews.SCENE, 'separate_legacy_attempt'),
@@ -608,9 +633,11 @@ def test_changed_native_inputs_distinguish_shared_and_local_owners(review_groups
         ('native/qemu-ide-pio/manifest.json', {reviews.CHECKPOINT}),
         ('native/qemu-ide-pio/sync-pio-read.patch', {reviews.CHECKPOINT}),
         ('tests/test_paired_snake_checkpoint_rpc_native.py', {reviews.CHECKPOINT}),
-        ('tests/test_output_limits.py', {reviews.SCENE}),
+        ('tests/test_output_limits.py', {reviews.SCENE, reviews.CONSUMERS}),
+        ('scripts/qemu_dos_offline.py', {reviews.CONSUMERS}),
+        ('tests/test_qemu_consumer_refusal.py', {reviews.CONSUMERS}),
         ('tests/test_qemu_checkpoint_script.py', {reviews.CHECKPOINT, reviews.SCENE}),
-        ('tests/test_qemu_scene_act.py', {reviews.MOUSE, reviews.TIMING, reviews.SCENE}),
+        ('tests/test_qemu_scene_act.py', {reviews.MOUSE, reviews.TIMING, reviews.SCENE, reviews.CONSUMERS}),
         ('tests/fixtures/dos_block_regions.asm', {reviews.BLOCKS}),
         ('tests/test_qemu_native_window_native.py', {reviews.DISPLAY}),
         ('experimental/dosbox-x/layers/headless-agent.patch', {reviews.DISPLAY}),
@@ -627,6 +654,8 @@ def test_changed_native_inputs_distinguish_shared_and_local_owners(review_groups
 @pytest.mark.parametrize(('group', 'fixture'), [
     (reviews.BLOCKS, 'dos_guest/score_service.asm'),
     (reviews.DISPLAY, 'native_runtime/qemu-spectator.m'),
+    (reviews.CONSUMERS, 'dos_guest/broker.py'),
+    (reviews.CONSUMERS, 'dos_guest/offline_keys.asm'),
 ])
 def test_installed_native_data_is_part_of_the_review(review_groups, monkeypatch, group, fixture):
     inv, _, _, _ = review_groups

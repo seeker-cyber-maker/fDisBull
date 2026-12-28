@@ -349,7 +349,49 @@ DISPLAY_FIXTURES = {
 }
 LINUX_DISPLAY_GUARD = 'tests/test_dosbox_window.py::test_window_requires_display_on_linux_when_no_driver_is_selected'
 
-OBSERVED_GROUPS = {TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE, DISPLAY}
+CONSUMERS = 'remote-consumers'
+CONSUMER_RUNS = {
+    'bridge': 'fallback-dosbox-qemu',
+    'client': 'consumer-qemu-native',
+    'cold': 'screenshot-source-cold',
+    'consumers-host': 'consumers-host',
+    'core': 'core-native',
+    'doctor': 'guest-doctor-native',
+    'doctor-host': 'guest-doctor-host',
+    'fallback': 'fallback-paired',
+    'fallback-host': 'fallback-host',
+    'host': 'consumer-delivery-host',
+    'interaction': 'mouse-interaction-native',
+    'legacy': 'workflow-legacy',
+    'offline': 'offline-client-native',
+    'offline-host': 'offline-client-host',
+    'pio-cold': 'sync-pio-checkpoint-native',
+    'snake': 'snake-mouse-native',
+    'workflow-layers': 'workflow-adapters-native',
+    'workflow-stable': 'workflow-adapters-native',
+    'z-host': 'z-controller-host',
+    'z-mouse': 'z-controller-mouse',
+    'z-native': 'z-controller-native',
+    'z-paired': 'z-controller-paired',
+}
+CONSUMER_FILES = {
+    'scripts/check_ci_qualification.py',
+    'scripts/ci/native-unified.sh',
+    'scripts/ci/retained-runtime-base.py',
+    'scripts/ci/unified-acceptance.sh',
+    'scripts/ci/unified-runtime-inputs.py',
+    'scripts/qemu_dos_offline.py',
+    'src/fdisbull/dos_guest/__init__.py',
+    'src/fdisbull/dos_guest/broker.py',
+    'src/fdisbull/dos_guest/dos_workspace_loader.asm',
+    'src/fdisbull/dos_guest/init.sh',
+    'src/fdisbull/dos_guest/offline_keys.asm',
+    'src/fdisbull/dos_guest/process_loader.asm',
+    'src/fdisbull/dos_guest/qemu_doctor.asm',
+    'src/fdisbull/dos_guest/workspace_mbr.asm',
+}
+
+OBSERVED_GROUPS = {TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE, DISPLAY, CONSUMERS}
 OBSERVED_RPC = {
     'trace.read', 'trace.start', 'trace.stop',
     'execution.timing', 'input.keyboard.down', 'input.keyboard.press',
@@ -358,7 +400,7 @@ OBSERVED_RPC = {
     'frame.step', 'input.keyboard.frame_edges', 'video.probe',
     'video.screenshot', 'state.save', 'state.load',
 }
-OBSERVED_NATIVE = {'python-frame-rgba', 'udl-uil-block-services', DISPLAY}
+OBSERVED_NATIVE = {'python-frame-rgba', 'udl-uil-block-services', DISPLAY, 'remote-tool-consumers'}
 BLOCK_FIXTURES = {'src/fdisbull/dos_guest/score_service.asm', 'src/fdisbull/data/dos-score-service.json',
                   'tests/fixtures/dos_block_regions.asm'}
 
@@ -378,6 +420,7 @@ _REVIEWED = {
     CHECKPOINT: '4347c4dbc3050115e09514f6fa4f02a40676e66695fd9f29889238ce86e948a8',
     SCENE: 'c8e5488c7aa72811e919ce2c8ef4020922085ccfd40cba442ea0034429aa6f20',
     DISPLAY: '3c0f994f44e791a8853b53eac4f525efb406b5cd23ccfae347b11a178dc33426',
+    CONSUMERS: '8c0ca27c6549ab2e578e2eed4c2a5ea6fc0c886b6bd7a103507e5d5682d92cee',
 }
 
 GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METHODS,
@@ -385,7 +428,7 @@ GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METH
           TRACE: TRACE_METHODS, TIMING: TIMING_METHODS, FRAMES: FRAMES_METHODS,
           HOOKS: HOOKS_METHODS, BLOCKS: BLOCKS_METHODS,
           CHECKPOINT: CHECKPOINT_METHODS, SCENE: SCENE_METHODS,
-          DISPLAY: {DISPLAY: 'dot_mode'}}
+          DISPLAY: {DISPLAY: 'dot_mode'}, CONSUMERS: {'remote-tool-consumers': 'remote_tool_consumers'}}
 # The packaged inventory and the source audit must validate the same selectors.
 _PROFILES = {
     RAM: ('fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process', RAM_RUNS),
@@ -409,6 +452,8 @@ _PROFILES = {
              'workflows', SCENE_RUNS),
     DISPLAY: ('fdisbull-display-review-1', 'macos-stopped-view-only-display',
               'clock-media-input', DISPLAY_RUNS),
+    CONSUMERS: ('fdisbull-consumers-review-1', 'installed-local-dos-consumers',
+                'workflows', CONSUMER_RUNS),
 }
 
 
@@ -544,6 +589,10 @@ def _proof(group, proof, rows):
             _check(row['method'] == name and 'operation' not in row
                    and row['native_route'].startswith(f"QemuDOSProcessSession.call('{operation}')"),
                    f'changed RPC route for {name}')
+        elif group == CONSUMERS:
+            _check(row['id'] == name and row['status'] == 'partial' and row['native_route'].strip()
+                   and {'z_controller', 'qemu_guest_doctor', 'ida_dosbox', 'qemu_text_host', 'dos_tools'} <=
+                   set(proof['modules']['fdisbull']), 'changed client route')
         elif name == DISPLAY:
             _check(row['id'] == name and row['status'] == 'partial'
                    and row['native_route'].startswith('Explicit macOS COM/MZ window')
@@ -594,7 +643,10 @@ def _proof(group, proof, rows):
     else:
         required.update(('stable', 'freedos', 'qemu_layers', 'layers_firmware'))
     if group in OBSERVED_GROUPS:
-        if group != DISPLAY:
+        if group == CONSUMERS:
+            required.update(('clock', 'attt', 'dice', 'snake', 'driver', 'pio', 'component', 'wheelhouse',
+                             'kernel', 'initramfs', 'bridge_dosbox', 'bridge_resources', 'artifacts', 'payloads'))
+        elif group != DISPLAY:
             required.update(('clock', 'as', 'ld', 'objcopy'))
         if group == CHECKPOINT:
             required.update(('pio', 'snake', 'dice', 'attt', 'save_operations', 'save_stop', 'provenance'))
@@ -1176,6 +1228,112 @@ def _scene_outcomes(proof, runs, facts, inputs):
            'incomplete post-restore game progression')
 
 
+def _fallback_outcomes(proof, facts, inputs):
+    prior = proof['prior_attempts']
+    _check(prior.keys() == {'controller', 'samples', 'reference', 'strict-bridge'}
+           and all(v['failures'] == 1 and v['group_gone'] is True and _hash(v['junit_sha256'])
+                   for v in prior.values())
+           and prior['controller']['passed'] == 54 and prior['samples']['passed'] == 6
+           and prior['samples']['errors'] == 1, 'incomplete consumer attempt history')
+    recovery = facts['fallback']
+    for ref, trial in (('stable', prior['reference']), ('layers', recovery)):
+        screen = trial['screen']
+        expected = [(3, 80, 25)] * 5 + [(3, 80, 25) if ref == 'layers' else (0, 40, 25)]
+        _check(screen['owners_closed'] == 3 and screen['legacy_executables'] == [inputs[ref]] * 2
+               and [r['label'] for r in screen['modes']] ==
+               ['four-moves', 'four-moves', 'refused', 'qemu-win', 'rollback', 'legacy-win']
+               and [(r['mode'], r['columns'], r['rows']) for r in screen['modes']] == expected,
+               'changed console reference or post-restore winning screen')
+    delivery = recovery['delivery']
+    _check(delivery['scheduled'] == dict(state='cancelled', dispatch_ns=None, requires_resolution=True)
+           and delivery['cancel'] == dict(cancelled_edges=1, delivery='cancelled_unsent')
+           and delivery['outstanding'] is False and delivery['attempts'] == 1 and delivery['owners_ended'] == 4
+           and delivery['dispatch'] == dict(delivery='delivery_unknown', edge_count=1,
+                                            guest_consumed=None, reason='TimeoutError'),
+           'lost cancelled or uncertain delivery evidence')
+    for name in ('attt', 'dice', 'snake'):
+        program = recovery['programs'][name]
+        _check(program['source_sha256'] == inputs[name] and program['fallback_exit_code'] == '0'
+               and (name == 'attt' or program['foreign_refusals'] == '2' and program['public_runs_ended'] == '4'),
+               f'changed game fallback for {name}')
+    bridge = facts['bridge']
+    # Original guest exit and derived exit operand are distinct observations.
+    _check(bridge == prior['strict-bridge']['bridge'] and bridge['bridge_qemu_sha256'] == inputs['machine_qemu']
+           and bridge['bridge_kernel_sha256'] == inputs['kernel']
+           and bridge['bridge_initramfs_sha256'] == inputs['initramfs']
+           and bridge['bridge_dosbox_sha256'] == inputs['bridge_dosbox']
+           and bridge['bridge_resources_sha256'] == inputs['bridge_resources']
+           and bridge['bridge_memory_mib'] == bridge['bridge_fork_memory_mib'] == '4096'
+           and bridge['bridge_exit_code'] == '42' and bridge['bridge_fork_identity_bound'] == 'False'
+           and bridge['bridge_fork_exit_operand'] == '37', 'unsupported Linux bridge exit claim')
+
+
+def _consumer_outcomes(proof, runs, facts, inputs):
+    builds = proof['source_builds']
+    primary = proof['source_commit'][:8]
+    _check(all(builds[primary][k] == proof[k]
+               for k in ('source_commit', 'source_tree', 'artifacts_sha256', 'wheels'))
+           and builds.keys() == {r['build'] for r in runs.values()}, 'changed consumer installation')
+    for tag, build in builds.items():
+        _check(build['source_commit'].startswith(tag) and _hash(build['source_commit'], 40)
+               and _hash(build['imports_sha256']) and _hash(build['artifacts_sha256'])
+               and build['wheels'].keys() == ROOTS.keys() and all(map(_hash, build['wheels'].values())),
+               'missing consumer product identity')
+    console = proof['console']
+    _run_result('console', 'consumer-qemu-native', console, proof['test_hashes'])
+    _check(console['passed'] == 1 and console['nodes'] ==
+           ['tests/test_qemu_game_cli_native.py::test_dedicated_dos_command_keeps_the_exact_cp437_tail']
+           and console['junit_sha256'] not in {v['junit_sha256'] for v in runs.values()},
+           'missing separate installed command check')
+    for key, row in dict(runs, console=console).items():
+        if row['build'] == primary:
+            rev = row['revision']
+            _check(proof['test_revisions'][rev].startswith(rev)
+                   and _hash(proof['test_revisions'][rev], 40) and row['leader_reaped'] is row['group_gone'] is True
+                   and all(_hash(row[n]) for n in ('runner_sha256', 'inputs_sha256', 'result_sha256')),
+                   f'incomplete consumer cleanup for {key}')
+        else:
+            original = _PROFILES[row['reviewed_group']][3][row['reviewed_run']]
+            _check(original == row['selection'] and _hash(row['prior_sha256']), f'changed reused case for {key}')
+        if key != 'legacy' and (not key.endswith('host') or key == 'consumers-host'):
+            role = {'bridge': 'machine_qemu', 'pio-cold': 'pio'}.get(key, 'qemu')
+            _check(row['qemu'] == inputs[role], f'wrong native profile for {key}')
+        if key in ('z-paired', 'workflow-stable', 'legacy', 'fallback', 'workflow-layers', 'consumers-host'):
+            ref = 'stable' if key in ('z-paired', 'workflow-stable') else 'layers'
+            _check(row['dosbox'] == inputs[ref], f'wrong legacy reference for {key}')
+    for row, servers in ((runs['client'], 6), (runs['snake'], 2), (console, 1)):
+        _check(row['servers'] == servers and _hash(row['server_imports_sha256']), 'missing fresh client imports')
+    _check(runs['host']['files']['tests/test_qemu_consumer_refusal.py'] == 1, 'missing clock refusal')
+    client = facts['client']
+    for kind in ('module', 'console'):
+        tail = client[kind]
+        _check(tail['dos_entrypoint'] == kind and tail['emulator_sha256'] == inputs['qemu']
+               and tail['cp437_tail'] == '  -p  CAFÉ.TXT '.encode('cp437').hex() and tail['tail_sum'] == '197',
+               'lost CP437 command tail')
+    game, player = client['game'], client['player']
+    _check(game['source_sha256'] == inputs['attt'] and game['json_checkpoint_turn'] == '4'
+           and game['json_winning_turn'] == '5' and game['json_runs_ended'] == '2' and game['game_exit_code'] == '0'
+           and player['completed_inputs'] == '5' and player['host_and_player_pairs'] == '3'
+           and client['mz']['qemu_owners_reaped'] == '3', 'incomplete consumer continuation')
+    offline = facts['offline']
+    _check(offline['offline_commit'] == proof['source_commit'] and offline['offline_reaped'] == '6'
+           and offline['offline_original_pixels'] == hashlib.sha256(bytes((255, 0, 0)) * 64000).hexdigest()
+           and offline['offline_restored_pixels'] == hashlib.sha256(bytes((0, 255, 0)) * 64000).hexdigest()
+           and len(facts['doctor']) == 2 and all(d['guest_doctor_exit'] == '37' and d['guest_doctor_machines'] == '4'
+               and d['guest_doctor_buffer'] == '41424344' for d in facts['doctor']), 'changed offline or file restore')
+    z, pair, mouse, snake = (facts[k] for k in ('z-native', 'z-paired', 'z-mouse', 'snake'))
+    _check(z['turns'] == [0, 0, 1, 0] and z['snake'] == [308, 309, 308] and z['loop_count'] > 0
+           and z['queued'] == [[0, 0], [1, 1], [2, 2]] and len(z['owners_reaped']) == runs['z-native']['passed']
+           and all(n > 0 for n in z['owners_reaped'])
+           and pair['first.png_paired_pixels'] == pair['second.png_paired_pixels'] == '64000'
+           and pair['dosbox_sha256'] == inputs['stable'], 'changed controller samples, releases or paired pixels')
+    _check([p['outcome'] for p in mouse] == ['completed', 'competing_stop', 'observation_refused']
+           and all(p['driver_edges'] == '1,1' for p in mouse) and snake['game_exit_code'] == '0'
+           and snake['controller_count'] == snake['released_after_redraw'] == snake['stale_mouse_refusals'] == '2'
+           and snake['driver_sha256'] == inputs['driver'], 'changed mouse consumer recovery')
+    _fallback_outcomes(proof, facts, inputs)
+
+
 def _display_outcomes(proof, runs, facts, inputs):
     """Separate actual WindowServer receipts from legacy and Linux refusal checks."""
     for key, run in runs.items():
@@ -1234,6 +1392,8 @@ def _observed_outcomes(group, proof, runs, inputs):
                    f'changed guest observations for {key}')
         else:
             _check('observations_sha256' not in run, f'missing guest observations for {key}')
+    if group == CONSUMERS:
+        return _consumer_outcomes(proof, runs, facts, inputs)
     if group == DISPLAY:
         return _display_outcomes(proof, runs, facts, inputs)
     if group in (CHECKPOINT, SCENE):
@@ -1421,12 +1581,17 @@ def _source(plan, group, root, proof, read):
             expected.update(BLOCK_FIXTURES)
         if name == DISPLAY:
             expected.update(DISPLAY_FIXTURES)
+        if name == CONSUMERS:
+            expected.update(CONSUMER_FILES)
         _check(proof['native_inputs'].keys() == expected, 'incomplete native inputs')
         for path, pin in proof['native_inputs'].items():
             _current(read(root, path) == pin, f'changed {path}')
         for path in group['source_paths']:
-            if path.startswith('src/fdisbull/') and path.endswith('.py'):
-                _check(Path(path).stem in proof['modules']['fdisbull'], f'unreviewed implementation {path}')
+            if path in expected:
+                continue
+            for package, prefix in ROOTS.items():
+                if path.startswith(prefix + '/' + package + '/') and path.endswith('.py'):
+                    _check(Path(path).stem in proof['modules'][package], f'unreviewed implementation {path}')
     if name in (CHECKPOINT, SCENE):
         # The reviewer received the complete observations before dispositions
         # were added. Reconstruct that independent input without mutating it.
@@ -1506,9 +1671,9 @@ def check_surfaces(inventory, *, root=None, plan=None):
                 _source(plan, owner, root, proof, read)
             _current(module_digest(proof['modules'], root, read=read) == proof['modules_sha256'],
                      'changed implementation')
-            if group in (BLOCKS, DISPLAY) and root is None:
+            if group in (BLOCKS, DISPLAY, CONSUMERS) and root is None:
                 parent = Path(find_spec('fdisbull').origin).parent
-                fixtures = BLOCK_FIXTURES if group == BLOCKS else DISPLAY_FIXTURES
+                fixtures = {BLOCKS: BLOCK_FIXTURES, DISPLAY: DISPLAY_FIXTURES, CONSUMERS: CONSUMER_FILES}[group]
                 _check(proof['native_inputs'].keys() == fixtures, 'incomplete packaged fixtures')
                 for path in fixtures:
                     if path.startswith('src/fdisbull/'):

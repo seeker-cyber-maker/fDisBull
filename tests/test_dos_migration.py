@@ -498,7 +498,8 @@ def test_retained_raster_and_coordinate_clicks_have_independent_reviews():
     extras = {row['id']: row for row in report['extra_surfaces']}
     for name in ('python-frame-rgba', 'remote-tool-consumers'):
         assert extras[name]['status'] == 'partial' and extras[name]['native_route']
-        expected = 'qualified' if name == 'python-frame-rgba' and frames else 'unqualified'
+        scope = frames if name == 'python-frame-rgba' else report['surface_reviews']['scopes'].get('remote-consumers')
+        expected = 'qualified' if scope and name in scope['methods'] else 'unqualified'
         assert extras[name].get('qualification', 'unqualified') == expected
     assert report['default_backend'] == 'dosbox'
     assert report['default_switch_gate']['eligible'] is False
