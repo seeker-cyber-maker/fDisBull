@@ -334,12 +334,20 @@ def test_exact_surface_and_slice_discovery_fit_the_default_wire_budget(tmp_path)
         for key, expected in slices.items():
             result = lookup(slice=key)
             assert result['slices'] == [expected]
+            local_ids = {r.get('method', r.get('id')) for section in sections
+                         for r in all_rows[section] if r['slice'] == key}
+            reviews = all_rows['surface_reviews']
+            matching = {name: scope for name, scope in reviews['scopes'].items()
+                        if not local_ids.isdisjoint(scope['methods'])}
+            assert result['surface_reviews'] == dict(reviews, scopes=matching)
+            assert result['campaign_reviews'] == all_rows['campaign_reviews']
             for group in sections:
                 assert result[group] == [entry for entry in all_rows[group] if entry['slice'] == key]
         for group in sections:
             for row in all_rows[group]:
                 key = row.get('method', row.get('id'))
                 result = lookup(surface=key)
+                assert result['surface_reviews'] == all_rows['surface_reviews']
                 assert result['slices'] == [slices[row['slice']]], key
                 assert result[group] == [row] and not any(result[g] for g in sections if g != group)
     assert not (tmp_path / 'unused').exists()
@@ -765,7 +773,10 @@ def test_dos_process_execution_inventory_links_scoped_routes_and_paired_gate():
     plan = json.loads((ROOT / 'docs/DOS_QEMU_PARITY_WORK.json').read_text())
     for group in ('core-control', 'source-and-protected-dos'):
         item = next(g for g in plan['work_groups'] if g['id'] == group)
-        assert item['qualification'] == 'unqualified'
+        if group == 'source-and-protected-dos':
+            assert item['qualification'] == 'qualified' and item['review_sha256']
+        else:
+            assert item['qualification'] == 'unqualified'
         for key in ('dos-execution-host', 'dos-execution-paired-native'):
             assert key in item['existing_test_sets']
             spec = plan['test_sets'][key]

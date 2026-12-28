@@ -25,8 +25,8 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**50 surfaces and four campaigns remain open**. The 95 bounded decisions
-cover 58 public methods, 19 local RPCs and 18 additional operations.
+**42 surfaces and four campaigns remain open**. The 103 bounded decisions
+cover 62 public methods, 20 local RPCs and 21 additional operations.
 Windows remains open after a Win16 guest exception.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
@@ -39,6 +39,27 @@ primitives, and the minimum independent observations for each campaign. The
 listed test sets are reusable selections; only separately linked execution
 receipts establish results. A missing runtime, skipped native case or absent
 primitive remains an open gate.
+
+### DOS source and process review on December 28, 2026
+
+The eight decisions cover the project startup adapter, verified entry and
+exit, selected protected and V86 observations, the DESQview observation
+method, and a snapshot, edit and rule tick on an authored guest counter.
+The counter started at 7. After the guarded edit the guest copied 41,
+and a single rule application produced exit 42. A separate owner-loss
+case retired the live ranges without fabricating a DOS termination.
+
+The [large MZ comparisons](DOS_QEMU_MZ_PROCESS_PAIR.md) check the file
+extent, relocations, CPU entry and memory-block owner separately for both
+engines. Two DOSBox-X profiles and QEMU also recovered a parent immediately
+after a resident handler returned. All retained their own flags and the
+still-zero marker. The next store produced BEEFh, then the parent exited 17.
+
+The decision binds 19 test selections. Previously reviewed selections keep
+their actual test revisions and package origins. The selected task, page and
+source observations do not imply a permanent mapping. The project adapter
+does not claim a wire-compatible startup reply. SYS execution, arbitrary
+nested interrupts and general protected-mode clients remain open.
 
 ### Runtime RAM review on December 27, 2026
 
@@ -80,8 +101,13 @@ remains recorded. Host tests exercise deliberate loss of the owner and
 uncertain dispatch. DOSBox-X may capture a diagnostic image on failed
 movement. QEMU retains the stopped state and RAM observations instead.
 
-The report lists each current review under `surface_reviews.scopes`.
-It checks shared implementation files on every report. A changed test
+The full report lists every current review under `surface_reviews.scopes`.
+A whole-slice query returns the complete scopes covering that slice.
+An exact surface lookup keeps the full index whether or not its slice is
+also named. Witnesses, limits and method rows fit the default inline
+reply for each filtered query. Current
+method IDs, stale reviews, errors, campaigns and the switch decision remain
+global. The command checks shared implementation files on every report. A changed test
 helper or inherited environment profile also reopens the corresponding
 review in the source audit.
 

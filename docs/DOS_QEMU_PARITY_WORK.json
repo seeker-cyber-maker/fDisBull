@@ -52,7 +52,7 @@
     "automatic_runtime_fallback": false,
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
-    "qualified_surfaces_added": 95,
+    "qualified_surfaces_added": 103,
     "qualified_campaigns_added": 3,
     "test_references_are_not_results": true
   },
@@ -3547,7 +3547,7 @@
         "protected-v86-memory",
         "session.start"
       ],
-      "qualification": "unqualified",
+      "qualification": "qualified",
       "implementation": "implemented_bounded_source_and_task_contracts",
       "source_paths": [
         "src/fdisbull/qemu_dos_process.py",
@@ -3582,14 +3582,15 @@
         "protected-mode-legacy"
       ],
       "remaining_work": [
-        "Extend paired relocation, PSP and MCB checks beyond the authored large MZ. Extend nested EXEC and resident-child comparisons beyond the two INT 60h stops before dispatch and immediately before IRET for AH=31h and INT 27h. Complete SYS and protected-source observations and distinguish source bytes from allocation and task lifetime.",
+        "The selected MZ comparisons now cover full and partial last sectors, duplicate boundary fixups and the high-load stack sentinel. The resident tests resume after IRET as well as before dispatch and inside the handler. Other loaders, SYS execution, arbitrary nested interrupts and broader protected clients remain open.",
         "Extend the separate private QEMM and DESQview campaigns beyond their declared disk, program and stopped boundaries. FDBTASK1 and authored protected-mode witnesses remain separate."
       ],
       "minimum_acceptance": [
         "Original entry/relocation/loader writes match independent source, CPU and DOS allocation evidence.",
         "LE code relation is revalidated at stopped boundaries; owner, page, source, mode or generation change retires stale authority.",
         "Child return, selected-process exit, TSR residency, debugger close and emulator death remain distinct; cold restore grants fresh authority only."
-      ]
+      ],
+      "review_sha256": "d870c4a706c89c559afd70639b590897af2f510cd38adce05d49b9e799661d55"
     },
     {
       "id": "runtime-memory-adapter",

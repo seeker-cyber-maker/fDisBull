@@ -391,8 +391,35 @@ CONSUMER_FILES = {
     'src/fdisbull/dos_guest/workspace_mbr.asm',
 }
 
-OBSERVED_GROUPS = {TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE, DISPLAY, CONSUMERS}
+DOS_SOURCE = 'source-and-protected-dos'
+DOS_SOURCE_ROUTES = {
+    'debug-desqview-observe': 'desqview_observe', 'debug-memory-apply': 'memory_apply',
+    'debug-memory-rule-tick': 'memory_rule_tick', 'debug-memory-snapshot': 'memory_snapshot',
+    'session.start': 'Project.debugger(backend=qemu-dos, dos_boot_image=...) -> QemuDOSProcessSession',
+    'private-target-and-entry': 'QemuDOSProcessSession',
+    'process-and-resident-completion': 'debug-dos-process / QemuDOSProcessSession.dos_process_info',
+    'protected-v86-memory': 'debug-memory-translation',
+}
+DOS_SOURCE_NATIVE = {'private-target-and-entry', 'protected-v86-memory', 'process-and-resident-completion'}
+DOS_SOURCE_FILES = {
+    'src/fdisbull/dos_guest/process_loader.asm', 'src/fdisbull/data/qpi-probe.json',
+    'src/fdisbull/data/FdisbullQpiProbe.txt', 'src/fdisbull/data/desqview-probe.json',
+    'src/fdisbull/data/FdisbullDesqviewProbe.txt', 'src/fdisbull/data/freedos-runtime-recipe.json',
+}
+DOS_SOURCE_RUNS = {
+    'protected': 'protected-source-native', 'core': 'core-native', 'source-host': 'source-host',
+    'counter': 'guest-counter-native', 'observation': 'desqview-report-native', 'lost': 'dos-owner-loss-native',
+    'exec-host': 'dos-execution-host', 'modes-host': 'mode-fixtures-host', 'vendor-host': 'vendor-observation-host',
+    'legacy': 'protected-mode-legacy', 'qemm': 'qemm-edr-native', 'qgame': 'qemm-game-paired',
+    'dv': 'desqview-native', 'dvgame': 'desqview-game-native', 'dvdice': 'desqview-dice-native',
+    **{key + '-' + ref: selector for ref in ('layers', 'stable') for key, selector in (
+        ('child', 'checkpoint-child-paired'), ('tsr', 'checkpoint-tsr-paired'),
+        ('returned', 'tsr-parent-return-paired'), ('execution', 'dos-execution-paired-native'))},
+}
+
+OBSERVED_GROUPS = {DOS_SOURCE, TRACE, TIMING, FRAMES, HOOKS, BLOCKS, CHECKPOINT, SCENE, DISPLAY, CONSUMERS}
 OBSERVED_RPC = {
+    'session.start',
     'trace.read', 'trace.start', 'trace.stop',
     'execution.timing', 'input.keyboard.down', 'input.keyboard.press',
     'input.keyboard.state', 'input.keyboard.type', 'input.keyboard.up',
@@ -400,13 +427,15 @@ OBSERVED_RPC = {
     'frame.step', 'input.keyboard.frame_edges', 'video.probe',
     'video.screenshot', 'state.save', 'state.load',
 }
-OBSERVED_NATIVE = {'python-frame-rgba', 'udl-uil-block-services', DISPLAY, 'remote-tool-consumers'}
+OBSERVED_NATIVE = {*DOS_SOURCE_NATIVE, 'python-frame-rgba', 'udl-uil-block-services', DISPLAY, 'remote-tool-consumers'}
 BLOCK_FIXTURES = {'src/fdisbull/dos_guest/score_service.asm', 'src/fdisbull/data/dos-score-service.json',
                   'tests/fixtures/dos_block_regions.asm'}
 
 # The plan and the ledger both point to the same evidence. Rewriting both
 # pointers cannot turn a changed outcome into the one independently reviewed.
+_BOUND_ORIGINS = {DOS_SOURCE: 'd7c03039fb0a069fef0decf8cf2a56a306f7c64bfa85e634dfd7f57e72d96156'}
 _REVIEWED = {
+    DOS_SOURCE: 'd870c4a706c89c559afd70639b590897af2f510cd38adce05d49b9e799661d55',
     RAM: '54d8fd7c0740578a098d40b938c774b6b4984389f25d9895705182d1baba082d',
     CONTROLS: '0215657a7a695e5ef4999a862434e6661320f1290e1f3098469fe7b60c03c3d0',
     WORKSPACE: 'b64d3d61572131cf0c1509cb88ab8a49c96a1efa038122e932a30f0a0f69e467',
@@ -428,9 +457,12 @@ GROUPS = {RAM: RAM_METHODS, CONTROLS: CONTROL_METHODS, WORKSPACE: WORKSPACE_METH
           TRACE: TRACE_METHODS, TIMING: TIMING_METHODS, FRAMES: FRAMES_METHODS,
           HOOKS: HOOKS_METHODS, BLOCKS: BLOCKS_METHODS,
           CHECKPOINT: CHECKPOINT_METHODS, SCENE: SCENE_METHODS,
-          DISPLAY: {DISPLAY: 'dot_mode'}, CONSUMERS: {'remote-tool-consumers': 'remote_tool_consumers'}}
+          DISPLAY: {DISPLAY: 'dot_mode'}, CONSUMERS: {'remote-tool-consumers': 'remote_tool_consumers'},
+          DOS_SOURCE: DOS_SOURCE_ROUTES}
 # The packaged inventory and the source audit must validate the same selectors.
 _PROFILES = {
+    DOS_SOURCE: ('fdisbull-source-review-1', 'selected-dos-load-process-and-stopped-source',
+                 'dos-process', DOS_SOURCE_RUNS),
     RAM: ('fdisbull-ram-review-1', 'ordinary-witnessed-ram', 'dos-process', RAM_RUNS),
     CONTROLS: ('fdisbull-action-review-1', 'keyboard-controls-and-host-models', 'workflows', CONTROL_RUNS),
     WORKSPACE: ('fdisbull-workspace-review-1', 'checkpointed-freedos-files', 'layers-hooks', WORKSPACE_RUNS),
@@ -585,6 +617,12 @@ def _proof(group, proof, rows):
         if group == WORKSPACE:
             _check(row['id'] == name and row['native_route'].startswith('QemuDOSWorkspaceMixin.' + operation),
                    f'changed native file method {name}')
+        elif group == DOS_SOURCE and name == 'session.start':
+            _check(row['method'] == name and 'operation' not in row and row['native_route'].startswith(operation),
+                   'changed DOS startup adapter')
+        elif group == DOS_SOURCE and name in DOS_SOURCE_NATIVE:
+            _check(row['id'] == name and row['status'] == 'partial' and row['native_route'].startswith(operation),
+                   'changed DOS observation route')
         elif name in OBSERVED_RPC:
             _check(row['method'] == name and 'operation' not in row
                    and row['native_route'].startswith(f"QemuDOSProcessSession.call('{operation}')"),
@@ -655,6 +693,8 @@ def _proof(group, proof, rows):
                              'legacy_display_probe', 'legacy_vga_configuration'))
         if group == TRACE:
             required.add('trace')
+        if group == DOS_SOURCE:
+            required.update(('attt', 'dice', 'qemm', 'dv'))
         if group == TIMING:
             required.update(('driver', 'snake', 'legacy_keyboard_type', 'legacy_keyboard_press',
                              'legacy_mouse_click', 'legacy_retrace'))
@@ -1372,6 +1412,148 @@ def _display_outcomes(proof, runs, facts, inputs):
            'missing independent Linux display refusal')
 
 
+def _origin_digest(runs):
+    fields = ('build', 'revision', 'test_commit', 'reviewed_group', 'reviewed_run', 'reviewed_sha256',
+              'inputs', 'inputs_sha256', 'runtime_sha256', 'runner_sha256', 'environment_sha256')
+    return digest({key: {f: row[f] for f in fields if f in row} for key, row in runs.items()})
+
+
+def _linked_runs(group_id, proof):
+    """Check each historical selection against its own signed-off evidence and original build."""
+    runs = proof['runs']
+    _check(_origin_digest(runs) == _BOUND_ORIGINS[group_id], 'different per-run inputs or supplying records')
+    builds = proof['source_builds']
+    _check(builds.keys() == {row['build'] for row in runs.values()} and digest(builds) == proof['packages_sha256']
+           and all(builds[proof['source_commit'][:8]][k] == proof[k]
+                   for k in ('source_commit', 'source_tree', 'artifacts_sha256', 'wheels')),
+           'different linked revisions')
+    for tag, build in builds.items():
+        _check(_hash(tag, 8) and _hash(build['source_commit'], 40) and build['source_commit'].startswith(tag)
+               and _hash(build['source_tree'], 40) and _hash(build['artifacts_sha256'])
+               and build['wheels'].keys() == ROOTS.keys() and all(map(_hash, build['wheels'].values())),
+               'missing linked build identity')
+    # Reuse only the signed-off selection. Its imports, tests and fixtures are
+    # pinned here too. Unrelated selections in the parent have their own gate.
+    parents = proof['dependencies']
+    for group, binding in parents.items():
+        accepted = VENDOR_REVIEWS[group][1] if group in VENDOR_REVIEWS else _REVIEWED[group]
+        _current(accepted == binding, 'different supplying decision ' + group)
+    _check(parents.keys() == {row['reviewed_group'] for row in runs.values() if 'reviewed_group' in row},
+           'unreferenced supplying review')
+    for key, row in runs.items():
+        _check(row['origin'] == 'staged' and _hash(row['revision'], 8) and _hash(row['test_commit'], 8),
+               'missing staged run or test identity ' + key)
+        if 'inputs' in row:
+            roles = row['inputs']
+            _check(roles == sorted(set(roles)) and set(roles) <= proof['inputs'].keys()
+                   and row['runtime_sha256'] == digest({k: proof['inputs'][k] for k in roles}),
+                   'wrong native input roles ' + key)
+        if 'reviewed_group' in row:
+            group, which = row['reviewed_group'], row['reviewed_run']
+            required = VENDOR_REVIEWS[group][2] if group in VENDOR_REVIEWS else _PROFILES[group][3]
+            details = row['linked_fields']
+            retained, original = details['retained'], details['original']
+            _check(set(original) <= {'observations_sha256'} and len(set(retained)) == len(retained)
+                   and not set(retained).intersection(original), 'ambiguous supplying fields ' + key)
+            previous = {k: row[k] for k in retained}
+            previous.update(original)
+            _check(required[which] == previous['selection'] == row['selection']
+                   and digest(previous) == row['reviewed_sha256']
+                   and all(row[k] == previous[k] for k in (
+                       'junit_sha256', 'nodes_sha256', 'events_sha256', 'imports_sha256', 'files', 'passed')),
+                   'different linked receipt ' + key)
+        else:
+            files = {f: proof['test_hashes'][f] for f in set(row['files']) | {'tests/conftest.py'}}
+            _check(row['import_layer'] == 'wheel' and row['tests_sha256'] == digest(files)
+                   and row['import_roots'] == sorted(pkg + '/__init__.py' for pkg in ROOTS)
+                   and row['leader_reaped'] is row['group_gone'] is True
+                   and set(row['inputs']) <= proof['inputs'].keys()
+                   and all(_hash(row[k]) for k in ('runner_sha256', 'inputs_sha256', 'result_sha256',
+                                                    'environment_sha256')),
+                   'missing imports, sources or cleanup ' + key)
+
+
+def _mz_results(cases):
+    expected = {'original': (81920, 0, 3), 'full-page': (81856, 19, 4), 'odd-tail': (81907, 19, 4)}
+    _check(cases.keys() == expected.keys(), 'missing MZ file boundary')
+    for key, shape in expected.items():
+        case = cases[key]
+        _check((case['length'], case['tail'], case['fixups']) == shape
+               and all(_hash(case[k]) for k in ('source_sha256', 'before_sha256', 'after_sha256'))
+               and case['before_sha256'] != case['after_sha256']
+               and case['qemu']['live_bytes'] == case['length'], 'incorrect MZ source extent')
+        for owner in ('qemu', 'dosbox'):
+            process = case[owner]
+            base = process['load'] * 16
+            _check(process['load'] == process['psp'] + 16 and process['entry'] == base + 32
+                   and process['stack'] == base + 0x14180
+                   and base + case['length'] <= process['stack'] - 2
+                   and process['stack'] <= process['psp'] * 16 + process['allocated'] <= 0x100000
+                   and _hash(process['loaded_sha256']) and process['exit'] == 42,
+                   'missing MZ placement or exit')
+
+
+def _dos_source_results(proof, runs, facts, inputs):
+    _check(facts.keys() == {'counter', 'lost', 'observation', 'modes-host', 'execution-stable',
+                            'execution-layers', 'returned-stable', 'returned-layers'},
+           'missing DOS observations')
+    counter, lost, report = facts['counter'], facts['lost'], facts['observation']
+    _check(counter['snapshot_sha256'] == hashlib.sha256(bytes([7])).hexdigest()
+           and (counter['guest_copy'], counter['rule_applications'], counter['guest_exit']) == ('41', '1', '42'),
+           'wrong observed counter history')
+    _check(lost['owner_loss'] == 'observation_failed' and lost['reported_termination'] == 'False'
+           and lost['live_ranges'] == '0', 'emulator loss mistaken for guest termination')
+    _check(report['desqview_status'] == 'absent' and report['refused_observations'] == '2'
+           and report['returned_yields'] == report['critical_balance'] == report['guest_exit'] == '0'
+           and _hash(report['report_sha256']), 'missing public DESQview absence or rejection')
+    _check(len(facts['modes-host']) == runs['modes-host']['passed'] and all(map(_hash, facts['modes-host'])),
+           'missing assembled mode inputs')
+    _check(proof['dependencies'].keys() == {CHECKPOINT, RAM, CONSUMERS, DESQVIEW, V86_MANAGER}
+           and runs['qgame']['dosbox'] == runs['legacy']['dosbox'] == inputs['layers'], 'missing protected or vendor evidence')
+    for key, row in runs.items():
+        if key not in ('legacy', 'source-host', 'exec-host', 'modes-host', 'vendor-host'):
+            _check(row['qemu'] == inputs['qemu'], 'wrong DOS process runtime')
+    checkpoints = set()
+    for ref in ('stable', 'layers'):
+        for prefix in ('execution', 'returned', 'tsr', 'child'):
+            row = runs[prefix + '-' + ref]
+            _check(row['dosbox'] == inputs[ref] and row['nodes'] == runs[prefix + '-stable']['nodes'],
+                   'different DOS reference or selected stops')
+        executed = facts['execution-' + ref]
+        _mz_results(executed['mz'])
+        for name, module in executed['mz'].items():
+            other = facts['execution-stable']['mz'][name]
+            _check(all(module[k] == other[k] for k in ('source_sha256', 'before_sha256', 'after_sha256')),
+                   'different authored or normalized MZ bytes')
+        for key in ('stops', 'data_stop', 'word', 'children'):
+            _check(executed[key] == facts['execution-stable'][key], 'different DOS process observations')
+        word = executed['word']
+        _check(word['qemu_initial_stack_word'] == '0000' and _hash(word['dosbox_initial_stack_word'], 4)
+               and word['dosbox_initial_stack_word'] not in ('0000', 'efbe')
+               and executed['stops'].keys() == {'pause', 'guest_exit', 'guest_tsr'}
+               and all(map(_hash, executed['stops'].values()))
+               and executed['data_stop']['before'] == '00' and executed['data_stop']['after'] == '34'
+               and executed['data_stop']['exit'] == 37, 'missing DOS control or loader write')
+        ah31, int27 = executed['children']
+        for engine in ('qemu-dos', 'dosbox'):
+            _check(ah31[engine + '_child_status'] == '2503'
+                   and re.fullmatch('[0-9a-f]{2}03', int27[engine + '_child_status']),
+                   'incorrect resident termination')
+        returned = facts['returned-' + ref]
+        _check(len(returned) == 2 and len({r['resident_sha256'] for r in returned}) == 2,
+               'missing resident child return')
+        for row in returned:
+            _check(_hash(row['parent_sha256']) and _hash(row['resident_sha256'])
+                   and row['parent_sha256'] != row['resident_sha256'], 'missing resident source')
+            for engine, flags in (('qemu', 0x0202), ('dosbox', 0x7202)):
+                checkpoints.add(row[engine + '_checkpoint_sha256'])
+                state = row[engine]
+                _check((state['ip'], state['sp'], state['flags'], state['ax']) == (0x14d, 0x800, flags, 0x6a5b)
+                       and (state['initial'], state['written'], state['exit']) == ('0000', 'efbe', 17)
+                       and _hash(state['original_and_restored']), 'incomplete IRET recovery')
+    _check(len(checkpoints) == 8 and all(map(_hash, checkpoints)), 'missing distinct IRET checkpoints')
+
+
 def _observed_outcomes(group, proof, runs, inputs):
     """Check the envelopes and guest observations shared by these profiles."""
     if group != DISPLAY:
@@ -1392,6 +1574,8 @@ def _observed_outcomes(group, proof, runs, inputs):
                    f'changed guest observations for {key}')
         else:
             _check('observations_sha256' not in run, f'missing guest observations for {key}')
+    if group == DOS_SOURCE:
+        return _dos_source_results(proof, runs, facts, inputs)
     if group == CONSUMERS:
         return _consumer_outcomes(proof, runs, facts, inputs)
     if group == DISPLAY:
@@ -1583,6 +1767,8 @@ def _source(plan, group, root, proof, read):
             expected.update(DISPLAY_FIXTURES)
         if name == CONSUMERS:
             expected.update(CONSUMER_FILES)
+        if name == DOS_SOURCE:
+            expected.update(DOS_SOURCE_FILES)
         _check(proof['native_inputs'].keys() == expected, 'incomplete native inputs')
         for path, pin in proof['native_inputs'].items():
             _current(read(root, path) == pin, f'changed {path}')
@@ -2114,6 +2300,12 @@ def check_surfaces(inventory, *, root=None, plan=None):
             _check(claimed >= methods.keys() and all(
                 named[n].get('review_sha256') == pin for n in methods), 'surface review mismatch')
             _proof(group, proof, named)
+            if group == DOS_SOURCE:
+                submitted = {k: v for k, v in proof.items() if k != 'review'}
+                _check(proof['scope'] == proof['review']['scope']
+                       and digest(submitted) == proof['review']['observations_sha256'],
+                       'different linked observations submitted for review')
+                _linked_runs(group, proof)
             if plan is not None:
                 owner = groups[group]
                 _check(owner.get('qualification') == 'qualified' and owner.get('review_sha256') == pin,
@@ -2121,9 +2313,10 @@ def check_surfaces(inventory, *, root=None, plan=None):
                 _source(plan, owner, root, proof, read)
             _current(module_digest(proof['modules'], root, read=read) == proof['modules_sha256'],
                      'changed implementation')
-            if group in (BLOCKS, DISPLAY, CONSUMERS) and root is None:
+            if group in (BLOCKS, DISPLAY, CONSUMERS, DOS_SOURCE) and root is None:
                 parent = Path(find_spec('fdisbull').origin).parent
-                fixtures = {BLOCKS: BLOCK_FIXTURES, DISPLAY: DISPLAY_FIXTURES, CONSUMERS: CONSUMER_FILES}[group]
+                fixtures = {BLOCKS: BLOCK_FIXTURES, DISPLAY: DISPLAY_FIXTURES, CONSUMERS: CONSUMER_FILES,
+                            DOS_SOURCE: DOS_SOURCE_FILES}[group]
                 _check(proof['native_inputs'].keys() == fixtures, 'incomplete packaged fixtures')
                 for path in fixtures:
                     if path.startswith('src/fdisbull/'):

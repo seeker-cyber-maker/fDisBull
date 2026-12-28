@@ -142,7 +142,15 @@ def migration_status(*, details=False, surface=None, slice=None):
         result['campaign_reviews'] = reviews
     if manifest.get('surface_reviews') or errors or stale:
         scopes = {}
+        # Whole-slice queries include all their rows and witnesses. Limit
+        # the accompanying review text to that slice. Exact method lookups
+        # keep the same review index with or without a redundant slice.
+        slice_methods = None
+        if slice is not None and surface is None:
+            slice_methods = {row.get('method', row.get('id')) for row in rows if row['slice'] == slice}
         for group, methods in GROUPS.items():
+            if slice_methods is not None and slice_methods.isdisjoint(methods):
+                continue
             if methods.keys() <= verified:
                 proof = manifest['surface_reviews'][group]
                 scopes[group] = dict(methods=sorted(methods), source_commit=proof['source_commit'],

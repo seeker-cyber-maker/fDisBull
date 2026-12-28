@@ -926,3 +926,58 @@ def test_v86_campaign_checks_both_managers_and_cold_futures(ledger, path, replac
     status, why = reviews.check_vendor(inv, _methods_except(), reviews.V86_MANAGER,
                                        root=ROOT, declaration=declaration, plan=plan)
     assert status == 'invalid' and why and why != 'changed independent vendor decision'
+
+@pytest.mark.parametrize(('path', 'value'), [
+    (('counter', 'rule_applications'), '2'),
+    (('lost', 'reported_termination'), 'True'),
+    (('observation', 'refused_observations'), '0'),
+    (('execution-layers', 'mz', 'full-page', 'fixups'), 3),
+    (('execution-stable', 'mz', 'odd-tail', 'qemu', 'live_bytes'), 81926),
+    (('execution-stable', 'mz', 'original', 'dosbox', 'allocated'), 1024),
+    (('execution-layers', 'mz', 'odd-tail', 'qemu', 'entry'), 0),
+    (('execution-stable', 'children', 1, 'qemu-dos_child_status'), '0000'),
+    (('execution-layers', 'mz', 'odd-tail', 'before_sha256'), '0' * 64),
+    (('execution-stable', 'word', 'dosbox_initial_stack_word'), 'unknown'),
+    (('returned-stable', 0, 'resident_sha256'), 'missing'),
+    (('returned-layers', 0, 'qemu', 'flags'), 0x7202),
+    (('returned-stable', 1, 'dosbox', 'initial'), 'efbe'),
+    (('returned-layers', 0, 'qemu', 'exit'), 0),
+])
+def test_dos_source_checks_the_observations_even_with_new_digests(review_groups, path, value):
+    inv, plan, groups, records = review_groups
+    proof = records[reviews.DOS_SOURCE]
+    target = proof['observations']
+    for key in path[:-1]:
+        target = target[key]
+    assert target[path[-1]] != value
+    target[path[-1]] = value
+    proof['runs'][path[0]]['observations_sha256'] = reviews.digest(proof['observations'][path[0]])
+    _bind(inv, groups[reviews.DOS_SOURCE], proof)
+    current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
+    assert current == _methods_except(reviews.DOS_SOURCE) and not stale and len(errors) == 1
+    assert 'changed independent' not in errors[0] and 'different linked observations' not in errors[0]
+
+
+@pytest.mark.parametrize('damage', ['foreign row', 'source tree', 'test origin', 'owner cleanup', 'input roles', 'duplicate field', 'build identity'])
+def test_dos_source_rejects_rebound_or_incomplete_receipts(review_groups, damage):
+    inv, plan, groups, records = review_groups
+    proof = records[reviews.DOS_SOURCE]
+    if damage == 'input roles':
+        proof['runs']['execution-layers']['inputs'] = []
+    elif damage == 'build identity':
+        proof['runs']['core']['revision'] = '0' * 8
+    elif damage == 'duplicate field':
+        proof['runs']['tsr-stable']['linked_fields']['retained'].append('passed')
+    elif damage == 'foreign row':
+        proof['runs']['tsr-layers']['reviewed_sha256'] = proof['runs']['tsr-stable']['reviewed_sha256']
+    elif damage == 'source tree':
+        proof['source_tree'] = '0' * 40
+    elif damage == 'test origin':
+        proof['runs']['lost']['import_roots'] = []
+    else:
+        proof['runs']['execution-layers']['group_gone'] = False
+    proof['review']['observations_sha256'] = reviews.digest({k: v for k, v in proof.items() if k != 'review'})
+    _bind(inv, groups[reviews.DOS_SOURCE], proof)
+    current, errors, stale = reviews.check_surfaces(inv, root=ROOT, plan=plan)
+    assert current == _methods_except(reviews.DOS_SOURCE) and not stale and len(errors) == 1
+    assert 'changed independent' not in errors[0] and 'different linked observations' not in errors[0]
