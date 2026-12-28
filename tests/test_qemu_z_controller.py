@@ -185,11 +185,14 @@ def test_controller_plan_keeps_game_and_reference_selection_separate():
     assert '--require-native' not in native['argv'] and '--require-qemu-games' in native['argv']
     assert '--require-native' in paired['argv'] and '--require-qemu-games' not in paired['argv']
     assert '--maxfail=1' in native['argv'] and '--maxfail=1' in paired['argv']
-    assert native['argv'][-1] == 'tests/test_qemu_z_controller_native.py'
-    assert paired['argv'][-1] == 'tests/test_qemu_z_recipe_paired_native.py'
+    assert [arg for arg in native['argv'] if arg.startswith('tests/')] == [
+        'tests/test_qemu_z_controller_native.py', 'tests/test_qemu_z_samples_native.py']
+    assert [arg for arg in paired['argv'] if arg.startswith('tests/')] == [
+        'tests/test_qemu_z_recipe_paired_native.py']
     group = next(row for row in plan['work_groups'] if row['id'] == 'remote-consumers')
-    assert {'z-controller-host', 'z-controller-native', 'z-controller-paired'} <= set(group['existing_test_sets'])
-    assert group['qualification'] == 'unqualified'
+    assert {'z-controller-host', 'z-controller-native', 'z-controller-mouse',
+            'z-controller-paired'} <= set(group['existing_test_sets'])
+    assert group['qualification'] == ('qualified' if group.get('review_sha256') else 'unqualified')
 
 
 def test_stored_actions_hide_an_unavailable_dependency_before_execution(owner):
