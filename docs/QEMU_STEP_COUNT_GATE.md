@@ -1,5 +1,30 @@
 # Finite native counted-step gate
 
+## Linux arm64 verification on 2026-12-28
+
+The separately authorized campaign at `d789393a18b3e31cdb8f82bffdba00a65e5d2f00` passed all five cases in
+3.720 seconds. The Python, JSON and persisted-script routes observed
+7C32h, 7C33h and 7C2Eh. A user breakpoint ended its sequence on the
+second dispatch and a write watchpoint on the first. The watchpoint
+does not establish instruction completion.
+
+Preparation and the offline check matched all 8,198 source entries and
+the same controller revision as the December 27 result. An independent
+reviewer admitted the exact pending digest below. The results audit
+verified all 33 records, including ten native logs, 583 loaded Python
+names from 577 files and 66 executable mappings. The five owners and
+the worker exited cleanly. The stopped container and its disk were
+removed. This one-use decision is spent.
+
+| Input or result | SHA-256 |
+| --- | --- |
+| Pending configuration | 441e03cc3fc8f8338c3eaf659186ee71f332db756b1e4725c9d26bfa2c3e3643 |
+| Controller result | bf33ff32bae59dc63043b1721749899871beeb35ae182dc8fc997e2b43582259 |
+| JUnit | 754b427b065527f7a0181d686cc0461f842cd1b5646d9c07af8e2b63617dd029 |
+
+The scope remains one raw floppy, one 486 CPU, 32 MiB and the standard
+clock on the reviewed Linux producer. Earlier results remain separate.
+
 ## Linux arm64 verification on 2026-12-27
 
 The separately authorized run on `e7087c0e7de3bc98238b1c9faecd22304b6dffb9`

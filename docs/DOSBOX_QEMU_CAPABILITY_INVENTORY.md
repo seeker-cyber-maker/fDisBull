@@ -25,10 +25,10 @@ required behavior is missing, unqualified, or has no recovery path.
 The packaged [source inventory](../src/fdisbull/data/dos-migration.json) contains
 **145 required surfaces** across 37 backend RPCs, 85 public routes and 23 extra
 surfaces, plus **seven required compatibility campaigns**. On the reviewed implementation,
-**30 surfaces and two campaigns remain open**. The 115 bounded decisions
+**30 surfaces and one campaign remain open**. The 115 bounded decisions
 cover 73 public methods, 21 local RPCs and 21 additional operations.
 The DOS program and resident-driver campaign still depends on core control.
-Windows remains open after a Win16 guest exception.
+The Windows review covers the pinned applications and retains the earlier Win16 stops.
 The original nine extra surfaces have been joined by fourteen explicit
 workspace/file-service surfaces. The combined 0.35 integration includes both
 `debug-tracking` and `debug-step`.
@@ -453,7 +453,21 @@ to remove the fallback.
 
 ### Windows shared-core regression on December 28, 2026
 
-**This campaign is open.** The previous PE32 and Win16 decision at
+The common-package decision at `d789393a` covers both complete profiles. PE32
+passed 18 application checks. Win16 passed 21 host checks, the full GUI
+route and the separate checkpoint case. Both applications used the same
+three wheels. The review binds the 158 loaded Python files and five guest
+resources. The source audit also checks both selections and their tests.
+
+Win16 used a [single 18-second readiness interval](WINDOWS_ORIGINAL_RUNTIME_BRIDGE.md).
+It reached the first painted observation, verified focus, N and reset, and
+replayed N through a named scene. OS delivery counts progressed through
+3, 3, 5, 7 and 9. The checkpoint exercise rejected a different CPU count
+and verified the same first jump in session and after reopening. All six
+owners across PE32 and Win16 were reaped. This pass leaves the cause and
+frequency of the prior guest stops unresolved.
+
+The previous PE32 and Win16 decision at
 `65619158` and `2cef9fa8` covered an earlier implementation. The
 [campaign record](DOS_QEMU_PARITY_WORK.json) preserves that review and
 separates the subsequent observations.
@@ -551,7 +565,7 @@ routes, their input and recovery constraints, and the real-game text check.
   reset and guest exit. Original Five Dice and Snake add source-assisted
   complete-game/RNG and keyboard/growth/clock/exit witnesses. The local
   reviews above bind the specific vendor, game and fallback results.
-  The shared Windows regression remains open.
+  The Windows decision is limited to the two reviewed applications.
 
 Run the affected existing test groups first, implement each blocked primitive
 with an independent guest oracle, then run its compound consumers and the seven

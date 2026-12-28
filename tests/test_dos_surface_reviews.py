@@ -5,7 +5,7 @@ import json
 import pytest
 
 from fdisbull import dos_migration as migration
-from fdisbull.dos_campaign_reviews import COMBINED_REVIEWS
+from fdisbull.dos_campaign_reviews import COMBINED_REVIEWS, WINDOWS
 from fdisbull import dos_surface_reviews as reviews
 from scripts.audit_dos_qemu_coverage import PLAN, ROOT
 
@@ -690,8 +690,11 @@ def test_new_profiles_keep_their_own_provenance_and_scope(review_groups, monkeyp
     assert scope['evidence_sha256'] == reviews.digest(records[group])
     assert set(review['current']) == _methods_except()
     assert report['default_switch_gate']['unqualified_surfaces'] == 145 - len(review['current'])
-    assert set(report['default_switch_gate']['unqualified_campaigns']) == (
-        set(reviews.REQUIRED_CAMPAIGNS) - {reviews.FALLBACK, *reviews.VENDOR_REVIEWS, *COMBINED_REVIEWS})
+    # A Windows campaign follows its own guest resources and installed modules.
+    expected = {reviews.FALLBACK, *reviews.VENDOR_REVIEWS, *COMBINED_REVIEWS}
+    if report['campaign_reviews'].get(WINDOWS, {}).get('implementation_matches'):
+        expected.add(WINDOWS)
+    assert set(report['default_switch_gate']['unqualified_campaigns']) == set(reviews.REQUIRED_CAMPAIGNS) - expected
     assert report['campaign_reviews'][reviews.FALLBACK]['implementation_matches'] is True
     assert not report['default_switch_gate']['eligible'] and not report['dosbox_removal_permitted']
 

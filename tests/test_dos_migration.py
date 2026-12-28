@@ -98,7 +98,14 @@ def test_windows_review_is_bound_to_the_loaded_module_set(tmp_path, monkeypatch)
             path.write_text('# selected ' + name)
             files[f'{package}/{path.name}'] = hashlib.sha256(path.read_bytes()).hexdigest()
     digest = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-    record = dict(source_commit='a'*40, evidence_sha256='f'*64, modules=packages, modules_sha256=digest)
+    from fdisbull import dos_campaign_reviews as campaigns
+    from fdisbull.dos_surface_reviews import digest as pin
+
+    guest = tmp_path / 'fdisbull/agent.c'
+    guest.write_bytes(b'fixture resource')
+    record = dict(source_commit='a'*40, evidence_sha256='f'*64, modules=packages, modules_sha256=digest,
+                  guest_files={'agent.c': hashlib.sha256(guest.read_bytes()).hexdigest()})
+    monkeypatch.setattr(campaigns, 'WINDOWS_BINDING_SHA256', pin(record))
     ledger = deepcopy(migration._inventory())
     campaign = next(c for c in ledger['required_campaigns'] if c['id'] == 'windows-shared-core-regression')
     campaign.update(qualification='qualified', review=record)
@@ -114,6 +121,14 @@ def test_windows_review_is_bound_to_the_loaded_module_set(tmp_path, monkeypatch)
         assert detail['implementation_matches'] is ok
         assert detail['source_commit'] == 'a'*40
         assert campaign['qualification'] == 'qualified'
+    check(True)
+    guest.write_bytes(b'changed resource')
+    check(False)
+    guest.write_bytes(b'fixture resource')
+    check(True)
+    record['evidence_sha256'] = 'e' * 64
+    check(False)
+    record['evidence_sha256'] = 'f' * 64
     check(True)
     path = tmp_path/'fdisbull/debugger.py'
     path.write_text('# modified')

@@ -53,7 +53,7 @@
     "dosbox_retirement_allowed": false,
     "all_inventory_rows_required_before_default_switch": true,
     "qualified_surfaces_added": 115,
-    "qualified_campaigns_added": 5,
+    "qualified_campaigns_added": 6,
     "test_references_are_not_results": true
   },
   "execution": {
@@ -2676,7 +2676,7 @@
         "tests/test_win16_native.py",
         "tests/test_win16_state_native.py"
       ],
-      "execution": "stopped-at-unexpected-guest-event",
+      "execution": "passed-pinned-profile",
       "scope": "Generated Win16 Snake under Wine. Original entry, one CPU, GUI and named input replay. Separately capture the entry, refuse a different topology and verify one jump after in-session and reopened checkpoint restoration."
     },
     "legacy-process-identity": {
@@ -3610,7 +3610,7 @@
       ],
       "remaining_work": [
         "Extend the local client beyond real mode and the selected QEMM read-only cases. Compare remote consumers, other reply fields, running controls and guest timing. See docs/QEMU_EXECUTION_RPC.md.",
-        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. The INT 16h AH=01h profile checks empty, printable and four enhanced arrow inputs, including a reopened K press and a queued Up in Snake. AH=00h consumes one supported word from a queue of up to 15. The remaining words must match in order. Empty queues, other enhanced keys and other handlers stay separate. Mapped direct Jcc, JCXZ, JMP and C3 RET check the predicted stop against the original source. Backward E2 LOOP checks the mapped exit against explicit DOSBox-X stops, including the Snake renderer. Conditional LOOPs, far and indirect transfers remain separate. The five counted cases and audit passed only on the separately reviewed e7087c0e build. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
+        "Preserve DOS write refusals and explicit machine writes. The public near-CALL covers normal returns and early user stops through Python, JSON and persisted scripts. The mapped INT 10h set covers mode 13h and the current mode query. The mouse set covers INT 33h AX=0003h with pinned CuteMouse. The INT 16h AH=01h profile checks empty, printable and four enhanced arrow inputs, including a reopened K press and a queued Up in Snake. AH=00h consumes one supported word from a queue of up to 15. The remaining words must match in order. Empty queues, other enhanced keys and other handlers stay separate. Mapped direct Jcc, JCXZ, JMP and C3 RET check the predicted stop against the original source. Backward E2 LOOP checks the mapped exit against explicit DOSBox-X stops, including the Snake renderer. Conditional LOOPs, far and indirect transfers remain separate. The five counted cases and audit passed separately on e7087c0e and the reviewed d789393a source. See docs/QEMU_PAIRED_DOS_STEPS.md and docs/QEMU_STEP_COUNT_GATE.md.",
         "Extend paired tracking beyond the real-mode COM and the separate quarantine controls. An ordinary QEMU DOS process uses process epochs and reports no automatic tracker.",
         "Review the stopped diagnostic client on both DOSBox-X profiles. Compare additional consumers, parsed register formats and failures across lifetimes. Engine text, process-log byte cursors and remote output transport remain separate. See docs/DOS_QEMU_CONTROL_CLIENT.md.",
         "The scoped stop closes the entire owned QEMU machine. Stopping one guest program while keeping the rest of a live machine is separate. See docs/QEMU_EXECUTION_RPC.md."
@@ -4822,8 +4822,321 @@
         "Existing Windows original-process, keyboard/mouse, named scenes, dot mode, cleanup and exception contracts remain intact.",
         "Missing private runtime/fixture inputs or skipped native cases remain missing evidence."
       ],
-      "qualification": "unqualified",
-      "execution": "reopened-after-shared-runtime-change",
+      "qualification": "qualified",
+      "execution": "reviewed-common-windows-package",
+      "review": {
+        "artifacts_sha256": "d96f5329c4426843a2aef512bfd4b721cffc533b377026ffe7ed77f26234dd16",
+        "date": "2026-12-28",
+        "host": "macOS arm64",
+        "loaded_module_files": 158,
+        "modules_sha256": "853cb6130f0efd5c7eb752630edcf6725dee5f0df02d53accf0c8507c38bf8be",
+        "prior_review_sha256": "04ab96b57ffa2bd95e4205098cb7cf4bbb2807fe9e3c5982301b1840bfffc583",
+        "profiles": {
+          "windows-pe32": {
+            "application_checks": 18,
+            "applications_sha256": "5e12371d10a15bf9e68bd0631330d39b144ce698b58d6233e1b4ae6e53e3a793",
+            "argv": [
+              "python",
+              "-m",
+              "pytest",
+              "-q",
+              "tests/test_windows_native.py"
+            ],
+            "controller_sha256": "c8a8b02dfe7b9c06cb9e164529fded9702b04d593d2b3b20bc21af439fc52c54",
+            "counters": [
+              {
+                "clicks": 0,
+                "counter": 7,
+                "keys": 0,
+                "last_key": 0
+              },
+              {
+                "clicks": 0,
+                "counter": 8,
+                "keys": 1,
+                "last_key": 39
+              },
+              {
+                "clicks": 1,
+                "counter": 10,
+                "keys": 2,
+                "last_key": 39
+              },
+              {
+                "clicks": 1,
+                "counter": 11,
+                "keys": 3,
+                "last_key": 39
+              },
+              {
+                "clicks": 1,
+                "counter": 12,
+                "keys": 4,
+                "last_key": 39
+              },
+              {
+                "clicks": 1,
+                "counter": 13,
+                "keys": 9,
+                "last_key": 17
+              },
+              {
+                "clicks": 1,
+                "counter": 8,
+                "keys": 0,
+                "last_key": 0
+              },
+              {
+                "clicks": 1,
+                "counter": 8,
+                "keys": 0,
+                "last_key": 0
+              }
+            ],
+            "errors": 0,
+            "failures": 0,
+            "fresh_reaped": true,
+            "guarded_edits_reversed": 2,
+            "guest_agent": "e2bd76f8b3055bcdcb592143f6eccc6ff069e97958d31022dfcb502a079ed8df",
+            "guest_resources": {
+              "init": "6908537199f2f231011b0df37648c15f76f45713cf17543763d2cce2c72f5825",
+              "opt/fdisbull/agent.c": "42d30fbc4c2f67266931f5739e778f8a811a81c59b6b06e68cd90c5df2eba590",
+              "opt/fdisbull/broker.py": "15b5dd341f720533287edb1193b04a6c5d081e2c35a7c2c87f4a8e38bb9436da",
+              "opt/fdisbull/selftest.c": "70b5e3f4b443154f8346ba45103324fd95cc27ac24c508fc1f59c2542b6fa104",
+              "opt/fdisbull/selftest32.c": "2727ea494bb862f547701c163d33052cd21839fcfb6d2bc438d84734a9954fec"
+            },
+            "host_input_injected": false,
+            "imports": 154,
+            "inputs": {
+              "FDISBULL_PE32_FIXTURE": "c49adce8bab42ba2eb6b95a4f13157bb2f8ecf6597f39f5c466d22eaabe881bf",
+              "FDISBULL_PE_INITRAMFS": "4ddc1d35773cab1e067def4ea1a3f186c2fe9d2c81f95da545514806f14003ff",
+              "FDISBULL_PE_KERNEL": "d8808aa4ca188560da1e6d749dcb930c87a5fd8b11ebff1f3fa6d728af35203d",
+              "FDISBULL_PE_QEMU": "b333f1df65c746ee63425d1fee34ec5d27bd5ef8478bfe5d354e0f67a4ba221b"
+            },
+            "junit_sha256": "8d3a31cb477d85a33c9f401313bbf307352a2d37ae919de5d8b94e7b2638b972",
+            "linux_member_sha256": "41467dfd8c9bdaed3ec427ef800047f1c187a6a2b6535ba4c81f7cdd5a2b7a3f",
+            "loaded_files": 154,
+            "loaded_module_files": 154,
+            "logger_sha256": "2a23b06d0eb25a4ba5ff2eb5a203b859a9946a3db7ee889159d5cf1caef70359",
+            "network": "none",
+            "nodes": [
+              "tests/test_windows_native.py::test_real_pe32_original_process_shared_input_scenes_and_dot_mode"
+            ],
+            "original_reaped": true,
+            "packages": {
+              "fdisbull": "0.35.0",
+              "fdisbull-core": "0.1.0.dev7",
+              "fdisbull-player": "0.35.0"
+            },
+            "passed": 1,
+            "prior_runtime": "785d526c05e3bc0e020e0f6368f099cf3b2ca2fcb42e3e9447a9cea4853d5117",
+            "replay_frames": [
+              [
+                224,
+                160,
+                32
+              ],
+              [
+                224,
+                160,
+                32
+              ],
+              [
+                32,
+                192,
+                96
+              ]
+            ],
+            "requested_host_ms": 250,
+            "runtime_rebuild_sha256": "815a0d9070b426e0aeecef53c737c1a6f99478c1292b1493de2b2f2b1a7384d7",
+            "settings": {
+              "FDISBULL_REQUIRE_WINDOWS": "1"
+            },
+            "skipped": 0,
+            "source_commit": "d789393a18b3e31cdb8f82bffdba00a65e5d2f00",
+            "source_tree": "a279230fb28e5d0a0c109a70ffc064d6bcb2943d",
+            "staged_modules_sha256": "e7329a75ba48c739ee866226c78756eb6b2bccdfd3ca5d788539cf8d244989cb",
+            "test_hashes": {
+              "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
+              "tests/test_windows_native.py": "1c035c590b117911b5da43e9fd4d259d1db0fcdc6ff8ee81e99b5c694cc51479"
+            },
+            "wheels": {
+              "fdisbull-0.35.0-py3-none-any.whl": "cdf316acfc6de5ea057d7b6dc164dec4c31e85c00e3403cd47615a6e0a40cdf8",
+              "fdisbull_core-0.1.0.dev7-py3-none-any.whl": "2160ec16a6ee818281b33e84eb4cb612bc319502dd4b6a6ddc6168666fa6eaee",
+              "fdisbull_player-0.35.0-py3-none-any.whl": "64f5a1d3dcc2e668de50fe45b987599a0ad4f4e027a7b139ae854cf57e512e42"
+            }
+          },
+          "windows-win16": {
+            "after_named": 9,
+            "application_checks": 21,
+            "applications_sha256": "ce148cce5ca01e0c5585e57187a9da1e01b047efc5464954790bf888a313f340",
+            "argv": [
+              "python",
+              "-m",
+              "pytest",
+              "-q",
+              "tests/test_win16_native.py",
+              "tests/test_win16_state_native.py"
+            ],
+            "checkpoint_owners_reaped": 3,
+            "confirmed_os_delivery_counts": [
+              3,
+              3,
+              5,
+              7
+            ],
+            "controller_sha256": "c8a8b02dfe7b9c06cb9e164529fded9702b04d593d2b3b20bc21af439fc52c54",
+            "cpus": 1,
+            "debug_probes": true,
+            "errors": 0,
+            "failures": 0,
+            "first_chance_sites": [
+              "ne:2:0xa615",
+              "ne:2:0xa6ef",
+              "ne:2:0xa753",
+              "ne:2:0xaa63"
+            ],
+            "first_painted_pause": 1,
+            "first_request_delays_ns": [
+              1572833,
+              995750,
+              1319834750
+            ],
+            "gpr_probe": true,
+            "guest_agent": "21f22e503b5e96d9554be5ba132ca60702fc5e1153c37188160ef231740a524e",
+            "guest_resources": {
+              "init": "6908537199f2f231011b0df37648c15f76f45713cf17543763d2cce2c72f5825",
+              "opt/fdisbull/agent.c": "42d30fbc4c2f67266931f5739e778f8a811a81c59b6b06e68cd90c5df2eba590",
+              "opt/fdisbull/broker.py": "15b5dd341f720533287edb1193b04a6c5d081e2c35a7c2c87f4a8e38bb9436da",
+              "opt/fdisbull/selftest.c": "70b5e3f4b443154f8346ba45103324fd95cc27ac24c508fc1f59c2542b6fa104",
+              "opt/fdisbull/selftest32.c": "2727ea494bb862f547701c163d33052cd21839fcfb6d2bc438d84734a9954fec"
+            },
+            "gui_owner_reaped": true,
+            "host_input_injected": false,
+            "imports": 150,
+            "inputs": {
+              "FDISBULL_NE_INITRAMFS": "4ddc1d35773cab1e067def4ea1a3f186c2fe9d2c81f95da545514806f14003ff",
+              "FDISBULL_NE_KERNEL": "d8808aa4ca188560da1e6d749dcb930c87a5fd8b11ebff1f3fa6d728af35203d",
+              "FDISBULL_NE_QEMU": "b333f1df65c746ee63425d1fee34ec5d27bd5ef8478bfe5d354e0f67a4ba221b",
+              "FDISBULL_NE_SNAKE_EXE": "9efbfb2264508bd10f2b20d3614973bea36b8abb2074574f68002fe52aee4804",
+              "FDISBULL_NE_SNAKE_INITIAL": "fb3d1d818f01776cd05e7daa7d851b6c948d398250afdfa5ac44894e9cf0b7fa"
+            },
+            "junit_sha256": "c779174e1742b6cb5a016abc9a8a7b0acd2cebd251a3e2e0b3046ccf5c05bd3c",
+            "key_then_reset": [
+              [
+                85,
+                255,
+                85
+              ],
+              [
+                0,
+                170,
+                0
+              ],
+              [
+                85,
+                255,
+                85
+              ]
+            ],
+            "linux_member_sha256": "41467dfd8c9bdaed3ec427ef800047f1c187a6a2b6535ba4c81f7cdd5a2b7a3f",
+            "loaded_files": 150,
+            "loaded_module_files": 150,
+            "logger_sha256": "2a23b06d0eb25a4ba5ff2eb5a203b859a9946a3db7ee889159d5cf1caef70359",
+            "named_pauses": [
+              10,
+              11,
+              12
+            ],
+            "network": "none",
+            "nodes": [
+              "tests/test_win16_native.py::test_win16_scene_profile_rejects_changed_inputs_before_boot",
+              "tests/test_win16_native.py::test_snake_readiness_requires_painted_game_content_not_just_a_window",
+              "tests/test_win16_native.py::test_fault_stack_uses_observed_address_size_and_descriptor_bounds[17061496-changes0-22104-128]",
+              "tests/test_win16_native.py::test_fault_stack_uses_observed_address_size_and_descriptor_bounds[17061496-changes1-17061464-128]",
+              "tests/test_win16_native.py::test_fault_stack_uses_observed_address_size_and_descriptor_bounds[17104894-changes2-65502-34]",
+              "tests/test_win16_native.py::test_fault_stack_refuses_invalid_descriptor_before_any_memory_read[changes0]",
+              "tests/test_win16_native.py::test_fault_stack_refuses_invalid_descriptor_before_any_memory_read[changes1]",
+              "tests/test_win16_native.py::test_fault_stack_refuses_invalid_descriptor_before_any_memory_read[changes2]",
+              "tests/test_win16_native.py::test_fault_stack_refuses_invalid_descriptor_before_any_memory_read[changes3]",
+              "tests/test_win16_native.py::test_fault_stack_refuses_invalid_descriptor_before_any_memory_read[changes4]",
+              "tests/test_win16_native.py::test_fault_stack_refuses_invalid_descriptor_before_any_memory_read[changes5]",
+              "tests/test_win16_native.py::test_fault_stack_refuses_invalid_descriptor_before_any_memory_read[changes6]",
+              "tests/test_win16_native.py::test_fault_stack_refuses_invalid_descriptor_before_any_memory_read[changes7]",
+              "tests/test_win16_native.py::test_fault_stack_never_labels_bytes_with_a_changed_descriptor",
+              "tests/test_win16_native.py::test_unknown_zero_av_is_retained_then_fails_before_another_run[1500]",
+              "tests/test_win16_native.py::test_unknown_zero_av_is_retained_then_fails_before_another_run[7500]",
+              "tests/test_win16_native.py::test_source_bound_startup_exception_remains_an_explicit_forwarded_event",
+              "tests/test_win16_native.py::test_unexpected_nonzero_or_unqualified_startup_av_is_retained_before_forwarding[ne:2:0xa56d-1-9efbfb2264508bd10f2b20d3614973bea36b8abb2074574f68002fe52aee4804-already_forwarded0]",
+              "tests/test_win16_native.py::test_unexpected_nonzero_or_unqualified_startup_av_is_retained_before_forwarding[ne:2:0xa615-0-9efbfb2264508bd10f2b20d3614973bea36b8abb2074574f68002fe52aee4804-already_forwarded1]",
+              "tests/test_win16_native.py::test_unexpected_nonzero_or_unqualified_startup_av_is_retained_before_forwarding[ne:2:0xa615-1-other-source-already_forwarded2]",
+              "tests/test_win16_native.py::test_unexpected_nonzero_or_unqualified_startup_av_is_retained_before_forwarding[ne:2:0xa615-1-9efbfb2264508bd10f2b20d3614973bea36b8abb2074574f68002fe52aee4804-already_forwarded3]",
+              "tests/test_win16_native.py::test_real_win16_original_ne_gui_keyboard_named_scene_and_dot_mode",
+              "tests/test_win16_state_native.py::test_real_win16_same_and_reopened_cpu_bound_checkpoint"
+            ],
+            "observed_pixel": [
+              235,
+              369
+            ],
+            "packages": {
+              "fdisbull": "0.35.0",
+              "fdisbull-core": "0.1.0.dev7",
+              "fdisbull-player": "0.35.0"
+            },
+            "passed": 23,
+            "pause_sequences": [
+              2,
+              3,
+              3,
+              6,
+              9
+            ],
+            "prior_runtime": "785d526c05e3bc0e020e0f6368f099cf3b2ca2fcb42e3e9447a9cea4853d5117",
+            "request_identity": "f90069b2ab27691238f4a7e124a60fcfee00e40754f58917706a77053783f4ed",
+            "runtime_rebuild_sha256": "815a0d9070b426e0aeecef53c737c1a6f99478c1292b1493de2b2f2b1a7384d7",
+            "settings": {
+              "FDISBULL_NE_GUI_GPR_PROBE": "1",
+              "FDISBULL_REQUIRE_NE_GUI": "1",
+              "FDISBULL_REQUIRE_NE_STATE": "1"
+            },
+            "skipped": 0,
+            "source_commit": "d789393a18b3e31cdb8f82bffdba00a65e5d2f00",
+            "source_tree": "a279230fb28e5d0a0c109a70ffc064d6bcb2943d",
+            "staged_modules_sha256": "59d030ee41a5b6c322b8c78ec452dc1d10aab783a44529f8bfff0bcbbd48a5c4",
+            "startup_requests_ms": [
+              18000,
+              17951,
+              17866,
+              17824,
+              17375
+            ],
+            "step_address": "ne:2:0xa5bd",
+            "test_hashes": {
+              "tests/conftest.py": "1a84bc8cb12b75763166e34604520eaae95d1122b98c29b6a027f4d5519adf2d",
+              "tests/test_win16_native.py": "58a765e8e42cb63aed9a706660f3811808c4a4a95f9c0790d2073df35d8b6387",
+              "tests/test_win16_state_native.py": "b125bb7e65412993bac1c7d284af3b73c46a17c563eac3728cce7ab2090de7a8"
+            },
+            "trace_farcall": true,
+            "wheels": {
+              "fdisbull-0.35.0-py3-none-any.whl": "cdf316acfc6de5ea057d7b6dc164dec4c31e85c00e3403cd47615a6e0a40cdf8",
+              "fdisbull_core-0.1.0.dev7-py3-none-any.whl": "2160ec16a6ee818281b33e84eb4cb612bc319502dd4b6a6ddc6168666fa6eaee",
+              "fdisbull_player-0.35.0-py3-none-any.whl": "64f5a1d3dcc2e668de50fe45b987599a0ad4f4e027a7b139ae854cf57e512e42"
+            }
+          }
+        },
+        "scope": "PE32 and Win16 on the same installed Mac package with the stated Windows runtime and fixture pins. No other Windows application or DOS compatibility is implied.",
+        "source_commit": "d789393a18b3e31cdb8f82bffdba00a65e5d2f00",
+        "source_tree": "a279230fb28e5d0a0c109a70ffc064d6bcb2943d",
+        "superseded_evidence_sha256": "cf78c0b3feef440130d9b4166b6725ba58824ccb6873175a39b2d801cad484be",
+        "wheels": {
+          "fdisbull-0.35.0-py3-none-any.whl": "cdf316acfc6de5ea057d7b6dc164dec4c31e85c00e3403cd47615a6e0a40cdf8",
+          "fdisbull_core-0.1.0.dev7-py3-none-any.whl": "2160ec16a6ee818281b33e84eb4cb612bc319502dd4b6a6ddc6168666fa6eaee",
+          "fdisbull_player-0.35.0-py3-none-any.whl": "64f5a1d3dcc2e668de50fe45b987599a0ad4f4e027a7b139ae854cf57e512e42"
+        },
+        "review": "Independent review verified the same staged macOS wheels, both complete profiles, runtime and application identities, selected tests, observation order and release of each owner. Earlier Win16 stops remain unresolved. The single readiness observation qualifies this execution only.",
+        "observations_sha256": "21093b219ba708274b2a50f9c44306e815355d8f92cf51e3fec25dc65778275f",
+        "independent": true
+      },
       "previous_review": {
         "source_commit": "2cef9fa860c767c9d890d0c99d7dffe4fc913b31",
         "source_tree": "b2d91b58722b2878ef30179346f394554414078e",

@@ -7,6 +7,20 @@ from importlib.util import find_spec
 from pathlib import Path
 
 
+WINDOWS = 'windows-shared-core-regression'
+WINDOWS_BINDING_SHA256 = '47153d63c17c8be38c0f736c3924b104081974ddd522929bd16c8372e4e05e05'
+
+
+def windows_resources_current(api, binding, package):
+    """The Windows guest sources are packaged outside the Python module set."""
+    if api.digest(binding) != WINDOWS_BINDING_SHA256:
+        return False
+    try:
+        return all(api._file(package, path) == expected for path, expected in binding['guest_files'].items())
+    except (api.StaleReview, OSError):
+        return False
+
+
 COLD = 'cold-restore-and-epoch'
 GAMES = 'real-game-comparison'
 COMBINED_REVIEWS = {

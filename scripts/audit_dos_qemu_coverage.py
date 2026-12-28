@@ -91,12 +91,19 @@ class StaleReview(ValueError):
     """Historical evidence no longer describes the current source or selection."""
 
 
-def _windows_review(root, plan, declared, binding):
+def _windows_review(root, plan, declared, binding, validator, combined):
     """Check a previously reviewed run's scope. Never infer approval from test names."""
     review = declared['review']
     if (_digest(review) != binding['evidence_sha256'] or review['source_commit'] != binding['source_commit']
             or review['modules_sha256'] != binding['modules_sha256']):
         raise ValueError('ledger and evidence disagree')
+    if _digest(binding) != combined.WINDOWS_BINDING_SHA256:
+        raise ValueError('changed independent Windows review')
+    if (_digest(declared['previous_review']) != review['prior_review_sha256']
+            or _digest(declared['latest_evidence']) != review['superseded_evidence_sha256']):
+        raise ValueError('earlier Windows records changed')
+    if not combined.windows_resources_current(validator, binding, root / 'src/fdisbull'):
+        raise StaleReview('changed Windows guest sources')
     roots = {'fdisbull': 'src', 'fdisbull_player': 'player', 'fdisbull_core': 'packages/fdisbull-core/src'}
     modules = binding['modules']
     if set(modules) != set(roots):
@@ -163,7 +170,7 @@ def _open_campaigns(root, inventory, plan, errors, stale, validator, verified):
                     errors.append(f'{name}: reopened Windows evidence differs from inventory')
         elif name == 'windows-shared-core-regression':
             try:
-                _windows_review(root, plan, declared, item['review'])
+                _windows_review(root, plan, declared, item['review'], validator, combined)
             except StaleReview as error:
                 stale[name] = str(error)
                 pending.add(name)

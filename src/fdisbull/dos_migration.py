@@ -79,7 +79,7 @@ def migration_status(*, details=False, surface=None, slice=None):
     groups = {key: manifest[key] for key in ('rpc_methods', 'public_methods', 'extra_surfaces')}
     rows = [row for group in groups.values() for row in group]
     from . import dos_surface_reviews
-    from .dos_campaign_reviews import COMBINED_REVIEWS, check_combined
+    from .dos_campaign_reviews import COMBINED_REVIEWS, WINDOWS, check_combined, windows_resources_current
     from .dos_surface_reviews import (
         FALLBACK, GROUPS, REQUIRED_CAMPAIGNS, VENDOR_REVIEWS, check_fallback,
         check_surfaces, check_vendor, digest,
@@ -102,10 +102,11 @@ def migration_status(*, details=False, surface=None, slice=None):
             campaigns.append(name)
             continue
         item, = rows_for_campaign
-        if item['id'] == 'windows-shared-core-regression':
+        if name == WINDOWS:
             review = item.get('review')
             review = review if type(review) is dict else {}
-            matches = _review_matches(review)
+            matches = (_review_matches(review)
+                       and windows_resources_current(dos_surface_reviews, review, _package_root('fdisbull')))
             reviews[item['id']] = dict(source_commit=review.get('source_commit'),
                                        evidence_sha256=review.get('evidence_sha256'),
                                        implementation_matches=matches)
