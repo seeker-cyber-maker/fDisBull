@@ -113,6 +113,23 @@ The three reviewed operations leave the protected-mode, task, layer and
 device campaigns open. The separate Windows review and the backend
 selection policy are unchanged.
 
+## A stopped counter across two guest stops
+
+The [authored counter test](../tests/test_qemu_guest_counter_native.py)
+exercises three public JSON methods on one original COM program. At entry,
+`debug-memory-snapshot` captures the byte 7 in the current run and epoch.
+A guarded `debug-memory-apply` changes it to 40. Replaying that plan,
+applying a second plan based on 7, and using the old RAM witness all fail.
+The guest increments the byte and independently copies 41 to the next
+location before its second stop.
+
+One `debug-memory-rule-tick` changes the counter to 42. A second tick
+leaves the recorded progress unchanged. The copied byte stays 41 and DOS
+returns 42. Reopening the project verifies both the original snapshot and
+the single recorded application. This evidence covers an explicitly
+stopped physical byte in a local DOS process. It leaves protected-mode
+lifetimes, vendor task identity and the wider source group open.
+
 ## Verification scope
 
 `tests/test_qemu_runtime_memory.py` covers public routing, real FDB evidence,
