@@ -36,23 +36,49 @@ def _source():
     return bytes(source)
 
 
+_OVERLAY = b"FD-MZ-APPENDED-DATA"
+
+
+def _extent_source(layout):
+    # DOS interprets last-page count zero as a complete 512-byte page.
+    # The other layout ends within both the final paragraph and sector.
+    size = {"full-page": 0x13fc0, "odd-tail": 0x13ff3}[layout]
+    source = bytearray(_source()[:64 + size])
+    struct.pack_into("<HHH", source, 2, len(source) % 512, (len(source) + 511) // 512, 4)
+    # Both records designate the same word across the 64 KiB boundary.
+    # Neither a set of destinations nor a single relocated read suffices.
+    source[0x28:0x2c] = source[0x24:0x28]
+    return bytes(source) + _OVERLAY
+
+
+def _extent(source):
+    magic, last, pages, count, paragraphs = struct.unpack_from("<5H", source)
+    assert magic == 0x5a4d and last < 512 and paragraphs == 4
+    declared = (pages - 1) * 512 + (last or 512)
+    size = declared - paragraphs * 16
+    if count == 3:
+        assert size == 0x14000 and len(source) == declared
+    else:
+        assert count == 4 and size in (0x13fc0, 0x13ff3) and source[declared:] == _OVERLAY
+    return size, count
+
+
 def _check_module(source, load, actual, *, stored=False):
     # Decode the disk header directly, independently of project metadata and
-    # the fixture builder. Undo each disjoint fixup and compare every byte.
-    magic, last, pages, count, paragraphs = struct.unpack_from("<5H", source)
-    assert magic == 0x5a4d and len(source) == (pages - 1) * 512 + (last or 512)
+    # the fixture builder. Undo every fixup, including repeated destinations.
+    size, count = _extent(source)
     table, = struct.unpack_from("<H", source, 0x18)
     positions = [seg * 16 + off for off, seg in struct.iter_unpack(
         "<HH", source[table:table + count * 4])]
-    assert positions == [0x22, 4, 0xffff]
-    expected = bytearray(source[paragraphs * 16:])
-    assert len(actual) == len(expected) == 0x14000
+    assert positions == [0x22, 4] + [0xffff] * (count - 2)
+    expected = bytearray(source[64:64 + size])
+    assert len(actual) == len(expected) == size
     assert expected[0x10070:0x10072] != b"\xef\xbe"
     if stored:
         expected[0x10070:0x10072] = b"\xef\xbe"
     normalized = bytearray(actual)
-    for offset in positions:
-        word, = struct.unpack_from("<H", actual, offset)
+    for offset in reversed(positions):
+        word, = struct.unpack_from("<H", normalized, offset)
         struct.pack_into("<H", normalized, offset, (word - load) & 0xffff)
     assert normalized == expected
     return hashlib.sha256(normalized).hexdigest()
@@ -81,11 +107,13 @@ def _observe(directory, runtime, source, *, qemu, record_property):
             mcb = _memory_bytes(debug, (psp - 1) * 16, 5, qemu=qemu)
             kind, child, size = struct.unpack("<cHH", mcb)
             assert kind in (b"M", b"Z") and child == psp
-            assert base + 0x14000 <= (load + ss) * 16 + sp <= (psp + size) * 16
+            length, _ = _extent(source)
+            stack = (load + ss) * 16 + sp
+            assert base + length <= stack - 2 < stack <= (psp + size) * 16
 
             def module():
-                return b"".join(_memory_bytes(debug, base + offset, 0x4000, qemu=qemu)
-                                for offset in range(0, 0x14000, 0x4000))
+                return b"".join(_memory_bytes(debug, base + offset, min(0x4000, length - offset), qemu=qemu)
+                                for offset in range(0, length, 0x4000))
 
             loaded = module()
             before = _check_module(source, load, loaded)
@@ -94,6 +122,7 @@ def _observe(directory, runtime, source, *, qemu, record_property):
                 assert number(info["psp_segment"]) == psp
                 mapping = info["source_mapping"]
                 assert number(mapping["runtime_base"]) == base
+                assert number(mapping["module_size"]) == length and number(mapping["stack_linear"]) == stack
                 assert mapping["loader_writes"] == []
                 assert mapping["relocated_module_sha256"] == hashlib.sha256(loaded).hexdigest()
             prefix = "qemu" if qemu else "dosbox"
@@ -122,20 +151,58 @@ def _observe(directory, runtime, source, *, qemu, record_property):
                 code = guest["requested_exit_code"]
             assert code == 42
             record_property(prefix + "_exit", code)
+            record_property(prefix + "_before_sha256", before)
+            record_property(prefix + "_after_sha256", after)
+            record_property(prefix + "_allocation_end", hex((psp + size) * 16))
+            record_property(prefix + "_stack", hex(stack))
         assert owner.poll() == 0
     assert path.read_bytes() == source
     return before, after, code
 
 
 def test_paired_large_mz_process(require_mz_pair, tmp_path, parity_inputs, record_property):
-    source = _source()
+    _compare(tmp_path, parity_inputs, _source(), record_property)
+
+
+@pytest.mark.parametrize("layout", ["full-page", "odd-tail"])
+def test_paired_mz_file_extent_and_duplicate_fixup(require_mz_pair, tmp_path, parity_inputs, record_property, layout):
+    _compare(tmp_path, parity_inputs, _extent_source(layout), record_property)
+
+
+def _compare(tmp_path, parity_inputs, source, record_property):
+    length, fixups = _extent(source)
     record_property("source_sha256", hashlib.sha256(source).hexdigest())
+    record_property("module_length", length)
+    record_property("overlay_length", len(source) - (64 + length))
+    record_property("fixups", fixups)
     reference = _observe(tmp_path / "dosbox", parity_inputs, source, qemu=False,
                          record_property=record_property)
     candidate = _observe(tmp_path / "qemu", parity_inputs, source, qemu=True,
                          record_property=record_property)
     assert candidate == reference
     assert digest(parity_inputs["boot_image"]) == parity_inputs["boot_sha256"]
+
+
+@pytest.mark.parametrize("layout", ["full-page", "odd-tail"])
+def test_extent_oracle_requires_both_fixups_and_excludes_the_overlay(tmp_path, layout):
+    source = _extent_source(layout)
+    path = tmp_path / "EXTENT.EXE"
+    path.write_bytes(source)
+    size = 0x13fc0 if layout == "full-page" else 0x13ff3
+    assert struct.unpack_from("<H", source, 2)[0] == (0 if layout == "full-page" else 51)
+    assert source[64 + size:] == _OVERLAY
+    with Project.create(tmp_path / "extent.fdb", path) as project:
+        image = project.regions(1)[0]
+        load = image.start // 16
+        loaded = image.data[:size]
+    assert loaded[0xffff:0x10001] == ((load * 2 - 1) & 0xffff).to_bytes(2, "little")
+    assert _check_module(source, load, loaded) == hashlib.sha256(source[64:64 + size]).hexdigest()
+    once = bytearray(loaded)
+    struct.pack_into("<H", once, 0xffff, (load - 1) & 0xffff)
+    for wrong in (once, loaded[:-1], loaded + _OVERLAY):
+        with pytest.raises(AssertionError):
+            _check_module(source, load, wrong)
+    assert path.read_bytes() == source
 
 
 def test_large_mz_oracle_rejects_partial_fixups_and_spurious_writes(tmp_path):
