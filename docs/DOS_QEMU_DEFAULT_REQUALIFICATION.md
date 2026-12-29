@@ -13,6 +13,32 @@ scoped local reviews.** The integrated `dos-migration` command verifies
 those decisions in the candidate. Eligibility covers review of this local
 default. Existing installations and DOSBox-X recovery remain unchanged.
 
+## 0.35.0 integration disposition
+
+The 29 December reconciliation joins the QEMU default at `83b84030`
+with the historical 0.35.0 integration head `9853c999`. This supplements
+the [November disposition](CONTRIBUTION_DISPOSITION_0.35.md). Relative
+to `829453ec`, all 1,436 changed historical paths are accounted for.
+
+| Disposition | Paths | Reason |
+| --- | ---: | --- |
+| Identical | 1,161 | Same Git object and mode on both lines |
+| Previously reconciled | 84 | The `b6e86459` snapshot already carried the combined implementation, including the shared library, five-artifact package contract, backend dispatch and archive-only GitLab policy |
+| Subsequently updated | 191 | The snapshot had the exact historical versions. Later changes include the `7d20c574` parity integration, both DOSBox-X patch sets and newer checks for stopped state and restore |
+
+Among those paths, 180 were added on both lines and 66 had conflicting
+edits. The 246 conflict resolutions retain the newer implementation.
+The resolved index matched the entire `83b84030` tree before this note.
+The merge preserves both histories. The qualification policy, production
+control and health checks from `9853c999` are unchanged. The shared
+CPU and differential work at `1c024da9` stays separate. Both explicit
+recovery routes remain available.
+
+A source freeze still requires [exact-source qualification](RELEASE_PROCESS.md)
+by n8n before release. Historical results remain scoped to their recorded
+sources and machines. The Linux x86-64 workers' explicit DOSBox-X checks
+do not establish implicit QEMU DOS operation with a Linux x86-64 producer.
+
 ## Live migration gate
 
 The original assessment commit is `772d18d0`. The gate uses its
