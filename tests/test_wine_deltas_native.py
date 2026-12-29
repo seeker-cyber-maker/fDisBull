@@ -9,6 +9,63 @@ from fdisbull.project import Project
 from test_wine_advanced import native_inputs
 
 
+def _settle_checkpoint(debug, checkpoint):
+    """Consume a possible breakpoint resume flag before recording any deltas."""
+    from iced_x86 import Decoder, FlowControl
+
+    before = debug.registers()
+    entry = checkpoint + debug.delta
+    assert int(before['rip'], 16) == entry
+    # Locate the four explicit NOPs at a decoded boundary in checkpoint.
+    # Skip the prologue to preserve the original return address for write_only.
+    code = bytes.fromhex(debug.memory(checkpoint, length=32)['hex'])
+    nop = None
+    for instruction in Decoder(64, code, ip=entry):
+        if instruction.is_invalid or instruction.flow_control != FlowControl.NEXT:
+            break
+        if code.startswith(b'\x90' * 4, instruction.ip - entry):
+            nop = instruction.ip
+            break
+    assert nop is not None, 'Expected the authored four NOPs in checkpoint'
+
+    debug.write_registers({'rip': {'expected': before['rip'], 'value': nop}})
+    result = debug.step(count=1)
+    assert result['completed'] and result['session']['stop_reason']['kind'] == 'step'
+    event, = result['events']
+    assert int(event['address'], 16) == nop and event['bytes'] == '90'
+    after = debug.registers()
+    assert int(after['rip'], 16) == nop + 1
+    assert result['session']['stop_reason']['thread'] == before['thread']
+    assert before['thread'] == event['registers']['thread'] == after['thread']
+    assert before['general'] == event['registers']['general'] == after['general']
+    # RF must clear on completion. Every other flag must stay identical.
+    assert before['rflags'] == event['registers']['rflags']
+    assert int(after['rflags'], 16) == (int(before['rflags'], 16) & ~(1 << 16))
+    return after
+
+
+@pytest.mark.parametrize('flags', [0x202, 0x10202])
+def test_delta_setup_steps_one_checkpoint_nop_without_writing_flags(flags):
+    from types import SimpleNamespace
+
+    # The four bytes inside MOV are an immediate. Only the next four are NOPs.
+    calls = []
+    before = dict(rip='0x4100', rflags=hex(flags), thread=7, general={'rsp': '0x2000'})
+    after = dict(before, rip='0x4106', rflags='0x202')
+    snapshots = iter((before, after))
+    event = dict(address='0x4105', bytes='90', registers=dict(before, rip='0x4105'))
+
+    def step(*, count):
+        calls.append(count)
+        return dict(completed=True, session={'stop_reason': {'kind': 'step', 'thread': 7}}, events=[event])
+
+    debug = SimpleNamespace(delta=0x4000, registers=lambda: next(snapshots),
+                            memory=lambda address, length: {'hex': 'b89090909090909090c3'},
+                            write_registers=calls.append, step=step)
+    assert _settle_checkpoint(debug, 0x100) == after
+    assert calls == [{'rip': {'expected': '0x4100', 'value': 0x4105}}, 1]
+
+
 def projection(debug, address):
     registers = debug.registers()
     return ({key: registers[key] for key in ('general', 'rip', 'rflags', 'thread')},
@@ -36,10 +93,15 @@ def test_real_pe_delta_undo_freezes_both_contexts_and_recovers_full_anchor(tmp_p
             assert debug.run(timeout_ms=60000)['outcome'] == 'breakpoint'
             debug.delete_breakpoint(bp['breakpoint_id'])
             # Declared diagnostic setup, using the authored native oracle only.
-            before = debug.registers()
+            assert debug.memory(exports['counter'], length=4)['hex'] == '07000000'
+            before = _settle_checkpoint(debug, exports['checkpoint'])
             debug.write_registers({'rip': {'expected': before['rip'],
                 'value': debug.runtime_base + exports['write_only'] - base}})
             initial = projection(debug, exports['counter'])
+            assert initial[0]['thread'] == before['thread']
+            assert initial[0]['general'] == before['general']
+            assert initial[0]['rflags'] == before['rflags']
+            assert int(initial[0]['rip'], 16) == exports['write_only'] + debug.delta
             assert initial[1] == '07000000'
             frame = debug.screenshot('before-delta.png')
             machine = debug.machine  # Retain the handle before partial rewind.

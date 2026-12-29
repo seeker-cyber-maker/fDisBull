@@ -1128,6 +1128,7 @@
     "tests/test_win16_state_native.py": ["b125bb7e65412993bac1c7d284af3b73c46a17c563eac3728cce7ab2090de7a8", 281],
     "tests/test_windows_native.py": ["1c035c590b117911b5da43e9fd4d259d1db0fcdc6ff8ee81e99b5c694cc51479", 281],
     "tests/test_wine_deltas.py": ["058ed4180f435f44f6ca777cee41ab3412d4bb2f562374e7f956be2ecea7460c", 261],
+    "tests/test_wine_deltas_native.py": ["e8fe34284b173acb0b28813df3101a0b77539a155223822cacdc0764111a9e6d", 281],
     "tests/test_z_capture.py": ["cf613ca177e28f96be4d80a0e2b45c2b87d7cc378ccf536940f101bc841a5bbe", 274],
     "tests/test_z_controller.py": ["a6bf8f16c21dbb237ea35acf9fbeef0a029636eec04d07f755f0a6777b6c2f60", 274],
     "tests/test_z_controller_cli.py": ["2249826ac449fd6711b4044945886c6c0306f6f4b79bc46e313612ca9bae4e36", 274],
@@ -1154,7 +1155,8 @@
     "tests/test_dos_restore_timing.py": "e955a74ff6c5a6c8aea20352d4e18c2fc0c43dfe3ca0635b863d69de13823545",
     "tests/test_dos_source_archives.py": "1ddf4d4fca1f98d50cc92876fbb0515ef3601388982490c1d4b1e1c3c9fb5b88",
     "tests/test_dos_surface_reviews.py": "ef73ef20b5669e11c9c3c0b4cc952fc2ea94d7dd174383d279efc61fb61ea2c0",
-    "tests/test_qemu_dos_install.py": "e2a8fcf71a67ae722e2e54d6a403c4fb2b91666d8e4cd5f094f63dbf2a2dc230"
+    "tests/test_qemu_dos_install.py": "e2a8fcf71a67ae722e2e54d6a403c4fb2b91666d8e4cd5f094f63dbf2a2dc230",
+    "tests/test_wine_deltas_native.py": "a5a7d8cdf6b78e6f4a2a8ad7074b73dfde1d4bb01910f4a56fe28e05a07c4d55"
   },
   "reader_sha256": "2dd9fa072f4221dee99565694f42bf466256b06c424acd8fe63c73e0cfdabf8a",
   "report": "df2ff70bd4666025e0442ab32e5d932e7e448465c7c1278d659f36e3ac6199a0",

@@ -39,6 +39,24 @@ by n8n before release. Historical results remain scoped to their recorded
 sources and machines. The Linux x86-64 workers' explicit DOSBox-X checks
 do not establish implicit QEMU DOS operation with a Linux x86-64 producer.
 
+### PE64 follow-up
+
+The freeze includes the exact `tests/test_wine_deltas_native.py` change
+from `caca610319fe333a288c46540498737656508db6`. Its preimage is identical
+on the historical release, the QEMU candidate and the patch's parent.
+The authored checkpoint test steps one decoded NOP before measuring
+deltas. It checks the thread, registers, instruction bytes, counter and
+resume flag. It never writes the flags directly. The original PE64
+runtime, Windows selection and mandatory native test remain in place.
+The other Win16 and Wine changes from that development line stay on
+their own branch.
+
+The source index retains its 1,135 earlier entries and adds the old
+and new test identities under `windows-shared-core-regression`.
+Only the index digest literal changes in the reader. This is a source
+integrity check. The test supplies no new guest results to the DOS
+review. n8n must execute the native PE64 case on the frozen SHA.
+
 ## Live migration gate
 
 The original assessment commit is `772d18d0`. The gate uses its
@@ -53,8 +71,8 @@ The source index associates each file's original SHA-256 with an index
 into `scopes`. These sets cover the modules observed in the selected
 runs and their instrumented children, the prior module lists, declared
 sources, tests, native inputs and packaged resources. The separate
-`integration` map identifies the changes to implement and test the gate
-and correct default descriptions. A null original pin denotes a new
+`integration` map identifies the changes to implement and test the gate,
+correct default descriptions and bind the isolated PE64 test. A null original pin denotes a new
 integration file. The reader also checks its own source against
 `reader_sha256`, excluding only the assignment that pins the index.
 The original guest comparisons belong to `25fd7811`.
